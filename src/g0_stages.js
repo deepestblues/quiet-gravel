@@ -6,11 +6,11 @@
 const STAGES = [
   // ---------- rally ----------
   { id: 'col-du-ciel', name: 'Col du Ciel', mode: 'rally', biome: 'taiga', seed: 4411, tod: 1, weather: 'clear',
-    blurb: 'An alpine pass on a cliff shelf. Guardrails have gaps, and the valley is a long way down.',
-    gen: { cliff: true, clearRoad: true, half: 3.96, minSep: 24, relief: 3.2, w: { hp: 0.4, tight: 0.3, med: 0.22, fast: 0.08 }, hpR: [9, 12.5], jumps: 0, crests: 1, surfaces: [['tarmac', 3], ['gravel', 1]], villages: 0, len: [2000, 2400] } },
+    blurb: 'An alpine pass on a cliff shelf. Guardrails have gaps, the valley is a long way down, and halfway up a rock gallery opens its windows onto the drop.',
+    gen: { tunnel: 80, setpieces: ['tunnel'], cliff: true, clearRoad: true, half: 3.96, minSep: 24, relief: 3.2, w: { hp: 0.4, tight: 0.3, med: 0.22, fast: 0.08 }, hpR: [9, 12.5], jumps: 0, crests: 1, surfaces: [['tarmac', 3], ['gravel', 1]], villages: 0, len: [2000, 2400] } },
   { id: 'harbour-gymkhana', name: 'Harbour Gymkhana', mode: 'rally', biome: 'vale', seed: 2718, tod: 2, weather: 'clear',
-    blurb: 'Square city blocks, containers on the corners, and a slalom of gates. Miss one and it costs three seconds.',
-    gen: { city: true, gates: true, surfaces: [['tarmac', 1]], jumps: 0, crests: 0, relief: 0.15, half: 4.2, len: [1300, 1600] } },
+    blurb: 'Square city blocks, containers on the corners, a slalom of gates, and a jump off a container ramp across the harbour basin. Too slow and you swim.',
+    gen: { city: true, gates: true, longStraight: 240, canyons: 1, canyonGap: 10, canyonDepth: 4.5, setpieces: ['containerJump'], surfaces: [['tarmac', 1]], jumps: 0, crests: 0, relief: 0.15, half: 4.2, len: [1300, 1600] } },
   { id: 'kuusi-jumps', name: 'Kuusi Jumps', mode: 'rally', biome: 'vale', seed: 7313, tod: 0, weather: 'clear',
     blurb: 'Long, fast gravel through birch-coloured woods, with more jumps than is sensible.',
     gen: { w: { hp: 0.02, tight: 0.08, med: 0.35, fast: 0.55 }, straight: [60, 160], jumps: 7, jumpP: 0.95, crests: 6, surfaces: [['gravel', 1]], villages: 1 } },
@@ -33,8 +33,8 @@ const STAGES = [
     blurb: 'Three villages, tarmac through the squares, and crowds at every corner.',
     gen: { villages: 3, crowd: 1.4, surfaces: [['gravel', 2], ['tarmac', 1.5]], jumps: 1, crests: 3 } },
   { id: 'coastal-tarmac', name: 'Coastal Tarmac', mode: 'rally', biome: 'sierra', seed: 1888, tod: 0, weather: 'clear',
-    blurb: 'Fast, grippy tarmac between low walls. Commit or lose time.',
-    gen: { surfaces: [['tarmac', 1]], w: { hp: 0.06, tight: 0.2, med: 0.4, fast: 0.34 }, jumps: 0, crests: 4, villages: 1 } },
+    blurb: 'Fast, grippy tarmac between low walls, and a level crossing with a train that keeps to its timetable. On pace, you beat it.',
+    gen: { crossing: true, setpieces: ['crossing'], surfaces: [['tarmac', 1]], w: { hp: 0.06, tight: 0.2, med: 0.4, fast: 0.34 }, jumps: 0, crests: 4, villages: 1 } },
   { id: 'mud-valley', name: 'Mud Valley', mode: 'rally', biome: 'vale', seed: 4242, tod: 0, weather: 'rain',
     blurb: 'Heavy mud and standing water. Every puddle throws a wall of spray.',
     gen: { surfaces: [['mud', 3], ['gravel', 1]], jumps: 1, crests: 3, rivers: 1 } },
@@ -73,7 +73,7 @@ const STAGES = [
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
   'col-du-ciel': [128, 143, 171],
-  'harbour-gymkhana': [121, 134, 161],
+  'harbour-gymkhana': [72, 80, 96], // version 30 layout with the container jump: autodrive Cuneo 95 s incl. missed gates
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
   'hairpin-ladder': [131, 146, 175],

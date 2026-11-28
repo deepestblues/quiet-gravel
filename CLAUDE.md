@@ -68,13 +68,19 @@ Prove changes before publishing.
 - **Road gaps** (`st.gaps`): the road isn't drawn over them, `heightAt` returns the ground there, falling in crashes the car, and `gapSafeIdx` puts cars back past the gap.
 - **The ElevenLabs key** lives in the macOS Keychain under `elevenlabs-api-key`. It is read only by `tools/make_voice.py` and must never be printed or put into the page. The rendered clips are already in `voice/clips.js`.
 
+## Set pieces (one signature moment per stage)
+
+- **Pedal to the Metal:** the canyon jump.
+- **Col du Ciel:** a rock gallery (`gen.tunnel`, `SETPIECES.tunnel`): window arches to the valley, darker inside, engine echo, the roof fades so the camera sees the car. Road unchanged.
+- **Harbour Gymkhana:** a container ramp over the harbour basin (`longStraight`, `canyonGap: 10`, `canyonDepth: 4.5`, `SETPIECES.containerJump`). Clears from ~65 km/h; soft landings 70-160 km/h. Layout changed in version 30 (`RECORD_VERSIONS` 2).
+- **Coastal Tarmac:** a level crossing (`gen.crossing`, `SETPIECES.crossing`) with a scripted train: same timetable every run, due at the crossing 1.5 s after a silver-pace driver (`trainDue` in `g4_extras`). Barriers, lamps, bell, horn; touching it is a crash. Road unchanged.
+- Builders live in `c2_landmarks.js` (`SETPIECES[name]` builds, `.reserve` claims the ground before scenery); runtime in `g4_extras.js` (`setpieceStep`, `trainCheck`).
+
 ## Backlog
 
 Set pieces approved, one signature moment per stage:
 
 1. **Kuusi Jumps:** "the big one". A blind crest jump with the crowd packed up to the lip. The landing turns into a corner.
-2. **Col du Ciel:** a rock tunnel or gallery with window arches to the valley. Darker inside, with an engine echo.
-3. **Coastal Tarmac:** a level crossing with a *scripted* train, the same timing every run.
-4. **Harbour Gymkhana:** a donut box. One gate needs a full 360° spin around a container.
+2. **Harbour Gymkhana:** a donut box. One gate needs a full 360° spin around a container (now alongside the container jump).
 
 Possible later: a physics-settings panel so players can tune handling values themselves.

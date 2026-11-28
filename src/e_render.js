@@ -109,7 +109,7 @@ function renderFrame(t) {
   cu.sat.value = g.sat * lg.sat; cu.con.value = g.con; cu.vig.value = g.vig; cu.grain.value = g.grain;
   cu.tint.value.set(g.tint[0] * lg.tint[0], g.tint[1] * lg.tint[1], g.tint[2] * lg.tint[2]);
   cu.lift.value.set(g.lift[0] + lg.lift[0], g.lift[1] + lg.lift[1], g.lift[2] + lg.lift[2]);
-  cu.bright.value = lg.bright; cu.time.value = t % 100; cu.bars.value = GFX.bars;
+  cu.bright.value = lg.bright * (GFX.dark || 1); // a set piece (the gallery) can darken the frame cu.time.value = t % 100; cu.bars.value = GFX.bars;
   r.setRenderTarget(null); r.render(GFX.postScene, GFX.postCam);
 }
 
