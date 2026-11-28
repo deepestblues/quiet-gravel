@@ -145,10 +145,11 @@ class Car {
     const vf = this.vx * fx + this.vz * fz, vr = this.vx * rx + this.vz * rz;
     const speed = Math.hypot(this.vx, this.vz);
     // steering (smoothed, faster when reversing direction)
-    const target = ((inp.left ? 1 : 0) - (inp.right ? 1 : 0)) * lerp(1, 0.78, clamp((speed - 10) / 25, 0, 1));
+    const TV = TUNE.v, GR = TV.gravity;
+    const target = ((inp.left ? 1 : 0) - (inp.right ? 1 : 0)) * lerp(1, TV.steerHiLock, clamp((speed - 10) / 25, 0, 1));
     const DD = HCFG.drift, counterDrift = this.drift && DD && DD.counterRate && target * this.drift.dir < 0;
-    const rate = target === 0 ? 4.2 : (Math.sign(target) !== Math.sign(this.steer) && Math.abs(this.steer) > 0.05 ? (counterDrift ? DD.counterRate : 9) : lerp(4.5, 2.2, clamp(speed / 30, 0, 1)));
-    if (inp.steerAbs != null) this.steer = damp(this.steer, clamp(inp.steerAbs, -1, 1), 14, dt);
+    const rate = target === 0 ? TV.steerReturn : (Math.sign(target) !== Math.sign(this.steer) && Math.abs(this.steer) > 0.05 ? (counterDrift ? DD.counterRate : TV.steerFlip) : lerp(TV.steerRate, TV.steerRateHi, clamp(speed / 30, 0, 1)));
+    if (inp.steerAbs != null) this.steer = damp(this.steer, clamp(inp.steerAbs, -1, 1), TV.padSmooth, dt);
     else this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
 
     const p = st.project(this.x, this.z, this.hint);
@@ -157,11 +158,11 @@ class Car {
     this.onRoad = onRoad;
     let sf = onRoad ? SURF[SURF_IDX[st.surf[p.i]]] : st.biome.off;
     this.surface = onRoad ? sf.name : 'off';
-    let mu = sf.mu * (CARP.grip || 1) * (sf.loose || !onRoad ? (CARP.looseGrip || 1) : 1);
-    if (env.weather !== 'clear') mu *= (WET_MUL[env.weather][sf.name] || 1);
+    let mu = sf.mu * (CARP.grip || 1) * TV.gripMul * (sf.loose || !onRoad ? (CARP.looseGrip || 1) * TV.looseMul : 1) * (onRoad ? 1 : TV.offMul);
+    if (env.weather !== 'clear') mu *= 1 - (1 - (WET_MUL[env.weather][sf.name] || 1)) * TV.wetMul;
     this.mu = mu;
 
-    const Fm = CARP.m, Lwb = CARP.a + CARP.b, Wt = Fm * GRAV;
+    const Fm = CARP.m * TV.massMul, Iz = CARP.I * TV.massMul, Lwb = CARP.a + CARP.b, Wt = Fm * GR;
     let Fwd = 0, Rgt = 0, tau = 0;
     this.throttle = 0; this.brake = 0; this.hb = !!inp.hb; this.spin = false;
     this.hbT = this.hb ? 0.45 : Math.max(0, (this.hbT || 0) - dt); // after a handbrake pull, let the rotation carry
@@ -171,18 +172,20 @@ class Car {
       const hx = this.vx / speed, hz = this.vz / speed, e = 2.0;
       const h0 = st.heightAt(this.x, this.z, this.hint), h1 = st.heightAt(this.x + hx * e, this.z + hz * e, this.hint), hm = st.heightAt(this.x - hx * e, this.z - hz * e, this.hint);
       const kap = (h1 - 2 * h0 + hm) / (e * e);
-      this.loadF = clamp(1 + speed * speed * kap / GRAV, -1, 1.6);
+      this.loadF = clamp(1 + speed * speed * kap / GR, -1, 1.6);
     }
     if (this.grounded) {
       const lf = clamp(this.loadF, 0.05, 1.6);
       const dN = Fm * this.aLong * CARP.hcg / Lwb * 0.8;
-      const Nf = Math.max(Wt * CARP.b / Lwb - dN, Wt * 0.12) * lf, Nr = Math.max(Wt * CARP.a / Lwb + dN, Wt * 0.12) * lf;
+      // aero downforce adds tyre load with speed squared, split like the static weight
+      const DF = ((CARP.aero || 0) + TV.downforce) * speed * speed;
+      const Nf = Math.max(Wt * CARP.b / Lwb - dN, Wt * 0.12) * lf + DF * CARP.b / Lwb, Nr = Math.max(Wt * CARP.a / Lwb + dN, Wt * 0.12) * lf + DF * CARP.a / Lwb;
       const capF = mu * Nf, capR = mu * Nr;
       // pedals
       let thr = 0, brk = 0;
       if (env.autoBrake) { brk = 0.6; }
       else if (inp.up) { if (vf < -0.6) brk = 1; else { thr = inp.thrAbs != null ? inp.thrAbs : 1; this.reverse = false; } }
-      else if (inp.down) { if (vf > 0.8 && !this.reverse) { this.brkRamp = Math.min(1, (this.brkRamp || 0) + dt * 4); brk = inp.brkAbs != null ? inp.brkAbs : this.brkRamp; } else { this.reverse = true; thr = 1; } }
+      else if (inp.down) { if (vf > 0.8 && !this.reverse) { this.brkRamp = Math.min(1, (this.brkRamp || 0) + dt * TV.brakeRamp); brk = inp.brkAbs != null ? inp.brkAbs : this.brkRamp; } else { this.reverse = true; thr = 1; } }
       if (!inp.down) this.brkRamp = 0;
       if (env.frozen) { thr = 0; brk = 1; }
       this.throttle = thr; this.brake = brk;
@@ -190,45 +193,46 @@ class Car {
       const wheelRad = Math.abs(vf) / CARP.rw;
       let ratio;
       if (this.reverse) { ratio = CARP.rev * CARP.final; this.gear = -1; }
-      else { if (this.gear < 1) this.gear = 1; ratio = CARP.gears[this.gear - 1] * CARP.final; }
+      else { if (this.gear < 1) this.gear = 1; ratio = CARP.gears[this.gear - 1] * CARP.final * TV.finalMul; }
       let rpm = Math.max(CARP.idle, wheelRad * ratio * 60 / TAU);
       if (this.shiftT > 0) this.shiftT -= dt;
       if (!this.reverse && this.shiftT <= 0) {
-        if (rpm > CARP.up && this.gear < 6) { this.gear++; this.shiftT = 0.16; ev.shift(1); }
-        else if (rpm < CARP.down && this.gear > 1) {
-          const lower = Math.abs(vf) / CARP.rw * CARP.gears[this.gear - 2] * CARP.final * 60 / TAU;
-          if (lower < CARP.up - 600) { this.gear--; this.shiftT = 0.12; ev.shift(-1); }
+        if (rpm > TV.upRpm && this.gear < 6) { this.gear++; this.shiftT = TV.shiftT; ev.shift(1); }
+        else if (rpm < TV.downRpm && this.gear > 1) {
+          const lower = Math.abs(vf) / CARP.rw * CARP.gears[this.gear - 2] * CARP.final * TV.finalMul * 60 / TAU;
+          if (lower < TV.upRpm - 600) { this.gear--; this.shiftT = TV.shiftT * 0.75; ev.shift(-1); }
         }
       }
       let drive = 0;
       if (thr > 0 && this.shiftT <= 0) {
-        drive = torqueAt(Math.min(rpm, CARP.red)) * (CARP.tq || 1) * ratio * 0.88 / CARP.rw * thr;
-        if (rpm >= CARP.red) drive *= 0.15;
+        drive = torqueAt(Math.min(rpm, TV.redline)) * (CARP.tq || 1) * TV.engineMul * ratio * 0.88 / CARP.rw * thr;
+        if (rpm >= TV.redline) drive *= 0.15;
         if (this.reverse) { drive = -drive * 0.55; if (vf < -9) drive = 0; }
       }
-      let FdF = drive * 0.42, FdR = drive * 0.58;
+      const fs = clamp((CARP.fd != null ? CARP.fd : 0.42) * TV.frontDrive, 0, 1);
+      let FdF = drive * fs, FdR = drive * (1 - fs);
       // centre diff: when the rear is already sliding, send torque forward instead of spinning the rear further
       const rearSlip = Math.abs(this.slipR || 0);
-      if (rearSlip > 0.15 && !this.reverse) { const cut = clamp((rearSlip - 0.15) * 4, 0, 0.7); FdF += FdR * cut * 0.7; FdR *= 1 - cut; }
+      if (rearSlip > 0.15 && !this.reverse && fs > 0.05) { const cut = clamp((rearSlip - 0.15) * 4, 0, TV.centreDiff); FdF += FdR * cut * 0.7; FdR *= 1 - cut; }
       const bk = clamp(vf / 0.6, -1, 1);
-      const Fb = 15500 * brk;
-      let FbF = Math.min(Fb * 0.72, capF * 0.85) * bk, FbR = Math.min(Fb * 0.28, capR * 0.35) * bk;
+      const Fb = (CARP.brakeF || 15500) * TV.brakeMul * brk;
+      let FbF = Math.min(Fb * TV.brakeBias, capF * 0.85) * bk, FbR = Math.min(Fb * (1 - TV.brakeBias), capR * 0.35) * bk;
       if (this.hb) { FdR = 0; FbR = capR * 0.98 * bk; }
       let FxF = clamp(FdF - FbF, -capF, capF), FxR = clamp(FdR - FbR, -capR, capR);
       if (Math.abs(FdR) > capR * 0.96 || Math.abs(FdF) > capF * 0.96) this.spin = true;
-      if (this.spin) rpm = Math.min(CARP.red, lerp(rpm, 6800, 0.5));
+      if (this.spin) rpm = Math.min(TV.redline, lerp(rpm, 6800, 0.5));
       this.rpm = damp(this.rpm, thr > 0 ? rpm : Math.max(CARP.idle, rpm * 0.97), 18, dt);
       const latF = Math.sqrt(Math.max(capF * capF - FxF * FxF, (0.22 * capF) ** 2));
-      const latR = Math.sqrt(Math.max(capR * capR - FxR * FxR, (0.14 * capR) ** 2)) * (this.hb ? 0.6 : 1);
+      const latR = Math.sqrt(Math.max(capR * capR - FxR * FxR, (0.14 * capR) ** 2)) * (this.hb ? TV.hbGrip : 1);
       // steering geometry
       const vAbs = Math.abs(vf);
       const beta = Math.atan2(vr, Math.max(vAbs, 1));
-      let maxSteer = lerp(0.6, 0.12, Math.pow(clamp((vAbs - 3) / 30, 0, 1), 0.7)) + 0.22 * clamp(Math.abs(beta) * 1.6, 0, 1);
+      let maxSteer = lerp(TV.steerMax, TV.steerMaxHi, Math.pow(clamp((vAbs - 3) / TV.steerFadeV, 0, 1), 0.7)) + TV.steerSlide * clamp(Math.abs(beta) * 1.6, 0, 1);
       // countersteer assist: the front wheels drift toward the direction of travel, so slides stay catchable
       const slideB = Math.sign(beta) * Math.max(0, Math.min(1, Math.abs(beta)) - (Math.abs(this.steer) < 0.05 ? 0.0 : 0.1));
       const sliding = clamp((Math.abs(beta) - 0.08) * 6, 0, 1);
-      const assist = (-slideB * 0.55 - this.w * 0.07 * sliding) * clamp((speed - 3) / 8, 0, 1) * (1 - 0.4 * Math.abs(this.steer))
-        - this.w * 0.05 * Math.pow(1.05 / Math.max(0.6, mu), 3) * clamp((speed - 12) / 15, 0, 1) * (1 - Math.min(1, Math.abs(this.steer) * 3)); // straight-line stability when the driver isn't steering
+      const assist = (-slideB * TV.assist - this.w * 0.07 * sliding) * clamp((speed - 3) / 8, 0, 1) * (1 - 0.4 * Math.abs(this.steer))
+        - this.w * TV.stability * Math.pow(1.05 / Math.max(0.6, mu), 3) * clamp((speed - 12) / 15, 0, 1) * (1 - Math.min(1, Math.abs(this.steer) * 3)); // straight-line stability when the driver isn't steering
       const assistK = (1 - clamp(this.hbT / 0.45, 0, 1) * 0.8) * (1 - (this.driftM || 0));
       const delta = clamp(this.steer * maxSteer + assist * assistK, -0.8, 0.8);
       this.delta = delta;
@@ -237,23 +241,25 @@ class Car {
       const latW = vrF * cd + vf * sdl, fwdW = vf * cd - vrF * sdl;
       const aF = Math.atan2(latW, Math.abs(fwdW) + 2.2), aR = Math.atan2(vrR, vAbs + 2.2);
       this.slipF = aF; this.slipR = aR; this.beta = beta;
-      const tireF = (a) => Math.sin(sf.C * Math.atan(sf.B * a));
-      const tireR = (a) => Math.sin((sf.C - 0.2) * Math.atan(sf.B * 0.9 * a)) * 1.04;
+      const tB = sf.B * TV.tyreB;
+      const tireF = (a) => Math.sin(sf.C * Math.atan(tB * a));
+      const tireR = (a) => Math.sin((sf.C - 0.2) * Math.atan(tB * 0.9 * a)) * 1.04;
       const FyF = -latF * tireF(aF), FyR = -latR * tireR(aR);
       const rightF = -FxF * sdl + FyF * cd;
       Fwd = FxF * cd + FyF * sdl + FxR;
       Rgt = rightF + FyR;
       tau = -CARP.a * rightF + CARP.b * FyR;
       // resistances
-      Fwd -= 0.92 * vf * speed + sf.roll * vf;
-      Rgt -= 0.92 * vr * speed + sf.roll * 0.4 * vr;
-      tau -= 760 * this.w;
+      const cdA = TV.drag * (CARP.cd || 1), rr = sf.roll * TV.rollMul;
+      Fwd -= cdA * vf * speed + rr * vf;
+      Rgt -= cdA * vr * speed + rr * 0.4 * vr;
+      tau -= TV.yawDamp * this.w;
       // spin-out guard: past ~50 deg of body slip, nudge the nose back toward the direction of travel
-      if (Math.abs(beta) > 0.85 && speed > 5 && !this.drift) tau -= Math.sign(beta) * 9000 * (Math.abs(beta) - 0.85) * (this.hbT > 0 ? 0.5 : 1);
+      if (Math.abs(beta) > 0.85 && speed > 5 && !this.drift) tau -= Math.sign(beta) * TV.spinGuard * (Math.abs(beta) - 0.85) * (this.hbT > 0 ? 0.5 : 1);
       // drift mode: hold a slide angle with a yaw controller (the tyre model alone either spins or snaps straight)
       const D = HCFG.drift;
       if (D) {
-        if (!this.drift && speed > D.entrySpeed && vf > 0) {
+        if (!this.drift && speed > TV.driftEntry && vf > 0) {
           if (this.hb && Math.abs(this.steer) > 0.15) this.drift = { dir: Math.sign(this.steer), t: 0, idle: 0, cnt: 0, ang: Math.max(0.05, Math.abs(beta)) };
           else if (!D.free && !(this.driftCool > 0) && Math.abs(beta) > D.entrySlip && Math.sign(this.steer) === Math.sign(beta) && Math.abs(this.steer) > 0.25) this.drift = { dir: Math.sign(beta), t: 0, idle: 0, cnt: 0, ang: Math.abs(beta) };
         }
@@ -262,7 +268,7 @@ class Car {
           Dr.t += dt; const sIn = this.steer * Dr.dir;
           if (D.free) {
             // the driver sets the angle: steer into the slide to open it, countersteer to close it, let go to keep it
-            Dr.ang = clamp(Dr.ang + (sIn > 0 ? D.freeUp : D.freeDown) * sIn * dt + (this.hb ? D.freeHb * dt : 0), 0, D.maxAngle);
+            Dr.ang = clamp(Dr.ang + (sIn > 0 ? D.freeUp * TV.driftUp : D.freeDown * TV.driftDown) * sIn * dt + (this.hb ? D.freeHb * TV.driftHb * dt : 0), 0, D.maxAngle * TV.driftMax);
             // let go of the wheel and stay on the throttle: the car powers out of the slide
             if (D.freePower && Math.abs(this.steer) < 0.12 && thr > 0.3 && !this.hb) Dr.ang = Math.max(0, Dr.ang - D.freePower * thr * dt);
             if (speed < D.exitSpeed || vf < 0 || (Dr.ang < D.freeExit && Dr.t > 0.2)) { this.drift = null; this.driftCool = D.reentryCool; }
@@ -274,7 +280,7 @@ class Car {
           else {
             this.driftDir = Dr.dir;
             const fast = D.angleSpeed ? D.angleSpeed * clamp((speed - D.angleV0) / (D.angleV1 - D.angleV0), 0, 1) : 0; // shallower at speed
-            const target = Dr.dir * clamp(D.angle + D.angleIn * sIn + (this.hb ? D.angleHb : 0) - fast, D.minAngle, D.maxAngle);
+            const target = Dr.dir * clamp(D.angle + D.angleIn * sIn + (this.hb ? D.angleHb : 0) - fast, D.minAngle, D.maxAngle * TV.driftMax);
             this.driftTarget = target;
           }
           }
@@ -287,13 +293,13 @@ class Car {
           const wT = this.vdirRate + (this.drift ? D.yawK : (D.straighten || D.yawK)) * (tgt - beta);
           const counter = this.drift && D.counterAlpha && this.steer * this.drift.dir < -0.1;
           const aM = this.drift ? (counter ? D.counterAlpha : D.alphaMax) : (D.exitAlpha || D.alphaMax);
-          const tauD = CARP.I * clamp((wT - this.w) * D.yawResp, -aM, aM);
+          const tauD = Iz * clamp((wT - this.w) * D.yawResp, -aM, aM);
           tau = lerp(tau, tauD, this.driftM);
         }
       } else { this.drift = null; this.driftM = 0; }
     } else {
       this.rpm = damp(this.rpm, (inp.up ? 6800 : 2500), 4, dt);
-      Fwd -= 0.92 * vf * speed; Rgt -= 0.92 * vr * speed;
+      Fwd -= TV.drag * (CARP.cd || 1) * vf * speed; Rgt -= TV.drag * (CARP.cd || 1) * vr * speed;
     }
 
     let ax = (Fwd * fx + Rgt * rx) / Fm, az = (Fwd * fz + Rgt * rz) / Fm;
@@ -306,7 +312,7 @@ class Car {
       const gx = grad(st.heightAt(this.x + e, this.z, this.hint), st.heightAt(this.x - e, this.z, this.hint));
       const gz = grad(st.heightAt(this.x, this.z + e, this.hint), st.heightAt(this.x, this.z - e, this.hint));
       this.gradX = gx; this.gradZ = gz;
-      ax -= GRAV * gx * 0.9; az -= GRAV * gz * 0.9;
+      ax -= GR * gx * 0.9; az -= GR * gz * 0.9;
       this.gPitch = damp(this.gPitch, -Math.atan(gx * fx + gz * fz), 14, dt);
       this.gRoll = damp(this.gRoll, -Math.atan(gx * rx + gz * rz), 14, dt);
     }
@@ -314,15 +320,15 @@ class Car {
     this.aLat = damp(this.aLat, (ax * rx + az * rz), 10, dt);
     const vdir0 = Math.atan2(this.vx, this.vz);
     this.vx += ax * dt; this.vz += az * dt;
-    this.w += (tau / CARP.I) * dt;
+    this.w += (tau / Iz) * dt;
     const CA = HCFG.carry, D = HCFG.drift;
     // drift carry (arcade): while the body is sliding, swing the momentum toward where the nose points,
     // paying for it with a little speed. Real tyres cap this at ~1 g, which makes fast turn-ins plough straight on.
     if (CA && this.grounded && speed > 5 && vf > 0 && !(this.driftM > 0.5)) {
       const vdir = Math.atan2(this.vx, this.vz), off = wrapA(this.yaw - vdir);
       if (Math.abs(off) < 1.75) {
-        const k = CA.k * (CA.base + (1 - CA.base) * this.throttle) * (this.hb ? CA.hb : 1) * clamp((speed - 5) / 6, 0, 1);
-        const cap = CA.aMax * mu * GRAV / speed * dt; // the extra sideways pull never exceeds aMax g
+        const k = CA.k * TV.carryMul * (CA.base + (1 - CA.base) * this.throttle) * (this.hb ? CA.hb : 1) * clamp((speed - 5) / 6, 0, 1);
+        const cap = CA.aMax * mu * GR / speed * dt; // the extra sideways pull never exceeds aMax g
         const d = clamp(off * k * dt, -cap, cap);
         const sp = Math.hypot(this.vx, this.vz) * (1 - Math.abs(d) * CA.scrub), nd = vdir + d;
         this.vx = Math.sin(nd) * sp; this.vz = Math.cos(nd) * sp;
@@ -332,10 +338,10 @@ class Car {
     if (D && this.grounded && this.driftM > 0.01 && speed > 3) {
       const dir = this.driftDir, sIn = this.steer * dir;
       const vdir = Math.atan2(this.vx, this.vz), actual = wrapA(vdir - vdir0) / dt;
-      const g = (D.free ? clamp(D.latA0 + D.latAK * Math.abs(this.driftTarget || 0), D.latMin, D.latMax) : clamp(D.latBase + D.latIn * sIn, D.latMin, D.latMax)) * (this.drift ? 1 : 0.6);
-      const want = dir * g * mu * GRAV / speed; // +yaw and +vdir both turn left
+      const g = (D.free ? clamp(D.latA0 + D.latAK * Math.abs(this.driftTarget || 0), D.latMin, D.latMax) : clamp(D.latBase + D.latIn * sIn, D.latMin, D.latMax)) * (this.drift ? 1 : 0.6) * TV.driftPull;
+      const want = dir * g * mu * GR / speed; // +yaw and +vdir both turn left
       const d = (want - actual) * dt * this.driftM;
-      const sp = Math.hypot(this.vx, this.vz) * (1 - Math.abs(d) * D.scrub - D.drag * Math.abs(Math.sin(this.beta)) * dt * (1 - this.throttle * 0.6)), nd = vdir + d;
+      const sp = Math.hypot(this.vx, this.vz) * (1 - Math.abs(d) * D.scrub * TV.driftScrub - D.drag * TV.driftScrub * Math.abs(Math.sin(this.beta)) * dt * (1 - this.throttle * 0.6)), nd = vdir + d;
       this.vx = Math.sin(nd) * sp; this.vz = Math.cos(nd) * sp;
     }
     { const vd = Math.atan2(this.vx, this.vz); this.vdirRate = damp(this.vdirRate, speed > 2 ? wrapA(vd - vdir0) / dt : 0, 20, dt); }
@@ -345,7 +351,7 @@ class Car {
 
     // vertical
     const gy = st.heightAt(this.x, this.z, this.hint);
-    this.vy -= GRAV * dt; this.y += this.vy * dt;
+    this.vy -= GR * dt; this.y += this.vy * dt;
     // ground vertical speed from the local slope (a finite difference across a kerb would launch the car)
     let gvy = this.grounded ? this.gradX * this.vx + this.gradZ * this.vz : Math.abs(gy - this.lastGy) > 0.8 ? 0 : (gy - this.lastGy) / dt; // flying over an edge: the ground's jump is no ground speed
     gvy = clamp(gvy, -14, 10);
@@ -358,15 +364,15 @@ class Car {
       this.y = gy; this.vy = gvy; this.grounded = true; this.airT = 0;
     } else if (this.grounded && this.loadF <= 0) { this.grounded = false; this.airT = 0; }
     else if (this.grounded && this.y - gy < 0.03) { this.y = gy; this.vy = gvy; }
-    else if (this.grounded && this.y - gy < 0.32) { this.vy -= GRAV * 1.6 * dt; /* suspension droop keeps the tyres planted over small ridges */ }
+    else if (this.grounded && this.y - gy < 0.32) { this.vy -= GR * TV.droop * dt; /* suspension droop keeps the tyres planted over small ridges */ }
     else { this.grounded = false; this.airT += dt; }
     this.lastGy = gy;
     // suspension spring for visuals
-    this.suspV += (-this.susp * 260 - this.suspV * 16) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22, 0.12);
+    this.suspV += (-this.susp * TV.suspK - this.suspV * TV.suspC) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22, 0.12);
     if (!onRoad && this.grounded && speed > 3) this.suspV += (Math.random() - 0.5) * speed * 0.05;
     // visual body roll / pitch from weight transfer
-    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011, -0.09, 0.09), 9, dt);
-    this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009, -0.06, 0.06), 9, dt);
+    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * TV.rollVis, -0.09 * TV.rollVis, 0.09 * TV.rollVis), 9, dt);
+    this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009 * TV.pitchVis, -0.06 * TV.pitchVis, 0.06 * TV.pitchVis), 9, dt);
     this.wheelAng += vf / CARP.rw * dt * (this.hb ? 0.2 : 1);
 
     this.collide(st, W, ev);
@@ -401,9 +407,9 @@ class Car {
         const vn = vpx * nx + vpz * nz;
         if (vn < 0) {
           const k = rzp * nx - rxp * nz;
-          const e = 0.25;
-          const j = -(1 + e) * vn / (1 / CARP.m + k * k / CARP.I);
-          this.vx += j * nx / CARP.m; this.vz += j * nz / CARP.m; this.w += j * k / CARP.I;
+          const e = TUNE.v.bounce, m = CARP.m * TUNE.v.massMul, I = CARP.I * TUNE.v.massMul;
+          const j = -(1 + e) * vn / (1 / m + k * k / I);
+          this.vx += j * nx / m; this.vz += j * nz / m; this.w += j * k / I;
           // friction along the surface
           const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz;
           this.vx -= tx * vt * 0.18; this.vz -= tz * vt * 0.18;
@@ -447,7 +453,7 @@ class Car {
   }
   stepTumble(dt, st, ev) {
     const T = this.tumble; T.t += dt;
-    this.vy -= GRAV * dt;
+    this.vy -= TUNE.v.gravity * dt;
     this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
     this.roll += T.rollV * dt; this.pitch += T.pitchV * dt; this.yaw += this.w * dt;
     const g = st.heightAt(this.x, this.z, this.hint);

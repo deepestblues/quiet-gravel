@@ -74,10 +74,39 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 .keys{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:13px;color:var(--ink-2);align-items:center}
 kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);padding:2px 6px;color:var(--ink);white-space:nowrap}
 .card.wide{width:min(560px,100%);max-height:calc(100% - 16px);overflow-y:auto}
-#settings{background:rgba(24,22,18,.32);pointer-events:auto;z-index:5}
-#settings .card{background:var(--paper-solid);backdrop-filter:none;-webkit-backdrop-filter:none}
-.setgrid{display:grid;grid-template-columns:5.5em 1fr;gap:10px 18px;align-items:baseline;margin-bottom:20px}
-.setgrid .kicker{padding-top:7px}
+#settings{position:absolute;top:0;right:0;bottom:0;width:min(460px,100%);box-sizing:border-box;background:var(--paper-solid);pointer-events:auto;z-index:6;display:flex;flex-direction:column;
+  border-left:1px solid var(--hair);box-shadow:-18px 0 40px rgba(24,22,18,.12);padding:max(22px,env(safe-area-inset-top,0px)) max(22px,env(safe-area-inset-right,0px)) 0 24px}
+#settings[hidden]{display:none!important}
+.sethead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.sethead h2{font-weight:200;font-size:30px;margin:4px 0 0}
+.settabs{display:flex;flex-wrap:wrap;gap:4px 16px;margin:14px 0 0;border-bottom:1px solid var(--hair)}
+.setbody{flex:1;overflow-y:auto;min-height:0;padding:6px 14px 18px 0;scrollbar-width:thin}
+.setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 max(16px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
+.setfoot .danger{color:#a8442c}
+.setgrp{margin-top:18px}
+.setgrp>.kicker{margin-bottom:6px}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) auto 1.6em;gap:2px 10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--hair)}
+.trow .tl{font-size:13.5px;color:var(--ink)}
+.trow .tl small{color:var(--ink-3);font-size:11px;margin-left:6px}
+.trow .tv{font-family:var(--f-mono);font-size:12.5px;text-align:right;white-space:nowrap}
+.trow .tv.chg{color:var(--accent)}
+.trow input[type=range]{grid-column:1/3;width:100%;margin:2px 0;accent-color:var(--ink);height:18px}
+.trow .td{grid-column:1/3;font-family:var(--f-mono);font-size:10.5px;color:var(--ink-3);display:flex;justify-content:space-between;gap:8px}
+.trow .rst{grid-row:1/4;grid-column:3;align-self:center;font-size:15px;color:var(--ink-3);visibility:hidden}
+.trow .rst.on{visibility:visible}.trow .rst:hover{color:var(--ink)}
+.trow.tg{grid-template-columns:minmax(0,1fr) auto 1.6em}
+.trow .choices{gap:2px 14px}.trow .choice{font-size:13px;padding:3px 0}
+.keyrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--hair);font-size:13.5px}
+.keyrow kbd{margin-left:4px}.keyrow .wait{color:var(--accent)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hair)}
+.prow .pn{font-size:15px}.prow .pn small{display:block;font-size:11px;color:var(--ink-3)}
+.prow .pa{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:flex-end}
+.prow.cur .pn{color:var(--accent)}
+.pinput{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);padding:4px 0;width:100%}
+.ptext{width:100%;box-sizing:border-box;min-height:90px;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:transparent;border:1px solid var(--hair);padding:8px;resize:vertical}
+.pline{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.pnote{font-size:12px;color:var(--ink-2);margin-top:8px;line-height:1.5}
+#fps{position:absolute;top:max(8px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));font-size:12px;color:var(--ink);background:var(--paper);padding:2px 7px;z-index:7;pointer-events:none}
 /* results: a solid card, medals on top (silver, gold, bronze), then the total and two delta tiles */
 .card.res{background:var(--paper-solid);backdrop-filter:none;-webkit-backdrop-filter:none;width:min(470px,100%);padding:30px 36px 26px;box-shadow:0 18px 60px rgba(20,18,14,.28);max-height:calc(100% - 16px);overflow-y:auto}
 .card.res h2{margin:6px 0 18px}
@@ -299,34 +328,19 @@ body.touch .choice{padding:9px 0 8px}
     </div>
   </section>
 
-  <section id="settings" class="overlay" hidden>
-    <div class="card wide" role="dialog" aria-labelledby="setTitle">
-      <div class="kicker">Settings</div>
-      <h2 id="setTitle">Settings</h2>
-      <div class="setgrid">
-        <div class="kicker">Sound</div><div class="choices" id="setSound"></div>
-        <div class="kicker">Music</div><div class="choices" id="setMusic"></div>
-        <div class="kicker">Hour</div><div class="choices" id="setTod"></div>
-        <div class="kicker">Weather</div><div class="choices" id="setWeather"></div>
-        <div class="kicker">Race</div><div class="choices" id="setRace"></div>
-        <div class="kicker">Ghost</div><div class="choices" id="setGhost"></div>
-      </div>
-      <div class="keys konly" aria-label="Controls">
-        <span><kbd>W A S D</kbd></span><span>Drive · arrows work too</span>
-        <span><kbd>Space</kbd></span><span>Handbrake</span>
-        <span><kbd>R</kbd></span><span>Restart the stage</span>
-        <span><kbd>T</kbd></span><span>Back on the road</span>
-        <span><kbd>G</kbd></span><span>Ghost on or off</span>
-        <span><kbd>P</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></span><span>Photo mode · mute · pause</span>
-      </div>
-      <div class="keys tonly" aria-label="Touch controls">
-        <span><kbd>Left thumb</kbd></span><span>Drag sideways to steer</span>
-        <span><kbd>Right thumb</kbd></span><span>Gas, brake, handbrake · slide between them</span>
-        <span><kbd>Top left</kbd></span><span>Reset, photo, pause</span>
-      </div>
-      <div class="cardbtns"><button class="primary" id="setClose">Done</button></div>
-    </div>
-  </section>
+  <div id="fps" class="mono" hidden></div>
+  <aside id="settings" hidden aria-labelledby="setTitle">
+    <header class="sethead">
+      <div><div class="kicker">Settings · <span id="setPreset"></span></div><h2 id="setTitle">Tuning</h2></div>
+      <button class="linkbtn" id="setClose">Close <span class="konly hint">O</span></button>
+    </header>
+    <nav class="settabs" id="setTabs" role="tablist"></nav>
+    <div class="setbody" id="setBody"></div>
+    <footer class="setfoot">
+      <button class="primary" id="setResume" hidden>Keep driving</button>
+      <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
+    </footer>
+  </aside>
 
   <section id="hud" class="screen" aria-live="polite">
     <div class="hud-tl"><div class="stage-name" id="hudStage"></div><div class="mline" id="hudMusic"></div><div class="hud-links"><button class="linkbtn tonly" id="tReset">Reset</button><button class="linkbtn tonly" id="tPause">Pause</button><button class="linkbtn tonly" id="tPhoto">Photo</button><button class="linkbtn" id="newStageBtn">New stage</button><button class="linkbtn konly" id="menuBtn">Menu</button></div></div>

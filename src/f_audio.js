@@ -7,15 +7,15 @@ const AU = {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
     const c = this.ctx = offline || new AC();
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
-    this.sfx = c.createGain(); this.sfx.gain.value = 0.8; this.sfx.connect(this.master);
-    this.amb = c.createGain(); this.amb.gain.value = 0.5; this.amb.connect(this.master);
+    this.sfx = c.createGain(); this.sfx.gain.value = TUNE.v.volSfx; this.sfx.connect(this.master);
+    this.amb = c.createGain(); this.amb.gain.value = TUNE.v.volAmb; this.amb.connect(this.master);
     // music runs through a ducking stage so the co-driver always cuts through
     this.duck = c.createGain(); this.duck.connect(this.master);
-    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? 0.28 : 0; this.mus.connect(this.duck);
-    this.voice = c.createGain(); this.voice.gain.value = 0.55;
+    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? TUNE.v.volMusic : 0; this.mus.connect(this.duck);
+    this.voice = c.createGain(); this.voice.gain.value = TUNE.v.volVoice;
     // intercom band: a touch of radio, still clear
     const vhp = c.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 220;
     const vlp = c.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 4600;
@@ -104,8 +104,14 @@ const AU = {
     this.wind = mk('lowpass', 500, 0.4); this.wind.g.connect(this.amb);
     this.rain = mk('highpass', 1400, 0.3); const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 7000; this.rain.g.disconnect(); this.rain.g.connect(rlp); rlp.connect(this.amb);
   },
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05); },
-  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? 0.28 : 0, this.ctx.currentTime, 0.4); },
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : TUNE.v.volMaster, this.ctx.currentTime, 0.05); },
+  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? TUNE.v.volMusic : 0, this.ctx.currentTime, 0.4); },
+  // settings sliders: push the bus levels live
+  applyMix() {
+    if (!this.ready) return; const t = this.ctx.currentTime, V = TUNE.v;
+    this.master.gain.setTargetAtTime(this.muted ? 0 : V.volMaster, t, 0.05); this.sfx.gain.setTargetAtTime(V.volSfx, t, 0.05);
+    this.amb.gain.setTargetAtTime(V.volAmb, t, 0.05); this.mus.gain.setTargetAtTime(this.musicOn ? V.volMusic : 0, t, 0.05); this.voice.gain.setTargetAtTime(V.volVoice, t, 0.05);
+  },
   env: { biome: 'sierra', tod: 0, weather: 'clear' },
   setEnv(e) { this.env = Object.assign({}, e); },
   /* per-frame update */
@@ -116,7 +122,7 @@ const AU = {
     const e = this.eng;
     e.o1.frequency.setTargetAtTime(f, t, k); e.o2.frequency.setTargetAtTime(f * 0.5, t, k); e.o3.frequency.setTargetAtTime(f * 2.01, t, k);
     e.lp.frequency.setTargetAtTime(300 + s.throttle * 1400 + s.rpm * 0.18, t, k);
-    const eg = s.active ? (0.026 + s.throttle * 0.04) * (s.shift ? 0.35 : 1) : 0; // engine sits under the co-driver
+    const eg = s.active ? (0.026 + s.throttle * 0.04) * (s.shift ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
     e.out.gain.setTargetAtTime(eg, t, 0.03);
     // surface crunch
     const loose = s.surface === 'gravel' || s.surface === 'snow' || s.surface === 'mud' || s.surface === 'off';
@@ -124,10 +130,10 @@ const AU = {
     let gg = 0, gf = 1600;
     if (loose) { gg = clamp(sp / 30, 0, 1) * 0.22 * (0.75 + Math.random() * 0.5) + clamp(s.slip, 0, 1) * 0.18; gf = s.surface === 'snow' ? 850 : s.surface === 'mud' ? 420 : s.surface === 'off' ? 1100 : 1700; }
     else gg = clamp(sp / 40, 0, 1) * 0.035;
-    this.gravel.g.gain.setTargetAtTime(gg, t, 0.05); this.gravel.fl.frequency.setTargetAtTime(gf * (0.9 + Math.random() * 0.2), t, 0.05);
+    this.gravel.g.gain.setTargetAtTime(gg * TUNE.v.volSurface, t, 0.05); this.gravel.fl.frequency.setTargetAtTime(gf * (0.9 + Math.random() * 0.2), t, 0.05);
     // squeal on hard surfaces
     const sq = !loose && s.grounded && s.active ? clamp((s.slip - 0.12) * 2.2, 0, 1) * clamp(sp / 8, 0, 1) : 0;
-    this.squeal.g.gain.setTargetAtTime(sq * 0.12, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025, t, 0.04);
+    this.squeal.g.gain.setTargetAtTime(sq * 0.12 * TUNE.v.volSurface, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025 * TUNE.v.volSurface, t, 0.04);
     this.sqOsc.o.frequency.setTargetAtTime(880 + s.slip * 300 + Math.sin(t * 23) * 25, t, 0.03);
     // ambience
     const en = this.env, windAmt = en.biome === 'taiga' ? 0.16 : 0.08;
@@ -215,7 +221,7 @@ const AU = {
      k 0..1 = how many people and how excited; pan -1..1 = which side of the road. */
   cheer(k, pan) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, dur = 1.3 + 1.2 * k;
-    const out = c.createGain(); out.gain.value = 0.5 + 0.5 * k;
+    const out = c.createGain(); out.gain.value = (0.5 + 0.5 * k) * TUNE.v.volCrowd;
     let tail = out; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); out.connect(p); tail = p; }
     tail.connect(this.amb); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out);
     const V = { a: [800, 1200], e: [500, 1900], o: [560, 900], i: [350, 2300] }, vow = 'aaeoi';
