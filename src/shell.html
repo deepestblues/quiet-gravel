@@ -106,6 +106,32 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .ptext{width:100%;box-sizing:border-box;min-height:90px;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:transparent;border:1px solid var(--hair);padding:8px;resize:vertical}
 .pline{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .pnote{font-size:12px;color:var(--ink-2);margin-top:8px;line-height:1.5}
+.carbtn{display:flex;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;font-size:17px;padding:4px 0}
+.carbtn small{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.carbtn .linkbtn{margin-left:8px}
+#carsel{position:absolute;inset:0;background:var(--paper-solid);pointer-events:auto;z-index:5;display:flex;flex-direction:column;box-sizing:border-box;padding:max(26px,env(safe-area-inset-top,0px)) var(--pad) max(18px,env(safe-area-inset-bottom,0px))}
+#carsel[hidden]{display:none!important}
+.cshead{display:flex;justify-content:space-between;align-items:flex-end}
+.cshead h2{font-weight:200;font-size:40px;margin:6px 0 0}
+.csgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr) minmax(260px,340px);gap:28px;margin-top:18px}
+.cslist{display:flex;flex-direction:column;overflow-y:auto}
+.csrow{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;text-align:left;padding:9px 0 8px;border-bottom:1px solid var(--hair);color:var(--ink-2)}
+.csrow .sw{grid-row:1/3}
+.csrow b{font-weight:300;font-size:16px}.csrow small{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.csrow[aria-selected="true"]{color:var(--ink);border-color:var(--ink)}.csrow:hover{color:var(--ink)}
+.csrow.cur b::after{content:" ·  in use";font-size:11px;color:var(--accent)}
+.csstage{position:relative;min-height:0}
+#csCv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.csname{position:absolute;left:0;bottom:0}
+.csname h3{font-weight:200;font-size:34px;margin:4px 0 2px}
+.csstats{display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.bar{display:grid;grid-template-columns:6.2em 1fr;gap:3px 12px;align-items:center;padding:4px 0}
+.bar .bl{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2)}
+.bar .bv{font-family:var(--f-mono);font-size:12px;text-align:right;grid-column:2}
+.bar .bt{grid-column:1/3;position:relative;height:6px;background:var(--hair)}
+.bar .bt i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);transition:width .35s ease}
+.bar .bt u{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--accent)}
+@media (max-width:860px){.csgrid{grid-template-columns:1fr;grid-template-rows:auto 220px auto}.cslist{flex-direction:row;overflow-x:auto}.csrow{min-width:150px;padding-right:12px}}
 #fps{position:absolute;top:max(8px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));font-size:12px;color:var(--ink);background:var(--paper);padding:2px 7px;z-index:7;pointer-events:none}
 /* results: a solid card, medals on top (silver, gold, bronze), then the total and two delta tiles */
 .card.res{background:var(--paper-solid);backdrop-filter:none;-webkit-backdrop-filter:none;width:min(470px,100%);padding:30px 36px 26px;box-shadow:0 18px 60px rgba(20,18,14,.28);max-height:calc(100% - 16px);overflow-y:auto}
@@ -321,7 +347,7 @@ body.touch .choice{padding:9px 0 8px}
           </div>
           <div class="medals" id="sdMedals"></div>
           <div class="best" id="titleBest"></div>
-          <div class="carpick"><div class="kicker">Car</div><div class="choices" id="carList"></div><div class="feel" id="carFeel"></div></div>
+          <div class="carpick"><div class="kicker">Car</div><button class="carbtn" id="carBtn"><span class="sw" id="carSw"></span><span id="carName"></span><small id="carRole"></small><span class="linkbtn">Garage <span class="konly hint">C</span></span></button><div class="feel" id="carFeel"></div></div>
           <div class="startrow"><button class="primary" id="startBtn">Start stage</button><span class="hint konly">Enter</span></div>
         </div>
       </div>
@@ -329,6 +355,19 @@ body.touch .choice{padding:9px 0 8px}
   </section>
 
   <div id="fps" class="mono" hidden></div>
+  <section id="carsel" hidden aria-labelledby="csTitle">
+    <header class="cshead"><div><div class="kicker">Garage</div><h2 id="csTitle">Choose a car</h2></div><button class="linkbtn" id="csBack">Back <span class="konly hint">Esc</span></button></header>
+    <div class="csgrid">
+      <div class="cslist" id="csList" role="listbox" aria-label="Cars"></div>
+      <div class="csstage"><canvas id="csCv"></canvas><div class="csname"><div class="kicker" id="csRole"></div><h3 id="csName"></h3><div class="hint" id="csHomage"></div></div></div>
+      <div class="csstats">
+        <div id="csBars"></div>
+        <p class="feel" id="csFeel"></p>
+        <p class="hint" id="csNote">Measured with your current settings. The tick on each bar is the Cuneo.</p>
+        <div class="startrow"><button class="primary" id="csPick">Drive this car</button><span class="hint konly">Enter · ↑ ↓</span></div>
+      </div>
+    </div>
+  </section>
   <aside id="settings" hidden aria-labelledby="setTitle">
     <header class="sethead">
       <div><div class="kicker">Settings · <span id="setPreset"></span></div><h2 id="setTitle">Tuning</h2></div>

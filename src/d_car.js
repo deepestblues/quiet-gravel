@@ -20,6 +20,8 @@ const DRIFT_V9 = { entrySpeed: 9, entrySlip: 0.32, angle: 0.36, angleIn: 0.2, an
   blendIn: 0.1, blendOut: 0.16, straighten: 6, exitAlpha: 12, reentryCool: 0.8 };
 const DRIFT_V11 = Object.assign({}, DRIFT_V9, { free: true, freeUp: 0.6, freeDown: 1.7, freeHb: 0.95, freeExit: 0.09, maxAngle: 0.95, latA0: 0.4, latAK: 1.5 });
 const HANDLING = {
+  // circuit car: no drift mode, and the momentum barely follows the nose; a slide just scrubs speed or spins
+  grip: { name: 'Grip', note: 'no drift assist: slides scrub speed', carry: { k: 0.5, base: 0.5, hb: 0.3, aMax: 0.2, scrub: 0.35 }, drift: null },
   carry: { name: 'Carry', note: 'version 7: momentum follows the nose', carry: { k: 3.2, base: 0.65, hb: 0.35, aMax: 0.95, scrub: 0.2 }, drift: null },
   // free: the handbrake breaks the rear loose and the angle never settles by itself. Steering into the slide grows the
   // angle at freeUp rad/s (times how far you steer), countersteer shrinks it at freeDown, the handbrake adds freeHb.
@@ -180,7 +182,7 @@ class Car {
       // aero downforce adds tyre load with speed squared, split like the static weight
       const DF = ((CARP.aero || 0) + TV.downforce) * speed * speed;
       const Nf = Math.max(Wt * CARP.b / Lwb - dN, Wt * 0.12) * lf + DF * CARP.b / Lwb, Nr = Math.max(Wt * CARP.a / Lwb + dN, Wt * 0.12) * lf + DF * CARP.a / Lwb;
-      const capF = mu * Nf, capR = mu * Nr;
+      const capF = mu * Nf * (CARP.gripF || 1), capR = mu * Nr * (CARP.gripR || 1);
       // pedals
       let thr = 0, brk = 0;
       if (env.autoBrake) { brk = 0.6; }

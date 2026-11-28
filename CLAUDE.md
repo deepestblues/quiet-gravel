@@ -26,7 +26,8 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
 | `d2_damage` | Crash deformation |
-| `d3_cars` | Car models and per-car physics |
+| `d3_cars` | The six rally cars: `stats` (hp, mass, grip, brake kN, gearing top speed, handling) derive the physics in `carPhysFromStats`; Physics settings multiply on top. Body meshes, incl. `buildF1` |
+| `g3_carlab` | `measureCar(key)`: 0–100, top speed, braking, cornering g and turn-in, measured with the real physics on a flat plane |
 | `e_render` | Renderer and tilt-shift post-processing |
 | `f_audio` | Engine and effect sounds |
 | `f2_music` | Music styles |
@@ -34,6 +35,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
+| `g6_carsel` | The garage (C on the title): turntable render, car list, stat bars from `measureCar` with a Cuneo tick |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
 ## Testing
@@ -41,10 +43,15 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 Prove changes before publishing.
 
 - `node tools/physics_test.js`: rally handling. Countersteer out of a 35° drift should take about 0.68 s on the drift preset.
+- `node tools/cuneo_identity.js`: the Cuneo must drive exactly as in version 29 (the user's reference car; never change its handling).
+- `node tools/car_lab.js`: measured numbers per car.
+- `tools/autodrive.js`: paste/eval into the page, then `autoDrive({ stage, car })` drives a stage with the real physics, synchronously. `balanceTable(stages, cars)` compares cars. Use it for balance, medal times and benchmarks.
 - `tools/jump_trial.js`: paste into the page, then run `trial(lipIdx, speedMs)`. It fires a test car at a jump or canyon and reports landing impacts. A landing impact above 9.5 is a crash. Keep landings under about 8 from 90 to 160 km/h.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 
 ## Rules learned the hard way
+
+- **Cuneo is the baseline and stays exactly as it is.** Balance other cars against it with `balanceTable` (all within about ±3% on rally stages; the Vortex F1 is a circuit car and is slow on gravel by design).
 
 - **No magic numbers:** a new tunable goes into `TUNE_DEFS` with its current value as `def`, and the code reads `TUNE.v.<id>`. Defaults must reproduce the shipped feel; `node tools/physics_test.js` output should not change when only plumbing changes.
 - **Shared presets** need the page published with `capabilities: {db: {}, user: {}, downloads: {}}`. A friend on another account needs Editor access (an outside Viewer can only read).
