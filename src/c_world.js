@@ -21,7 +21,7 @@ function buildWorld(st, weather) {
   attachWorldMethods(W, st);
   const _q = [];
   /* ---------- terrain grid ---------- */
-  const CS = 6, PAD = 118;
+  const CS = 6, PAD = st.P && st.P.path ? 190 : 118; // drawn maps need ground under whole city blocks and infields
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
   minX = Math.floor((minX - PAD) / CS) * CS; minZ = Math.floor((minZ - PAD) / CS) * CS;
@@ -48,7 +48,8 @@ function buildWorld(st, weather) {
     const d = Math.sqrt(Dd[id]); if (d > PAD) continue;
     Dd[id] = d;
     const a = id % VW, b = (id / VW) | 0, vx = minX + a * CS, vz = minZ + b * CS, i = Ii[id];
-    const far = st.base(vx, vz) + relief * 0.35 * fbm(vx / 70, vz / 70, sd, 3) * smoothstep(8, 50, d);
+    // a drawn map (P.path) has no random hills: the land follows the road's own heights, gently rolling
+    const far = st.P && st.P.path ? st.YB[i] - 0.05 + relief * 0.25 * fbm(vx / 60, vz / 60, sd, 2) * smoothstep(20, 60, d) : st.base(vx, vz) + relief * 0.35 * fbm(vx / 70, vz / 70, sd, 3) * smoothstep(8, 50, d);
     const w = smoothstep(half + 2.5, half + 18, d);
     const ry = st.YB[i] - 0.03; // the ground meets the road at road level: no raised strip
     let hgt = lerp(ry, far, w);
@@ -152,6 +153,23 @@ function buildWorld(st, weather) {
     return terrainAt(x, z);
   };
 
+  // a drawn map takes its land heights from the nearest stretch of road, which steps where the nearest stretch changes:
+  // smooth the open ground (never the strip beside the road) so infields and hillsides roll instead
+  if (st.P && st.P.path) {
+    // fill the ground left out far from any road (the middle of a circuit's infield) with the mean road height
+    let ym = 0; for (let i = 0; i < N; i++) ym += st.YB[i]; ym /= N;
+    for (let id = 0; id < NV; id++) if (Hh[id] !== Hh[id]) { Hh[id] = ym - 0.3; Dd[id] = PAD + 50; }
+    const tmp = new Float32Array(NV);
+    for (let pass = 0; pass < 14; pass++) {
+      for (let id = 0; id < NV; id++) {
+        const h0 = Hh[id]; tmp[id] = h0; if (h0 !== h0 || Dd[id] < half + 9) continue;
+        const a = id % VW; let s = 0, n = 0;
+        for (const o of [-1, 1, -VW, VW]) { const q = id + o; if (q < 0 || q >= NV || (o === -1 && a === 0) || (o === 1 && a === nx)) continue; const v = Hh[q]; if (v === v) { s += v; n++; } }
+        if (n) tmp[id] = lerp(h0, s / n, smoothstep(half + 9, half + 24, Dd[id]));
+      }
+      Hh.set(tmp);
+    }
+  }
   /* ---------- chunked batches ---------- */
   const CH = 72, chunks = new Map(), gchunks = new Map();
   const getB = (x, z, glow) => {
@@ -451,8 +469,8 @@ function buildWorld(st, weather) {
     const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
     ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = h; ln.receiveShadow = true; W.group.add(ln);
   };
-  gate(st.startIdx, 'START');
-  gate(st.finishIdx, 'FINISH');
+  if (st.loop) gate(st.startIdx, 'START · FINISH');
+  else { gate(st.startIdx, 'START'); gate(st.finishIdx, 'FINISH'); }
   crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
   crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10);
   crowd(st.finishIdx + 6, 1, half + 4, half + 9, 7, 12);
@@ -462,7 +480,7 @@ function buildWorld(st, weather) {
   for (const n of st.notes) {
     if (n.kind === 'corner') {
       const inside = n.dir === 'L' ? 1 : -1;
-      if ((n.sev <= 4 || n.hairpin) && R.chance(0.5)) {
+      if ((n.sev <= 4 || n.hairpin) && R.chance(0.5) && !st.P.landmarks) {
         // inside apex marker: rock (solid, "don't cut") or hay bales (knockable)
         if (R.chance(0.55)) {
           const [x, z] = st.posAt(n.apex, inside, half + 1.9);
@@ -471,7 +489,7 @@ function buildWorld(st, weather) {
           for (let k = -2; k <= 2; k++) { const [x, z] = st.posAt(n.apex + k * 1.6, inside, half + 1.4); if (roadOK(x, z, 0.7)) addKnock('hay', x, z, H[clamp(n.apex, 0, N - 1)]); }
         }
       }
-      if (n.hairpin) for (let k = -3; k <= 3; k += 2) { const [x, z] = st.posAt(n.apex + k * 2, inside, half + 0.5); if (roadOK(x, z, 0.4)) addKnock('cone', x, z, 0); }
+      if (n.hairpin && !st.P.landmarks) for (let k = -3; k <= 3; k += 2) { const [x, z] = st.posAt(n.apex + k * 2, inside, half + 0.5); if (roadOK(x, z, 0.4)) addKnock('cone', x, z, 0); }
       if ((n.sev <= 3 || n.hairpin) && R.chance(0.65)) crowd(n.apex, -inside, half + 7, half + 12, R.int(5, 9), 14);
       else if (n.sev <= 4 && R.chance(0.25)) crowd(n.apex, inside, half + 6, half + 10, R.int(3, 6), 10);
     } else if (n.kind === 'jump' && n.canyon) {
@@ -509,7 +527,7 @@ function buildWorld(st, weather) {
   }
 
   /* ---------- zones ---------- */
-  for (const side of (st.P && st.P.city ? [] : [1, -1])) {
+  for (const side of (st.P && (st.P.city || st.P.landmarks) ? [] : [1, -1])) {
     for (const zn of st.zones[side]) {
       const a = Math.max(zn.a, 4), b = Math.min(zn.b, N - 2);
       if (b <= a) continue;
@@ -600,7 +618,7 @@ function buildWorld(st, weather) {
   }
 
   /* ---------- ground cover: patchy small things so open ground reads as land ---------- */
-  for (const side of (st.P && st.P.city ? [] : [1, -1])) {
+  for (const side of (st.P && (st.P.city || st.P.landmarks) ? [] : [1, -1])) {
     for (let n = 0; n < N * 2.6; n++) {
       const i = R.range(4, N - 4), d = half + R.range(2.5, 58);
       const [x, z] = st.posAt(i, side, d);
@@ -773,6 +791,9 @@ function buildWorld(st, weather) {
   }
   // extra crowds for spectator stages
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
+
+  // drawn maps: their own buildings and track furniture (c2_landmarks.js)
+  if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks]({ W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock });
 
   /* ---------- emit merged meshes ---------- */
   for (const b of chunks.values()) {

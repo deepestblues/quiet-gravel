@@ -27,7 +27,7 @@ function rivalsClear() {
 }
 function rivalsBuild() {
   rivalsClear();
-  if (G.opts.race !== 'rivals' || !G.st) return;
+  if (G.opts.race !== 'rivals' || !G.st || G.st.loop) return; // rivals race point to point only
   const mine = CARS[G.carKey].colors.body.toLowerCase(), models = RIVAL_MODELS;
   const looks = RIVAL_LOOKS.filter(l => l.body.toLowerCase() !== mine).slice(0, 5);
   looks.forEach((L, k) => {

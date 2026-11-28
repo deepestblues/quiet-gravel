@@ -128,6 +128,7 @@ function resetRun() {
   if (RIV.list.length) rivalsReset();
   placeCarAt(G.st.startIdx - 3);
   if (G.opts.race === 'rivals') placePlayerOnGrid();
+  G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
   G.runTime = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
@@ -297,7 +298,7 @@ function dropCard(c) { const i = G.cards.indexOf(c); if (i >= 0) G.cards.splice(
 function clearCards() { G.cards.forEach(c => c.el.remove()); G.cards = []; $('notes').innerHTML = ''; }
 function updateNotes() {
   const c = G.car, st = G.st; if (!c.prog) return;
-  const s = Math.max(c.prog.s, G.progIdx * DS - 4), sp = c.speed();
+  const s = st.loop ? (G.progIdx - Math.max(0, G.lap) * (st.N - 1)) * DS - 4 : Math.max(c.prog.s, G.progIdx * DS - 4), sp = c.speed();
   const lead = clamp(sp * 2.6 + 38, 48, 140);
   while (G.noteIdx < st.notes.length && st.notes[G.noteIdx].s <= s + lead) { callNote(st.notes[G.noteIdx]); G.noteIdx++; }
   for (const cd of G.cards.slice()) if (s > cd.n.s + cd.n.len + 4 || G.time - cd.t > 14) dropCard(cd);
@@ -310,19 +311,25 @@ function popup(t) { const el = document.createElement('div'); el.className = 'po
 const ORD = ['R', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 function updateHud(dt) {
   const c = G.car, st = G.st;
-  $('hudTime').textContent = fmtTime(G.runTime);
-  const ps = penTotal(); $('hudPen').textContent = ps ? `+${ps} s penalty` : '';
+  if (st.loop) {
+    $('hudTime').textContent = fmtTime(G.runTime - G.lapStart);
+    $('hudPen').textContent = `Lap ${G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`;
+  } else {
+    $('hudTime').textContent = fmtTime(G.runTime);
+    const ps = penTotal(); $('hudPen').textContent = ps ? `+${ps} s penalty` : '';
+  }
   $('hudSpeed').textContent = String(Math.round(c.speed() * 3.6));
   const surfName = c.surface === 'off' ? 'off road' : c.surface;
   $('hudGear').textContent = `${c.reverse ? 'R' : ORD[c.gear]} · ${surfName}${G.opts.weather === 'rain' && c.surface !== 'off' ? ', wet' : ''}`;
-  const span = st.finishIdx - st.startIdx, pr = clamp((G.progIdx - st.startIdx) / span, 0, 1);
+  const span = st.loop ? st.N - 1 : st.finishIdx - st.startIdx, pr = clamp((G.progIdx - st.startIdx - (st.loop ? G.lap * span : 0)) / span, 0, 1);
   $('hudProg').style.width = (pr * 100).toFixed(1) + '%';
-  $('hudDist').textContent = `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`;
+  $('hudDist').textContent = st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`;
   if (G.msgT > 0) { G.msgT -= dt; if (G.msgT <= 0) showMsg(''); }
   if (RIV.list.length) { const sd = rivalsStandings(); $('hudPos').textContent = `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`; } else $('hudPos').textContent = '';
 }
 function updateTitleBest() {
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null);
+  if (G.st && G.st.loop) { $('titleBest').textContent = b ? `Best lap ${fmtTime(b)} · last lap ${fmtTime(l)}` : 'No lap yet on this circuit'; return; }
   $('titleBest').textContent = b ? `Best ${fmtTime(b)} · last ${fmtTime(l)}${store.get(ghostKey(), null) ? ' · ghost saved' : ''}` : 'No time yet on this stage';
 }
 
@@ -330,6 +337,7 @@ function updateTitleBest() {
 function buildCheckpoints() {
   if (G.cpGroup) { GFX.scene.remove(G.cpGroup); G.cpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const st = G.st, a = st.startIdx, b = st.finishIdx;
+  if (st.loop) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead
   G.cps = [0.25, 0.5, 0.75].map(f => Math.round(a + (b - a) * f));
   const g = G.cpGroup = new THREE.Group();
   const mPole = G.cpPoleMat || (G.cpPoleMat = new THREE.MeshStandardMaterial({ color: '#3b3a37', flatShading: true, roughness: 0.8 }));
@@ -641,14 +649,15 @@ function physicsStep() {
     if (live) {
       G.runTime += DT;
       const p = c.prog;
-      if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
+      if (st.loop) lapStep(p);
+      else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
         if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
       }
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
       gatesCheck(); cliffCheck(); canyonCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
-      if (G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
+      if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
       const lat = p ? Math.abs(p.lat) : 99;
       if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) { resetToRoad(); showMsg('Back to the road', 1.8); } }
@@ -659,8 +668,32 @@ function physicsStep() {
   G.stepN++;
   if (G.stepN % 2 === 0) record();
 }
+/* ---------- circuit laps: progress runs on past the end of the loop (G.progIdx counts whole laps of N-1 samples) ---------- */
+function lapStep(p) {
+  const st = G.st, N1 = st.N - 1;
+  if (p && Math.abs(p.lat) < st.half + 8) {
+    let u = p.i + Math.floor(G.progIdx / N1) * N1;
+    if (u < G.progIdx - N1 / 2) u += N1; else if (u > G.progIdx + N1 / 2) u -= N1;
+    if (u >= G.progIdx - 30) {
+      if (u - G.progIdx > 14 && G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); }
+      G.progIdx = Math.max(G.progIdx, u);
+    }
+  }
+  if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
+}
+function lapDone() {
+  const t = G.runTime - G.lapStart, first = G.lap === 0;
+  G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
+  G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
+  if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
+    G.bestLap = t; store.set(bestKey(), t);
+    popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
+  } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
+  G.lapValid = true;
+}
 function resetToRoad() {
   if (G.state !== 'run') return;
+  if (G.st.loop) { const h = G.car.hint >= 0 ? G.car.hint : G.st.startIdx; placeCarAt(clamp(h, 3, G.st.N - 4)); G.stuckT = 0; G.offT = 0; showMsg(''); G.rec = newRec(); return; }
   const idx = clamp(G.car.hint >= 0 ? G.car.hint : G.progIdx, Math.max(G.st.startIdx - 3, G.progIdx - 10), G.st.N - 5);
   placeCarAt(Math.min(idx, G.progIdx + 2));
   G.stuckT = 0; G.offT = 0; showMsg(''); G.rec = newRec();
@@ -961,6 +994,8 @@ function medalSVG(key) {
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   const tab = G.sel.tab;
+  const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
+  $('tKicker').textContent = `A slow rally · ${nw} stages`;
   $('tabRally').setAttribute('aria-selected', 'true');
   // stage list
   const box = $('stageList'); box.innerHTML = '';
@@ -978,7 +1013,7 @@ function renderTitle() {
   });
   // detail
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
-  $('sdMeta').textContent = `${def ? 'Rally · ' : ''}${B.name} · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
+  $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = 'Start stage';
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;

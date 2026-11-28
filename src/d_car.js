@@ -219,6 +219,7 @@ class Car {
       const bk = clamp(vf / 0.6, -1, 1);
       const Fb = (CARP.brakeF || 15500) * TV.brakeMul * brk;
       let FbF = Math.min(Fb * TV.brakeBias, capF * 0.85) * bk, FbR = Math.min(Fb * (1 - TV.brakeBias), capR * 0.35) * bk;
+      if (CARP.tc) FdR = Math.min(FdR, capR * CARP.tc); // traction control (only cars that have it)
       if (this.hb) { FdR = 0; FbR = capR * 0.98 * bk; }
       let FxF = clamp(FdF - FbF, -capF, capF), FxR = clamp(FdR - FbR, -capR, capR);
       if (Math.abs(FdR) > capR * 0.96 || Math.abs(FdF) > capF * 0.96) this.spin = true;

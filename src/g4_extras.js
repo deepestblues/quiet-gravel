@@ -9,7 +9,7 @@ const GHOST_HZ = 20, GH_F = 6;
 function ghostKey() { return 'qg:ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
 function ghostRecStep() {
-  if (!G.ghostRec) return;
+  if (!G.ghostRec || G.st.loop) return;
   G.ghostRecT += DT;
   if (G.ghostRecT * GHOST_HZ < G.ghostRec.length / GH_F) return;
   const c = G.car; G.ghostRec.push(c.x, c.y, c.z, c.yaw, c.gRoll + c.visRoll, c.gPitch + c.visPitch);
@@ -27,6 +27,7 @@ function ghostSave(carKey) {
 }
 function ghostLoad() {
   ghostClear();
+  if (G.st && G.st.loop) return; // no ghost on a circuit: laps loop
   const g = store.get(ghostKey(), null); if (!g || !CARS[g.car]) return;
   try {
     const bin = atob(g.d), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
