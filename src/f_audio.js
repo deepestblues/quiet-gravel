@@ -102,6 +102,12 @@ const AU = {
     this.squeal = mk('bandpass', 1500, 9); this.squeal.g.connect(this.sfx);
     const so = c.createOscillator(); so.type = 'triangle'; so.frequency.value = 980; const sg = c.createGain(); sg.gain.value = 0; so.connect(sg); sg.connect(this.sfx); so.start(); this.sqOsc = { o: so, g: sg };
     this.wind = mk('lowpass', 500, 0.4); this.wind.g.connect(this.amb);
+    // crowd bed: a murmur that swells into a roar. Two vowel-ish noise bands, a low rumble, and a wobble so it breathes
+    this.crowdA = mk('bandpass', 720, 1.4); this.crowdB = mk('bandpass', 1650, 1.8); this.crowdL = mk('lowpass', 320, 0.5);
+    this.crowdOut = c.createGain(); this.crowdOut.gain.value = 0;
+    for (const b of [this.crowdA, this.crowdB, this.crowdL]) { b.g.gain.value = b === this.crowdL ? 0.6 : 1; b.g.connect(this.crowdOut); }
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.37; lg.gain.value = 260; lfo.connect(lg); lg.connect(this.crowdA.fl.frequency); lfo.start();
+    this.crowdOut.connect(this.amb); this.crowdLvl = 0;
     this.rain = mk('highpass', 1400, 0.3); const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 7000; this.rain.g.disconnect(); this.rain.g.connect(rlp); rlp.connect(this.amb);
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : TUNE.v.volMaster, this.ctx.currentTime, 0.05); },
@@ -221,7 +227,7 @@ const AU = {
      k 0..1 = how many people and how excited; pan -1..1 = which side of the road. */
   cheer(k, pan) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, dur = 1.3 + 1.2 * k;
-    const out = c.createGain(); out.gain.value = (0.5 + 0.5 * k) * TUNE.v.volCrowd;
+    const out = c.createGain(); out.gain.value = (0.7 + 0.9 * k) * TUNE.v.volCrowd;
     let tail = out; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); out.connect(p); tail = p; }
     tail.connect(this.amb); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out);
     const V = { a: [800, 1200], e: [500, 1900], o: [560, 900], i: [350, 2300] }, vow = 'aaeoi';
@@ -246,6 +252,14 @@ const AU = {
       const tt = t + 0.15 + Math.random() * 0.4, w = c.createOscillator(); w.frequency.setValueAtTime(2100, tt); w.frequency.linearRampToValueAtTime(3100, tt + 0.18); w.frequency.linearRampToValueAtTime(2500, tt + 0.5);
       const wg = c.createGain(); this.env1(wg, tt, 0.02, 0.025, 0.5); w.connect(wg); wg.connect(lp); w.start(tt); w.stop(tt + 0.6);
     }
+  },
+  // the crowd bed level, 0..1 (how many people are close and how excited they are); called every frame
+  crowdLevel(k, pan) {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    k = clamp(k, 0, 1); this.crowdLvl = k;
+    this.crowdOut.gain.setTargetAtTime(k * k * 0.55 * TUNE.v.volCrowd, t, k > this.crowdLvlPrev ? 0.12 : 0.45);
+    this.crowdA.fl.frequency.setTargetAtTime(640 + k * 420, t, 0.3); this.crowdB.fl.frequency.setTargetAtTime(1500 + k * 700, t, 0.3);
+    this.crowdLvlPrev = k;
   },
   bump(strength) { if (!this.ready) return; this.thump(strength * 0.6); },
   knock(kind) {
