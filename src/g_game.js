@@ -11,7 +11,7 @@ const G = {
 };
 window.__QG = G; // exposed for testing
 // menu selections (persisted): stage, a car per mode, setting overrides
-G.sel = { stageId: STAGES[0].id, cars: { rally: 'vierling', offroad: 'warden' }, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
+G.sel = { stageId: STAGES[0].id, cars: { rally: 'vierling' }, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
 const saveSel = () => store.set('qg:sel', G.sel);
 
 const REC_F = 12, REC_N = 60 * 7;
@@ -41,9 +41,6 @@ try { if (window.claude && window.claude.use) window.claude.use('downloads').the
 function stageDef() { return G.sel.stageId === 'random' ? null : STAGE_BY_ID[G.sel.stageId]; }
 // build the selected stage (a catalogue stage, or a random one from seed)
 function newStage(seed) {
-  const td = trailDef(G.sel.stageId);
-  if (td) { trailLoad(td); return; }
-  if (T.on) trailUnload();
   const def = stageDef();
   if (def) { G.opts.biome = def.biome; seed = def.seed; } else G.opts.biome = G.sel.randBiome;
   G.opts.mode = def ? def.mode : 'rally';
@@ -90,7 +87,6 @@ function setCar(key, quiet) {
   if (!quiet) { applyEnv(); rivalsBuild(); resetRun(); }
 }
 function applyEnv(tod = G.opts.tod) {
-  if (G.mode === 'trail') { trailApplyEnv(tod); return; }
   G.todCur = tod;
   const B = G.st.biome, wet = G.opts.weather !== 'clear';
   applyLighting(B, tod, G.opts.weather);
@@ -126,7 +122,6 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
-  if (G.mode === 'trail') { trailReset(); return; }
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -156,7 +151,6 @@ function setState(s) {
   document.body.classList.toggle('playing', drive || ['replay', 'paused'].includes(s));
 }
 function startCountdown() {
-  if (G.mode === 'trail') { trailStart(); return; }
   resetRun();
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
   $('gl').focus();
@@ -169,7 +163,7 @@ const EV = {
   land(imp, air) {
     if (imp > 2.2) AU.thump(imp);
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
-    if (imp > (G.opts.mode === 'offroad' ? 14 : 9.5) && G.state === 'run') crash(imp); // 4x4s take a harder landing
+    if (imp > 9.5 && G.state === 'run') crash(imp);
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
@@ -328,7 +322,6 @@ function updateHud(dt) {
   if (RIV.list.length) { const sd = rivalsStandings(); $('hudPos').textContent = `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`; } else $('hudPos').textContent = '';
 }
 function updateTitleBest() {
-  if (G.mode === 'trail' && T.def) { const n = store.get('qg:flags:' + T.def.id, []).length, b = store.get('qg:flagsbest:' + T.def.id, null); $('titleBest').textContent = `${n} of ${T.def.flags.length} flags found${b ? ` · all six in one drive: ${fmtTime(b)}` : ''}`; return; }
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null);
   $('titleBest').textContent = b ? `Best ${fmtTime(b)} · last ${fmtTime(l)}${store.get(ghostKey(), null) ? ' · ghost saved' : ''}` : 'No time yet on this stage';
 }
@@ -696,7 +689,6 @@ function loop(now) {
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
   if (G.touchUI && G.lastH > G.lastW * 1.05 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); }
-  if (G.mode === 'trail') { trailFrame(dt); return; }
   const s = G.state;
   let pose;
   if (['run', 'countdown', 'crash', 'finish'].includes(s)) {
@@ -797,7 +789,6 @@ window.addEventListener('keydown', (e) => {
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
   if (!$('settings').hidden) { if (e.code === 'Escape' || e.code === 'Enter') { closeSettings(); e.preventDefault(); } return; }
-  if (!inField && trailKey(e)) { e.preventDefault(); return; }
   if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
   if (e.code === 'KeyR' && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
@@ -965,25 +956,24 @@ function medalSVG(key) {
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   const tab = G.sel.tab;
-  $('tabRally').setAttribute('aria-selected', String(tab === 'rally')); $('tabOff').setAttribute('aria-selected', String(tab === 'offroad'));
+  $('tabRally').setAttribute('aria-selected', 'true');
   // stage list
   const box = $('stageList'); box.innerHTML = '';
-  const rows = tab === 'offroad' ? TRAIL_MAPS : STAGES.filter(d => d.mode === tab).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
+  const rows = STAGES.filter(d => d.mode === 'rally').concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
-    const isTrail = !!TRAIL_BY_ID[d.id], best = d.id === 'random' || isTrail ? null : store.get('qg:best:' + d.id, null), md = medalFor(best, MEDALS[d.id]);
+    const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = medalFor(best, MEDALS[d.id]);
     const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : String(n + 1).padStart(2, '0');
     const nm = document.createElement('span'); nm.textContent = d.name;
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
-    const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = isTrail ? `${store.get('qg:flags:' + d.id, []).length} / ${d.flags.length} flags` : best ? fmtShort(best) : '';
+    const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
     b.append(nn, nm, dot, bt);
     b.onclick = () => { if (G.sel.stageId === d.id) return; G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); };
     box.appendChild(b);
   });
   // detail
-  if (G.mode === 'trail' && T.def) { renderTrailDetail(T.def); return; }
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
-  $('sdMeta').textContent = `${def ? (def.mode === 'offroad' ? 'Off-road · ' : 'Rally · ') : ''}${B.name} · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
+  $('sdMeta').textContent = `${def ? 'Rally · ' : ''}${B.name} · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = 'Start stage';
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
@@ -995,16 +985,6 @@ function renderTitle() {
   const mode = G.opts.mode;
   choiceGroup('carList', CARS_BY_MODE[mode].map(k => ({ v: k, label: CARS[k].name, sub: CARS[k].homage, sw: [CARS[k].colors.body, CARS[k].colors.stripe] })), G.carKey, (v) => { G.sel.cars[mode] = v; saveSel(); setCar(v); renderTitle(); });
   const ck = CARS[G.carKey]; $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
-}
-function renderTrailDetail(td) {
-  const B = BIOMES[td.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
-  $('sdMeta').textContent = `Off-road · open map · ${hour.toLowerCase()} · ${wx}`;
-  $('sdName').textContent = td.name; $('sdBlurb').textContent = td.blurb; $('sdRandom').hidden = true; $('startBtn').textContent = 'Start driving';
-  const found = new Set(store.get('qg:flags:' + td.id, [])), mb = $('sdMedals'); mb.innerHTML = '';
-  td.flags.forEach((n, i) => { const sp = document.createElement('span'); if (found.has(i)) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (found.has(i) ? ' gold' : ''); d.style.borderColor = '#c9a24f'; sp.title = n; sp.append(d); mb.append(sp); });
-  updateTitleBest();
-  choiceGroup('carList', CARS_BY_MODE.offroad.map(k => ({ v: k, label: CARS[k].name, sub: CARS[k].homage, sw: [CARS[k].colors.body, CARS[k].colors.stripe] })), G.carKey, (v) => { G.sel.cars.offroad = v; saveSel(); trailSetTruck(v); trailReset(); renderTitle(); });
-  $('carFeel').textContent = { warden: 'Heavy and steady. Climbs on torque, wades deep.', ridgeback: 'Long and torquey. The most stable on side slopes.', ranger: 'Light and short. Quick to turn, quick to tip.' }[G.carKey] || '';
 }
 function renderSettings() {
   choiceGroup('setSound', [{ v: false, label: 'On' }, { v: true, label: 'Off' }], AU.muted, (v) => { if (v !== AU.muted) toggleMute(); renderSettings(); });
@@ -1022,7 +1002,6 @@ function wireUI() {
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   $('tabRally').onclick = () => { G.sel.tab = 'rally'; saveSel(); renderTitle(); };
-  $('tabOff').onclick = () => { G.sel.tab = 'offroad'; saveSel(); renderTitle(); };
   $('setBtn').onclick = openSettings; $('pSet').onclick = openSettings; $('setClose').onclick = closeSettings;
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
@@ -1034,8 +1013,7 @@ function wireUI() {
   $('pRestart').onclick = () => startCountdown();
   $('pMenu').onclick = () => toTitle();
   $('pSnd').onclick = () => toggleMute();
-  $('tReset').onclick = () => { if (G.mode === 'trail') trailKey({ code: 'KeyT' }); else resetToRoad(); };
-  $('tWinch').onclick = () => trailKey({ code: 'KeyE' });
+  $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
   $('tPhoto').onclick = () => enterPhoto();
   $('pfBlur').oninput = (e) => { GFX.post.strength = +e.target.value; $('pfBlurV').textContent = GFX.post.strength.toFixed(2); };
@@ -1054,8 +1032,8 @@ async function boot() {
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set) }); }
-  if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId] && !TRAIL_BY_ID[G.sel.stageId]) G.sel.stageId = G.sel.tab === 'offroad' ? TRAIL_MAPS[0].id : STAGES[0].id;
-  if (!CARS[G.sel.cars.offroad]) G.sel.cars.offroad = 'warden';
+  if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
+  G.sel.tab = 'rally'; delete G.sel.cars.offroad;
   if (!BIOMES[G.sel.randBiome]) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
   G.musicMode = store.get('qg:musicMode', AU.musicOn ? 'rotate' : 'off'); if (!MUSIC_MODES.includes(G.musicMode)) G.musicMode = 'rotate'; AU.musicOn = G.musicMode !== 'off';

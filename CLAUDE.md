@@ -32,7 +32,6 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `g0_stages` | The 15 rally `STAGES` (seed, biome, `gen` params) and `MEDALS` |
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
-| `t_truck`, `t_trail`, `t_mode` | Off-road "trail" mode: rigid-body truck, 3 open maps with flags |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
 ## Testing
@@ -40,11 +39,6 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 Prove changes before publishing.
 
 - `node tools/physics_test.js`: rally handling. Countersteer out of a 35° drift should take about 0.68 s on the drift preset.
-- `node tools/truck_test.js`: trail truck.
-  - top speed about 27 km/h
-  - climbs 30°, stalls at 38°
-  - a 0.75 m ledge is a wall
-  - rolls over at about 42°
 - `tools/jump_trial.js`: paste into the page, then run `trial(lipIdx, speedMs)`. It fires a test car at a jump or canyon and reports landing impacts. A landing impact above 9.5 is a crash. Keep landings under about 8 from 90 to 160 km/h.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 

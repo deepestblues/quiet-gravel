@@ -1,5 +1,5 @@
 /* ============================================================
-   The rally stage catalogue: 15 stages (off-road is the separate trail mode), each a fixed seed plus parameters,
+   The rally stage catalogue: 15 stages, each a fixed seed plus parameters,
    a signature hour and weather, and medal times (seconds, set from test runs).
    tod: 0 day, 1 golden hour, 2 night. weather: clear | rain | snow.
    ============================================================ */
