@@ -428,12 +428,13 @@ function buildWorld(st, weather) {
     if (!roadOK(x, z, 2.2) || !occFree(x, z, 0.6)) return false;
     const p = st.project(x, z);
     const face = p ? Math.atan2(st.X[p.i] - x, st.Z[p.i] - z) : 0;
-    W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 });
+    W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 });
     occAdd(x, z, 0.7); W.stats.spect++;
     return true;
   };
+  const CROWD_K = 2.5 * (typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1); // denser crowds than version 29, times the setting
   const crowd = (i, side, dMin, dMax, count, spread) => {
-    let placed = 0;
+    let placed = 0; count = Math.round(count * CROWD_K); spread *= 1 + 0.25 * Math.max(0, CROWD_K - 1); dMax += Math.min(6, 1.2 * Math.max(0, CROWD_K - 1));
     for (let n = 0; n < count * 3 && placed < count; n++) {
       const ii = i + R.range(-spread, spread) / DS, d = R.range(dMin, dMax);
       const [x, z] = st.posAt(ii, side, d);
@@ -874,29 +875,31 @@ function buildWorld(st, weather) {
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(1.15, 1.15, 1.15), _se = new THREE.Euler();
 function worldSpectUpdate(W, dt, car, t, force) {
   if (!W.spBody) return;
-  let dirty = force;
+  let dirty = force; const moved = W._moved || (W._moved = []); moved.length = 0;
   const spd = Math.hypot(car.vx, car.vz);
   const vhx = spd > 0.1 ? car.vx / spd : 0, vhz = spd > 0.1 ? car.vz / spd : 0;
   for (let i = 0; i < W.spect.length; i++) {
     const s = W.spect[i];
     const dx = s.x - car.x, dz = s.z - car.z, dist = Math.hypot(dx, dz);
     if (dist > 90 && s.state === 0 && !force) continue;
-    const prevX = s.x, prevZ = s.z, prevY = s.hop;
+    const prevX = s.x, prevZ = s.z, prevY = s.hop, prevYaw = s.yaw;
     if (s.state === 0) {
       // threat: is the car heading at me?
       if (spd > 4 && dist < 45) {
         const along = dx * vhx + dz * vhz, perp = dx * vhz - dz * vhx;
         if (along > -2 && along < spd * 1.7 + 6 && Math.abs(perp) < 6.5) {
           s.state = 1; s.t = 1.3 + Math.random() * 0.6;
-          const sg = Math.abs(perp) < 0.3 ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(perp);
-          let fx = vhz * sg, fz = -vhx * sg; // perpendicular, away from the line
-          fx = fx * 0.85 + (dx / (dist || 1)) * 0.15; fz = fz * 0.85 + (dz / (dist || 1)) * 0.15;
+          // run outward, away from the road (never across it), with a little of "away from the car"
+          const hh = W.st.H[s.i] || 0, ox = Math.cos(hh) * s.side, oz = -Math.sin(hh) * s.side;
+          let fx = ox * 0.8 + (dx / (dist || 1)) * 0.2, fz = oz * 0.8 + (dz / (dist || 1)) * 0.2;
           const l = Math.hypot(fx, fz) || 1; s.vx = fx / l * 6.8; s.vz = fz / l * 6.8;
           s.yaw = Math.atan2(s.vx, s.vz);
         }
       }
-      s.cheer = damp(s.cheer, dist < 34 && spd > 6 ? 1 : 0, 4, dt);
-      s.hop = s.cheer * Math.abs(Math.sin(t * 9 + s.ph)) * 0.22;
+      // cheering: close and fast, and much more when the crowd is worked up (a jump coming, the car in the air)
+      const ex = W.excite || 0;
+      s.cheer = damp(s.cheer, (dist < 34 && spd > 6) || (dist < 70 && ex > 0.35) ? 1 : 0, 4, dt);
+      s.hop = s.cheer * Math.abs(Math.sin(t * (9 + ex * 5) + s.ph)) * (0.22 + ex * 0.4);
       if (s.cheer > 0.02) dirty = true;
     } else if (s.state === 1) {
       s.x += s.vx * dt; s.z += s.vz * dt; s.t -= dt;
@@ -904,8 +907,8 @@ function worldSpectUpdate(W, dt, car, t, force) {
       if (s.t <= 0) { s.state = 2; }
       dirty = true;
     } else {
-      const hx = s.hx - s.x, hz = s.hz - s.z, hd = Math.hypot(hx, hz);
-      if (dist < 12 && spd > 3) { /* wait while the car is close */ }
+      const hx = s.hx - s.x, hz = s.hz - s.z, hd = Math.hypot(hx, hz), onRoad = W.st.roadDist(s.x, s.z) < W.st.half + 1.2;
+      if (dist < 12 && spd > 3 && !onRoad) { /* wait while the car is close, but never on the road */ }
       else if (hd < 0.15) { s.state = 0; s.x = s.hx; s.z = s.hz; s.yaw = s.face; }
       else { const v = Math.min(1.7, hd * 2); s.x += hx / hd * v * dt; s.z += hz / hd * v * dt; s.yaw = Math.atan2(hx, hz); s.hop = Math.abs(Math.sin(t * 8 + s.ph)) * 0.08; }
       dirty = true;
@@ -913,16 +916,23 @@ function worldSpectUpdate(W, dt, car, t, force) {
     // hard guarantee: never inside the car's footprint
     const ex = s.x - car.x, ez = s.z - car.z, ed = Math.hypot(ex, ez);
     if (ed < 3.0) { const k = (3.0 - ed) / (ed || 1); s.x += ex * k; s.z += ez * k; dirty = true; }
-    if (s.x !== prevX || s.z !== prevZ || s.hop !== prevY) s.y = W.st.terrainAt(s.x, s.z);
+    // and nobody stays in the road: anyone who ends up on it steps back off, outward, and heads home
+    if (s.state !== 0 && dist < 60) {
+      const hh = W.st.H[s.i] || 0, rd = W.st.roadDist(s.x, s.z), lim = W.st.half + 0.9;
+      if (rd < lim) { const k = Math.min(lim - rd, 4 * dt + 0.02); s.x += Math.cos(hh) * s.side * k; s.z -= Math.sin(hh) * s.side * k; if (s.state === 1 && s.t < 0.6) s.state = 2; dirty = true; }
+    }
+    if (s.x !== prevX || s.z !== prevZ) s.y = W.st.terrainAt(s.x, s.z);
+    if (s.x !== prevX || s.z !== prevZ || s.hop !== prevY || s.yaw !== prevYaw) moved.push(i);
   }
-  if (dirty) W.updateSpectMatrices(false);
+  if (force) W.updateSpectMatrices(); else if (moved.length) W.updateSpectMatrices(moved); // only the people who moved
 }
 function attachWorldMethods(W, st) {
   W.st = st;
-  W.updateSpectMatrices = () => {
+  W.updateSpectMatrices = (only) => {
     if (!W.spBody) return;
-    for (let i = 0; i < W.spect.length; i++) {
-      const s = W.spect[i];
+    const n = only ? only.length : W.spect.length;
+    for (let q = 0; q < n; q++) {
+      const i = only ? only[q] : q, s = W.spect[i];
       _se.set(0, s.yaw, 0); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05, s.z);
       _sm.compose(_sv, _sq, _ss); W.spBody.setMatrixAt(i, _sm); W.spHead.setMatrixAt(i, _sm);
     }

@@ -367,7 +367,31 @@ function checkpoint(i) {
   AU.beep(ref == null ? 880 : t <= ref ? 1175 : 587, 0.18, 0.09);
 }
 
-/* ---------- crowd: a cheer the first time you pass each group ---------- */
+/* ---------- crowd: a roar that follows the car, and a cheer the first time you pass each group ----------
+   Excitement rises with speed, builds over the last 160 m before a jump (more for a big jump or the canyon) and peaks
+   while the car is in the air. The sound bed follows how many spectators are close, weighted by distance. */
+function crowdMood(dt) {
+  const c = G.car, W = G.W; if (!W || !G.st) return;
+  let build = 0;
+  for (const f of G.st.feats) {
+    if (f.type !== 'jump' && f.type !== 'canyon') continue;
+    const d = (f.i0 - G.progIdx) * DS;
+    if (d > -10 && d < 160) build = Math.max(build, (1 - Math.max(0, d) / 160) * (f.type === 'canyon' || f.js > 1 ? 1 : 0.75));
+  }
+  const air = !c.grounded && !c.tumble && c.airT > 0.12 ? clamp(0.6 + c.airT, 0, 1) : 0, sp = c.speed();
+  const target = clamp(sp / 38, 0, 1) * 0.35 + build * 0.55 + air;
+  W.excite = damp(W.excite || 0, clamp(target, 0, 1), target > (W.excite || 0) ? 4 : 1.2, dt);
+  if ((G.crowdN = (G.crowdN || 0) + 1) % 4 === 0) { // proximity: spectators within 70 m, closer ones count more
+    let n = 0, sx = 0; const ry = -Math.cos(c.yaw), rz = Math.sin(c.yaw);
+    for (const s of W.spect) { const dx = s.x - c.x, dz = s.z - c.z, d2 = dx * dx + dz * dz; if (d2 > 4900) continue; const w = (1 - Math.sqrt(d2) / 70) ** 2; n += w; sx += w * (dx * ry + dz * rz); }
+    G.crowdNear = n; G.crowdPan = n ? clamp(sx / n / 15, -1, 1) : 0;
+  }
+  const near = clamp((G.crowdNear || 0) / 14, 0, 1);
+  AU.crowdLevel(near * (0.3 + 0.7 * W.excite), G.crowdPan || 0);
+  // the moment of take-off gets a big cheer of its own
+  if (air && !G.wasAirCheer && near > 0.15 && build > 0.3) { G.wasAirCheer = true; AU.cheer(clamp(0.5 + near * 0.5, 0.5, 1), G.crowdPan || 0); }
+  if (c.grounded) G.wasAirCheer = false;
+}
 function crowdCheck() {
   const c = G.car, sp = c.speed(); if (sp < 6 || !G.W) return;
   for (const s of G.W.spect) {
@@ -377,8 +401,9 @@ function crowdCheck() {
     if (G.time - (G.lastCheer || -9) < 3) break; // a crowd every few seconds, not a wall of noise
     G.lastCheer = G.time;
     const right = dx * -Math.cos(c.yaw) + dz * Math.sin(c.yaw);
-    const excite = clamp(sp / 30, 0, 1) * 0.6 + (Math.abs(c.beta) > 0.3 ? 0.3 : 0) + (c.grounded ? 0 : 0.3);
-    AU.cheer(clamp(0.12 + n / 14 + excite * 0.45, 0.12, 1), clamp(right / 12, -1, 1));
+    const excite = clamp(sp / 30, 0, 1) * 0.6 + (Math.abs(c.beta) > 0.3 ? 0.3 : 0) + (c.grounded ? 0 : 0.3) + (G.W.excite || 0) * 0.4;
+    const close = clamp(1 - Math.sqrt(dx * dx + dz * dz) / 26, 0.3, 1); // louder the closer you pass
+    AU.cheer(clamp((0.15 + n / 30 + excite * 0.45) * close, 0.12, 1), clamp(right / 12, -1, 1));
     break;
   }
 }
@@ -755,7 +780,7 @@ function loop(now) {
   ghostPose();
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
-  if (s === 'run' || s === 'finish') crowdCheck();
+  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0);
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
   if (G.state === 'replay' && G.rp && G.rp.crashF != null && G.rp.f >= G.rp.crashF && G.crash) {
