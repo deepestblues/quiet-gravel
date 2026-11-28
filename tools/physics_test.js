@@ -3,8 +3,9 @@
 const fs = require('fs'), path = require('path');
 const stub = () => new Proxy(function () { }, { get: (t, k) => k === 'prototype' ? {} : stub(), construct: () => stub(), apply: () => stub() });
 global.THREE = stub();
-const src = ['a_core.js', 'd_car.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8')).join('\n');
-const api = new Function(src + '\nreturn { Car, SURF, SURF_IDX, clamp, setHandling, HANDLING };')();
+const src = ['a_core.js', 'a2_tune.js', 'd_car.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8')).join('\n');
+// tuning starts at its defaults (the shipped values); no browser storage here
+const api = new Function(src + '\nTUNE.load({});\nreturn { Car, SURF, SURF_IDX, clamp, setHandling, HANDLING, TUNE };')();
 const { Car, SURF_IDX, setHandling } = api;
 setHandling(process.env.HANDLING || 'drift');
 

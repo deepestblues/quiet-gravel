@@ -3,6 +3,7 @@
    ============================================================ */
 const GFX = {};
 function initRenderer(canvas) {
+  GFX.msaa = (() => { try { const t = JSON.parse(localStorage.getItem('qg:tune') || 'null'); return !(t && t.values && t.values.msaa === false); } catch (e) { return true; } })();
   const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
   r.setClearColor(0xe8dcc6, 1);
@@ -24,7 +25,7 @@ function initRenderer(canvas) {
     const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
     // the scene pass needs a stencil so three.js gives it 24-bit depth; 16-bit made near-coplanar surfaces (fords, puddles) stripe
     if (ms) o.stencilBuffer = true;
-    if (ms && isGL2 && THREE.WebGLMultisampleRenderTarget) { const t = new THREE.WebGLMultisampleRenderTarget(w, h, o); t.samples = 4; return t; }
+    if (ms && isGL2 && GFX.msaa && THREE.WebGLMultisampleRenderTarget) { const t = new THREE.WebGLMultisampleRenderTarget(w, h, o); t.samples = 4; return t; }
     return new THREE.WebGLRenderTarget(w, h, o);
   };
   GFX.rtMain = mk(4, 4, true); GFX.rtA = mk(2, 2, false); GFX.rtB = mk(2, 2, false);
@@ -72,7 +73,7 @@ function initRenderer(canvas) {
 }
 function resizeRenderer() {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, 1.6);
+  const pr = Math.min(window.devicePixelRatio || 1, TUNE.v.pixelRatio || 1.6);
   GFX.r.setPixelRatio(pr); GFX.r.setSize(w, h, false);
   if (!(w > 0 && h > 0)) return;
   const W = Math.floor(w * pr), H = Math.floor(h * pr);
@@ -81,6 +82,14 @@ function resizeRenderer() {
   GFX.compMat.uniforms.res.value.set(W, H);
   GFX.W = W; GFX.H = H;
   if (GFX.dust) GFX.dust.material.uniforms.uScale.value = H / (2 * Math.tan(THREE.MathUtils.degToRad(GFX.cam.fov) / 2));
+}
+function setShadows(on) {
+  GFX.r.shadowMap.enabled = on; GFX.sun.castShadow = on;
+  GFX.scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; }); });
+}
+function setShadowRes(n) {
+  const s = GFX.sun.shadow; if (s.mapSize.x === n) return;
+  s.mapSize.set(n, n); if (s.map) { s.map.dispose(); s.map = null; }
 }
 function renderFrame(t) {
   const r = GFX.r, bu = GFX.blurMat.uniforms, cu = GFX.compMat.uniforms;

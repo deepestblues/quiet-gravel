@@ -1,0 +1,250 @@
+/* ============================================================
+   Settings panel: tabs of sliders over TUNE, key bindings, and named presets.
+   Presets live in localStorage; when the page's shared database is available they are also kept in the
+   `presets` collection, so everyone who can open (and write to) the artifact shares one list live.
+   ============================================================ */
+// shipped presets: "Reset" on these brings back exactly these values
+const SHIPPED_PRESETS = {
+  hanno: { name: 'Hanno', note: 'The version 29 feel: loose, drifty, a high distant camera.', values: {} },
+  amin: { name: 'Amin', note: 'Grippier and punchier, a closer, wider camera, FPS shown.', values: {
+    gripMul: 1.08, engineMul: 1.12, brakeMul: 1.12, driftUp: 0.85, driftHb: 0.85, carryMul: 1.2,
+    steerRate: 5.4, steerRateHi: 2.6, steerReturn: 5.2, fov: 34, camDist: 58, camZoom: 0.42, camPitch: 0.92,
+    camLead: 0.6, shakeMul: 0.6, volMusic: 0.2, volEngine: 1.25, tiltShift: 0.8, showFps: true,
+  } },
+};
+const PRESET_FMT = 'quiet-gravel/preset@1';
+const SET = {
+  tab: 'physics', open: false, db: null, user: null, canWrite: null, sync: 'local', remote: {}, writing: {},
+  local: {}, cur: null, msg: '', confirmReset: 0, waitKey: null,
+};
+const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'preset';
+function shippedBody(id) { const s = SHIPPED_PRESETS[id]; return { name: s.name, values: Object.assign(TUNE.defaults(), s.values), binds: TUNE.defaultBinds() }; }
+// the merged list: shipped, then local, then the shared copy; the newest edit of each id wins
+function presetList() {
+  const out = {};
+  for (const id in SHIPPED_PRESETS) out[id] = Object.assign(shippedBody(id), { id, builtin: true, updatedAt: 0 });
+  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, builtin: !!SHIPPED_PRESETS[id], where }); };
+  for (const id in SET.local) take(id, SET.local[id], 'local');
+  for (const id in SET.remote) take(id, SET.remote[id], 'shared');
+  for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) { if (SHIPPED_PRESETS[id]) out[id] = Object.assign(shippedBody(id), { id, builtin: true, updatedAt: 0 }); else delete out[id]; }
+  return Object.values(out).sort((a, b) => (b.builtin - a.builtin) || a.name.localeCompare(b.name));
+}
+function presetsSaveLocal() { store.set('qg:presets', SET.local); }
+// write one preset (or a deletion marker) locally and to the shared store
+async function presetWrite(id, body) {
+  body = Object.assign({}, body, { updatedAt: Date.now() });
+  SET.local[id] = body; presetsSaveLocal(); renderSettings();
+  if (!SET.db || SET.canWrite === false) return;
+  if (SET.writing[id]) { SET.writing[id].next = body; return; } // one write at a time per document
+  SET.writing[id] = {};
+  let cur = body;
+  while (cur) {
+    try {
+      const ref = SET.db.collection('presets').doc(id);
+      if (cur.deleted) await ref.delete(); else await ref.set({ name: cur.name, values: cur.values, binds: cur.binds, updatedAt: cur.updatedAt, by: SET.uid || null });
+      SET.sync = 'shared';
+    } catch (e) {
+      if (e && e.code === 'invalid_argument') { SET.canWrite = false; SET.msg = 'This page only lets you read the shared presets; yours are kept on this device.'; }
+      else if (e && e.code === 'quota_exceeded') SET.msg = 'The shared preset store is full. Delete a preset to make room.';
+      else SET.msg = 'Could not reach the shared presets just now; saved on this device.';
+      renderSettings();
+    }
+    cur = SET.writing[id].next; SET.writing[id].next = null;
+  }
+  delete SET.writing[id];
+}
+function presetsInit() {
+  SET.local = store.get('qg:presets', {}) || {};
+  SET.cur = store.get('qg:presetCur', null);
+  try {
+    if (!(window.claude && window.claude.use)) return;
+    window.claude.use('user').then(async (u) => { SET.user = u; if (!u) return; try { SET.uid = await u.id(); const w = await u.can('data.write'); if (w === false) SET.canWrite = false; else if (w === true) SET.canWrite = true; } catch (e) { } renderSettings(); }).catch(() => { });
+    window.claude.use('db').then((db) => {
+      if (!db) return; SET.db = db; SET.sync = 'connecting';
+      const t = setTimeout(() => { if (SET.sync === 'connecting') { SET.sync = 'offline'; renderSettings(); } }, 10000);
+      db.collection('presets').onSnapshot((snap) => {
+        const r = {};
+        for (const d of snap.docs) { const v = d.data(); if (v && v.values) r[d.id] = v; }
+        SET.remote = r;
+        if (!snap.metadata.fromCache) { clearTimeout(t); SET.sync = 'shared'; }
+        // a newer local edit that never reached the store (offline at the time) goes up now
+        if (!snap.metadata.fromCache && SET.canWrite !== false) for (const id in SET.local) { const L = SET.local[id], R = r[id]; if (L && !SET.writing[id] && (L.updatedAt || 0) > ((R && R.updatedAt) || 0) && !(L.deleted && !R)) presetWrite(id, L); }
+        renderSettings();
+      }, (e) => { clearTimeout(t); SET.sync = 'offline'; SET.db = null; renderSettings(); });
+    }).catch(() => { });
+  } catch (e) { }
+}
+function presetLoad(p) { TUNE.load(p); SET.cur = p.id; store.set('qg:presetCur', p.id); showMsg(`Preset · ${p.name}`, 1.2); renderSettings(); }
+function presetExportText(p) { return JSON.stringify({ format: PRESET_FMT, name: p.name, values: p.values, binds: p.binds }, null, 1); }
+async function copyText(t, ta) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { }
+  if (ta) { ta.value = t; ta.focus(); ta.select(); try { return document.execCommand('copy'); } catch (e) { } }
+  return false;
+}
+
+/* ---------- panel ---------- */
+const fmtTune = (d, v) => {
+  if (d.kind === 'toggle') return v ? 'On' : 'Off';
+  if (d.kind === 'choice') { const o = d.opts.find(o => o[0] === v); return o ? o[1] : String(v); }
+  return (v * (d.disp || 1)).toFixed(d.dp != null ? d.dp : 2) + (d.unit ? ' ' + d.unit : '');
+};
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function tuneRow(d) {
+  const row = el('div', 'trow' + (d.kind ? ' tg' : ''));
+  const lab = el('div', 'tl', d.label); if (d.note) lab.appendChild(el('small', null, d.note));
+  const val = el('div', 'tv'), rst = el('button', 'rst', '↺'); rst.title = 'Back to default'; rst.setAttribute('aria-label', 'Reset ' + d.label);
+  const sync = () => { const v = TUNE.v[d.id], ch = TUNE.changed(d.id); val.textContent = fmtTune(d, v); val.classList.toggle('chg', ch); rst.classList.toggle('on', ch); };
+  rst.onclick = () => { TUNE.reset(d.id); afterTune(d); if (inp) inp.value = TUNE.v[d.id]; sync(); if (d.kind) renderSettings(); };
+  let inp = null;
+  if (!d.kind) {
+    inp = document.createElement('input'); inp.type = 'range'; inp.min = d.min; inp.max = d.max; inp.step = d.step; inp.value = TUNE.v[d.id];
+    inp.setAttribute('aria-label', d.label);
+    inp.oninput = () => { TUNE.set(d.id, +inp.value); sync(); };
+    inp.onchange = () => afterTune(d);
+    inp.addEventListener('pointerup', () => { if (G.state === 'run' || G.state === 'countdown') inp.blur(); }); // hand the keys back to the car
+    const dl = el('div', 'td'); dl.append(el('span', null, fmtTune(d, d.min)), el('span', null, 'default ' + fmtTune(d, d.def)), el('span', null, fmtTune(d, d.max)));
+    row.append(lab, val, rst, inp, dl);
+  } else {
+    const box = el('div', 'choices'); box.id = 'tg_' + d.id;
+    row.append(lab, box, rst);
+    const items = d.kind === 'toggle' ? [{ v: true, label: 'On' }, { v: false, label: 'Off' }] : d.opts.map(o => ({ v: o[0], label: o[1] }));
+    setTimeout(() => choiceGroup(box.id, items, TUNE.v[d.id], (v) => { TUNE.set(d.id, v); afterTune(d); renderSettings(); }), 0);
+    val.textContent = ''; const dd = el('div', 'td'); dd.append(el('span', null, 'default ' + fmtTune(d, d.def))); row.append(dd);
+  }
+  sync();
+  return row;
+}
+// after a slider is let go: things that need a rebuild
+function afterTune(d) {
+  if (d.rebuild && G.state === 'title' && G.sel.stageId !== 'random') { newStage(); renderTitle(); }
+  else if (d.rebuild) showMsg('Applies on the next stage start', 1.4);
+}
+function renderSettings() {
+  if ($('settings').hidden) return;
+  const tabs = $('setTabs'); tabs.innerHTML = '';
+  for (const t of TUNE_TABS) { const b = el('button', 'tab', t.name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SET.tab === t.key)); b.onclick = () => { SET.tab = t.key; renderSettings(); }; tabs.appendChild(b); }
+  const cur = presetList().find(p => p.id === SET.cur);
+  const mod = cur && TUNE_DEFS.some(d => cur.values[d.id] != null && cur.values[d.id] !== TUNE.v[d.id]);
+  $('setPreset').textContent = cur ? cur.name + (mod ? ' · modified' : '') : 'custom';
+  const body = $('setBody'), scroll = body.scrollTop; body.innerHTML = '';
+  const grp = (name) => { const g = el('div', 'setgrp'); g.appendChild(el('div', 'kicker', name)); body.appendChild(g); return g; };
+  if (SET.tab === 'presets') renderPresets(body, grp);
+  else {
+    if (SET.tab === 'audio') renderAudioExtras(grp('Sound'));
+    if (SET.tab === 'game') renderGameTab(grp);
+    let g = null, gname = null;
+    for (const d of TUNE_DEFS) { if (d.tab !== SET.tab) continue; if (d.group !== gname) { gname = d.group; g = grp(gname); } g.appendChild(tuneRow(d)); }
+    if (SET.tab === 'controls') renderBinds(grp('Keys'));
+  }
+  body.scrollTop = scroll;
+  $('setResume').hidden = G.state !== 'paused';
+  const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
+}
+function renderAudioExtras(g) {
+  const r1 = el('div', 'trow tg'); r1.append(el('div', 'tl', 'Sound'), Object.assign(el('div', 'choices'), { id: 'setSound' })); g.appendChild(r1);
+  const r2 = el('div', 'trow tg'); r2.append(el('div', 'tl', 'Music'), Object.assign(el('div', 'choices'), { id: 'setMusic' })); g.appendChild(r2);
+  setTimeout(() => {
+    choiceGroup('setSound', [{ v: false, label: 'On' }, { v: true, label: 'Off' }], AU.muted, (v) => { if (v !== AU.muted) toggleMute(); renderSettings(); });
+    choiceGroup('setMusic', MUSIC_MODES.map(k => ({ v: k, label: k === 'rotate' ? 'Rotate' : k === 'off' ? 'Off' : MUSIC_STYLES.find(x => x.key === k).name })), G.musicMode || 'rotate', (v) => { G.musicMode = MUSIC_MODES[(MUSIC_MODES.indexOf(v) + MUSIC_MODES.length - 1) % MUSIC_MODES.length]; cycleMusic(); renderSettings(); });
+  }, 0);
+}
+function renderGameTab(grp) {
+  const g = grp('Stage');
+  const row = (label, id) => { const r = el('div', 'trow tg'); r.append(el('div', 'tl', label), Object.assign(el('div', 'choices'), { id })); g.appendChild(r); };
+  row('Hour', 'setTod'); row('Weather', 'setWeather'); row('Race', 'setRace'); row('Ghost', 'setGhost');
+  setTimeout(() => {
+    const reload = () => { saveSel(); if (G.state === 'title') { newStage(G.opts.seed); renderTitle(); } };
+    choiceGroup('setTod', [{ v: 'sig', label: 'Stage’s own' }, { v: 0, label: 'Day' }, { v: 1, label: 'Golden' }, { v: 2, label: 'Night' }], G.sel.set.tod, (v) => { G.sel.set.tod = v; saveSel(); if (G.state === 'title') reload(); else { G.opts.tod = v === 'sig' ? (G.st.def ? G.st.def.tod : 1) : v; applyEnv(); } renderSettings(); });
+    choiceGroup('setWeather', [{ v: 'sig', label: 'Stage’s own' }, { v: 'clear', label: 'Clear' }, { v: 'wet', label: 'Rain / snow' }], G.sel.set.weather, (v) => { G.sel.set.weather = v; reload(); renderSettings(); });
+    choiceGroup('setRace', [{ v: 'solo', label: 'Time trial' }, { v: 'rivals', label: 'Rivals', sub: 'six-car grid, full contact' }], G.sel.race, (v) => { G.sel.race = v; G.opts.race = v; saveSel(); rivalsBuild(); if (G.state === 'title') resetRun(); renderSettings(); });
+    choiceGroup('setGhost', [{ v: true, label: 'On', sub: 'your best run on this stage' }, { v: false, label: 'Off' }], G.sel.ghost, (v) => { G.sel.ghost = v; saveSel(); renderSettings(); });
+  }, 0);
+}
+const keyName = (c) => c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '↑ ').replace('↑ Up', '↑').replace('↑ Down', '↓').replace('↑ Left', '←').replace('↑ Right', '→');
+function renderBinds(g) {
+  for (const [k, label] of BIND_DEFS) {
+    const r = el('div', 'keyrow'), keys = el('span');
+    if (SET.waitKey === k) keys.appendChild(el('span', 'wait', 'Press a key… (Esc cancels)'));
+    else for (const c of TUNE.binds[k] || []) keys.appendChild(el('kbd', null, keyName(c)));
+    const ch = el('button', 'linkbtn', 'Change'); ch.onclick = () => { SET.waitKey = k; renderSettings(); };
+    r.append(el('span', null, label), keys, ch); g.appendChild(r);
+  }
+  const r = el('div', 'pline'), b = el('button', 'linkbtn', 'Default keys'); b.onclick = () => { const s = TUNE.snapshot(); s.binds = TUNE.defaultBinds(); TUNE.load(s); renderSettings(); }; r.appendChild(b); g.appendChild(r);
+  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · Esc pause. Arrows always drive too.'));
+}
+// a captured key during rebinding; returns true when it consumed the key
+function settingsKey(e) {
+  if (!SET.waitKey) return false;
+  e.preventDefault();
+  if (e.code !== 'Escape') {
+    const s = TUNE.snapshot(), k = SET.waitKey;
+    for (const a in s.binds) if (a !== k) s.binds[a] = s.binds[a].filter(c => c !== e.code); // a key does one thing
+    s.binds[k] = [e.code].concat((s.binds[k] || []).filter(c => c !== e.code && c.startsWith('Arrow'))).slice(0, 2);
+    TUNE.load(s); SET.cur = null; store.set('qg:presetCur', null);
+  }
+  SET.waitKey = null; renderSettings(); return true;
+}
+function renderPresets(body, grp) {
+  const list = presetList();
+  const g = grp('Presets');
+  const st = { local: 'Saved on this device only.', connecting: 'Connecting to the shared presets…', offline: 'Shared presets can’t be reached right now; showing this device’s copies.', shared: 'Shared live with everyone who can edit this page.' }[SET.sync];
+  g.appendChild(el('div', 'pnote', st + (SET.canWrite === false && SET.db ? ' You can load them, but your changes stay on this device.' : '')));
+  for (const p of list) {
+    const r = el('div', 'prow' + (p.id === SET.cur ? ' cur' : ''));
+    const n = el('div', 'pn', p.name);
+    const when = p.updatedAt ? 'edited ' + new Date(p.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'as shipped';
+    n.appendChild(el('small', null, (p.builtin ? 'built-in · ' : '') + when + (p.id === SET.cur ? ' · in use' : '')));
+    const a = el('div', 'pa');
+    const btn = (t, f, title) => { const b = el('button', 'linkbtn', t); if (title) b.title = title; b.onclick = f; a.appendChild(b); };
+    btn('Load', () => presetLoad(p));
+    btn('Overwrite', () => { SET.cur = p.id; store.set('qg:presetCur', p.id); presetWrite(p.id, Object.assign(TUNE.snapshot(), { name: p.name })); }, 'Save the current settings into this preset');
+    if (!p.builtin) btn('Rename', () => {
+      const nm = (prompt('New name', p.name) || '').trim(); if (!nm || nm === p.name) return;
+      const id = presetSlug(nm); if (id !== p.id && list.some(o => o.id === id)) { SET.msg = `A preset called ${nm} exists already.`; renderSettings(); return; }
+      presetWrite(id, { name: nm, values: p.values, binds: p.binds }); if (id !== p.id) presetWrite(p.id, { deleted: true });
+      if (SET.cur === p.id) { SET.cur = id; store.set('qg:presetCur', id); }
+    });
+    if (p.builtin) btn('Reset', () => { presetWrite(p.id, { deleted: true }); }, 'Back to the shipped values');
+    else btn('Delete', () => { if (confirm(`Delete the preset ${p.name}?` + (SET.sync === 'shared' ? ' It is removed for everyone.' : ''))) presetWrite(p.id, { deleted: true }); });
+    btn('Export', async () => { const ok = await copyText(presetExportText(p), $('presetText')); SET.msg = ok ? `${p.name} copied to the clipboard as JSON.` : 'Copy the JSON from the box below.'; $('presetText') && ($('presetText').value = presetExportText(p)); renderSettings(); });
+    r.append(n, a); g.appendChild(r);
+  }
+  const g2 = grp('Save current settings');
+  const inp = el('input', 'pinput'); inp.id = 'presetName'; inp.placeholder = 'Preset name'; inp.maxLength = 40;
+  const sv = el('button', 'primary', 'Save as preset');
+  sv.onclick = () => {
+    const nm = inp.value.trim(); if (!nm) { inp.focus(); return; }
+    const id = presetSlug(nm), ex = list.find(o => o.id === id);
+    if (ex && !confirm(`Overwrite ${ex.name}?`)) return;
+    SET.cur = id; store.set('qg:presetCur', id); presetWrite(id, Object.assign(TUNE.snapshot(), { name: ex ? ex.name : nm }));
+  };
+  inp.addEventListener('keydown', (e) => { if (e.code === 'Enter') sv.onclick(); });
+  const l = el('div', 'pline'); l.append(inp); g2.appendChild(l); const l2 = el('div', 'pline'); l2.append(sv); g2.appendChild(l2);
+  const g3 = grp('Share as JSON');
+  const ta = el('textarea', 'ptext'); ta.id = 'presetText'; ta.placeholder = 'Paste a preset here, or export one above'; ta.spellcheck = false;
+  const l3 = el('div', 'pline');
+  const cp = el('button', 'linkbtn', 'Copy current settings'); cp.onclick = async () => { const t = presetExportText(Object.assign(TUNE.snapshot(), { name: (inp.value.trim() || 'My settings') })); const ok = await copyText(t, ta); ta.value = t; SET.msg = ok ? 'Copied to the clipboard.' : 'Select the text in the box and copy it.'; $('presetMsg').textContent = SET.msg; };
+  const ld = el('button', 'linkbtn', 'Load pasted'); ld.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } TUNE.load(p); SET.cur = null; store.set('qg:presetCur', null); SET.msg = `Loaded ${p.name}. Save it as a preset to keep it.`; inp.value = p.name; renderSettings(); };
+  const svp = el('button', 'linkbtn', 'Save pasted as preset'); svp.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } const id = presetSlug(p.name); if (list.some(o => o.id === id) && !confirm(`Overwrite ${p.name}?`)) return; presetWrite(id, p); SET.msg = `Saved ${p.name}.`; };
+  l3.append(cp, ld, svp);
+  g3.append(ta, l3);
+  const m = el('div', 'pnote'); m.id = 'presetMsg'; m.textContent = SET.msg; g3.appendChild(m);
+}
+function parsePreset(t) {
+  let o; try { o = JSON.parse(t); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || !o.values || typeof o.values !== 'object') return null;
+  const values = {}; for (const d of TUNE_DEFS) if (d.id in o.values) values[d.id] = o.values[d.id];
+  return { name: String(o.name || 'Imported').slice(0, 40), values: Object.assign(TUNE.defaults(), values), binds: o.binds && typeof o.binds === 'object' ? o.binds : TUNE.defaultBinds() };
+}
+function openSettings(tab) { if (tab) SET.tab = tab; $('settings').hidden = false; SET.open = true; renderSettings(); }
+function closeSettings() { $('settings').hidden = true; SET.open = false; SET.waitKey = null; if (document.activeElement && $('settings').contains(document.activeElement)) document.activeElement.blur(); if (G.state === 'title') renderTitle(); }
+function toggleSettings() { if ($('settings').hidden) openSettings(); else closeSettings(); }
+function wireSettings() {
+  $('setClose').onclick = closeSettings;
+  $('setResume').onclick = () => { if (G.state === 'paused') setState(G.pausedFrom || 'run'); renderSettings(); };
+  $('setResetAll').onclick = () => {
+    if (SET.confirmReset > performance.now()) { TUNE.resetAll(); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
+    else { SET.confirmReset = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
+  };
+  presetsInit();
+}

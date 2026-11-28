@@ -21,6 +21,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | File | What it holds |
 |---|---|
 | `a_core` | Constants (DT 1/120, DS 2 m per road sample), maths, biomes |
+| `a2_tune` | `TUNE_DEFS`: every adjustable number (tab, label, unit, min, max, default). Live values in `TUNE.v`, key bindings in `TUNE.binds` |
 | `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes |
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
@@ -32,6 +33,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `g0_stages` | The 15 rally `STAGES` (seed, biome, `gen` params) and `MEDALS` |
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
+| `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
 ## Testing
@@ -43,6 +45,9 @@ Prove changes before publishing.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 
 ## Rules learned the hard way
+
+- **No magic numbers:** a new tunable goes into `TUNE_DEFS` with its current value as `def`, and the code reads `TUNE.v.<id>`. Defaults must reproduce the shipped feel; `node tools/physics_test.js` output should not change when only plumbing changes.
+- **Shared presets** need the page published with `capabilities: {db: {}, user: {}, downloads: {}}`. A friend on another account needs Editor access (an outside Viewer can only read).
 
 - **Record versions:** when a stage's layout changes, bump its entry in `RECORD_VERSIONS` (`g_game.js`). That clears the player's old best time, last time and ghost once. Width or colour changes don't need it.
 - **Ground under the road:** a pass in `c_world` lowers any ground triangle that pokes above the road. Keep it.

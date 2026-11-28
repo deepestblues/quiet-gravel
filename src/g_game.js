@@ -163,11 +163,11 @@ const EV = {
   land(imp, air) {
     if (imp > 2.2) AU.thump(imp);
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
-    if (imp > 9.5 && G.state === 'run') crash(imp);
+    if (imp > TUNE.v.crashImpact && G.state === 'run') crash(imp);
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
-    if (v > 15 && G.state === 'run') { crash(v); return; }
+    if (v > TUNE.v.wallCrash && G.state === 'run') { crash(v); return; }
     if (v > 2.5) { AU.bump(v); G.shake = Math.max(G.shake, v * 0.04); }
   },
   knock(k) {
@@ -512,17 +512,19 @@ function updateGameCam(dt, pose) {
   const vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
   let dy = sp > 3 && vf > -1 ? Math.atan2(c.vx, c.vz) : pose.yaw;
   if (vf < -1) dy = pose.yaw;
-  G.camYaw += wrapA(dy - G.camYaw) * (1 - Math.exp(-dt * 0.85));
-  const lead = clamp(sp * 0.68, 0, 19);
+  const TV = TUNE.v;
+  G.camYaw += wrapA(dy - G.camYaw) * (1 - Math.exp(-dt * TV.camYawSmooth));
+  const lead = clamp(sp * TV.camLead, 0, TV.camLeadMax);
   const hx = sp > 1 ? c.vx / sp : Math.sin(pose.yaw), hz = sp > 1 ? c.vz / sp : Math.cos(pose.yaw);
-  _v.set(pose.x + hx * lead, pose.y, pose.z + hz * lead);
-  G.camT.x = damp(G.camT.x, _v.x, 5, dt); G.camT.z = damp(G.camT.z, _v.z, 5, dt); G.camT.y = damp(G.camT.y, _v.y, 3, dt);
-  const dist = 80 + clamp(sp, 0, 45) * 0.5, pitch = 0.84;
-  G.camDist = damp(G.camDist || dist, dist, 1.5, dt);
+  _v.set(pose.x + hx * lead, pose.y + TV.camLift, pose.z + hz * lead);
+  G.camT.x = damp(G.camT.x, _v.x, TV.camSmooth, dt); G.camT.z = damp(G.camT.z, _v.z, TV.camSmooth, dt); G.camT.y = damp(G.camT.y, _v.y, TV.camSmoothY, dt);
+  const dist = TV.camDist + clamp(sp, 0, 45) * TV.camZoom, pitch = TV.camPitch;
+  G.camDist = damp(G.camDist || dist, dist, TV.camDistSmooth, dt);
   const cam = GFX.cam, cp = Math.cos(pitch) * G.camDist;
   cam.position.set(G.camT.x - Math.sin(G.camYaw) * cp, G.camT.y + Math.sin(pitch) * G.camDist, G.camT.z - Math.cos(G.camYaw) * cp);
-  if (G.shake > 0) { cam.position.x += (Math.random() - 0.5) * G.shake; cam.position.y += (Math.random() - 0.5) * G.shake; G.shake = Math.max(0, G.shake - dt * 2.5); }
-  cam.fov = 27; cam.updateProjectionMatrix();
+  if (G.shake > 0) { const sk = G.shake * TV.shakeMul; cam.position.x += (Math.random() - 0.5) * sk; cam.position.y += (Math.random() - 0.5) * sk; G.shake = Math.max(0, G.shake - dt * 2.5); }
+  if (cam.fov !== TV.fov && GFX.dust) GFX.dust.material.uniforms.uScale.value = (GFX.H || 600) / (2 * Math.tan(THREE.MathUtils.degToRad(TV.fov) / 2));
+  cam.fov = TV.fov; cam.updateProjectionMatrix();
   cam.lookAt(G.camT);
 }
 function updateTitleCam(dt) {
@@ -604,7 +606,7 @@ function emitCarFx(dt) {
   else if (!loose && slip > 0.28 && sp > 4) { rate = slip * 40; color = '#d9d6d0'; alpha = 0.22; s1 = 3.6; }
   const nf = GFX.nightF;
   _dc.copy(col(color)).multiplyScalar(lerp(1, 0.25, nf));
-  G.dustAcc = (G.dustAcc || 0) + rate * dt;
+  G.dustAcc = (G.dustAcc || 0) + rate * TUNE.v.dustMul * dt;
   while (G.dustAcc >= 1) {
     G.dustAcc -= 1;
     const side = Math.random() < 0.5 ? 1 : -1;
@@ -669,10 +671,10 @@ function pollPad() {
   if (!gp) { if (G.padOn) { G.padOn = false; G.input = {}; } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
-  const active = Math.abs(ax) > 0.12 || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
+  const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
   if (!active && !G.padOn) return;
   G.padOn = true;
-  const st = Math.abs(ax) > 0.12 ? -Math.sign(ax) * (Math.abs(ax) - 0.12) / 0.88 : 0;
+  const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
   G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
@@ -684,7 +686,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   pollPad();
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
-  G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; }
+  G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps`; }
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
@@ -713,7 +715,7 @@ function loop(now) {
     const roll = c.tumble ? c.roll : c.gRoll + c.visRoll, pitch = c.tumble ? c.pitch : c.gPitch + c.visPitch;
     pose = { x: ix, y: iy, z: iz, yaw: iyaw, roll, pitch, steer: c.delta || 0, wheel: c.wheelAng, susp: c.susp, brake: c.brake };
     GFX.bars = damp(GFX.bars, 0, 6, dt);
-    if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, s === 'title' ? 0.6 : 1.0, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
+    if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, (s === 'title' ? 0.6 : 1.0) * TUNE.v.tiltShift, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
   }
   poseCar(pose);
   rivalsPose(clamp(G.acc / DT, 0, 1));
@@ -757,7 +759,7 @@ function loop(now) {
     worldKnockUpdate(G.W, dt);
     worldSpectUpdate(G.W, dt, s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false);
   }
-  { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); GFX.scene.fog.near = Math.max(1, cd + GFX.fogN - 30); GFX.scene.fog.far = cd + GFX.fogF - 30; const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
+  { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); GFX.scene.fog.near = Math.max(1, cd + GFX.fogN * TUNE.v.fogMul - 30); GFX.scene.fog.far = cd + GFX.fogF * TUNE.v.fogMul - 30; const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
   updateWeather(s === 'photo' || s === 'paused' ? 0 : dt, G.camT);
   updateSun(G.camT);
   // audio
@@ -767,16 +769,16 @@ function loop(now) {
 }
 
 /* ---------- input ---------- */
-const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hb' };
 function firstGesture() { AU.init(); AU.setMuted(AU.muted); }
 window.addEventListener('pointerdown', (e) => { firstGesture(); if (e.pointerType === 'touch') setTouchUI(true); }, { passive: true });
 window.addEventListener('pointerup', firstGesture, { passive: true });
 window.addEventListener('touchend', firstGesture, { passive: true });
 window.addEventListener('keydown', (e) => {
   firstGesture();
-  const inField = e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range';
+  if (settingsKey(e)) return;
+  const inField = e.target && ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'TEXTAREA');
   if (!inField && G.touchUI && !e.repeat) setTouchUI(false);
-  if (inField) { if (e.code === 'Enter') { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) newStage(v); } else $('seedIn').value = String(G.opts.seed); e.target.blur(); } return; }
+  if (inField) { if (e.code === 'Enter' && e.target.id === 'seedIn') { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) newStage(v); } else $('seedIn').value = String(G.opts.seed); e.target.blur(); } return; }
   const s = G.state;
   if (s === 'photo') {
     G.photo.keys[e.code] = true;
@@ -788,11 +790,12 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
-  if (!$('settings').hidden) { if (e.code === 'Escape' || e.code === 'Enter') { closeSettings(); e.preventDefault(); } return; }
+  if (e.code === 'KeyO') { toggleSettings(); return; }
+  if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
   if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
-  if (e.code === 'KeyR' && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
-  if (e.code === 'KeyT' && s === 'run') resetToRoad();
+  if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
+  if (TUNE.isKey('reset', e.code) && s === 'run') resetToRoad();
   else if (e.code === 'KeyP') enterPhoto();
   else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
@@ -898,7 +901,7 @@ const TOUCH = {
       let dx = e.clientX - this.ox; const lim = this.R * 1.5;
       if (Math.abs(dx) > lim) { this.ox = e.clientX - Math.sign(dx) * lim; dx = Math.sign(dx) * lim; } // the pad follows a thumb that overshoots
       const raw = clamp(dx / this.R, -1, 1);
-      this.steer = -Math.sign(raw) * Math.pow(Math.abs(raw), 1.35); // finer near centre
+      this.steer = -Math.sign(raw) * Math.pow(Math.abs(raw), TUNE.v.touchCurve); // finer near centre
       this.placeRing(this.ox, this.oy, raw);
     } else if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     else return;
@@ -986,23 +989,12 @@ function renderTitle() {
   choiceGroup('carList', CARS_BY_MODE[mode].map(k => ({ v: k, label: CARS[k].name, sub: CARS[k].homage, sw: [CARS[k].colors.body, CARS[k].colors.stripe] })), G.carKey, (v) => { G.sel.cars[mode] = v; saveSel(); setCar(v); renderTitle(); });
   const ck = CARS[G.carKey]; $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
 }
-function renderSettings() {
-  choiceGroup('setSound', [{ v: false, label: 'On' }, { v: true, label: 'Off' }], AU.muted, (v) => { if (v !== AU.muted) toggleMute(); renderSettings(); });
-  choiceGroup('setMusic', MUSIC_MODES.map(k => ({ v: k, label: k === 'rotate' ? 'Rotate' : k === 'off' ? 'Off' : MUSIC_STYLES.find(x => x.key === k).name })), G.musicMode || 'rotate', (v) => { G.musicMode = MUSIC_MODES[(MUSIC_MODES.indexOf(v) + MUSIC_MODES.length - 1) % MUSIC_MODES.length]; cycleMusic(); renderSettings(); });
-  const reload = () => { saveSel(); if (G.state === 'title') { newStage(G.opts.seed); renderTitle(); } };
-  choiceGroup('setTod', [{ v: 'sig', label: 'Stage’s own' }, { v: 0, label: 'Day' }, { v: 1, label: 'Golden' }, { v: 2, label: 'Night' }], G.sel.set.tod, (v) => { G.sel.set.tod = v; saveSel(); if (G.state === 'title') reload(); else { G.opts.tod = v === 'sig' ? (G.st.def ? G.st.def.tod : 1) : v; applyEnv(); } renderSettings(); });
-  choiceGroup('setWeather', [{ v: 'sig', label: 'Stage’s own' }, { v: 'clear', label: 'Clear' }, { v: 'wet', label: 'Rain / snow' }], G.sel.set.weather, (v) => { G.sel.set.weather = v; reload(); renderSettings(); }, 'Weather changes apply from the next stage start.');
-  choiceGroup('setRace', [{ v: 'solo', label: 'Time trial' }, { v: 'rivals', label: 'Rivals', sub: 'six-car grid, full contact' }], G.sel.race, (v) => { G.sel.race = v; G.opts.race = v; saveSel(); rivalsBuild(); if (G.state === 'title') resetRun(); renderSettings(); });
-  choiceGroup('setGhost', [{ v: true, label: 'On', sub: 'your best run on this stage' }, { v: false, label: 'Off' }], G.sel.ghost, (v) => { G.sel.ghost = v; saveSel(); renderSettings(); });
-}
-function openSettings() { renderSettings(); $('settings').hidden = false; G.setFrom = G.state; setTimeout(() => $('setClose').focus(), 30); }
-function closeSettings() { $('settings').hidden = true; if (G.state === 'title') renderTitle(); }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   $('tabRally').onclick = () => { G.sel.tab = 'rally'; saveSel(); renderTitle(); };
-  $('setBtn').onclick = openSettings; $('pSet').onclick = openSettings; $('setClose').onclick = closeSettings;
+  $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
   $('menuBtn').onclick = () => { toTitle(); };
@@ -1028,7 +1020,7 @@ function wireUI() {
 
 /* ---------- boot ---------- */
 async function boot() {
-  initProtos(); initMaterials(); initRenderer($('gl')); initFx(); resizeRenderer();
+  initProtos(); initMaterials(); initRenderer($('gl')); initFx(); TUNE.init(); resizeRenderer();
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set) }); }
