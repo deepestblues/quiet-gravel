@@ -99,7 +99,8 @@ function applyEnv(tod = G.opts.tod) {
   // puddles and rivers mirror the sky; the glint is strongest with a low sun
   if (G.W && G.W.puddleMat) { G.W.puddleMat.color.copy(GFX.scene.fog.color).multiplyScalar(0.66); G.W.puddleMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.16 * (1 - 0.6 * GFX.nightF)); }
   if (G.W && G.W.waterMat) G.W.waterMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.18 * (1 - 0.6 * GFX.nightF));
-  if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; }); }
+  // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
+  if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
 }
 function addCarLights(cm) {
   cm.lights = [];
@@ -309,24 +310,26 @@ const fmtTime = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `$
 function showMsg(t, dur = 0) { const el = $('msg'); el.textContent = t; el.classList.toggle('on', !!t); G.msgT = dur; }
 function popup(t) { const el = document.createElement('div'); el.className = 'popup'; el.textContent = t; $('popups').appendChild(el); setTimeout(() => el.remove(), 1700); }
 const ORD = ['R', '1st', '2nd', '3rd', '4th', '5th', '6th'];
+const setText = (id, t) => { const e = $(id); if (e._t !== t) { e._t = t; e.textContent = t; } }; // DOM writes only on change
 function updateHud(dt) {
   const c = G.car, st = G.st;
   if (st.loop) {
-    $('hudTime').textContent = fmtTime(G.runTime - G.lapStart);
-    $('hudPen').textContent = `Lap ${G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`;
+    setText('hudTime', fmtTime(G.runTime - G.lapStart));
+    setText('hudPen', `Lap ${G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
   } else {
-    $('hudTime').textContent = fmtTime(G.runTime);
-    const ps = penTotal(); $('hudPen').textContent = ps ? `+${ps} s penalty` : '';
+    setText('hudTime', fmtTime(G.runTime));
+    const ps = penTotal(); setText('hudPen', ps ? `+${ps} s penalty` : '');
   }
-  $('hudSpeed').textContent = String(Math.round(c.speed() * 3.6));
+  setText('hudSpeed', String(Math.round(c.speed() * 3.6)));
   const surfName = c.surface === 'off' ? 'off road' : c.surface;
-  $('hudGear').textContent = `${c.reverse ? 'R' : ORD[c.gear]} · ${surfName}${G.opts.weather === 'rain' && c.surface !== 'off' ? ', wet' : ''}`;
+  setText('hudGear', `${c.reverse ? 'R' : ORD[c.gear]} · ${surfName}${G.opts.weather === 'rain' && c.surface !== 'off' ? ', wet' : ''}`);
   const span = st.loop ? st.N - 1 : st.finishIdx - st.startIdx, pr = clamp((G.progIdx - st.startIdx - (st.loop ? G.lap * span : 0)) / span, 0, 1);
-  $('hudProg').style.width = (pr * 100).toFixed(1) + '%';
-  $('hudDist').textContent = st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`;
+  const w = (pr * 100).toFixed(1) + '%'; if ($('hudProg')._w !== w) { $('hudProg')._w = w; $('hudProg').style.width = w; }
+  setText('hudDist', st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`);
   if (G.msgT > 0) { G.msgT -= dt; if (G.msgT <= 0) showMsg(''); }
-  if (RIV.list.length) { const sd = rivalsStandings(); $('hudPos').textContent = `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`; } else $('hudPos').textContent = '';
+  if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
+
 function updateTitleBest() {
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null);
   if (G.st && G.st.loop) { $('titleBest').textContent = b ? `Best lap ${fmtTime(b)} · last lap ${fmtTime(l)}` : 'No lap yet on this circuit'; return; }
@@ -617,7 +620,7 @@ function poseCar(pose) {
   cm.mTail.emissiveIntensity = nf * 0.9 + pose.brake * 1.2;
   cm.headGlow.forEach((s, i) => { s.material.opacity = nf * (i === 2 ? 0.35 : 0.8); });
   cm.tailGlow.forEach(s => { s.material.opacity = nf * 0.7 + pose.brake * (0.35 + nf * 0.5); });
-  cm.lights.forEach(l => { l.intensity = nf * 3.4; });
+  cm.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; });
   // blob shadow
   const g = G.st.heightAt(pose.x, pose.z, G.car.hint);
   const hgt = Math.max(0, pose.y - g);
@@ -740,11 +743,21 @@ function pollPad() {
   edge(1, () => { if (G.state === 'replay') endReplay(); });
   G.padPrev = gp.buttons.map(b => b.pressed);
 }
+/* ---------- auto resolution: below 50 fps for a while, render fewer pixels; back up once 60 holds ----------
+   The GPU cost is almost all per-pixel, so this is the lever that works. Never above the Resolution limit setting. */
+function autoResolution() {
+  const lim = TUNE.v.pixelRatio, now = G.time;
+  if (!TUNE.v.autoRes || !['run', 'countdown', 'finish'].includes(G.state)) { if (!TUNE.v.autoRes && GFX.autoPR) { GFX.autoPR = 0; resizeRenderer(); } return; }
+  const cur = GFX.autoPR || lim;
+  if (G.fps < 50) { G.lowT = (G.lowT || 0) + 0.5; G.highT = 0; } else if (G.fps > 58.5) { G.highT = (G.highT || 0) + 0.5; G.lowT = 0; } else { G.lowT = 0; G.highT = 0; }
+  if (G.lowT >= 1.5 && cur > 0.8) { GFX.autoPR = Math.max(0.8, cur - 0.15); G.lowT = 0; G.prDropAt = now; resizeRenderer(); }
+  else if (G.highT >= 6 && cur < lim - 0.01 && now - (G.prDropAt || -99) > 20) { GFX.autoPR = Math.min(lim, cur + 0.1); G.highT = 0; resizeRenderer(); }
+}
 function loop(now) {
   requestAnimationFrame(loop);
   pollPad();
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
-  G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps`; }
+  G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;

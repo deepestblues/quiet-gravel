@@ -93,6 +93,7 @@ const TUNE_DEFS = [
   // ---------- graphics ----------
   { id: 'showFps', tab: 'graphics', group: 'Display', label: 'FPS counter', kind: 'toggle', def: false, apply: v => { const e = document.getElementById('fps'); if (e) e.hidden = !v; } },
   { id: 'pixelRatio', tab: 'graphics', group: 'Display', label: 'Resolution limit', unit: '× px', min: 0.5, max: 2, step: 0.05, def: 1.6, dp: 2, note: 'lower = faster', apply: () => GFX.r && resizeRenderer() },
+  { id: 'autoRes', tab: 'graphics', group: 'Display', label: 'Auto resolution', kind: 'toggle', def: true, note: 'drops resolution below 50 fps, back up when 60 holds' },
   { id: 'msaa', tab: 'graphics', group: 'Display', label: 'Anti-aliasing', kind: 'toggle', def: true, note: 'applies on reload' },
   { id: 'shadows', tab: 'graphics', group: 'Display', label: 'Shadows', kind: 'toggle', def: true, apply: v => GFX.r && setShadows(v) },
   { id: 'shadowRes', tab: 'graphics', group: 'Display', label: 'Shadow detail', kind: 'choice', opts: [[1024, 'Low'], [2048, 'Medium'], [4096, 'High']], def: 2048, apply: v => GFX.sun && setShadowRes(v) },

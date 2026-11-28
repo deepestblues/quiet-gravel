@@ -73,7 +73,7 @@ function initRenderer(canvas) {
 }
 function resizeRenderer() {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, TUNE.v.pixelRatio || 1.6);
+  const pr = Math.min(window.devicePixelRatio || 1, GFX.autoPR || TUNE.v.pixelRatio || 1.6);
   GFX.r.setPixelRatio(pr); GFX.r.setSize(w, h, false);
   if (!(w > 0 && h > 0)) return;
   const W = Math.floor(w * pr), H = Math.floor(h * pr);

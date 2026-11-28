@@ -322,7 +322,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (i < 0) return 99;
     return Math.hypot(X[i] - px, Z[i] - pz);
   };
-  st.project = (px, pz, hint) => {
+  st.project = (px, pz, hint, out) => {
     let best = 1e18, bi = -1, bt = 0;
     const scan = (a, b) => {
       a = Math.max(0, a); b = Math.min(N - 2, b);
@@ -344,7 +344,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     const hh = H[i] + wrapA(H[i + 1] - H[i]) * t;
     const cx = lerp(X[i], X[i + 1], t), cz = lerp(Z[i], Z[i + 1], t);
     const Lx = Math.cos(hh), Lz = -Math.sin(hh);
-    return { i, t, lat: (px - cx) * Lx + (pz - cz) * Lz, dist: Math.sqrt(best), y: lerp(Y[i], Y[i + 1], t), s: (i + t) * DS, heading: hh };
+    const o = out || {}; // a caller that keeps its own object (each car) gets it refilled instead of a new one per step
+    o.i = i; o.t = t; o.lat = (px - cx) * Lx + (pz - cz) * Lz; o.dist = Math.sqrt(best); o.y = lerp(Y[i], Y[i + 1], t); o.s = (i + t) * DS; o.heading = hh;
+    return o;
   };
   st.posAt = (i, side, d) => {
     i = clamp(i, 0, N - 1.001);
