@@ -29,6 +29,9 @@ function presetList() {
   for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) { if (SHIPPED_PRESETS[id]) out[id] = Object.assign(shippedBody(id), { id, builtin: true, updatedAt: 0 }); else delete out[id]; }
   return Object.values(out).sort((a, b) => (b.builtin - a.builtin) || a.name.localeCompare(b.name));
 }
+// two-click confirmation: arm(key), and armed(key) is true for 4 s
+const arm = (key) => { SET.arm = { key, until: performance.now() + 4000 }; renderSettings(); setTimeout(renderSettings, 4050); };
+const armed = (key) => !!(SET.arm && SET.arm.key === key && SET.arm.until > performance.now());
 function presetsSaveLocal() { store.set('qg:presets', SET.local); }
 // write one preset (or a deletion marker) locally and to the shared store
 async function presetWrite(id, body) {
@@ -195,37 +198,48 @@ function renderPresets(body, grp) {
     const when = p.updatedAt ? 'edited ' + new Date(p.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'as shipped';
     n.appendChild(el('small', null, (p.builtin ? 'built-in · ' : '') + when + (p.id === SET.cur ? ' · in use' : '')));
     const a = el('div', 'pa');
-    const btn = (t, f, title) => { const b = el('button', 'linkbtn', t); if (title) b.title = title; b.onclick = f; a.appendChild(b); };
+    const btn = (t, f, title) => { const b = el('button', 'linkbtn', t); if (title) b.title = title; b.onclick = f; a.appendChild(b); return b; };
+    // the viewer has no confirm() or prompt(): a risky action asks for a second click instead, and renaming happens in the row
+    const sure = (key, t, f, title) => { const on = armed(key); const b = btn(on ? 'Sure? ' + t : t, () => { if (armed(key)) { SET.arm = null; f(); } else { arm(key); } }, title); if (on) b.classList.add('danger'); };
+    if (SET.renaming === p.id) {
+      const ri = el('input', 'pinput'); ri.id = 'presetRename'; ri.value = p.name; ri.maxLength = 40;
+      const done = () => {
+        const nm = ri.value.trim(); SET.renaming = null; if (!nm || nm === p.name) { renderSettings(); return; }
+        const id = presetSlug(nm); if (id !== p.id && list.some(o => o.id === id)) { SET.msg = `A preset called ${nm} exists already.`; renderSettings(); return; }
+        presetWrite(id, { name: nm, values: p.values, binds: p.binds }); if (id !== p.id) presetWrite(p.id, { deleted: true });
+        if (SET.cur === p.id) { SET.cur = id; store.set('qg:presetCur', id); }
+      };
+      ri.addEventListener('keydown', (e) => { if (e.code === 'Enter') done(); if (e.code === 'Escape') { SET.renaming = null; renderSettings(); } });
+      const ok = el('button', 'linkbtn', 'Save name'); ok.onclick = done; const no = el('button', 'linkbtn', 'Cancel'); no.onclick = () => { SET.renaming = null; renderSettings(); };
+      a.append(ok, no); r.append(ri, a); g.appendChild(r); setTimeout(() => { ri.focus(); ri.select(); }, 0); continue;
+    }
     btn('Load', () => presetLoad(p));
-    btn('Overwrite', () => { SET.cur = p.id; store.set('qg:presetCur', p.id); presetWrite(p.id, Object.assign(TUNE.snapshot(), { name: p.name })); }, 'Save the current settings into this preset');
-    if (!p.builtin) btn('Rename', () => {
-      const nm = (prompt('New name', p.name) || '').trim(); if (!nm || nm === p.name) return;
-      const id = presetSlug(nm); if (id !== p.id && list.some(o => o.id === id)) { SET.msg = `A preset called ${nm} exists already.`; renderSettings(); return; }
-      presetWrite(id, { name: nm, values: p.values, binds: p.binds }); if (id !== p.id) presetWrite(p.id, { deleted: true });
-      if (SET.cur === p.id) { SET.cur = id; store.set('qg:presetCur', id); }
-    });
-    if (p.builtin) btn('Reset', () => { presetWrite(p.id, { deleted: true }); }, 'Back to the shipped values');
-    else btn('Delete', () => { if (confirm(`Delete the preset ${p.name}?` + (SET.sync === 'shared' ? ' It is removed for everyone.' : ''))) presetWrite(p.id, { deleted: true }); });
-    btn('Export', async () => { const ok = await copyText(presetExportText(p), $('presetText')); SET.msg = ok ? `${p.name} copied to the clipboard as JSON.` : 'Copy the JSON from the box below.'; $('presetText') && ($('presetText').value = presetExportText(p)); renderSettings(); });
+    sure('ow:' + p.id, 'Overwrite', () => { SET.cur = p.id; store.set('qg:presetCur', p.id); presetWrite(p.id, Object.assign(TUNE.snapshot(), { name: p.name })); }, 'Save the current settings into this preset');
+    if (!p.builtin) btn('Rename', () => { SET.renaming = p.id; renderSettings(); });
+    if (p.builtin) sure('rs:' + p.id, 'Reset', () => { presetWrite(p.id, { deleted: true }); }, 'Back to the shipped values');
+    else sure('del:' + p.id, 'Delete' + (SET.sync === 'shared' ? ' for everyone' : ''), () => presetWrite(p.id, { deleted: true }));
+    btn('Export', async () => { const ok = await copyText(presetExportText(p), $('presetText')); SET.msg = ok ? `${p.name} copied to the clipboard as JSON.` : 'Copy the JSON from the box below.'; SET.pasteDraft = presetExportText(p); renderSettings(); });
     r.append(n, a); g.appendChild(r);
   }
   const g2 = grp('Save current settings');
   const inp = el('input', 'pinput'); inp.id = 'presetName'; inp.placeholder = 'Preset name'; inp.maxLength = 40;
+  inp.value = SET.nameDraft || ''; inp.oninput = () => { SET.nameDraft = inp.value; }; // survives re-renders
   const sv = el('button', 'primary', 'Save as preset');
   sv.onclick = () => {
     const nm = inp.value.trim(); if (!nm) { inp.focus(); return; }
     const id = presetSlug(nm), ex = list.find(o => o.id === id);
-    if (ex && !confirm(`Overwrite ${ex.name}?`)) return;
-    SET.cur = id; store.set('qg:presetCur', id); presetWrite(id, Object.assign(TUNE.snapshot(), { name: ex ? ex.name : nm }));
+    if (ex && !armed('save:' + id)) { arm('save:' + id); SET.msg = `${ex.name} exists. Click Save again to overwrite it.`; renderSettings(); return; }
+    SET.arm = null; SET.msg = ''; SET.nameDraft = ''; SET.cur = id; store.set('qg:presetCur', id); presetWrite(id, Object.assign(TUNE.snapshot(), { name: ex ? ex.name : nm }));
   };
   inp.addEventListener('keydown', (e) => { if (e.code === 'Enter') sv.onclick(); });
   const l = el('div', 'pline'); l.append(inp); g2.appendChild(l); const l2 = el('div', 'pline'); l2.append(sv); g2.appendChild(l2);
   const g3 = grp('Share as JSON');
   const ta = el('textarea', 'ptext'); ta.id = 'presetText'; ta.placeholder = 'Paste a preset here, or export one above'; ta.spellcheck = false;
+  ta.value = SET.pasteDraft || ''; ta.oninput = () => { SET.pasteDraft = ta.value; };
   const l3 = el('div', 'pline');
-  const cp = el('button', 'linkbtn', 'Copy current settings'); cp.onclick = async () => { const t = presetExportText(Object.assign(TUNE.snapshot(), { name: (inp.value.trim() || 'My settings') })); const ok = await copyText(t, ta); ta.value = t; SET.msg = ok ? 'Copied to the clipboard.' : 'Select the text in the box and copy it.'; $('presetMsg').textContent = SET.msg; };
-  const ld = el('button', 'linkbtn', 'Load pasted'); ld.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } TUNE.load(p); SET.cur = null; store.set('qg:presetCur', null); SET.msg = `Loaded ${p.name}. Save it as a preset to keep it.`; inp.value = p.name; renderSettings(); };
-  const svp = el('button', 'linkbtn', 'Save pasted as preset'); svp.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } const id = presetSlug(p.name); if (list.some(o => o.id === id) && !confirm(`Overwrite ${p.name}?`)) return; presetWrite(id, p); SET.msg = `Saved ${p.name}.`; };
+  const cp = el('button', 'linkbtn', 'Copy current settings'); cp.onclick = async () => { const t = presetExportText(Object.assign(TUNE.snapshot(), { name: (inp.value.trim() || 'My settings') })); const ok = await copyText(t, ta); ta.value = t; SET.pasteDraft = t; SET.msg = ok ? 'Copied to the clipboard.' : 'Select the text in the box and copy it.'; $('presetMsg').textContent = SET.msg; };
+  const ld = el('button', 'linkbtn', 'Load pasted'); ld.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } TUNE.load(p); SET.cur = null; store.set('qg:presetCur', null); SET.msg = `Loaded ${p.name}. Save it as a preset to keep it.`; SET.nameDraft = p.name; renderSettings(); };
+  const svp = el('button', 'linkbtn', 'Save pasted as preset'); svp.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } const id = presetSlug(p.name); if (list.some(o => o.id === id) && !armed('paste:' + id)) { arm('paste:' + id); $('presetMsg').textContent = `${p.name} exists. Click again to overwrite it.`; return; } SET.arm = null; presetWrite(id, p); SET.msg = `Saved ${p.name}.`; };
   l3.append(cp, ld, svp);
   g3.append(ta, l3);
   const m = el('div', 'pnote'); m.id = 'presetMsg'; m.textContent = SET.msg; g3.appendChild(m);
