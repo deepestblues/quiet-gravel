@@ -3,11 +3,13 @@
    ============================================================ */
 const MAT = {};
 function initMaterials() {
-  MAT.vc = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.93, metalness: 0 });
+  // the land and all merged scenery: Lambert, not PBR. Every triangle has its own vertices (flat faces), so lighting per
+  // vertex looks the same as the old rough (0.93) standard material and costs far less per pixel
+  MAT.vc = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.road = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   MAT.glow = new THREE.MeshBasicMaterial({ color: 0x2c2f33 });
   MAT.wire = new THREE.LineBasicMaterial({ color: 0x3a3632, transparent: true, opacity: 0.5 });
-  MAT.inst = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
+  MAT.inst = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 

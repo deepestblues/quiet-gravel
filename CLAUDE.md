@@ -47,10 +47,13 @@ Prove changes before publishing.
 - `node tools/cuneo_identity.js`: the Cuneo must drive exactly as in version 29 (the user's reference car; never change its handling).
 - `node tools/car_lab.js`: measured numbers per car.
 - `tools/autodrive.js`: paste/eval into the page, then `autoDrive({ stage, car })` drives a stage with the real physics, synchronously. `balanceTable(stages, cars)` compares cars. Use it for balance, medal times and benchmarks.
+- `tools/bench.js`: eval in the page (after `autodrive.js`), `await benchAll({ crowd: 3 })` gives per-stage CPU and GPU ms (GPU via `EXT_disjoint_timer_query_webgl2`), fps, draw calls, triangles and heap growth. It holds the game's own animation loop while measuring. In a hidden browser pane, rAF is throttled, so use this instead of the FPS counter.
 - `tools/jump_trial.js`: paste into the page, then run `trial(lipIdx, speedMs)`. It fires a test car at a jump or canyon and reports landing impacts. A landing impact above 9.5 is a crash. Keep landings under about 8 from 90 to 160 km/h.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 
 ## Rules learned the hard way
+
+- **Performance:** the game is GPU-bound on pixel fill (CPU is ~0.3 ms per frame; physics ~5 µs per step). Resolution is the big lever (`pixelRatio`, auto resolution). Land and scenery use `MeshLambertMaterial` (flat faces, same look as the old rough PBR), the road stays PBR for its wet look, and headlight spotlights are only `visible` at night. Draw calls are ~100 per frame thanks to chunk batching; keep new scenery in `getB` batches.
 
 - **Drawn maps** (`gen.path`): control points `[x, z, y]` in metres through a Catmull-Rom spline. **The game's +x is on a north-bound car's right only when z points south**, so map coordinates go in as x = east, z = south. A loop (`loop: true`) times laps: `G.progIdx` keeps counting past the end of the lap, `lapStep`/`lapDone` in `g_game`, best lap stored as the stage's best. No ghost, splits or rivals on a loop. Check a new layout never comes within ~40 m of itself (it once crossed).
 

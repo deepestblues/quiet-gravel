@@ -154,7 +154,7 @@ class Car {
     if (inp.steerAbs != null) this.steer = damp(this.steer, clamp(inp.steerAbs, -1, 1), TV.padSmooth, dt);
     else this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
 
-    const p = st.project(this.x, this.z, this.hint);
+    const p = st.project(this.x, this.z, this.hint, this._pj || (this._pj = {}));
     if (p) { this.hint = p.i; this.lat = p.lat; this.prog = p; }
     const onRoad = !!p && Math.abs(p.lat) <= st.half + 0.25;
     this.onRoad = onRoad;
