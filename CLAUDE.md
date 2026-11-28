@@ -37,6 +37,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
 | `g6_carsel` | The garage (C on the title): turntable render, car list, stat bars from `measureCar` with a Cuneo tick |
+| `g7_multi.js` | **Experimental online races** over the artifact's `room` capability (no server): lobby by room name, race start, other players drawn as cars without collisions, live standings. Self-contained; see its header for how to remove it |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
 ## Testing
@@ -48,6 +49,7 @@ Prove changes before publishing.
 - `node tools/car_lab.js`: measured numbers per car.
 - `tools/autodrive.js`: paste/eval into the page, then `autoDrive({ stage, car })` drives a stage with the real physics, synchronously. `balanceTable(stages, cars)` compares cars. Use it for balance, medal times and benchmarks.
 - `tools/bench.js`: eval in the page (after `autodrive.js`), `await benchAll({ crowd: 3 })` gives per-stage CPU and GPU ms (GPU via `EXT_disjoint_timer_query_webgl2`), fps, draw calls, triangles and heap growth. It holds the game's own animation loop while measuring. In a hidden browser pane, rAF is throttled, so use this instead of the FPS counter.
+- `test.html?mockroom` loads `tools/room_mock.js`, a stand-in for the `room` capability over BroadcastChannel: two local tabs act as two players. The published page never includes it.
 - `tools/jump_trial.js`: paste into the page, then run `trial(lipIdx, speedMs)`. It fires a test car at a jump or canyon and reports landing impacts. A landing impact above 9.5 is a crash. Keep landings under about 8 from 90 to 160 km/h.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 
@@ -60,7 +62,7 @@ Prove changes before publishing.
 - **Cuneo is the baseline and stays exactly as it is.** Balance other cars against it with `balanceTable` (all within about ±3% on rally stages; the Vortex F1 is a circuit car and is slow on gravel by design).
 
 - **No magic numbers:** a new tunable goes into `TUNE_DEFS` with its current value as `def`, and the code reads `TUNE.v.<id>`. Defaults must reproduce the shipped feel; `node tools/physics_test.js` output should not change when only plumbing changes.
-- **Shared presets** need the page published with `capabilities: {db: {}, user: {}, downloads: {}}`. A friend on another account needs Editor access (an outside Viewer can only read).
+- **Capabilities** the page is published with: `{downloads: {}, db: {}, user: {}, room: {}}` (room only for online races). Shared presets need `db`. A friend on another account needs Editor access (an outside Viewer can only read).
 
 - **Record versions:** when a stage's layout changes, bump its entry in `RECORD_VERSIONS` (`g_game.js`). That clears the player's old best time, last time and ghost once. Width or colour changes don't need it.
 - **Ground under the road:** a pass in `c_world` lowers any ground triangle that pokes above the road. Keep it.

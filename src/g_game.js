@@ -839,6 +839,7 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   AU.update({ rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : c.rpm, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || s === 'replay', shift: c.shiftT > 0 });
+  if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   renderFrame(G.time);
 }
 
@@ -1114,6 +1115,7 @@ async function boot() {
   newStage(G.opts.seed);
   renderTitle(); syncAudioLabels();
   setState('title');
+  if (typeof MP !== 'undefined') MP.init(); // online races (g7_multi.js, optional)
   requestAnimationFrame((t) => { G.last = t; loop(t); });
 }
 boot();
