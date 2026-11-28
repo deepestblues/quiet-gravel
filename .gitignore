@@ -1,0 +1,7 @@
+shots/
+samples/
+voice/raw/
+voice/trim/
+test.html
+quiet-gravel.html
+.DS_Store

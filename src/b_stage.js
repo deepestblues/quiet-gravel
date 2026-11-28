@@ -1,0 +1,353 @@
+/* ============================================================
+   Stage generation: centerline, elevation, surfaces, notes, zones
+   ============================================================ */
+/* Stage parameters (all optional; defaults are the original random-stage generator):
+   len [min,max] m · w corner mix {hp,tight,med,fast} · hpR [min,max] hairpin radius · straightP / straight [min,max]
+   jumps / jumpP / crests / crestP / crestAmp · surfaces [[name,w]] · villages n · relief × · half road half-width
+   city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · gates (slalom) · crowd × */
+function generateStage(seed, biomeKey, P = {}, depth = 0) {
+  let fallback = null;
+  const minLen = Math.min(1500, ((P.len && P.len[0]) || 2100) * 0.7);
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const st = tryStage(seed, biomeKey, attempt, P);
+    if (st && st.N * DS > minLen) return st;
+    if (st && (!fallback || st.N > fallback.N)) fallback = st;
+  }
+  return fallback || (depth < 6 ? generateStage((seed * 31 + 7) % 99999 + 1, biomeKey, P, depth + 1) : null);
+}
+
+function tryStage(seed, biomeKey, attempt, P = {}) {
+  const B = BIOMES[biomeKey];
+  const R = rngTools(mulberry32((Math.imul(seed | 0, 2654435761) ^ Math.imul(attempt + 1, 0x9E3779B1)) >>> 0));
+  const X = [], Z = [], H = [], K = [];
+  const CELL = 20, grid = new Map();
+  const gk = (cx, cz) => (cx + 4096) * 8192 + (cz + 4096);
+  let x = 0, z = 0, h = R.range(0, TAU);
+  const goal = h;
+  const push = (px, pz, ph, pk) => {
+    X.push(px); Z.push(pz); H.push(ph); K.push(pk);
+    const k = gk(Math.floor(px / CELL), Math.floor(pz / CELL));
+    let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(X.length - 1);
+  };
+  push(x, z, h, 0);
+  const sim = (parts) => {
+    const out = []; let sx = x, sz = z, sh = h;
+    for (const [len, k0, k1] of parts) {
+      const n = Math.max(1, Math.round(len / DS));
+      for (let i = 0; i < n; i++) {
+        const kk = lerp(k0, k1, (i + 0.5) / n);
+        sh += kk * DS; sx += Math.sin(sh) * DS; sz += Math.cos(sh) * DS;
+        out.push([sx, sz, sh, kk]);
+      }
+    }
+    return out;
+  };
+  const MIN = P.minSep || 38; // closest two separate sections may run (switchbacks need less)
+  const clearOf = (pts) => {
+    const lim = X.length - 30;
+    for (const p of pts) {
+      const cx = Math.floor(p[0] / CELL), cz = Math.floor(p[1] / CELL);
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const a = grid.get(gk(cx + dx, cz + dz)); if (!a) continue;
+        for (let q = 0; q < a.length; q++) {
+          const i = a[q]; if (i >= lim) continue;
+          const ex = X[i] - p[0], ez = Z[i] - p[1];
+          if (ex * ex + ez * ez < MIN * MIN) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const commit = (pts) => { for (const p of pts) push(p[0], p[1], p[2], p[3]); const l = pts[pts.length - 1]; x = l[0]; z = l[1]; h = l[2]; };
+
+  commit(sim([[84, 0, 0]]));
+  const TARGET = R.range((P.len || [2100])[0], (P.len || [0, 2600])[1]);
+  let len = 84, lastCorner = true, guard = 0;
+  while (len < TARGET && guard++ < 600) {
+    if (lastCorner && R.chance(P.city ? 1 : (P.straightP != null ? P.straightP : 0.7))) {
+      const L = P.city ? R.range(26, 62) : R.range((P.straight || [24])[0], (P.straight || [0, 120])[1]); const pts = sim([[L, 0, 0]]); lastCorner = false;
+      if (clearOf(pts)) { commit(pts); len += L; }
+      continue;
+    }
+    let ok = false;
+    for (let a = 0; a < 14 && !ok; a++) {
+      const Wc = P.w || { hp: 0.14, tight: 0.2, med: 0.36, fast: 0.35 };
+      const cls = P.city ? 'city' : R.weighted([['hp', Wc.hp], ['tight', Wc.tight], ['med', Wc.med], ['fast', Wc.fast]]);
+      let Rr, ang;
+      if (cls === 'city') { Rr = R.range(7, 9.5); ang = Math.PI / 2; }
+      else if (cls === 'hp') { Rr = R.range((P.hpR || [8.5])[0], (P.hpR || [0, 13])[1]); ang = R.range(2.55, 3.1); }
+      else if (cls === 'tight') { Rr = R.range(16, 27); ang = R.range(0.95, 2.0); }
+      else if (cls === 'med') { Rr = R.range(28, 58); ang = R.range(0.55, 1.7); }
+      else { Rr = R.range(62, 140); ang = R.range(0.3, 1.0); }
+      if (a > 7 && !P.city) ang *= 0.55;
+      const dev = wrapA(h - goal), toward = dev > 0 ? -1 : 1;
+      let dir = Math.abs(dev) > 1.25 ? toward : (R.chance(0.5 + Math.abs(dev) * 0.3) ? toward : -toward);
+      if (a % 2 === 1) dir = -dir;
+      const kk = dir / Rr;
+      let Lt = P.city ? 2.5 : clamp(ang * Rr * 0.28, 6, 24), arc = ang * Rr - Lt;
+      if (arc < 0) { Lt = ang * Rr; arc = 0; }
+      const parts = [[Lt, 0, kk]]; if (arc > 0.5) parts.push([arc, kk, kk]); parts.push([Lt, kk, 0]);
+      const pts = sim(parts);
+      if (clearOf(pts)) { commit(pts); len += pts.length * DS; ok = true; lastCorner = true; }
+    }
+    if (!ok) {
+      const pts = sim([[30, 0, 0]]);
+      if (clearOf(pts)) { commit(pts); len += 30; lastCorner = false; }
+      else if (len > 1400) break; else return null;
+    }
+  }
+  const runStart = X.length;
+  {
+    const pts = sim([[120, 0, 0]]);
+    if (!clearOf(pts)) { /* shorten the run-out if it would touch an earlier section */
+      const p2 = sim([[70, 0, 0]]); commit(p2);
+    } else commit(pts);
+  }
+  const N = X.length;
+
+  /* ---- elevation ---- */
+  const sd = (seed * 13 + 7) | 0, relief = B.relief * (P.relief || 1);
+  const base = (px, pz) => relief * fbm(px / 320, pz / 320, sd, 3) + relief * 0.3 * fbm(px / 110, pz / 110, sd + 50, 2);
+  let yb = new Float32Array(N);
+  for (let i = 0; i < N; i++) yb[i] = base(X[i], Z[i]);
+  const smoothArr = (a, w) => {
+    const o = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) {
+      let s = 0, c = 0;
+      for (let k = Math.max(0, i - w); k <= Math.min(a.length - 1, i + w); k++) { s += a[k]; c++; }
+      o[i] = s / c;
+    }
+    return o;
+  };
+  yb = smoothArr(smoothArr(yb, 22), 22);
+  // mountain stages climb steadily along the road
+  if (P.cliff) { const climb = P.climb != null ? P.climb : 0.05; for (let i = 0; i < N; i++) yb[i] += climb * i * DS; }
+  const Y = new Float32Array(yb);
+  const feats = [];
+  {
+    // straight runs, longest first for the canyon
+    const runs = [];
+    for (let i = 70; i < N - 70;) {
+      if (Math.abs(K[i]) < 0.002) { let j = i; while (j < N - 45 && Math.abs(K[j]) < 0.002) j++; runs.push([i, j]); i = j + 10; } else i++;
+    }
+    const used = new Set();
+    // a canyon jump needs a long straight: 36 m of kicker, a 28 m gap, then a long landing; the lip goes late in the straight
+    for (let c = 0; c < (P.canyons || 0); c++) {
+      const r = runs.filter(([a, b]) => !used.has(a) && (b - a) * DS >= 150 && a > N * 0.25).sort((u, v) => (v[1] - v[0]) - (u[1] - u[0]))[0];
+      if (!r) break; used.add(r[0]); feats.push({ type: 'canyon', i0: r[0] + Math.max(18, r[1] - r[0] - 55), gap: 14 });
+    }
+    const js = P.jumpScale || 1;
+    let jumps = 0, crests = 0;
+    for (const [i, j] of runs) {
+      if (used.has(i)) continue;
+      const run = (j - i) * DS;
+      if (run >= (js > 1 ? 120 : 86) && jumps < (P.jumps != null ? P.jumps : 3) && R.chance(P.jumpP || 0.65)) { feats.push({ type: 'jump', i0: i + (js > 1 ? 18 : 13), js }); jumps++; }
+      else if (run >= 46 && crests < (P.crests != null ? P.crests : 5) && R.chance(P.crestP || 0.5)) { feats.push({ type: 'crest', i0: Math.floor((i + j) / 2) }); crests++; }
+    }
+    feats.sort((a, b) => a.i0 - b.i0);
+  }
+  // launch profile, u metres from the lip: kicker up to hK, a gap the road doesn't cover, a deck that runs down from hD,
+  // and a dip of D metres under the landing (road and ground together) so a long flight comes down onto a downslope
+  const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const launch = (f, L) => {
+    const qa = -Math.ceil(L.LK / DS), qb = Math.ceil((L.G + L.LD2 + L.LR) / DS);
+    for (let q = qa; q <= qb; q++) {
+      const k = f.i0 + q; if (k < 0 || k >= N) continue;
+      const u = q * DS;
+      let add = 0, dip = 0;
+      if (u <= 0) add = L.hK * Math.pow(Math.max(0, (u + L.LK) / L.LK), 1.5);
+      else if (u >= L.G) add = L.hD * (1 - smooth(L.G, L.G + L.LD, u));
+      if (u >= L.G) dip = u < L.G + L.LD2 ? -L.D * smooth(L.G, L.G + L.LD2, u) : -L.D * (1 - smooth(L.G + L.LD2, L.G + L.LD2 + L.LR, u));
+      Y[k] += add + dip; yb[k] += dip;
+    }
+  };
+  for (const f of feats) {
+    // shapes found by searching for soft landings (impact under 8) from 90 to 160 km/h; the canyon needs about 95 km/h to clear
+    if (f.type === 'canyon') { launch(f, { hK: 3, LK: 36, G: f.gap * DS, hD: 0.6, LD: 20, D: 10, LD2: 130, LR: 220 }); continue; }
+    if (f.type === 'jump' && f.js > 1) { launch(f, { hK: 1.6, LK: 36, G: 0, hD: 1.6, LD: 20, D: 6, LD2: 130, LR: 220 }); continue; }
+    for (let q = -14; q <= 14; q++) {
+      const k = f.i0 + q; if (k < 0 || k >= N) continue;
+      const u = q * DS; let add = 0;
+      if (f.type === 'jump') {
+        if (u <= 0 && u >= -18) add = 1.6 * Math.pow((u + 18) / 18, 1.7);
+        else if (u > 0 && u <= 6) add = 1.6 * Math.pow(1 - u / 6, 2);
+      } else add = (P.crestAmp || 1.0) * Math.exp(-(u / 13) * (u / 13));
+      Y[k] += add;
+    }
+  }
+  // over a canyon the road line runs straight from lip to deck (the camera and progress use it; there is no road there)
+  const gaps = feats.filter(f => f.type === 'canyon').map(f => ({ a: f.i0, b: f.i0 + f.gap }));
+  for (const g of gaps) for (let k = g.a + 1; k < g.b; k++) Y[k] = lerp(Y[g.a], Y[g.b], (k - g.a) / (g.b - g.a));
+
+  /* ---- surfaces ---- */
+  const surf = new Uint8Array(N);
+  {
+    let s = 0, prev = null;
+    while (s < N) {
+      const L = R.int(80, 200);
+      const SL = P.surfaces || B.surfaces; let t = R.weighted(SL); if (t === prev) t = R.weighted(SL);
+      for (let k = s; k < Math.min(N, s + L); k++) surf[k] = SURF_IDX.indexOf(t);
+      prev = t; s += L;
+    }
+    for (let k = 0; k < 40; k++) surf[k] = surf[40];
+  }
+  /* ---- villages ---- */
+  const villages = [];
+  {
+    const n = P.villages != null ? P.villages : (R.chance(B.village) ? 1 : 0) + (R.chance(B.village * 0.35) ? 1 : 0);
+    if (P.city) villages.push({ a: 16, b: N - 30 });
+    else for (let v = 0; v < n * 3 && villages.length < n; v++) {
+      const L = R.int(60, 95), a = R.int(110, Math.max(120, N - 160));
+      if (villages.some(o => Math.abs(o.a - a) < 200)) continue;
+      villages.push({ a, b: Math.min(N - 60, a + L) });
+    }
+    const hasTar = (P.surfaces || B.surfaces).some(s => s[0] === 'tarmac');
+    if (hasTar) for (const v of villages) for (let k = v.a - 10; k < v.b + 10; k++) if (k >= 0 && k < N) surf[k] = 0;
+  }
+
+  /* ---- stage features: river fords, logs, slalom gates ---- */
+  const rivers = [], logs = [], gates = [];
+  {
+    const busy = (i, r) => feats.some(f => Math.abs(f.i0 - i) < r) || rivers.some(o => Math.abs(o.i - i) < r) || logs.some(o => Math.abs(o.i - i) < r);
+    const pick = (n, gap, out, make) => {
+      for (let t = 0; t < n * 40 && out.length < n; t++) {
+        const i = R.int(70, N - 90);
+        if (Math.abs(K[i]) > 0.02 || busy(i, gap)) continue;
+        out.push(make(i));
+      }
+      out.sort((a, b) => a.i - b.i);
+    };
+    // each river meanders across the valley; amp/freq/ph shape the bends, and it meets the road square-on
+    pick(P.rivers || 0, 40, rivers, (i) => ({ i, w: R.range(7, 11), amp: R.range(7, 16), freq: R.range(0.025, 0.05), ph: R.range(0, TAU) }));
+    // the road (and the ground model it sits on) dips into each ford
+    for (const g of gaps) rivers.push({ i: (g.a + g.b) >> 1, w: (g.b - g.a) * DS - 2, amp: R.range(10, 20), freq: R.range(0.02, 0.035), ph: R.range(0, TAU), canyon: true, depth: 17 });
+    for (const rv of rivers) if (!rv.canyon) for (let q = -16; q <= 16; q++) { const k = rv.i + q; if (k >= 0 && k < N) { const dd = 0.85 * (0.5 + 0.5 * Math.cos(Math.PI * q / 16)); Y[k] -= dd; yb[k] -= dd; } }
+    for (const rv of rivers) rv.y = rv.canyon ? Y[rv.i] - rv.depth : Y[rv.i] + 0.34; // water surface: about a wheel's depth over the road
+    pick(P.logs || 0, 18, logs, (i) => ({ i, r: R.range(0.22, 0.32), skew: R.range(-0.25, 0.25) }));
+  }
+  /* ---- pace notes from geometry ---- */
+  const kc = new Float32Array(N);
+  for (let i = 1; i < N - 1; i++) kc[i] = wrapA(H[i + 1] - H[i - 1]) / (2 * DS);
+  const ks = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let k = Math.max(0, i - 3); k <= Math.min(N - 1, i + 3); k++) { s += kc[k]; c++; } ks[i] = s / c; }
+  const thr = 1 / 150;
+  const mark = new Int8Array(N);
+  for (let i = 0; i < N; i++) mark[i] = Math.abs(ks[i]) > thr ? Math.sign(ks[i]) : 0;
+  for (let i = 1; i < N - 1; i++) if (!mark[i]) {
+    let a = 0, b = 0;
+    for (let k = 1; k <= 3; k++) { if (!a && i - k >= 0 && mark[i - k]) a = mark[i - k]; if (!b && i + k < N && mark[i + k]) b = mark[i + k]; }
+    if (a && a === b) mark[i] = a;
+  }
+  const notes = [];
+  for (let i = 0; i < N;) {
+    if (!mark[i]) { i++; continue; }
+    const sg = mark[i]; let j = i; while (j < N && mark[j] === sg) j++;
+    let ang = 0, kmax = 0, apex = i;
+    for (let k = i; k < j; k++) { ang += ks[k] * DS; if (Math.abs(ks[k]) > kmax) { kmax = Math.abs(ks[k]); apex = k; } }
+    if (Math.abs(ang) >= 0.2) {
+      const Rm = 1 / kmax, arc = (j - i) * DS;
+      let sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
+      const hairpin = Math.abs(ang) > 2.3 && Rm < 18;
+      const mods = [];
+      if (arc > 60 && !hairpin) mods.push('long');
+      const third = Math.max(1, Math.floor((j - i) / 3));
+      let k1 = 0, k3 = 0;
+      for (let k = i; k < i + third; k++) k1 += Math.abs(ks[k]);
+      for (let k = j - third; k < j; k++) k3 += Math.abs(ks[k]);
+      if (!hairpin && arc > 30) { if (k3 > k1 * 1.35) mods.push('tightens'); else if (k1 > k3 * 1.35) mods.push('opens'); }
+      notes.push({ kind: 'corner', s: i * DS, len: arc, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin, ang, R: Rm, mods });
+    }
+    i = j;
+  }
+  for (const f of feats) {
+    if (f.type === 'canyon') { notes.push({ kind: 'jump', canyon: true, s: (f.i0 - 18) * DS, len: 14, i0: f.i0, mods: [] }); continue; }
+    notes.push({ kind: f.type, s: (f.i0 - (f.type === 'jump' ? (f.js > 1 ? 18 : 9) : 6)) * DS, len: 14, i0: f.i0, mods: [] });
+  }
+  const startIdx = 8, finishIdx = Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
+  notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
+  notes.sort((a, b) => a.s - b.s);
+  const DIST = [30, 40, 50, 60, 70, 80, 100, 120, 150, 200];
+  for (let n = 0; n < notes.length - 1; n++) {
+    const a = notes[n], b = notes[n + 1];
+    const gap = b.s - (a.s + a.len);
+    if (gap < 22) a.link = 'into';
+    else if (gap >= 30) { let best = DIST[0]; for (const d of DIST) if (Math.abs(d - gap) < Math.abs(best - gap)) best = d; a.link = String(best); }
+  }
+
+  /* ---- gymkhana: slalom gates every ~44 m, alternating sides ---- */
+  if (P.gates) {
+    let sd2 = 1;
+    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
+  }
+  /* ---- scenery zones per side ---- */
+  const zones = { 1: [], '-1': [] };
+  for (const side of [1, -1]) {
+    let s = 0, prev = '';
+    while (s < N) {
+      const L = R.int(55, 160);
+      let t = R.weighted(B.zones); if (t === prev) t = R.weighted(B.zones);
+      zones[side].push({ a: s, b: Math.min(N, s + L), type: t, fence: R.chance(0.55), poles: R.chance(0.35), wall: R.chance(0.5) });
+      prev = t; s += L;
+    }
+  }
+
+  /* ---- road spatial hash and queries ---- */
+  const rh = new Map(), RC = 16;
+  const rk = (cx, cz) => (cx + 4096) * 8192 + (cz + 4096);
+  for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
+  const st = {
+    seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps,
+    downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
+  };
+  st.nearestIdx = (px, pz, rings = 2) => {
+    const cx = Math.floor(px / RC), cz = Math.floor(pz / RC);
+    let best = 1e18, bi = -1;
+    for (let r = 1; r <= rings; r++) {
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+        if (r > 1 && Math.abs(dx) < r && Math.abs(dz) < r) continue;
+        const a = rh.get(rk(cx + dx, cz + dz)); if (!a) continue;
+        for (let q = 0; q < a.length; q++) { const i = a[q], ex = X[i] - px, ez = Z[i] - pz, d = ex * ex + ez * ez; if (d < best) { best = d; bi = i; } }
+      }
+      if (bi >= 0 && r >= 1 && Math.sqrt(best) < r * RC) break;
+    }
+    return bi;
+  };
+  st.roadDist = (px, pz) => {
+    const i = st.nearestIdx(px, pz, 2);
+    if (i < 0) return 99;
+    return Math.hypot(X[i] - px, Z[i] - pz);
+  };
+  st.project = (px, pz, hint) => {
+    let best = 1e18, bi = -1, bt = 0;
+    const scan = (a, b) => {
+      a = Math.max(0, a); b = Math.min(N - 2, b);
+      for (let i = a; i <= b; i++) {
+        const ax = X[i], az = Z[i], dx = X[i + 1] - ax, dz = Z[i + 1] - az;
+        let t = ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = ax + dx * t - px, ez = az + dz * t - pz, d = ex * ex + ez * ez;
+        if (d < best) { best = d; bi = i; bt = t; }
+      }
+    };
+    if (hint != null && hint >= 0) scan(hint - 12, hint + 12);
+    if (bi < 0 || best > 100) {
+      const q = st.nearestIdx(px, pz, 4);
+      if (q >= 0) { const pb = best; scan(q - 4, q + 4); if (best > pb && bi >= 0) { /* keep */ } }
+    }
+    if (bi < 0) return null;
+    const i = bi, t = bt;
+    const hh = H[i] + wrapA(H[i + 1] - H[i]) * t;
+    const cx = lerp(X[i], X[i + 1], t), cz = lerp(Z[i], Z[i + 1], t);
+    const Lx = Math.cos(hh), Lz = -Math.sin(hh);
+    return { i, t, lat: (px - cx) * Lx + (pz - cz) * Lz, dist: Math.sqrt(best), y: lerp(Y[i], Y[i + 1], t), s: (i + t) * DS, heading: hh };
+  };
+  st.posAt = (i, side, d) => {
+    i = clamp(i, 0, N - 1.001);
+    const i0 = Math.floor(i), t = i - i0, i1 = Math.min(N - 1, i0 + 1);
+    const hh = H[i0] + wrapA(H[i1] - H[i0]) * t;
+    const Lx = Math.cos(hh), Lz = -Math.sin(hh);
+    return [lerp(X[i0], X[i1], t) + Lx * side * d, lerp(Z[i0], Z[i1], t) + Lz * side * d];
+  };
+  return st;
+}

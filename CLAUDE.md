@@ -1,0 +1,68 @@
+# Quiet Gravel
+
+A stylised low-poly, top-down rally game in a single HTML file, built with three.js r128.
+
+**Live page:** https://claude.ai/artifact/GczuXQxx66s46p7BPUM9dn
+
+- Publish updates to that URL with the Artifact tool, passing it as `url`, so the link stays the same. A new conversation must `read` it first.
+- The page is the built file `quiet-gravel.html`.
+- Never edit the built file by hand: edit `src/`, run `./build.sh`, then publish.
+
+## Build and run
+
+- **Build:** `./build.sh` concatenates `src/shell.html`, the three.js tag, `voice/clips.js` and the `src/*.js` files in a fixed order into `quiet-gravel.html`. It also writes `test.html`. The concatenation order is in `build.sh`.
+- **Preview:** the `game` config in `.claude/launch.json` starts a server on port 8766. Open `http://localhost:8766/quiet-gravel.html`. Characters like "·" show garbled on the local server; on the live page they render fine.
+- **Driving it from the browser console:** the game's globals are reachable, e.g. `G`, `G.st`, `G.car`, `newStage()`, `startCountdown()`, `STAGES`.
+  - Load a stage: `G.sel.stageId = 'col-du-ciel'; newStage()`.
+  - A screenshot can steal focus and pause the game: click Resume via JS or hide the pause UI.
+
+## Source map (`src/`)
+
+| File | What it holds |
+|---|---|
+| `a_core` | Constants (DT 1/120, DS 2 m per road sample), maths, biomes |
+| `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes |
+| `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
+| `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
+| `d2_damage` | Crash deformation |
+| `d3_cars` | Car models and per-car physics |
+| `e_render` | Renderer and tilt-shift post-processing |
+| `f_audio` | Engine and effect sounds |
+| `f2_music` | Music styles |
+| `g0_stages` | The 15 rally `STAGES` (seed, biome, `gen` params) and `MEDALS` |
+| `g2_rivals` | Race-mode AI rivals |
+| `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
+| `t_truck`, `t_trail`, `t_mode` | Off-road "trail" mode: rigid-body truck, 3 open maps with flags |
+| `g_game` | Game loop, states, input, menus, results, local storage |
+
+## Testing
+
+Prove changes before publishing.
+
+- `node tools/physics_test.js`: rally handling. Countersteer out of a 35° drift should take about 0.68 s on the drift preset.
+- `node tools/truck_test.js`: trail truck.
+  - top speed about 27 km/h
+  - climbs 30°, stalls at 38°
+  - a 0.75 m ledge is a wall
+  - rolls over at about 42°
+- `tools/jump_trial.js`: paste into the page, then run `trial(lipIdx, speedMs)`. It fires a test car at a jump or canyon and reports landing impacts. A landing impact above 9.5 is a crash. Keep landings under about 8 from 90 to 160 km/h.
+- To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
+
+## Rules learned the hard way
+
+- **Record versions:** when a stage's layout changes, bump its entry in `RECORD_VERSIONS` (`g_game.js`). That clears the player's old best time, last time and ghost once. Width or colour changes don't need it.
+- **Ground under the road:** a pass in `c_world` lowers any ground triangle that pokes above the road. Keep it.
+- **Rivers and canyons** share one system (`st.rivers`, with `canyon: true` for gorges). A river follows the terrain and stops before it reaches another stretch of road.
+- **Road gaps** (`st.gaps`): the road isn't drawn over them, `heightAt` returns the ground there, falling in crashes the car, and `gapSafeIdx` puts cars back past the gap.
+- **The ElevenLabs key** lives in the macOS Keychain under `elevenlabs-api-key`. It is read only by `tools/make_voice.py` and must never be printed or put into the page. The rendered clips are already in `voice/clips.js`.
+
+## Backlog
+
+Set pieces approved, one signature moment per stage:
+
+1. **Kuusi Jumps:** "the big one". A blind crest jump with the crowd packed up to the lip. The landing turns into a corner.
+2. **Col du Ciel:** a rock tunnel or gallery with window arches to the valley. Darker inside, with an engine echo.
+3. **Coastal Tarmac:** a level crossing with a *scripted* train, the same timing every run.
+4. **Harbour Gymkhana:** a donut box. One gate needs a full 360° spin around a container.
+
+Possible later: a physics-settings panel so players can tune handling values themselves.
