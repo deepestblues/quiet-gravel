@@ -69,7 +69,7 @@ const CARS = {
     shape: { L: 4.7, W: 1.8, bodyH: 0.34, bodyY: 0.42, noseLen: 1.6, noseDrop: 0.1, f1: true,
       cab: { w: 0.7, h: 0.3, l: 1.0, z: -0.1, tx: 1, tz: 1, shift: 0 }, wheel: { r: 0.34, w: 0.38, x: 0.82, zf: 1.55, zr: -1.45 } },
     stats: { hp: 760, mass: 640, grip: 1.42, brake: 30, top: 330 },
-    phys: { iK: 1.5, a: 1.6, b: 1.4, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62 },
+    phys: { iK: 1.5, a: 1.75, b: 1.25, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62, gripF: 0.96, gripR: 1.12, tc: 0.88 },
   },
 };
 const CARS_BY_MODE = { rally: ['cuneo', 'seiza', 'taurus', 'piuma', 'meridian', 'vortex'] };

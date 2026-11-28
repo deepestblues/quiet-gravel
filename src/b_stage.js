@@ -6,6 +6,7 @@
    jumps / jumpP / crests / crestP / crestAmp · surfaces [[name,w]] · villages n · relief × · half road half-width
    city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · gates (slalom) · crowd × */
 function generateStage(seed, biomeKey, P = {}, depth = 0) {
+  if (P.path) return tryStage(seed, biomeKey, 0, P); // a drawn stage is the same every time
   let fallback = null;
   const minLen = Math.min(1500, ((P.len && P.len[0]) || 2100) * 0.7);
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -60,6 +61,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   const commit = (pts) => { for (const p of pts) push(p[0], p[1], p[2], p[3]); const l = pts[pts.length - 1]; x = l[0]; z = l[1]; h = l[2]; };
 
+  if (P.path) { pathCenterline(P, X, Z, H, K); } else {
   commit(sim([[84, 0, 0]]));
   const TARGET = R.range((P.len || [2100])[0], (P.len || [0, 2600])[1]);
   let len = 84, lastCorner = true, guard = 0;
@@ -96,8 +98,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       else if (len > 1400) break; else return null;
     }
   }
-  const runStart = X.length;
-  {
+  }
+  const runStart = P.path ? X.length - (P.loop ? 0 : Math.round((P.runout || 90) / DS)) : X.length;
+  if (!P.path) {
     const pts = sim([[120, 0, 0]]);
     if (!clearOf(pts)) { /* shorten the run-out if it would touch an earlier section */
       const p2 = sim([[70, 0, 0]]); commit(p2);
@@ -110,6 +113,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   const base = (px, pz) => relief * fbm(px / 320, pz / 320, sd, 3) + relief * 0.3 * fbm(px / 110, pz / 110, sd + 50, 2);
   let yb = new Float32Array(N);
   for (let i = 0; i < N; i++) yb[i] = base(X[i], Z[i]);
+  if (P.path) for (let i = 0; i < N; i++) yb[i] = P.pathY[i]; // a drawn stage brings its own heights
   const smoothArr = (a, w) => {
     const o = new Float32Array(a.length);
     for (let i = 0; i < a.length; i++) {
@@ -119,7 +123,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     }
     return o;
   };
-  yb = smoothArr(smoothArr(yb, 22), 22);
+  yb = P.path ? smoothArr(yb, 5) : smoothArr(smoothArr(yb, 22), 22);
   // mountain stages climb steadily along the road
   if (P.cliff) { const climb = P.climb != null ? P.climb : 0.05; for (let i = 0; i < N; i++) yb[i] += climb * i * DS; }
   const Y = new Float32Array(yb);
@@ -263,8 +267,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (f.type === 'canyon') { notes.push({ kind: 'jump', canyon: true, s: (f.i0 - 18) * DS, len: 14, i0: f.i0, mods: [] }); continue; }
     notes.push({ kind: f.type, s: (f.i0 - (f.type === 'jump' ? (f.js > 1 ? 18 : 9) : 6)) * DS, len: 14, i0: f.i0, mods: [] });
   }
-  const startIdx = 8, finishIdx = Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
-  notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
+  const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
+  if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);
   const DIST = [30, 40, 50, 60, 70, 80, 100, 120, 150, 200];
   for (let n = 0; n < notes.length - 1; n++) {
@@ -297,7 +301,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
   const st = {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
-    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
   };
   st.nearestIdx = (px, pz, rings = 2) => {
@@ -350,4 +354,56 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     return [lerp(X[i0], X[i1], t) + Lx * side * d, lerp(Z[i0], Z[i1], t) + Lz * side * d];
   };
   return st;
+}
+
+/* A drawn stage: P.path is a list of [x, z, y] control points in metres (x east, z north, y height).
+   A centripetal Catmull-Rom spline through them is resampled every DS metres; P.loop closes it into a circuit
+   (the last sample repeats the first so the road ribbon closes). Without loop, a straight run-out of P.runout metres
+   follows the last point. Heights go to P.pathY for the elevation pass. */
+function pathCenterline(P, X, Z, H, K) {
+  X.length = Z.length = H.length = K.length = 0; // drop the random walk's starting point
+  const pts = P.path, n = pts.length, loop = !!P.loop, S = P.pathScale || 1;
+  const pt = (i) => { const q = loop ? pts[((i % n) + n) % n] : pts[clamp(i, 0, n - 1)]; return [q[0] * S, q[1] * S, q[2] || 0]; };
+  const dense = [];
+  const segs = loop ? n : n - 1;
+  for (let s = 0; s < segs; s++) {
+    const p0 = pt(s - 1), p1 = pt(s), p2 = pt(s + 1), p3 = pt(s + 2);
+    const tj = (a, b) => Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.5) || 1e-3;
+    const t0 = 0, t1 = t0 + tj(p0, p1), t2 = t1 + tj(p1, p2), t3 = t2 + tj(p2, p3);
+    const steps = 40;
+    for (let k = 0; k < steps; k++) {
+      const t = t1 + (t2 - t1) * k / steps, out = [];
+      for (let c = 0; c < 3; c++) {
+        const A1 = (t1 - t) / (t1 - t0) * p0[c] + (t - t0) / (t1 - t0) * p1[c];
+        const A2 = (t2 - t) / (t2 - t1) * p1[c] + (t - t1) / (t2 - t1) * p2[c];
+        const A3 = (t3 - t) / (t3 - t2) * p2[c] + (t - t2) / (t3 - t2) * p3[c];
+        const B1 = (t2 - t) / (t2 - t0) * A1 + (t - t0) / (t2 - t0) * A2;
+        const B2 = (t3 - t) / (t3 - t1) * A2 + (t - t1) / (t3 - t1) * A3;
+        out.push((t2 - t) / (t2 - t1) * B1 + (t - t1) / (t2 - t1) * B2);
+      }
+      dense.push(out);
+    }
+  }
+  dense.push(loop ? dense[0].slice() : pt(n - 1));
+  // resample by arc length
+  const cum = [0]; for (let i = 1; i < dense.length; i++) cum.push(cum[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const L = cum[cum.length - 1], ns = Math.max(2, Math.round(L / DS)), ys = [];
+  let j = 0;
+  for (let s = 0; s <= ns; s++) {
+    const d = L * s / ns; while (j < cum.length - 2 && cum[j + 1] < d) j++;
+    const u = (d - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]), a = dense[j], b = dense[j + 1];
+    X.push(lerp(a[0], b[0], u)); Z.push(lerp(a[1], b[1], u)); ys.push(lerp(a[2], b[2], u));
+  }
+  if (!loop) { // run-out: carry on straight
+    const hx = X[X.length - 1] - X[X.length - 2], hz = Z[Z.length - 1] - Z[Z.length - 2], hl = Math.hypot(hx, hz) || 1, yl = ys[ys.length - 1];
+    for (let k = 1; k <= Math.round((P.runout || 90) / DS); k++) { X.push(X[X.length - 1] + hx / hl * DS); Z.push(Z[Z.length - 1] + hz / hl * DS); ys.push(yl); }
+  }
+  const N = X.length;
+  for (let i = 0; i < N; i++) {
+    const a = loop && i === N - 1 ? 1 : Math.min(N - 1, i + 1), b = loop && i === N - 1 ? N - 2 : Math.max(0, i - 1);
+    const i1 = loop && i === N - 1 ? 1 : a, i0 = b;
+    H.push(Math.atan2(X[i1] - X[i0], Z[i1] - Z[i0]));
+  }
+  for (let i = 0; i < N; i++) { const a = Math.min(N - 1, i + 1), b = Math.max(0, i - 1); K.push(wrapA(H[a] - H[b]) / ((a - b) * DS || DS)); }
+  P.pathY = ys;
 }

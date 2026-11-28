@@ -9,9 +9,10 @@ window.autoDrive = function (o) {
   if (o.stage && G.sel.stageId !== o.stage) { G.sel.stageId = o.stage; newStage(); }
   if (o.car && G.carKey !== o.car) setCar(o.car, true);
   const m = measureCar(G.carKey), st = G.st, c = G.car, wx = G.opts.weather;
-  const aLat = Math.max(0.5, m.latG) * o.latK * GRAV, aBrk = (100 / 3.6) ** 2 / (2 * m.brakeG) * o.brkK;
-  // grip of a road sample relative to gravel, in this weather: the speed plan scales with it
-  const muR = (j) => { const sf = SURF[SURF_IDX[st.surf[j]]]; let r = sf.mu / SURF.gravel.mu; if (wx !== 'clear') r *= 1 - (1 - (WET_MUL[wx][sf.name] || 1)) * TUNE.v.wetMul; return r; };
+  // cornering and braking per road sample: the car's measured tarmac numbers on tarmac, its gravel numbers scaled by
+  // surface grip elsewhere, both reduced in rain or snow
+  const latOf = (j) => { const sf = SURF[SURF_IDX[st.surf[j]]]; let g = sf.name === 'tarmac' ? m.latT : Math.max(0.3, m.latG) * sf.mu / SURF.gravel.mu; if (wx !== 'clear') g *= 1 - (1 - (WET_MUL[wx][sf.name] || 1)) * TUNE.v.wetMul; return Math.max(0.3, g) * o.latK * GRAV; };
+  const brkOf = (j) => { const sf = SURF[SURF_IDX[st.surf[j]]]; const d = sf.name === 'tarmac' ? m.brakeT : m.brakeG * SURF.gravel.mu / sf.mu; return (100 / 3.6) ** 2 / (2 * d) * o.brkK * (wx !== 'clear' ? 0.85 : 1); };
   resetRun(); setState('run');
   const K = st.K, N = st.N, look = 160, wrap = (j) => st.loop ? ((j % N) + N) % N : Math.min(N - 1, j);
   let steps = 0, plan = 99, maxV = 0, sumV = 0, laps0 = G.lap || 0;
@@ -20,9 +21,9 @@ window.autoDrive = function (o) {
     if (steps % 4 === 0) {
       plan = 99;
       for (let k = 1; k < look; k++) {
-        const j = wrap(i + k), kap = Math.abs(K[j]) || 1e-5, r = muR(j);
-        const vC = Math.min(o.vMax || 90, Math.sqrt(aLat * r / kap));
-        plan = Math.min(plan, Math.sqrt(vC * vC + 2 * aBrk * Math.min(1, r) * k * DS));
+        const j = wrap(i + k), kap = Math.abs(K[j]) || 1e-5;
+        const vC = Math.min(o.vMax || 90, Math.sqrt(latOf(j) / kap));
+        plan = Math.min(plan, Math.sqrt(vC * vC + 2 * brkOf(j) * k * DS));
       }
       for (const g of st.gaps || []) if (g.a - i > 0 && g.a - i < 90) plan = Math.max(plan, 36); // a canyon ahead: carry speed
     }

@@ -23,6 +23,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `a_core` | Constants (DT 1/120, DS 2 m per road sample), maths, biomes |
 | `a2_tune` | `TUNE_DEFS`: every adjustable number (tab, label, unit, min, max, default). Live values in `TUNE.v`, key bindings in `TUNE.binds` |
 | `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes |
+| `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits) and `LANDMARKS.eth` (Hauptgebäude with dome, Polyterrasse, Polybahn, Uni tower, Central, city blocks). ETH coordinates come from OpenStreetMap pixels via `ethXZ` |
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
 | `d2_damage` | Crash deformation |
@@ -31,7 +32,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `e_render` | Renderer and tilt-shift post-processing |
 | `f_audio` | Engine and effect sounds |
 | `f2_music` | Music styles |
-| `g0_stages` | The 15 rally `STAGES` (seed, biome, `gen` params) and `MEDALS` |
+| `g0_stages` | The 17 `STAGES` (seed, biome, `gen` params) and `MEDALS`. Two are drawn maps: `quiet-park` (a closed circuit, `loop: true`) and `eth-zentrum` |
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
@@ -50,6 +51,8 @@ Prove changes before publishing.
 - To set new medal times, use a scripted test-driver run. A stage's silver is about 0.84 × the driver's time; gold is 0.9 × silver and bronze 1.2 × silver.
 
 ## Rules learned the hard way
+
+- **Drawn maps** (`gen.path`): control points `[x, z, y]` in metres through a Catmull-Rom spline. **The game's +x is on a north-bound car's right only when z points south**, so map coordinates go in as x = east, z = south. A loop (`loop: true`) times laps: `G.progIdx` keeps counting past the end of the lap, `lapStep`/`lapDone` in `g_game`, best lap stored as the stage's best. No ghost, splits or rivals on a loop. Check a new layout never comes within ~40 m of itself (it once crossed).
 
 - **Cuneo is the baseline and stays exactly as it is.** Balance other cars against it with `balanceTable` (all within about ±3% on rally stages; the Vortex F1 is a circuit car and is slow on gravel by design).
 
