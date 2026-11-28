@@ -156,3 +156,59 @@ function canyonCheck() {
 /* ---------- medals ---------- */
 function medalTimes() { const d = G.st && G.st.def; return d && MEDALS[d.id] ? MEDALS[d.id] : null; }
 function medalFor(t, m) { if (!m || t == null) return null; return t <= m[0] ? 'gold' : t <= m[1] ? 'silver' : t <= m[2] ? 'bronze' : null; }
+
+/* ---------- set pieces at run time: the gallery's gloom and echo, the train's timetable ---------- */
+const TRAIN_V = 24; // m/s along the line
+// when the train's nose reaches the crossing: a driver at silver-medal pace gets there about 1.5 s earlier
+function trainDue() {
+  const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 30;
+  return (st.crossing.i - st.startIdx) * DS / vAvg + 1.5;
+}
+function trainPose(t) {
+  const T = G.W.train; if (!T) return null;
+  const front = TRAIN_V * (t - G.trainDue), back = front - T.n * (T.CL + 1);
+  const show = front > -T.RL - 60 && back < T.RL + 60;
+  T.group.visible = show;
+  if (show) for (let k = 0; k < T.n; k++) {
+    const s = front - T.CL / 2 - k * (T.CL + 1), cg = T.cars[k], sc = clamp(s, -T.RL, T.RL);
+    cg.position.set(T.ox + T.Dx * s, T.railY(sc) + 0.2, T.oz + T.Dz * s); cg.rotation.y = T.ang;
+  }
+  return { front, back };
+}
+function setpieceStep(dt) {
+  const W = G.W, c = G.car, st = G.st; if (!W || !st) return;
+  const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state);
+  // the gallery: darker and echoing inside; the roof fades so the camera above can still see the car
+  if (W.tunnel) {
+    const T = W.tunnel, i = G.state === 'replay' && G.rp ? (st.project(G.carMesh.root.position.x, G.carMesh.root.position.z) || { i: -1 }).i : c.hint;
+    const inside = i > T.a && i < T.b && (G.state === 'replay' || Math.abs(c.lat) < st.half + 3) ? 1 : 0;
+    const near = i > T.a - 18 && i < T.b + 6 ? 1 : 0;
+    G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt);
+    G.roofK = damp(G.roofK || 0, near, 4, dt); W.tunnelRoof.material.opacity = 1 - 0.82 * G.roofK;
+    W.tunnelRoof.material.depthWrite = G.roofK < 0.05;
+    GFX.dark = 1 - 0.32 * G.tunK;
+    AU.setEcho && AU.setEcho(G.tunK);
+  } else { GFX.dark = 1; }
+  // the train
+  if (W.train) {
+    if (G.trainDue == null) G.trainDue = trainDue();
+    const t = G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : -999;
+    const p = trainPose(t); if (!p) return;
+    const down = p.front > -TRAIN_V * 8 && p.back < 18, blink = down && Math.floor(G.time * 2.4) % 2;
+    for (const b of W.booms) b.rotation.z = damp(b.rotation.z, down ? 0 : -1.35, 2.2, dt);
+    W.xLamps.forEach((m, k) => m.color.set(down && (k % 2 === (blink ? 0 : 1)) ? '#ff4a30' : '#3a1410'));
+    const dCar = Math.hypot(c.x - W.train.ox, c.z - W.train.oz);
+    if (G.state === 'run') {
+      if (down && dCar < 180 && G.time - (G.bellT || -9) > 0.55) { G.bellT = G.time; AU.bell && AU.bell(clamp(1 - dCar / 180, 0.1, 1)); }
+      if (!G.hornDone && p.front > -TRAIN_V * 6) { G.hornDone = true; AU.horn && AU.horn(clamp(1 - dCar / 400, 0.25, 1)); }
+    }
+  }
+}
+// in the physics step: touching the train is a crash
+function trainCheck() {
+  const T = G.W && G.W.train; if (!T || G.state !== 'run') return;
+  if (G.trainDue == null) G.trainDue = trainDue();
+  const c = G.car, front = TRAIN_V * (G.runTime - G.trainDue), back = front - T.n * (T.CL + 1);
+  const dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
+  if (along < front + 1.2 && along > back - 1.2 && Math.abs(perp) < 2.7) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5)); showMsg('Hit by the train', 2.5); }
+}

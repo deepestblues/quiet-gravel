@@ -108,6 +108,11 @@ const AU = {
     for (const b of [this.crowdA, this.crowdB, this.crowdL]) { b.g.gain.value = b === this.crowdL ? 0.6 : 1; b.g.connect(this.crowdOut); }
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.37; lg.gain.value = 260; lfo.connect(lg); lg.connect(this.crowdA.fl.frequency); lfo.start();
     this.crowdOut.connect(this.amb); this.crowdLvl = 0;
+    // gallery echo: the engine and tyres also feed a short slapback with a darker, longer tail, faded in inside a tunnel
+    this.echo = c.createGain(); this.echo.gain.value = 0;
+    const ed = c.createDelay(0.5); ed.delayTime.value = 0.085; const efb = c.createGain(); efb.gain.value = 0.42; const elp = c.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 1900;
+    this.echo.connect(ed); ed.connect(elp); elp.connect(efb); efb.connect(ed); elp.connect(this.sfx);
+    const ed2 = c.createDelay(0.5); ed2.delayTime.value = 0.21; const eg2 = c.createGain(); eg2.gain.value = 0.5; this.echo.connect(ed2); ed2.connect(eg2); eg2.connect(elp);
     this.rain = mk('highpass', 1400, 0.3); const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 7000; this.rain.g.disconnect(); this.rain.g.connect(rlp); rlp.connect(this.amb);
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : TUNE.v.volMaster, this.ctx.currentTime, 0.05); },
@@ -252,6 +257,21 @@ const AU = {
       const tt = t + 0.15 + Math.random() * 0.4, w = c.createOscillator(); w.frequency.setValueAtTime(2100, tt); w.frequency.linearRampToValueAtTime(3100, tt + 0.18); w.frequency.linearRampToValueAtTime(2500, tt + 0.5);
       const wg = c.createGain(); this.env1(wg, tt, 0.02, 0.025, 0.5); w.connect(wg); wg.connect(lp); w.start(tt); w.stop(tt + 0.6);
     }
+  },
+  setEcho(k) {
+    if (!this.ready || !this.echo) return;
+    if (!this.echoWired && this.eng) { this.eng.out.connect(this.echo); this.gravel.g.connect(this.echo); this.echoWired = true; }
+    this.echo.gain.setTargetAtTime(k * 0.9, this.ctx.currentTime, 0.15);
+  },
+  // level-crossing bell: one ding
+  bell(k) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    for (const f of [1320, 1980]) { const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f; const g = c.createGain(); this.env1(g, t, 0.002, 0.09 * k * (f > 1500 ? 0.5 : 1), 0.4); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.45); }
+  },
+  // train horn: a two-note chord, swelling and dying away
+  horn(k) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(this.amb);
+    for (const f of [311, 370, 466]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * k, t + 0.12); g.gain.setValueAtTime(0.06 * k, t + 1.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9); o.connect(g); g.connect(lp); o.start(t); o.stop(t + 2); }
   },
   // the crowd bed level, 0..1 (how many people are close and how excited they are); called every frame
   crowdLevel(k, pan) {

@@ -25,7 +25,8 @@ window.autoDrive = function (o) {
         const vC = Math.min(o.vMax || 90, Math.sqrt(latOf(j) / kap));
         plan = Math.min(plan, Math.sqrt(vC * vC + 2 * brkOf(j) * k * DS));
       }
-      for (const g of st.gaps || []) if (g.a - i > 0 && g.a - i < 90) plan = Math.max(plan, 36); // a canyon ahead: carry speed
+      // a canyon ahead on a straight run-up: carry speed (only once no corner is left before the lip)
+      for (const g of st.gaps || []) if (g.a - i > 0 && g.a - i < 90) { let straight = true; for (let q = i; q < g.a; q++) if (Math.abs(K[q]) > 0.008) { straight = false; break; } if (straight) plan = Math.max(plan, 36); }
     }
     // pure pursuit from the nose, with yaw-rate damping so a slide doesn't turn into a weave
     const ld = o.l0 + v * o.l1, j = i + ld / DS, [tx, tz] = st.posAt(st.loop ? j % (N - 1) : Math.min(N - 2, j), 1, 0);

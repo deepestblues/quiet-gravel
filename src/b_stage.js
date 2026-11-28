@@ -64,11 +64,14 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   if (P.path) { pathCenterline(P, X, Z, H, K); } else {
   commit(sim([[84, 0, 0]]));
   const TARGET = R.range((P.len || [2100])[0], (P.len || [0, 2600])[1]);
-  let len = 84, lastCorner = true, guard = 0;
+  let len = 84, lastCorner = true, guard = 0, didLong = !P.longStraight;
   while (len < TARGET && guard++ < 600) {
     if (lastCorner && R.chance(P.city ? 1 : (P.straightP != null ? P.straightP : 0.7))) {
-      const L = P.city ? R.range(26, 62) : R.range((P.straight || [24])[0], (P.straight || [0, 120])[1]); const pts = sim([[L, 0, 0]]); lastCorner = false;
-      if (clearOf(pts)) { commit(pts); len += L; }
+      let L = P.city ? R.range(26, 62) : R.range((P.straight || [24])[0], (P.straight || [0, 120])[1]);
+      // one long straight once the stage is under way (the harbour's container jump needs the run-up and landing)
+      const tryLong = !didLong && len > TARGET * 0.3; if (tryLong) L = P.longStraight;
+      const pts = sim([[L, 0, 0]]); lastCorner = false;
+      if (clearOf(pts)) { commit(pts); len += L; if (tryLong) didLong = true; }
       continue;
     }
     let ok = false;
@@ -138,7 +141,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     // a canyon jump needs a long straight: 36 m of kicker, a 28 m gap, then a long landing; the lip goes late in the straight
     for (let c = 0; c < (P.canyons || 0); c++) {
       const r = runs.filter(([a, b]) => !used.has(a) && (b - a) * DS >= 150 && a > N * 0.25).sort((u, v) => (v[1] - v[0]) - (u[1] - u[0]))[0];
-      if (!r) break; used.add(r[0]); feats.push({ type: 'canyon', i0: r[0] + Math.max(18, r[1] - r[0] - 55), gap: 14 });
+      if (!r) break; used.add(r[0]); feats.push({ type: 'canyon', i0: r[0] + Math.max(18, r[1] - r[0] - 55), gap: P.canyonGap || 14 });
     }
     const js = P.jumpScale || 1;
     let jumps = 0, crests = 0;
@@ -224,7 +227,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     // each river meanders across the valley; amp/freq/ph shape the bends, and it meets the road square-on
     pick(P.rivers || 0, 40, rivers, (i) => ({ i, w: R.range(7, 11), amp: R.range(7, 16), freq: R.range(0.025, 0.05), ph: R.range(0, TAU) }));
     // the road (and the ground model it sits on) dips into each ford
-    for (const g of gaps) rivers.push({ i: (g.a + g.b) >> 1, w: (g.b - g.a) * DS - 2, amp: R.range(10, 20), freq: R.range(0.02, 0.035), ph: R.range(0, TAU), canyon: true, depth: 17 });
+    for (const g of gaps) rivers.push({ i: (g.a + g.b) >> 1, w: (g.b - g.a) * DS - 2, amp: R.range(10, 20), freq: R.range(0.02, 0.035), ph: R.range(0, TAU), canyon: true, depth: P.canyonDepth || 17 });
     for (const rv of rivers) if (!rv.canyon) for (let q = -16; q <= 16; q++) { const k = rv.i + q; if (k >= 0 && k < N) { const dd = 0.85 * (0.5 + 0.5 * Math.cos(Math.PI * q / 16)); Y[k] -= dd; yb[k] -= dd; } }
     for (const rv of rivers) rv.y = rv.canyon ? Y[rv.i] - rv.depth : Y[rv.i] + 0.34; // water surface: about a wheel's depth over the road
     pick(P.logs || 0, 18, logs, (i) => ({ i, r: R.range(0.22, 0.32), skew: R.range(-0.25, 0.25) }));
@@ -278,10 +281,30 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     else if (gap >= 30) { let best = DIST[0]; for (const d of DIST) if (Math.abs(d - gap) < Math.abs(best - gap)) best = d; a.link = String(best); }
   }
 
-  /* ---- gymkhana: slalom gates every ~44 m, alternating sides ---- */
+  /* ---- gymkhana: slalom gates every ~44 m, alternating sides (none on the run-up, over or after a jump) ---- */
   if (P.gates) {
     let sd2 = 1;
-    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
+    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { if (gaps.some(g => i > g.a - 40 && i < g.b + 70)) continue; gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
+  }
+  /* ---- set pieces placed on the finished road (they never move it) ---- */
+  // a rock gallery over a gentle stretch in the middle of the stage: the window with the least curvature
+  let tunnel = null;
+  if (P.tunnel) {
+    let best = 1e9;
+    for (let a = Math.floor(N * 0.3); a < Math.floor(N * 0.75) - P.tunnel; a += 2) {
+      let m = 0; for (let k = a - 6; k < a + P.tunnel + 6; k++) m = Math.max(m, Math.abs(ks[k]));
+      if (m < best && !feats.some(f => f.i0 > a - 20 && f.i0 < a + P.tunnel + 20)) { best = m; tunnel = { a, b: a + P.tunnel, kmax: m }; }
+    }
+  }
+  // a level crossing on a straight stretch, nearest to 42% of the way
+  let crossing = null;
+  if (P.crossing) {
+    let best = 1e9;
+    for (let i = Math.floor(N * 0.25); i < Math.floor(N * 0.65); i++) {
+      let m = 0; for (let k = i - 18; k <= i + 18; k++) m = Math.max(m, Math.abs(ks[k]));
+      if (m > 1 / 220 || feats.some(f => Math.abs(f.i0 - i) < 40) || villages.some(v => i > v.a - 20 && i < v.b + 20)) continue;
+      const d = Math.abs(i - N * 0.42); if (d < best) { best = d; crossing = { i, skew: 0.22 }; }
+    }
   }
   /* ---- scenery zones per side ---- */
   const zones = { 1: [], '-1': [] };
@@ -301,7 +324,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
   const st = {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
-    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop, tunnel, crossing,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
   };
   st.nearestIdx = (px, pz, rings = 2) => {

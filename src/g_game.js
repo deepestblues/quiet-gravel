@@ -24,7 +24,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const RECORD_VERSIONS = { 'pedal-to-the-metal': 2 };
+const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2 }; // harbour: the container jump changed its layout
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
@@ -129,6 +129,7 @@ function resetRun() {
   if (RIV.list.length) rivalsReset();
   placeCarAt(G.st.startIdx - 3);
   if (G.opts.race === 'rivals') placePlayerOnGrid();
+  G.hornDone = false; G.trainDue = null; G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
   G.runTime = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
@@ -204,6 +205,7 @@ function record() {
   R_.head = (R_.head + 1) % REC_N; R_.count = Math.min(REC_N, R_.count + 1); G.recTotal = (G.recTotal || 0) + 1;
 }
 function startReplay() {
+  G.rpEndTime = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); // the clock at the last replay frame (set pieces replay on it)
   const R_ = G.rec, n = Math.min(R_.count, 60 * 5.5 | 0);
   const frames = new Float32Array(n * REC_F);
   for (let i = 0; i < n; i++) {
@@ -684,7 +686,7 @@ function physicsStep() {
       }
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
-      gatesCheck(); cliffCheck(); canyonCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
+      gatesCheck(); cliffCheck(); canyonCheck(); trainCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
       const lat = p ? Math.abs(p.lat) : 99;
@@ -793,6 +795,7 @@ function loop(now) {
   ghostPose();
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
+  if (s !== 'paused') setpieceStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
   if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0);
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time

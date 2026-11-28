@@ -295,6 +295,8 @@ function buildWorld(st, weather) {
   const addCircle = (x, z, r, kind) => { const c = { t: 'c', x, z, r, kind }; W.colliders.insert(x, z, r, c); };
   const addBox = (x, z, hx, hz, yaw, kind) => { const c = { t: 'b', x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), kind }; W.colliders.insert(x, z, Math.hypot(hx, hz), c); };
   const gy = (x, z) => terrainAt(x, z);
+  // set pieces claim their ground before any scenery is placed
+  for (const sp of (st.P && st.P.setpieces) || []) if (SETPIECES[sp] && SETPIECES[sp].reserve) SETPIECES[sp].reserve({ st, half, occAdd, R });
   // keep scenery out of river channels
   for (const rv of st.rivers) for (let t = Math.ceil(rv.tlo); t <= rv.thi; t += 4) { const o = st.riverOff(rv, t); occAdd(rv.x + rv.lx * t + rv.ax * o, rv.z + rv.lz * t + rv.az * o, rv.w / 2 + 1.6); }
   const snowy = B.key === 'taiga';
@@ -656,6 +658,7 @@ function buildWorld(st, weather) {
       let gapLeft = 0;
       for (let i = 12; i < N - 6; i += 2) {
         const [x, z] = st.posAt(i, side, half + 8), drop = st.Y[i] - gy(x, z);
+        if (st.tunnel && i > st.tunnel.a - 4 && i < st.tunnel.b + 4) { flush(); continue; } // the gallery has its own walls
         if (drop > 3.5) {
           if (gapLeft <= 0 && R.chance(0.06)) gapLeft = R.int(3, 6);
           run.push({ i, gap: gapLeft-- > 0 });
@@ -796,7 +799,9 @@ function buildWorld(st, weather) {
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
 
   // drawn maps: their own buildings and track furniture (c2_landmarks.js)
-  if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks]({ W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock });
+  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock };
+  if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks](lmCtx);
+  for (const sp of PP.setpieces || []) if (SETPIECES[sp]) SETPIECES[sp](lmCtx); // one signature moment per stage
 
   /* ---------- emit merged meshes ---------- */
   for (const b of chunks.values()) {
