@@ -14,12 +14,25 @@ const MP = {
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
     if (!MP_ENABLED || !(window.claude && window.claude.use)) return;
-    let room = null; try { room = await window.claude.use('room'); } catch (e) { }
-    if (!room) return; // this view can't connect: the game stays single-player
-    this.lobby = room;
     this.nick = String(store.get('qg:nick', '') || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
-    this.buildUI(); this.status = 'ready'; this.renderUI();
+    this.buildUI(); this.status = 'checking'; this.renderUI();
+    await this.connect();
+  },
+  // get the room; when this view can't have it, say why and offer the one thing that can help
+  async connect() {
+    let room = null; try { room = await window.claude.use('room'); } catch (e) { }
+    if (room) { this.lobby = room; this.status = 'ready'; this.renderUI(); return; }
+    let perm = null, st = 'unavailable'; try { perm = await window.claude.use('permissions'); if (perm) st = await perm.state('room'); } catch (e) { }
+    this.perm = perm; this.permState = st; this.status = 'blocked'; this.renderUI();
+  },
+  async fixPermission() {
+    const P = this.perm; if (!P) return;
+    try {
+      if (this.permState === 'prompt') await P.request(['room']);
+      else if (this.permState === 'denied') await P.manage();
+    } catch (e) { this.note('Open the page’s Permissions menu (top right) and switch Room on.'); }
+    await this.connect();
   },
   /* ---------- lobby ---------- */
   async join(code) {
@@ -155,19 +168,28 @@ const MP = {
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
     box.innerHTML = `<div class="kicker">Race online <span class="hint">experimental</span></div>
 <div class="mprow"><span class="hint">Name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpJoin"></button></div>
-<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpStart">Start race for everyone</button></div><div class="mpnote" id="mpNote"></div>`;
+<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mprow"><button class="linkbtn" id="mpStart">Start race for everyone</button></div><div class="mpnote" id="mpNote"></div>`;
     const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(box, anchor);
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
     $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(); };
-    $('mpJoin').onclick = () => { if (this.r) this.leave(); else this.join($('mpCode').value); };
+    $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
+    $('mpFix').onclick = () => this.fixPermission();
   },
   note(t) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, 5000); },
   renderUI() {
     if (!$('mpBox')) return;
+    const blocked = this.status === 'blocked' || this.status === 'checking';
+    $('mpNick').parentNode.hidden = blocked; $('mpStart').parentNode.hidden = blocked; $('mpFix').hidden = true;
+    if (blocked) {
+      const why = { checking: 'Checking whether online races work here…', prompt: 'Online races need your permission on this page.', denied: 'Online races are switched off for this page in your permissions.', unavailable: 'Online races aren’t available in this view (room: unavailable). This depends on the account and app opening the page, not on the game.' };
+      $('mpPeers').textContent = why[this.status === 'checking' ? 'checking' : this.permState] || why.unavailable;
+      if (this.status === 'blocked' && (this.permState === 'prompt' || this.permState === 'denied')) { $('mpFix').hidden = false; $('mpFix').textContent = this.permState === 'prompt' ? 'Enable online races' : 'Open permissions'; }
+      return;
+    }
     $('mpJoin').textContent = this.r ? 'Leave' : this.status === 'joining' ? 'Joining…' : 'Join';
     $('mpStart').hidden = !this.r; $('mpCode').disabled = !!this.r;
     const pe = $('mpPeers'); pe.textContent = '';
