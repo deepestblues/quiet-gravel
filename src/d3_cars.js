@@ -3,39 +3,85 @@
    (fictional names). Shape drives the low-poly mesh; phys overrides CARP; handling picks a preset.
    ============================================================ */
 const CARP_BASE = Object.assign({}, CARP);
+/* Stats drive the physics. hp sets the torque scale (the shared torque curve peaks at HP_PEAK), mass sets m and,
+   with iK, the yaw inertia; grip multiplies tyre friction (gripF / gripR shift it between the axles: below 1 at the
+   front understeers); brake is the pedal force in kN; top is the gearing's top speed in 6th at the redline (drag may
+   stop the car short of it); handling picks a HANDLING preset. Optional: fd front torque share, aero downforce in
+   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road. */
+const HP_PEAK = (() => { let b = 0; for (let r = 1000; r <= 7800; r += 10) b = Math.max(b, torqueAt(r) * r * TAU / 60); return b / 745.7; })();
+// top speed the gearing gives for a final drive (so the two original cars keep their exact ratios)
+const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * final) * 3.6;
 const CARS = {
-  vierling: {
-    mode: 'rally', name: 'Vierling S1', homage: 'boxy 80s turbo coupé, four-wheel drive', handling: 'carry',
-    feel: 'Planted and stable: momentum follows the nose.',
-    colors: { body: '#ece7dc', stripe: '#c2452d', hub: '#bdb7aa' },
-    shape: { L: 4.2, W: 1.84, bodyH: 0.56, bodyY: 0.64, noseLen: 0.5, noseDrop: 0.1, flares: true,
-      cab: { w: 1.62, h: 0.6, l: 2.2, z: -0.25, tx: 0.9, tz: 0.8, shift: -0.12 }, wheel: { r: 0.34, w: 0.28, x: 0.86, zf: 1.32, zr: -1.3 },
-      spoiler: 'lip', pod: true },
-    phys: { m: 1290, I: 1800, tq: 1.08, grip: 1.0 },
-  },
   cuneo: {
-    mode: 'rally', name: 'Cuneo HF', homage: 'wedge-shaped 70s mid-engine', handling: 'drift',
+    mode: 'rally', name: 'Cuneo HF', homage: 'wedge-shaped 70s mid-engine', handling: 'drift', role: 'Baseline',
     feel: 'Light and twitchy: the handbrake breaks it loose, steering sets the angle.',
     colors: { body: '#3d6b52', stripe: '#efe6d2', hub: '#d8d2c4' },
     shape: { L: 3.75, W: 1.88, bodyH: 0.5, bodyY: 0.6, noseLen: 1.7, noseDrop: 0.3, flares: true,
       cab: { w: 1.62, h: 0.56, l: 1.75, z: 0.05, tx: 0.78, tz: 0.6, shift: 0.05 }, wheel: { r: 0.34, w: 0.3, x: 0.88, zf: 1.15, zr: -1.18 },
       spoiler: 'roof', pod: true },
-    phys: { m: 1000, I: 1350, a: 1.3, b: 1.0, tq: 0.95, grip: 1.0 },
+    stats: { hp: 0.95 * HP_PEAK, mass: 1000, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // exactly version 29's Cuneo (tq 0.95, final 5.6)
+    phys: { I: 1350, a: 1.3, b: 1.0, final: 5.6 },
   },
   seiza: {
-    mode: 'rally', name: 'Seiza 555', homage: 'blue-and-gold 90s saloon', handling: 'drift_v9',
+    mode: 'rally', name: 'Seiza 555', homage: 'blue-and-gold 90s saloon', handling: 'drift_v9', role: 'Balanced',
     feel: 'Balanced: the handbrake breaks it loose, steering sets the angle, and countersteer eases it straight.',
     colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
     shape: { L: 4.35, W: 1.78, bodyH: 0.55, bodyY: 0.62, noseLen: 0.6, noseDrop: 0.15,
       cab: { w: 1.58, h: 0.62, l: 2.3, z: -0.35, tx: 0.82, tz: 0.7, shift: -0.1 }, wheel: { r: 0.34, w: 0.27, x: 0.85, zf: 1.35, zr: -1.32 },
       spoiler: 'wing', pod: false, scoop: true },
-    phys: { m: 1230, I: 1750, tq: 1.0, grip: 1.0 },
+    stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
+    phys: { I: 1750, final: 5.6 },
+  },
+  taurus: {
+    mode: 'rally', name: 'Taurus V8', homage: 'heavy V8 rally-raid coupé', handling: 'drift_v9', role: 'Heavy',
+    feel: 'Huge pull and a high top speed, but it pushes wide in corners and needs braking early.',
+    colors: { body: '#7d2f2a', stripe: '#e9dfc9', hub: '#bdb7aa' },
+    shape: { L: 4.55, W: 1.96, bodyH: 0.6, bodyY: 0.66, noseLen: 0.8, noseDrop: 0.12, flares: true,
+      cab: { w: 1.7, h: 0.58, l: 2.2, z: -0.45, tx: 0.84, tz: 0.72, shift: -0.12 }, wheel: { r: 0.36, w: 0.32, x: 0.9, zf: 1.45, zr: -1.42 },
+      spoiler: 'wing', pod: true, scoop: true },
+    stats: { hp: 440, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
+    phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 },
+  },
+  piuma: {
+    mode: 'rally', name: 'Piuma 600', homage: 'tiny 70s Italian hot hatch', handling: 'drift', role: 'Light',
+    feel: 'Feather-light and darty, with brakes that bite hard. Short on power: carry your speed.',
+    colors: { body: '#e3b23c', stripe: '#2a2824', hub: '#efe6d2' },
+    shape: { L: 3.35, W: 1.7, bodyH: 0.5, bodyY: 0.58, noseLen: 0.55, noseDrop: 0.1, flares: true,
+      cab: { w: 1.5, h: 0.6, l: 1.75, z: -0.25, tx: 0.86, tz: 0.78, shift: -0.05 }, wheel: { r: 0.31, w: 0.26, x: 0.8, zf: 1.08, zr: -1.06 },
+      spoiler: 'lip', pod: true },
+    stats: { hp: 178, mass: 780, grip: 1.035, brake: 15.5, top: 180 },
+    phys: { iK: 1.22, a: 1.05, b: 1.0, hcg: 0.48 },
+  },
+  meridian: {
+    mode: 'rally', name: 'Meridian R4', homage: '90s Japanese turbo four-wheel-drive hatch', handling: 'drift', role: 'All-rounder',
+    feel: 'No weak spot: decent pull, decent brakes, and a slide that’s easy to hold.',
+    colors: { body: '#e8e4da', stripe: '#2f5f8a', hub: '#c9c4b8' },
+    shape: { L: 4.15, W: 1.8, bodyH: 0.54, bodyY: 0.62, noseLen: 0.7, noseDrop: 0.14, flares: true,
+      cab: { w: 1.6, h: 0.62, l: 2.15, z: -0.3, tx: 0.84, tz: 0.72, shift: -0.08 }, wheel: { r: 0.34, w: 0.28, x: 0.86, zf: 1.3, zr: -1.28 },
+      spoiler: 'wing', pod: true },
+    stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
+    phys: { iK: 1.38, a: 1.2, b: 1.25 },
+  },
+  vortex: {
+    mode: 'rally', name: 'Vortex F1', homage: 'V10-era open-wheel single seater', handling: 'grip', role: 'Circuit', noRival: true,
+    feel: 'Glued to tarmac by downforce and enormous brakes. It will not hold a drift, and slicks hate gravel.',
+    colors: { body: '#c8382c', stripe: '#f1ece2', hub: '#2a2928' },
+    shape: { L: 4.7, W: 1.8, bodyH: 0.34, bodyY: 0.42, noseLen: 1.6, noseDrop: 0.1, f1: true,
+      cab: { w: 0.7, h: 0.3, l: 1.0, z: -0.1, tx: 1, tz: 1, shift: 0 }, wheel: { r: 0.34, w: 0.38, x: 0.82, zf: 1.55, zr: -1.45 } },
+    stats: { hp: 760, mass: 640, grip: 1.42, brake: 30, top: 330 },
+    phys: { iK: 1.5, a: 1.6, b: 1.4, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62 },
   },
 };
-const CARS_BY_MODE = { rally: ['vierling', 'cuneo', 'seiza'] };
-
+const CARS_BY_MODE = { rally: ['cuneo', 'seiza', 'taurus', 'piuma', 'meridian', 'vortex'] };
+const RIVAL_MODELS = CARS_BY_MODE.rally.filter(k => !CARS[k].noRival);
+// stats -> physics. Cuneo and Seiza come out exactly as version 29 had them.
+function carPhysFromStats(spec) {
+  const S = spec.stats, P = spec.phys || {};
+  const final = 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * (S.top / 3.6));
+  return Object.assign({ tq: S.hp / HP_PEAK, m: S.mass, I: P.I || S.mass * (P.iK || 1.4), grip: S.grip, brakeF: S.brake * 1000, final }, P);
+}
 function applyCarPhysics(key) {
-  const spec = CARS[key]; Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1 }, spec.phys);
+  const spec = CARS[key]; Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1, gripF: 1, gripR: 1, fd: 0.42, aero: 0, cd: 1, brakeF: 15500 }, carPhysFromStats(spec));
   setHandling(spec.handling);
 }
 
@@ -49,6 +95,7 @@ function buildCarFor(key, colorsOverride) {
   const mTail = new THREE.MeshStandardMaterial({ color: '#7a2a22', emissive: '#ff3a24', emissiveIntensity: 0.0, roughness: 0.4 });
   const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', { roughness: 0.5 });
   const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+  if (S.f1) return buildF1(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub, add });
   const L = S.L, W = S.W, hz = L / 2, top = S.bodyY + S.bodyH / 2;
   // lower body, nose sloped down over noseLen (a wedge when long)
   const lower = new THREE.BoxGeometry(W, S.bodyH, L, 4, 2, 8);
@@ -105,6 +152,47 @@ function buildCarFor(key, colorsOverride) {
     const spin = new THREE.Group(); pv.add(spin);
     add(wg, mWheel, 0, 0, 0, spin); add(hg, mHub, 0, 0, 0, spin);
     wheels.push(spin); if (front) pivots.push(pv);
+  }
+  const cm = { root, body, wheels, pivots, mHead, mTail, mGlass, key, shape: S };
+  DAMAGE.prepare(cm);
+  return cm;
+}
+
+/* open-wheel single seater: needle nose, front and rear wings, sidepods, airbox, exposed wheels */
+function buildF1(key, S, C, k) {
+  const { root, body, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub, add } = k, hz = S.L / 2, y0 = S.bodyY;
+  const taper = (w, h, l, front, back) => { const g = new THREE.BoxGeometry(w, h, l, 2, 2, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getZ(i) / l + 0.5); const s = lerp(back, front, t); p.setX(i, p.getX(i) * s); if (p.getY(i) > 0) p.setY(i, p.getY(i) * lerp(1, 0.55, Math.max(0, t - 0.4) / 0.6)); } g.computeVertexNormals(); return g; };
+  add(taper(0.78, S.bodyH, 2.6, 0.32, 1), mBody, 0, y0, 0.75).userData.deform = true;           // tub and nose
+  add(taper(0.7, 0.3, 1.4, 0.9, 0.5), mBody, 0, y0 + 0.05, -1.25).userData.deform = true;       // engine and gearbox, narrowing to the back
+  for (const x of [-0.56, 0.56]) add(taper(0.42, 0.34, 1.5, 0.7, 1), mBody, x, y0 - 0.02, -0.35).userData.deform = true; // sidepods
+  add(new THREE.BoxGeometry(0.42, 0.42, 1.2), mBody, 0, y0 + 0.36, -0.85).userData.deform = true;  // airbox and engine cover
+  add(new THREE.BoxGeometry(0.22, 0.22, 0.32), mDark, 0, y0 + 0.5, -0.3);                         // intake
+  add(new THREE.BoxGeometry(0.46, 0.06, 0.62), mDark, 0, y0 + 0.2, 0.25);                         // cockpit rim
+  const helm = new THREE.IcosahedronGeometry(0.17, 1); add(helm, mStripe, 0, y0 + 0.34, 0.12);
+  add(new THREE.BoxGeometry(0.26, 0.06, 0.04), mGlass, 0, y0 + 0.36, 0.28);                       // visor
+  add(new THREE.BoxGeometry(0.06, 0.02, 1.6), mStripe, 0, y0 + S.bodyH / 2 + 0.01, 1.1);           // nose stripe
+  // front wing with endplates
+  add(new THREE.BoxGeometry(1.86, 0.05, 0.42), mBody, 0, 0.16, hz - 0.15);
+  add(new THREE.BoxGeometry(1.7, 0.04, 0.2), mStripe, 0, 0.24, hz - 0.3);
+  for (const x of [-0.93, 0.93]) add(new THREE.BoxGeometry(0.03, 0.2, 0.46), mDark, x, 0.22, hz - 0.15);
+  // rear wing on two pylons
+  add(new THREE.BoxGeometry(1.0, 0.06, 0.36), mBody, 0, 1.0, -hz + 0.2);
+  add(new THREE.BoxGeometry(1.0, 0.04, 0.22), mStripe, 0, 0.86, -hz + 0.28);
+  for (const x of [-0.5, 0.5]) add(new THREE.BoxGeometry(0.03, 0.5, 0.48), mDark, x, 0.86, -hz + 0.22);
+  add(new THREE.BoxGeometry(0.08, 0.5, 0.12), mDark, 0, 0.68, -hz + 0.3);
+  // rain light and a pair of tiny headlamps so night stages still work
+  add(new THREE.BoxGeometry(0.16, 0.1, 0.04), mTail, 0, 0.36, -hz - 0.02);
+  for (const x of [-0.12, 0.12]) add(new THREE.BoxGeometry(0.08, 0.05, 0.03), mHead, x, y0 + 0.06, hz - 0.35);
+  // exposed wheels, fat at the back
+  const wheels = [], pivots = [];
+  for (const [x, z, front] of [[S.wheel.x, S.wheel.zf, 1], [-S.wheel.x, S.wheel.zf, 1], [S.wheel.x + 0.03, S.wheel.zr, 0], [-S.wheel.x - 0.03, S.wheel.zr, 0]]) {
+    const w = front ? S.wheel.w : S.wheel.w * 1.3, r = front ? S.wheel.r : S.wheel.r * 1.06;
+    const wg = new THREE.CylinderGeometry(r, r, w, 12); wg.rotateZ(Math.PI / 2);
+    const hg = new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.01, 8); hg.rotateZ(Math.PI / 2);
+    const pv = new THREE.Group(); pv.position.set(x, r, z); body.add(pv);
+    const spin = new THREE.Group(); pv.add(spin); add(wg, mWheel, 0, 0, 0, spin); add(hg, mHub, 0, 0, 0, spin);
+    wheels.push(spin); if (front) pivots.push(pv);
+    add(new THREE.BoxGeometry(Math.abs(x) - 0.3, 0.03, 0.06), mDark, Math.sign(x) * (Math.abs(x) + 0.3) / 2, r + 0.02, z); // wishbone
   }
   const cm = { root, body, wheels, pivots, mHead, mTail, mGlass, key, shape: S };
   DAMAGE.prepare(cm);

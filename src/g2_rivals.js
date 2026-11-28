@@ -28,7 +28,7 @@ function rivalsClear() {
 function rivalsBuild() {
   rivalsClear();
   if (G.opts.race !== 'rivals' || !G.st) return;
-  const mine = CARS[G.carKey].colors.body.toLowerCase(), models = CARS_BY_MODE[G.opts.mode || 'rally'];
+  const mine = CARS[G.carKey].colors.body.toLowerCase(), models = RIVAL_MODELS;
   const looks = RIVAL_LOOKS.filter(l => l.body.toLowerCase() !== mine).slice(0, 5);
   looks.forEach((L, k) => {
     const cm = buildCarFor(models[k % models.length], { body: L.body, stripe: L.stripe });

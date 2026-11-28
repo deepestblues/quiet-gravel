@@ -1,0 +1,104 @@
+/* ============================================================
+   Garage: the car-select screen. A turntable render of the car (its own small renderer), the list of cars,
+   and stat bars from the car's measured numbers (measureCar, with the current settings).
+   ============================================================ */
+const CS = { r: null, scene: null, cam: null, cm: null, key: null, raf: 0, last: 0, meas: null, measFor: '' };
+function csMeasureAll() {
+  // re-measure only when a physics or car setting changed
+  const sig = JSON.stringify(TUNE_DEFS.filter(d => d.tab === 'physics' || d.tab === 'car').map(d => TUNE.v[d.id]));
+  if (CS.meas && CS.measFor === sig) return CS.meas;
+  const m = {}; for (const k of CARS_BY_MODE.rally) m[k] = measureCar(k);
+  CS.meas = m; CS.measFor = sig; return m;
+}
+function csInitRenderer() {
+  if (CS.r) return;
+  const cv = $('csCv');
+  CS.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  CS.r.shadowMap.enabled = true; CS.r.shadowMap.type = THREE.PCFSoftShadowMap; CS.r.setClearColor(0x000000, 0);
+  CS.scene = new THREE.Scene();
+  CS.cam = new THREE.PerspectiveCamera(26, 1, 0.5, 80);
+  CS.scene.add(new THREE.HemisphereLight(0xf2ece0, 0x9c8a6a, 0.6));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 0.8); sun.position.set(5, 9, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  const sc = sun.shadow.camera; sc.left = -4; sc.right = 4; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 30; sun.shadow.bias = -0.0008; sun.shadow.radius = 4;
+  CS.scene.add(sun);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.12, 48), new THREE.MeshStandardMaterial({ color: '#cfc5b1', roughness: 1, flatShading: true }));
+  disc.position.y = -0.06; disc.receiveShadow = true; CS.scene.add(disc);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.32, 0.025, 4, 64), new THREE.MeshStandardMaterial({ color: '#2a2824', roughness: 0.8 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; CS.scene.add(ring);
+}
+function csResize() {
+  const cv = $('csCv'), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  CS.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); CS.r.setSize(w, h, false);
+  CS.cam.aspect = w / h; CS.cam.updateProjectionMatrix();
+  const d = w / h < 1.1 ? 17 : 14.5; CS.cam.position.set(0, d * 0.42, d); CS.cam.lookAt(0, 0.55, 0);
+}
+function csShow(key) {
+  CS.key = key;
+  if (CS.cm) { CS.scene.remove(CS.cm.root); CS.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
+  CS.cm = buildCarFor(key); const rot = CS.cm.root.rotation.y || 0.6; CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
+  const c = CARS[key];
+  $('csName').textContent = c.name; $('csRole').textContent = c.role; $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
+  for (const b of $('csList').children) { b.setAttribute('aria-selected', String(b.dataset.k === key)); }
+  csBars();
+}
+function csBars() {
+  const M = csMeasureAll(), keys = CARS_BY_MODE.rally, k = CS.key, c = CARS[k], m = M[k], base = M.cuneo;
+  const grip = (x) => (x.latG + x.latT) / 2, mx = (f) => Math.max(...keys.map(q => f(q)));
+  const rows = [
+    ['Power', `${Math.round(c.stats.hp)} hp`, c.stats.hp / mx(q => CARS[q].stats.hp), CARS.cuneo.stats.hp / mx(q => CARS[q].stats.hp)],
+    ['Weight', `${c.stats.mass} kg`, c.stats.mass / mx(q => CARS[q].stats.mass), CARS.cuneo.stats.mass / mx(q => CARS[q].stats.mass)],
+    ['Top speed', `${Math.round(m.top)} km/h`, m.top / mx(q => M[q].top), base.top / mx(q => M[q].top)],
+    ['0–100', `${m.acc.toFixed(1)} s`, Math.min(...keys.map(q => M[q].acc)) / m.acc, Math.min(...keys.map(q => M[q].acc)) / base.acc],
+    ['Grip', `${grip(m).toFixed(2)} g` + (m.latG < 0.3 ? ' · none on gravel' : ''), grip(m) / mx(q => grip(M[q])), grip(base) / mx(q => grip(M[q]))],
+    ['Brakes', `${c.stats.brake} kN · 100–0 ${Math.round(m.brakeT)} m`, Math.min(...keys.map(q => M[q].brakeT)) / m.brakeT, Math.min(...keys.map(q => M[q].brakeT)) / base.brakeT],
+    ['Handling', `${HANDLING[c.handling].name.split(',')[0]} · turn-in ${m.turnIn.toFixed(1)}°`, m.turnIn / mx(q => M[q].turnIn), base.turnIn / mx(q => M[q].turnIn)],
+  ];
+  const box = $('csBars'); box.innerHTML = '';
+  for (const [label, val, f, fb] of rows) {
+    const r = el('div', 'bar'); r.append(el('span', 'bl', label), el('span', 'bv', val));
+    const t = el('div', 'bt'), i = document.createElement('i'), u = document.createElement('u');
+    i.style.width = (clamp(f, 0.02, 1) * 100).toFixed(1) + '%'; u.style.left = (clamp(fb, 0, 1) * 100).toFixed(1) + '%';
+    t.append(i); if (k !== 'cuneo') t.append(u); r.append(t); box.append(r);
+  }
+}
+function csLoop(now) {
+  if ($('carsel').hidden) { CS.raf = 0; return; }
+  CS.raf = requestAnimationFrame(csLoop);
+  const dt = Math.min(0.05, (now - (CS.last || now)) / 1000); CS.last = now;
+  if (CS.cm) { CS.cm.root.rotation.y += dt * 0.5; CS.cm.wheels.forEach(w => { w.rotation.x += dt * 0.6; }); }
+  const cv = $('csCv'); if (cv.width !== Math.round(cv.clientWidth * CS.r.getPixelRatio())) csResize();
+  CS.r.render(CS.scene, CS.cam);
+}
+function openCarSel() {
+  if (G.state !== 'title') return;
+  csInitRenderer();
+  const list = $('csList'); list.innerHTML = '';
+  for (const k of CARS_BY_MODE.rally) {
+    const c = CARS[k], b = el('button', 'csrow' + (k === G.carKey ? ' cur' : '')); b.dataset.k = k; b.setAttribute('role', 'option');
+    const sw = el('span', 'sw'); for (const col of [c.colors.body, c.colors.stripe]) { const i = document.createElement('i'); i.style.background = col; sw.appendChild(i); }
+    b.append(sw, el('b', null, c.name), el('small', null, c.role));
+    b.onclick = () => csShow(k); b.ondblclick = () => csPick();
+    list.appendChild(b);
+  }
+  $('carsel').hidden = false;
+  csResize(); csShow(G.carKey);
+  if (!CS.raf) { CS.last = 0; CS.raf = requestAnimationFrame(csLoop); }
+  setTimeout(() => $('csPick').focus(), 30);
+}
+function closeCarSel() { $('carsel').hidden = true; renderTitle(); }
+function csPick() { G.sel.cars.rally = CS.key; saveSel(); setCar(CS.key); closeCarSel(); }
+function csStep(d) { const ks = CARS_BY_MODE.rally, i = ks.indexOf(CS.key); csShow(ks[(i + d + ks.length) % ks.length]); }
+// keys while the garage is open; returns true when it used the key
+function carselKey(e) {
+  if ($('carsel').hidden) return false;
+  if (e.code === 'Escape') closeCarSel();
+  else if (e.code === 'Enter') csPick();
+  else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'KeyS' || e.code === 'KeyD') csStep(1);
+  else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'KeyW' || e.code === 'KeyA') csStep(-1);
+  else return true;
+  e.preventDefault(); return true;
+}
+function wireCarSel() {
+  $('carBtn').onclick = openCarSel; $('csBack').onclick = closeCarSel; $('csPick').onclick = csPick;
+  window.addEventListener('resize', () => { if (!$('carsel').hidden) csResize(); });
+}

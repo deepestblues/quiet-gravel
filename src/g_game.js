@@ -11,7 +11,7 @@ const G = {
 };
 window.__QG = G; // exposed for testing
 // menu selections (persisted): stage, a car per mode, setting overrides
-G.sel = { stageId: STAGES[0].id, cars: { rally: 'vierling' }, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
+G.sel = { stageId: STAGES[0].id, cars: { rally: 'cuneo' }, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
 const saveSel = () => store.set('qg:sel', G.sel);
 
 const REC_F = 12, REC_N = 60 * 7;
@@ -776,6 +776,7 @@ window.addEventListener('touchend', firstGesture, { passive: true });
 window.addEventListener('keydown', (e) => {
   firstGesture();
   if (settingsKey(e)) return;
+  if (carselKey(e)) return;
   const inField = e.target && ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'TEXTAREA');
   if (!inField && G.touchUI && !e.repeat) setTouchUI(false);
   if (inField) { if (e.code === 'Enter' && e.target.id === 'seedIn') { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) newStage(v); } else $('seedIn').value = String(G.opts.seed); e.target.blur(); } return; }
@@ -791,6 +792,7 @@ window.addEventListener('keydown', (e) => {
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
   if (e.code === 'KeyO') { toggleSettings(); return; }
+  if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
   if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
@@ -986,15 +988,16 @@ function renderTitle() {
   updateTitleBest();
   // cars for this mode
   const mode = G.opts.mode;
-  choiceGroup('carList', CARS_BY_MODE[mode].map(k => ({ v: k, label: CARS[k].name, sub: CARS[k].homage, sw: [CARS[k].colors.body, CARS[k].colors.stripe] })), G.carKey, (v) => { G.sel.cars[mode] = v; saveSel(); setCar(v); renderTitle(); });
-  const ck = CARS[G.carKey]; $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
+  const ck = CARS[G.carKey]; $('carName').textContent = ck.name; $('carRole').textContent = ck.role;
+  const sw = $('carSw'); sw.innerHTML = ''; for (const c of [ck.colors.body, ck.colors.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
+  $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   $('tabRally').onclick = () => { G.sel.tab = 'rally'; saveSel(); renderTitle(); };
-  $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings();
+  $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
   $('menuBtn').onclick = () => { toTitle(); };
