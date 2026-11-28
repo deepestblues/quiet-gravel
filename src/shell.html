@@ -191,23 +191,6 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 .bestline .nb{color:var(--accent);letter-spacing:.2em;text-transform:uppercase;font-size:11px;margin-left:6px}
 .cardbtns{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 [hidden]{display:none!important}
-/* trail mode HUD */
-#trailHud{display:none}
-body.trail #trailHud{display:block}
-body.trail .progress,body.trail #notes,body.trail #split,body.trail #hudPen,body.trail #hudPos,body.trail #newStageBtn,body.trail .hud-br{display:none!important}
-.tflag{position:absolute;top:calc(max(22px,env(safe-area-inset-top,0px)) + 54px);right:max(28px,env(safe-area-inset-right,0px));text-align:right}
-.tflag .mono{font-size:22px}
-.tcomp{position:absolute;top:max(22px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
-.tcomp svg{width:30px;height:30px;color:var(--accent);transition:transform .15s linear}
-.ttilt{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:calc(max(26px,env(safe-area-inset-bottom,0px)) + 26px);display:flex;gap:20px;align-items:flex-end}
-.ttilt .g{display:flex;flex-direction:column;align-items:center;gap:3px}
-.ttilt svg{width:52px;height:28px;fill:none;stroke:var(--ink);stroke-width:2.2;transition:transform .1s linear}
-.ttilt .mono{font-size:15px}
-.ttilt b{font-weight:400;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
-.ttilt.warn svg{stroke:#c0533c}.ttilt.warn .mono{color:#c0533c}
-.tkeys{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:max(18px,env(safe-area-inset-bottom,0px));font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
-#tWinch{position:absolute;right:calc(max(22px,env(safe-area-inset-right,0px)) + 8px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 186px);pointer-events:auto}
-body.touch.trail .ttilt{right:auto;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom,0px))}
 .pos{font-size:13px;letter-spacing:.14em;color:var(--ink-2);margin-top:3px}
 #split{position:absolute;left:50%;top:max(104px,calc(env(safe-area-inset-top,0px) + 92px));transform:translate(-50%,-6px);display:flex;gap:14px;align-items:baseline;padding:8px 16px;background:var(--paper);border:1px solid var(--hair);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transition:opacity .35s,transform .35s;white-space:nowrap;pointer-events:none}
 #split.on{opacity:1;transform:translate(-50%,0)}
@@ -291,12 +274,12 @@ body.touch .choice{padding:9px 0 8px}
   <section id="title" class="screen">
     <div class="tpanel">
       <header class="thead">
-        <div><div class="kicker">A slow rally · eighteen stages</div><h1>Quiet Gravel</h1></div>
+        <div><div class="kicker">A slow rally · fifteen stages</div><h1>Quiet Gravel</h1></div>
         <button class="linkbtn" id="setBtn">Settings</button>
       </header>
       <div class="tcols">
         <div class="tlist">
-          <div class="tabs" role="tablist"><button class="tab" id="tabRally" role="tab">Rally</button><button class="tab" id="tabOff" role="tab">Off-road</button></div>
+          <div class="tabs" role="tablist"><button class="tab" id="tabRally" role="tab">Rally</button></div>
           <div id="stageList" class="slist"></div>
         </div>
         <div class="tdetail">
@@ -332,7 +315,7 @@ body.touch .choice{padding:9px 0 8px}
         <span><kbd>W A S D</kbd></span><span>Drive · arrows work too</span>
         <span><kbd>Space</kbd></span><span>Handbrake</span>
         <span><kbd>R</kbd></span><span>Restart the stage</span>
-        <span><kbd>T</kbd></span><span>Back on the road (off-road: back on your wheels)</span>
+        <span><kbd>T</kbd></span><span>Back on the road</span>
         <span><kbd>G</kbd></span><span>Ghost on or off</span>
         <span><kbd>P</kbd> · <kbd>M</kbd> · <kbd>Esc</kbd></span><span>Photo mode · mute · pause</span>
       </div>
@@ -356,16 +339,6 @@ body.touch .choice{padding:9px 0 8px}
     <div id="countdown"></div>
     <div id="popups"></div>
     <div id="split" aria-live="polite"></div>
-    <div id="trailHud">
-      <div class="tflag"><div class="kicker">Flags</div><div class="mono" id="tFlags">0 / 6</div></div>
-      <div class="tcomp"><svg id="tCompass" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 L29 31 L20 25 L11 31 Z" fill="currentColor"/></svg><span id="tFlagName"></span></div>
-      <div class="ttilt" id="tTilt">
-        <div class="g"><svg id="tPitchIcon" viewBox="0 0 64 34" aria-hidden="true"><rect x="8" y="8" width="46" height="13" rx="2"/><rect x="14" y="2" width="22" height="8" rx="1"/><circle cx="17" cy="25" r="7"/><circle cx="46" cy="25" r="7"/></svg><span class="mono" id="tPitch">0°</span><b>pitch</b></div>
-        <div class="g"><svg id="tRollIcon" viewBox="0 0 44 34" aria-hidden="true"><rect x="7" y="6" width="30" height="16" rx="2"/><rect x="3" y="20" width="9" height="12" rx="2"/><rect x="32" y="20" width="9" height="12" rx="2"/></svg><span class="mono" id="tRoll">0°</span><b>roll</b></div>
-      </div>
-      <div class="tkeys konly">E winch · T recover · R restart · C camera · drag to look</div>
-      <button class="linkbtn tonly" id="tWinch">Winch</button>
-    </div>
   </section>
 
   <section id="replayUi" class="screen"><div class="rtag"><b></b>Replay</div><div class="rskip"><span class="konly">Space to skip</span><span class="tonly">Tap to skip</span></div></section>

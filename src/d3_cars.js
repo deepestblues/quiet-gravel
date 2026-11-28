@@ -1,5 +1,5 @@
 /* ============================================================
-   Cars: three rally cars and three 4x4s, each a homage to a famous real car
+   Cars: the rally cars, each a homage to a famous real car
    (fictional names). Shape drives the low-poly mesh; phys overrides CARP; handling picks a preset.
    ============================================================ */
 const CARP_BASE = Object.assign({}, CARP);
@@ -31,35 +31,8 @@ const CARS = {
       spoiler: 'wing', pod: false, scoop: true },
     phys: { m: 1230, I: 1750, tq: 1.0, grip: 1.0 },
   },
-  warden: {
-    mode: 'offroad', name: 'Warden 110', homage: 'classic boxy British 4×4', handling: 'carry',
-    feel: 'Climbs anything, wades deep, rolls like a boat.',
-    colors: { body: '#55644a', stripe: '#e6dccb', hub: '#c9c4b8' },
-    shape: { L: 4.4, W: 1.86, bodyH: 0.82, bodyY: 1.02, noseLen: 0.3, noseDrop: 0.04,
-      cab: { w: 1.74, h: 0.86, l: 2.6, z: -0.45, tx: 0.97, tz: 0.94, shift: -0.02 }, wheel: { r: 0.46, w: 0.32, x: 0.86, zf: 1.42, zr: -1.38 },
-      snorkel: true, spareBonnet: true, rack: true, round: true, bullbar: true },
-    phys: { m: 1900, I: 2600, hcg: 0.78, tq: 1.2, final: 6.8, grip: 1.04, looseGrip: 1.18, wade: 0.35 },
-  },
-  ridgeback: {
-    mode: 'offroad', name: 'Ridgeback 70', homage: 'long-wheelbase Japanese land cruiser', handling: 'drift_v9',
-    feel: 'Torquey and steady; slides wide and holds it.',
-    colors: { body: '#cdb98f', stripe: '#7a4a2e', hub: '#e7e1d4' },
-    shape: { L: 4.7, W: 1.92, bodyH: 0.78, bodyY: 0.98, noseLen: 0.5, noseDrop: 0.08, flares: true,
-      cab: { w: 1.76, h: 0.82, l: 2.8, z: -0.5, tx: 0.95, tz: 0.9, shift: -0.05 }, wheel: { r: 0.45, w: 0.32, x: 0.88, zf: 1.5, zr: -1.45 },
-      rack: true, spareRear: true },
-    phys: { m: 2050, I: 2900, hcg: 0.75, tq: 1.3, final: 6.3, grip: 1.06, looseGrip: 1.2, wade: 0.4 },
-  },
-  ranger: {
-    mode: 'offroad', name: 'Ranger CJ', homage: 'short open-top American jeep', handling: 'drift',
-    feel: 'Short and nimble: bouncy, quick to rotate, easy to throw around.',
-    colors: { body: '#9c3a2c', stripe: '#e8dcc4', hub: '#d8d2c4' },
-    shape: { L: 3.6, W: 1.72, bodyH: 0.66, bodyY: 0.92, noseLen: 0.9, noseDrop: 0.06,
-      open: true, cab: { w: 1.6, h: 0.5, l: 1.7, z: -0.45, tx: 1, tz: 1, shift: 0 }, wheel: { r: 0.43, w: 0.3, x: 0.82, zf: 1.15, zr: -1.05 },
-      round: true, spareRear: true },
-    phys: { m: 1450, I: 1700, hcg: 0.7, tq: 1.02, final: 6.1, grip: 1.0, looseGrip: 1.14, wade: 0.5 },
-  },
 };
-const CARS_BY_MODE = { rally: ['vierling', 'cuneo', 'seiza'], offroad: ['warden', 'ridgeback', 'ranger'] };
+const CARS_BY_MODE = { rally: ['vierling', 'cuneo', 'seiza'] };
 
 function applyCarPhysics(key) {
   const spec = CARS[key]; Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1 }, spec.phys);
