@@ -6,3 +6,6 @@ test.html
 quiet-gravel.html
 .DS_Store
 bench-before.html
+server/node_modules/
+server/public/
+server/.wrangler/

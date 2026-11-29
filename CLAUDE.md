@@ -18,6 +18,10 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 - Keep pull requests to one feature each so they are easy to review and to revert.
 - Reviewing (Hanno's Claude): `gh pr checkout <n>`, build, run the tests, read the diff against the rules below, play it, then report. Approve or merge only when Hanno says so.
 
+## Website (`server/`)
+
+A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durable Objects) and the leaderboards (`/api/lb`, D1). See `server/README.md`. Local: `cd server && npm run dev` (or the `site` config in `.claude/launch.json`), then http://127.0.0.1:8787. Every merge to `main` deploys it once the Cloudflare secrets are set. The artifact keeps working alongside it.
+
 ## Build and run
 
 - **Build:** `./build.sh` concatenates `src/shell.html`, the three.js tag, `voice/clips.js` and the `src/*.js` files in a fixed order into `quiet-gravel.html`. It also writes `test.html`. The concatenation order is in `build.sh`.
@@ -48,6 +52,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
 | `g6_carsel` | The garage (C on the title): turntable render, car list, stat bars from `measureCar` with a Cuneo tick |
 | `g7_multi.js` | **Experimental online races** over the artifact's `room` capability (no server): lobby by room name, race start, other players drawn as cars without collisions, live standings. Self-contained; see its header for how to remove it |
+| `g8_board.js` | **Leaderboards** on the hosted website (best time per driver and car per stage). Self-contained; hooks in by wrapping `showResults`, `lapDone`, `renderTitle` |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
 ## Testing
