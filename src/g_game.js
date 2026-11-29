@@ -866,7 +866,7 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
-  if (e.code === 'KeyO') { toggleSettings(); return; }
+  if (e.code === 'KeyO') { if (typeof MP !== 'undefined' && MP.strikeKey && MP.strikeKey()) return; toggleSettings(); return; } // in an online race, O is the orbital strike
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
   if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }

@@ -282,6 +282,18 @@ const AU = {
     this.crowdLvlPrev = k;
   },
   bump(strength) { if (!this.ready) return; this.thump(strength * 0.6); },
+  // orbital strike: a rising charge, then a falling zap with a boom (k: closeness 0..1)
+  laser(k) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = 0.9 * k; g0.connect(this.sfx);
+    const ch = c.createOscillator(); ch.type = 'sine'; ch.frequency.setValueAtTime(300, t); ch.frequency.exponentialRampToValueAtTime(2600, t + 0.3);
+    const cg = c.createGain(); cg.gain.setValueAtTime(0.0001, t); cg.gain.exponentialRampToValueAtTime(0.08, t + 0.25); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.32); ch.connect(cg); cg.connect(g0); ch.start(t); ch.stop(t + 0.35);
+    const z = c.createOscillator(); z.type = 'sawtooth'; z.frequency.setValueAtTime(1900, t + 0.27); z.frequency.exponentialRampToValueAtTime(60, t + 1.0);
+    const zl = c.createBiquadFilter(); zl.type = 'lowpass'; zl.frequency.value = 3000; const zg = c.createGain(); this.env1(zg, t + 0.27, 0.005, 0.12, 0.75);
+    z.connect(zl); zl.connect(zg); zg.connect(g0); z.start(t + 0.27); z.stop(t + 1.1);
+    const n = this.noise(false), nl = c.createBiquadFilter(); nl.type = 'lowpass'; nl.frequency.setValueAtTime(2400, t + 0.28); nl.frequency.exponentialRampToValueAtTime(200, t + 1.2);
+    const ng = c.createGain(); this.env1(ng, t + 0.28, 0.004, 0.4, 0.9); n.connect(nl); nl.connect(ng); ng.connect(g0); n.start(t + 0.28, Math.random()); n.stop(t + 1.4);
+    setTimeout(() => this.thump(9 * k), 280);
+  },
   // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
   carHit(k) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, s = clamp(k / 12, 0.15, 1);
