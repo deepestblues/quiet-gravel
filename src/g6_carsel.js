@@ -35,11 +35,28 @@ function csResize() {
 function csShow(key) {
   CS.key = key;
   if (CS.cm) { CS.scene.remove(CS.cm.root); CS.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
-  CS.cm = buildCarFor(key); const rot = CS.cm.root.rotation.y || 0.6; CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
-  const c = CARS[key];
-  $('csName').textContent = c.name; $('csRole').textContent = c.role; $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
+  const rot = CS.cm ? CS.cm.root.rotation.y : 0.6;
+  CS.cm = buildCarFor(key, CAMP.colorsOf(key, CS.skin)); CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
+  const c = CARS[key], open = CAMP.carUnlocked(key);
+  $('csName').textContent = c.name; $('csRole').textContent = c.role + (CS.skin && CS.skin !== 'factory' ? ' · ' + SKINS[CS.skin].name : ''); $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
   for (const b of $('csList').children) { b.setAttribute('aria-selected', String(b.dataset.k === key)); }
-  csBars();
+  $('csPick').disabled = !open; $('csPick').textContent = open ? 'Drive this car' : `Locked · ${CAMP.carHow(key)}`;
+  csBars(); csSkins();
+}
+// the paint jobs: every one shown, the locked ones with how to earn them; picking one previews it on the turntable
+function csSkins() {
+  let box = $('csSkins'); if (!box) { box = el('div', 'csskins'); box.id = 'csSkins'; $('csNote').parentNode.insertBefore(box, $('csNote')); }
+  box.innerHTML = ''; const k = CS.key, cur = CS.skin || CAMP.skinOf(k);
+  const head = el('div', 'kicker', 'Paint'); const nm = el('span', 'csskn', ` · ${SKINS[cur].name}`); head.append(nm); box.append(head);
+  const row = el('div', 'csskrow'); box.append(row);
+  for (const sk of Object.keys(SKINS)) {
+    const s = Object.assign({}, CARS[k].colors, SKINS[sk]), open = CAMP.skinUnlocked(sk), b = el('button', 'csskin' + (sk === cur ? ' on' : '') + (open ? '' : ' locked'));
+    b.title = open ? SKINS[sk].name : `${SKINS[sk].name} · ${CAMP.skinHow(sk)}`; b.setAttribute('aria-label', b.title);
+    b.style.background = open ? `linear-gradient(135deg, ${s.body} 0 58%, ${s.stripe} 58% 100%)` : '';
+    b.onmouseenter = () => { nm.textContent = ` · ${b.title}`; }; b.onmouseleave = () => { nm.textContent = ` · ${SKINS[CS.skin || cur].name}`; };
+    b.onclick = () => { if (!open) { nm.textContent = ` · ${b.title}`; return; } CS.skin = sk; csShow(k); };
+    row.append(b);
+  }
 }
 function csBars() {
   const M = csMeasureAll(), keys = CARS_BY_MODE.rally, k = CS.key, c = CARS[k], m = M[k], base = M.cuneo;
@@ -74,20 +91,20 @@ function openCarSel() {
   csInitRenderer();
   const list = $('csList'); list.innerHTML = '';
   for (const k of CARS_BY_MODE.rally) {
-    const c = CARS[k], b = el('button', 'csrow' + (k === G.carKey ? ' cur' : '')); b.dataset.k = k; b.setAttribute('role', 'option');
-    const sw = el('span', 'sw'); for (const col of [c.colors.body, c.colors.stripe]) { const i = document.createElement('i'); i.style.background = col; sw.appendChild(i); }
-    b.append(sw, el('b', null, c.name), el('small', null, c.role));
-    b.onclick = () => csShow(k); b.ondblclick = () => csPick();
+    const c = CARS[k], open = CAMP.carUnlocked(k), b = el('button', 'csrow' + (k === G.carKey ? ' cur' : '') + (open ? '' : ' locked')); b.dataset.k = k; b.setAttribute('role', 'option');
+    const sw = el('span', 'sw'); for (const col of [c.colors.body, c.colors.stripe]) { const i = document.createElement('i'); i.style.background = open ? col : '#cfcac0'; sw.appendChild(i); }
+    b.append(sw, el('b', null, c.name), el('small', null, open ? c.role : CAMP.carHow(k)));
+    b.onclick = () => { CS.skin = CAMP.skinOf(k); csShow(k); }; b.ondblclick = () => csPick();
     list.appendChild(b);
   }
   $('carsel').hidden = false;
-  csResize(); csShow(G.carKey);
+  CS.skin = CAMP.skinOf(G.carKey); csResize(); csShow(G.carKey);
   if (!CS.raf) { CS.last = 0; CS.raf = requestAnimationFrame(csLoop); }
   setTimeout(() => $('csPick').focus(), 30);
 }
 function closeCarSel() { $('carsel').hidden = true; renderTitle(); }
-function csPick() { G.sel.cars.rally = CS.key; saveSel(); setCar(CS.key); closeCarSel(); }
-function csStep(d) { const ks = CARS_BY_MODE.rally, i = ks.indexOf(CS.key); csShow(ks[(i + d + ks.length) % ks.length]); }
+function csPick() { if (!CAMP.carUnlocked(CS.key)) return; G.sel.cars.rally = CS.key; G.sel.skins[CS.key] = CS.skin || 'factory'; saveSel(); setCar(CS.key); closeCarSel(); }
+function csStep(d) { const ks = CARS_BY_MODE.rally, i = ks.indexOf(CS.key), k = ks[(i + d + ks.length) % ks.length]; CS.skin = CAMP.skinOf(k); csShow(k); }
 // keys while the garage is open; returns true when it used the key
 function carselKey(e) {
   if ($('carsel').hidden) return false;

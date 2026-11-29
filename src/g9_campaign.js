@@ -3,6 +3,15 @@
    above. Bronze on a stage unlocks the next; the random stage opens once all of them are beaten. Progress is simply
    your best time against the medal times, so it lives in the same per-stage best times as before.
    ============================================================ */
+// rewards: a paint job for gold on each stage, a car for bronze on a season finale (and the F1 for the racetrack),
+// Solid Gold for gold everywhere
+const SKIN_FOR_GOLD = {
+  'olive-terraces': 'pearl', 'vineyard-villages': 'bordeaux', 'coastal-tarmac': 'riviera', 'super-special': 'papaya', 'hairpin-ladder': 'midnight',
+  'blind-crests': 'dune', 'pedal-to-the-metal': 'police', 'autumn-ford': 'forest', 'mud-valley': 'rust', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard',
+  'marathon': 'taxi', 'snowbound': 'arctic', 'night-pines': 'neon', 'col-du-ciel': 'alpine', 'quiet-park': 'chequered', 'iron-works': 'eth',
+  'everglades': 'ranger', 'florida-keys': 'miami',
+};
+const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
   medal(id) { return medalFor(store.get('qg:best:' + id, null), MEDALS[id]); },
   beaten(id) { return !!this.medal(id); },
@@ -14,6 +23,17 @@ const CAMP = {
   current() { return CAMPAIGN.find(s => !this.beaten(s)) || CAMPAIGN[CAMPAIGN.length - 1]; },
   next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
+  carUnlocked(k) { return !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
+  allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
+  skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
+  skinUnlocked(sk) { if (sk === 'factory') return true; if (sk === 'gold') return this.allGold(); const id = this.skinStage(sk); return !!id && this.medal(id) === 'gold'; },
+  skinHow(sk) { return sk === 'gold' ? 'Gold on every stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name}`; },
+  carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
+  // the paint on a car: what you picked for it, if it is unlocked
+  skinOf(k) { const sk = (G.sel.skins || {})[k] || 'factory'; return SKINS[sk] && this.skinUnlocked(sk) ? sk : 'factory'; },
+  colorsOf(k, sk) { const s = SKINS[sk || this.skinOf(k)] || {}, o = {}; for (const f of ['body', 'stripe', 'hub', 'metal', 'rough', 'decal', 'lightbar']) if (s[f] != null) o[f] = s[f]; return o; },
+  // what a stage gives you (title detail)
+  rewardsOf(id) { const r = []; const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) r.push(`Bronze: the ${CARS[car].name}`); if (SKIN_FOR_GOLD[id]) r.push(`Gold: ${SKINS[SKIN_FOR_GOLD[id]].name} paint`); return r; },
   seasonOf(id) { return SEASONS.find(s => s.stages.includes(id)); },
   // in the campaign tab a locked stage can't be selected: fall back to the one you're on
   ensure() { if (G.sel.tab === 'campaign' && !this.unlocked(G.sel.stageId)) { G.sel.stageId = this.current(); saveSel(); return true; } return false; },
@@ -89,11 +109,18 @@ const CAMP = {
     const sel = box.querySelector('.cnode.sel'); if (sel && !this.scrolled) { this.scrolled = true; requestAnimationFrame(() => { const n = this.layout().nodes.find(q => q.id === G.sel.stageId); if (n) box.scrollTop = Math.max(0, n.y / this.layout().H * box.scrollHeight - box.clientHeight / 2); }); }
   },
   note(t) { const e = $('campNote'); if (!e) return; e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { e.textContent = ''; }, 4000); },
-  // after a finish: what this run opened up (results screen)
+  // after a finish: everything this run opened up (results screen), as lines. Call before the new best is stored
   afterRun(id, prevBest, total) {
-    if (!MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return null;
-    const was = medalFor(prevBest, MEDALS[id]), now = medalFor(Math.min(total, prevBest == null ? 1e9 : prevBest), MEDALS[id]);
-    if (was || !now) return null;
-    const nx = this.next(id); return nx ? (nx === 'random' ? 'Every stage beaten: the random stage is open' : `Unlocked: ${STAGE_BY_ID[nx].name}`) : null;
+    if (!MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return [];
+    const m = MEDALS[id], was = medalFor(prevBest, m), now = medalFor(Math.min(total, prevBest == null ? 1e9 : prevBest), m), out = [];
+    if (!was && now) {
+      const nx = this.next(id); if (nx) out.push(nx === 'random' ? 'Every stage beaten: the random stage is open' : `Unlocked: ${STAGE_BY_ID[nx].name}`);
+      const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push(`New car: the ${CARS[car].name}`);
+    }
+    if (now === 'gold' && was !== 'gold') {
+      if (SKIN_FOR_GOLD[id]) out.push(`New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}`);
+      if (CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push('Gold everywhere: Solid Gold paint');
+    }
+    return out;
   },
 };

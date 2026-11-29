@@ -151,7 +151,7 @@ const MP = {
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
-    const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col, phys: this.race.phys || null } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col, phys: this.race.phys || null } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
     const q = (v) => Math.round(v * 100) / 100;
     if (live && root && this.race) { P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; this.lastPose = P.pose; }
     else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
@@ -189,7 +189,8 @@ const MP = {
       let R = this.remote.get(p.peer);
       if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.crane) R.crane.g.visible = false; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
-      if (!R || R.car !== car) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car); }
+      const skin = SKINS[ps.skin] ? ps.skin : 'factory'; // their paint job, as they see it
+      if (!R || R.car !== car || R.skin !== skin) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car, skin); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
       if (![x, y, z, yaw].every(isFinite)) continue;
       // predict where the car is NOW: its last pose moved on by its velocity and yaw rate for as long as the update
@@ -386,10 +387,10 @@ const MP = {
     return rows;
   },
   /* ---------- other players' cars ---------- */
-  addRemote(peer, car) {
-    const cm = buildCarFor(car); cm.root.traverse(o => { if (o.isMesh) o.castShadow = false; }); GFX.scene.add(cm.root);
+  addRemote(peer, car, skin = 'factory') {
+    const cm = buildCarFor(car, CAMP.colorsOf(car, skin)); cm.root.traverse(o => { if (o.isMesh) o.castShadow = false; }); GFX.scene.add(cm.root);
     const tag = document.createElement('div'); tag.className = 'mptag'; tag.hidden = true; $('ui').appendChild(tag);
-    const R = { cm, car, tag, placed: false }; this.remote.set(peer, R); return R;
+    const R = { cm, car, skin, tag, placed: false }; this.remote.set(peer, R); return R;
   },
   dropRemote(peer) {
     const R = this.remote.get(peer); if (!R) return;
@@ -406,7 +407,7 @@ const MP = {
     d.debris = []; d.extra = []; this.wrecks.push(...keep); // these now belong to the road, not the car
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry && !keep.includes(o)) o.geometry.dispose(); });
     R.tag.remove(); this.remote.delete(peer); if (R.crane) CRANE.drop(R.crane);
-    const N = this.addRemote(peer, R.car); N.crashN = null; return N;
+    const N = this.addRemote(peer, R.car, R.skin); N.crashN = null; return N;
   },
   clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
