@@ -7,6 +7,6 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  // database_id: paste the id that `npx wrangler d1 create quiet-gravel` prints (local dev works without it)
-  "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
+  // the leaderboard database (created with `npx wrangler d1 create quiet-gravel` on Hanno's account)
+  "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }]
 }
