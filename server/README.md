@@ -1,0 +1,44 @@
+# Quiet Gravel on the web
+
+One Cloudflare Worker serves everything at one address:
+
+- the game (`public/index.html`, built from `../src` by `npm run site`; never edit it by hand),
+- online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
+- leaderboards at `/api/lb` (a D1 database; the game's `src/g8_board.js`).
+
+The same game file still works as the Claude artifact: there it uses the artifact's own rooms and shows no leaderboard.
+
+## Run it locally
+
+```sh
+cd server
+npm install
+npm run dev          # builds the game, sets up a local database, serves http://127.0.0.1:8787
+```
+
+Open two browser tabs, join the same room in both, and start a race to test online play.
+
+## First deploy (once, by Hanno)
+
+1. Make a free Cloudflare account at dash.cloudflare.com.
+2. `cd server && npx wrangler login` (opens the browser to allow it).
+3. `npx wrangler d1 create quiet-gravel`, then paste the `database_id` it prints into `wrangler.jsonc`, replacing the zeros.
+4. `npm run deploy`. It prints the address: `https://rally.<account subdomain>.workers.dev` (the Worker is called `rally`).
+
+## Deploy on every merge to main
+
+In Cloudflare: My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" template, and add the permission
+Account → D1 → Edit. In GitHub: the repo → Settings → Secrets and variables → Actions, add
+
+- `CLOUDFLARE_API_TOKEN`: that token,
+- `CLOUDFLARE_ACCOUNT_ID`: shown on the Cloudflare dashboard's Workers page.
+
+From then on `.github/workflows/deploy.yml` deploys every change that reaches `main`.
+
+## Limits worth knowing
+
+- Times are as honest as the players: the game runs in the browser, so the server only rejects nonsense
+  (under 10 s, over an hour) and floods (12 times a minute per address). Only runs with default Physics and
+  Car settings are sent.
+- A room holds 12 players. Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
+- Free plan limits (requests, Durable Object time, D1 rows) are far above what a group of friends uses.

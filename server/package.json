@@ -1,0 +1,13 @@
+{
+  "name": "quiet-gravel-server",
+  "private": true,
+  "description": "Quiet Gravel on the web: serves the game, runs online race rooms and the leaderboards (Cloudflare Worker).",
+  "scripts": {
+    "site": "cd .. && sh build.sh && mkdir -p server/public && { printf '%s' '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"></head><body>'; cat quiet-gravel.html; printf '%s' '</body></html>'; } > server/public/index.html",
+    "dev": "npm run site && wrangler d1 migrations apply quiet-gravel --local && wrangler dev",
+    "deploy": "npm run site && wrangler d1 migrations apply quiet-gravel --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.162.0"
+  }
+}
