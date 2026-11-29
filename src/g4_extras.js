@@ -190,6 +190,7 @@ function setpieceStep(dt) {
     GFX.dark = 1 - 0.32 * G.tunK;
     AU.setEcho && AU.setEcho(G.tunK);
   } else { GFX.dark = 1; }
+  worksStep(); // Iron Works: the yard's freight trains
   // the train
   if (W.train) {
     if (G.trainDue == null) G.trainDue = trainDue();
@@ -212,6 +213,61 @@ function trainCheck() {
   const c = G.car, front = TRAIN_V * (G.runTime - G.trainDue), back = front - T.n * (T.CL + 1);
   const dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
   if (along < front + 1.2 && along > back - 1.2 && Math.abs(perp) < 2.7) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5)); showMsg('Hit by the train', 2.5); }
+}
+
+/* ---------- Iron Works: the yard's freight trains, the pipeline, the harbour ---------- */
+// a train's front, metres along its east-west line, at run time t. A through train keeps a timetable that repeats every
+// period seconds and is level with a silver-pace driver at meetS (its front lead metres ahead); a shunter rocks to and fro
+function yardFront(tr, t) {
+  if (tr.shunt) return tr.shunt.x + tr.shunt.amp * Math.sin(tr.shunt.w * t);
+  const Yd = G.W.yard, entry = tr.dir > 0 ? Yd.x0 - 30 : Yd.x1 + 30;
+  if (tr.t0 == null) {
+    const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 25, i = sIdx(st, tr.meetS);
+    tr.t0 = (i - st.startIdx) * DS / vAvg - ((st.X[i] + tr.dir * tr.lead) - entry) * tr.dir / tr.v;
+  }
+  const ph = (((t - tr.t0) % tr.period) + tr.period) % tr.period;
+  return ph * tr.v < (Yd.x1 - Yd.x0) + 60 + tr.len ? entry + tr.dir * tr.v * ph : null;
+}
+function worksTime() {
+  const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state), c = G.car;
+  return G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : 0;
+}
+function worksStep() {
+  const W = G.W, Yd = W && W.yard; if (!Yd) return;
+  const t = worksTime(), c = G.car;
+  for (const tr of Yd.trains) {
+    const f = yardFront(tr, t), m = tr.mesh;
+    if (f == null) { m.visible = false; continue; }
+    const b = f - tr.dir * tr.len; m.visible = Math.max(f, b) > Yd.x0 - 5 && Math.min(f, b) < Yd.x1 + 5;
+    m.position.set(f, Yd.y, tr.tz); m.rotation.y = tr.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    // a through train sounds its horn once a run as it draws near
+    if (G.state === 'run' && !tr.shunt && m.visible && !G.yardHorns.has(tr)) { const d = Math.hypot(c.x - f, c.z - tr.tz); if (d < 140) { G.yardHorns.add(tr); AU.horn && AU.horn(clamp(1 - d / 300, 0.3, 1)); } }
+  }
+}
+// in the physics step: touching a train or the pipeline, or going into the harbour, is a crash
+function worksCheck() {
+  const W = G.W, c = G.car, st = G.st; if (!W || G.state !== 'run') return;
+  if (W.yard) for (const tr of W.yard.trains) {
+    const f = yardFront(tr, G.runTime); if (f == null) continue;
+    const b = f - tr.dir * tr.len;
+    if (c.x > Math.min(f, b) - 1.2 && c.x < Math.max(f, b) + 1.2 && Math.abs(c.z - tr.tz) < 2.6 && c.y < W.yard.y + 4.3) { c.lastHit = null; crash(Math.max(18, c.speed() + tr.v * 0.5)); showMsg('Hit by a train', 2.5); return; }
+  }
+  if (W.pipes) {
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    for (const p of W.pipes) for (const o of [1.6, 0, -1.6]) {
+      const dx = c.x + fx * o - p.x, dz = c.z + fz * o - p.z, s = dx * p.dx + dz * p.dz; if (Math.abs(s) > p.L) continue;
+      const ex = dx - p.dx * s, ez = dz - p.dz * s, ey = c.y + 0.45 - p.y;
+      if (ex * ex + ez * ez + ey * ey < (p.r + 0.5) ** 2) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg('Hit the pipeline', 2.5); return; }
+    }
+  }
+  // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
+  const p = c.prog;
+  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10)); showMsg('Short of the landing', 2.5); return; }
+  const S = st.sea;
+  if (S && c.y < S.y + 0.5 && st.terrainAt(c.x, c.z) < S.y - 0.3) {
+    splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
+    c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg('Into the harbour', 2.5);
+  }
 }
 
 /* ---------- back on the road by crane (T) ----------
