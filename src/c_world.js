@@ -52,12 +52,12 @@ function buildWorld(st, weather) {
     const a = id % VW, b = (id / VW) | 0, vx = minX + a * CS, vz = minZ + b * CS, i = Ii[id];
     // a drawn map (P.path) has no random hills: the land follows the road's own heights, gently rolling
     const far = st.P && st.P.path ? st.YB[i] - 0.05 + relief * 0.25 * fbm(vx / 60, vz / 60, sd, 2) * smoothstep(20, 60, d) : st.base(vx, vz) + relief * 0.35 * fbm(vx / 70, vz / 70, sd, 3) * smoothstep(8, 50, d);
-    const w = smoothstep(half + 2.5, half + 18, d);
+    const hw = st.halfW ? st.halfW[i] : half, w = smoothstep(hw + 2.5, hw + 18, d);
     const ry = st.YB[i] - 0.03; // the ground meets the road at road level: no raised strip
     let hgt = lerp(ry, far, w);
     const PP = st.P || {};
-    hgt = Math.min(hgt, ry + Math.max(0, d - (half + 2.5)) * 0.2);
-    hgt = Math.max(hgt, ry - Math.max(0, d - (half + 2.0)) * 0.45);
+    hgt = Math.min(hgt, ry + Math.max(0, d - (hw + 2.5)) * 0.2);
+    hgt = Math.max(hgt, ry - Math.max(0, d - (hw + 2.0)) * 0.45);
     if (PP.cliff) {
       // a shelf road: on the side facing down the mountain the ground drops away, on the other it rises as a rock face
       const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]), side = Math.sign((vx - X[i]) * Lx + (vz - Z[i]) * Lz) || 1;
@@ -127,9 +127,9 @@ function buildWorld(st, weather) {
   for (let pass = 0; pass < 3; pass++) {
     let moved = 0;
     for (let i = 0; i < N; i++) {
-      if (st.gaps && st.gaps.some(g => i >= g.a && i <= g.b)) continue;
-      const lim = st.Y[i] - 0.1;
-      for (let lat = -(half + 0.4); lat <= half + 0.4; lat += 0.8) {
+      if (st.gaps && st.gaps.some(g => !g.fly && i >= g.a && i <= g.b)) continue;
+      const lim = st.Y[i] - 0.1, ew = (st.edge ? st.edge(i) : half) + 0.4;
+      for (let lat = -ew; lat <= ew; lat += 0.8) {
         const [x, z] = st.posAt(i, 1, lat), fx = (x - minX) / CS, fz = (z - minZ) / CS, a = Math.floor(fx), b = Math.floor(fz);
         if (a < 0 || b < 0 || a >= nx || b >= nz || terrainAt(x, z) <= lim) continue;
         const iA = b * VW + a, ids = fz - b > fx - a ? [iA, iA + VW, iA + VW + 1] : [iA, iA + VW + 1, iA + 1];
@@ -160,11 +160,11 @@ function buildWorld(st, weather) {
     const p = st.project(x, z, hint);
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
     if (p) {
-      const a = Math.abs(p.lat);
-      if (a <= half) { let y = p.y + 0.03 + 0.02 * (1 - a / half); if (st.logs.length) y += logBump(p.s); return y; }
-      if (a < half + 1.7) {
-        const sg = p.lat > 0 ? 1 : -1, Lx = Math.cos(p.heading), Lz = -Math.sin(p.heading), k = sg * (half + 1.7) - p.lat;
-        return lerp(p.y + 0.03, terrainAt(x + Lx * k, z + Lz * k) + 0.02, (a - half) / 1.7);
+      const a = Math.abs(p.lat), hw = st.halfW ? st.halfW[p.i] : half;
+      if (a <= hw) { let y = p.y + 0.03 + 0.02 * (1 - a / hw); if (st.logs.length) y += logBump(p.s); return y; }
+      if (a < hw + 1.7) {
+        const sg = p.lat > 0 ? 1 : -1, Lx = Math.cos(p.heading), Lz = -Math.sin(p.heading), k = sg * (hw + 1.7) - p.lat;
+        return lerp(p.y + 0.03, terrainAt(x + Lx * k, z + Lz * k) + 0.02, (a - hw) / 1.7);
       }
     }
     return terrainAt(x, z);
@@ -197,6 +197,23 @@ function buildWorld(st, weather) {
   if (st.P && st.P.path) {
     // fill the ground left out far from any road (the middle of a circuit's infield) with the mean road height
     let ym = 0; for (let i = 0; i < N; i++) ym += st.YB[i]; ym /= N;
+    const MT = st.P.at && st.P.at.mountains;
+    if (MT) { // a mountain map (gen.at.mountains: { rise, amp }): far from the road the land climbs into peaks. Each empty
+      // vertex takes the nearest road sample of a neighbour (two sweeps), then rises with its distance from it
+      for (let id = 0; id < NV; id++) if (Hh[id] !== Hh[id] && Ii[id] >= 0) Dd[id] = Math.sqrt(Dd[id]); // left squared beyond PAD
+      for (const dir of [1, -1]) for (let k = 0; k < NV; k++) {
+        const id = dir > 0 ? k : NV - 1 - k, a = id % VW; if (Ii[id] >= 0 && Hh[id] === Hh[id]) continue;
+        const vx = minX + a * CS, vz = minZ + ((id / VW) | 0) * CS;
+        for (const o of dir > 0 ? [-1, -VW, -VW - 1, -VW + 1] : [1, VW, VW + 1, VW - 1]) {
+          const q = id + o; if (q < 0 || q >= NV || Math.abs((q % VW) - a) > 1 || Ii[q] < 0) continue;
+          const i = Ii[q], d = Math.hypot(X[i] - vx, Z[i] - vz); if (Ii[id] < 0 || d < Dd[id]) { Ii[id] = i; Dd[id] = d; }
+        }
+      }
+      for (let id = 0; id < NV; id++) if (Hh[id] !== Hh[id] && Ii[id] >= 0) {
+        const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS, e = Math.max(0, Dd[id] - PAD);
+        Hh[id] = st.YB[Ii[id]] + e * (MT.rise || 0.45) + (MT.amp || 60) * (fbm(vx / 240, vz / 240, sd + 9, 3) * 0.5 + 0.5) * smoothstep(0, 160, e); Dd[id] = PAD + 50;
+      }
+    }
     for (let id = 0; id < NV; id++) if (Hh[id] !== Hh[id]) { Hh[id] = ym - 0.3; Dd[id] = PAD + 50; }
     const tmp = new Float32Array(NV);
     for (let pass = 0; pass < 14; pass++) {
@@ -295,10 +312,10 @@ function buildWorld(st, weather) {
 
   /* ---------- road ribbon ---------- */
   {
-    const offs = [-(half + 1.7), -half, -1.9, -0.9, 0.9, 1.9, half, half + 1.7];
-    const NO = offs.length;
+    const offs0 = [-(half + 1.7), -half, -1.9, -0.9, 0.9, 1.9, half, half + 1.7];
+    const NO = offs0.length;
     const pos = [], cols = [];
-    const surfCols = SURF_IDX.map(s => col(B.surf[s] || '#888888'));
+    const surfCols = SURF_IDX.map(s => col(B.surf[s] || (s === 'ice' ? '#cfe1ea' : '#888888')));
     const wetDark = weather === 'rain' ? 0.86 : 1;
     const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
     const ring = [];
@@ -306,7 +323,8 @@ function buildWorld(st, weather) {
     // road there instead of reaching down to the ground (it would hang like a curtain over the tracks below)
     const decks = !!(st.P && st.P.at);
     for (let i = 0; i < N; i++) {
-      const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]);
+      const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]), hw = st.halfW ? st.halfW[i] : half;
+      const offs = hw === half ? offs0 : [-(hw + 1.7), -hw, -1.9, -0.9, 0.9, 1.9, hw, hw + 1.7];
       // blended surface colour across transitions
       const c = new THREE.Color(0, 0, 0); let wsum = 0;
       for (let k = -4; k <= 4; k++) { const q = clamp(i + k, 0, N - 1); c.r += surfCols[st.surf[q]].r; c.g += surfCols[st.surf[q]].g; c.b += surfCols[st.surf[q]].b; wsum++; }
@@ -318,7 +336,7 @@ function buildWorld(st, weather) {
         const px = X[i] + Lx * d, pz = Z[i] + Lz * d;
         let py;
         if (o === 0 || o === NO - 1) py = decks ? Math.max(terrainAt(px, pz) + 0.02, st.Y[i] - 0.6) : terrainAt(px, pz) + 0.02;
-        else py = st.Y[i] + 0.03 + 0.02 * (1 - Math.abs(d) / half);
+        else py = st.Y[i] + 0.03 + 0.02 * (1 - Math.abs(d) / hw);
         const cc = c.clone().multiplyScalar(nv);
         if (o === 0 || o === NO - 1) cc.lerp(ground, 0.65);
         else if (o === 2 || o === 3 || o === 4 || o === 5) { if (o === 2 || o === 5) cc.multiplyScalar(0.985); else cc.multiplyScalar(1.0); }

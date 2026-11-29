@@ -58,11 +58,12 @@ const SURF = {
   gravel: { name: 'gravel', mu: 1.04, B: 7.0, C: 1.45, roll: 50, loose: 1 },
   snow:   { name: 'snow',   mu: 0.76, B: 6.0, C: 1.36, roll: 62, loose: 1 },
   mud:    { name: 'mud',    mu: 0.84, B: 6.3, C: 1.38, roll: 105, loose: 1 },
+  ice:    { name: 'ice',    mu: 0.45, B: 5.0, C: 1.30, roll: 30, loose: 0 }, // a frozen lake
 };
-const SURF_IDX = ['tarmac', 'gravel', 'snow', 'mud'];
+const SURF_IDX = ['tarmac', 'gravel', 'snow', 'mud', 'ice'];
 const WET_MUL = {
-  rain: { tarmac: 0.80, gravel: 0.86, snow: 0.95, mud: 0.8, off: 0.84 },
-  snow: { tarmac: 0.84, gravel: 0.90, snow: 0.94, mud: 0.9, off: 0.92 },
+  rain: { tarmac: 0.80, gravel: 0.86, snow: 0.95, mud: 0.8, ice: 0.85, off: 0.84 },
+  snow: { tarmac: 0.84, gravel: 0.90, snow: 0.94, mud: 0.9, ice: 0.95, off: 0.92 },
 };
 
 /* ---------- biomes: one palette each ---------- */

@@ -116,6 +116,7 @@ const MP = {
   // a new race: a fresh id in my presence; the others start when they see it
   start() {
     if (!this.r) return;
+    const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
     this.begin({ id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() }, true);
   },
@@ -153,7 +154,7 @@ const MP = {
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col, phys: this.race.phys || null } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col, phys: this.race.phys || null } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null }; // jd: a ski jump's distance (c4_alpine)
     const q = (v) => Math.round(v * 100) / 100;
     if (live && root && this.race) { P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; this.lastPose = P.pose; }
     else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
@@ -273,6 +274,7 @@ const MP = {
     placeCarAt(st.startIdx - 3 - row * 4);
     const c = G.car, Lx = Math.cos(c.yaw), Lz = -Math.sin(c.yaw);
     c.x += Lx * side * lat; c.z += Lz * side * lat; c.lastGy = st.heightAt(c.x, c.z, c.hint); c.y = c.lastGy;
+    if (heliStartOf(st)) heliHang(c, st, HELI_ORDER[slot % 5]); // a helicopter start: five places, the middle ones first
     G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; G.camT.set(c.x, c.y, c.z);
   },
   /* Host physics: a race carries the starter's Physics and Car settings (only those that differ from the defaults).
@@ -503,7 +505,9 @@ const MP = {
       row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
       pe.appendChild(row);
     }
-    const def = stageDef(); $('mpStartHint').textContent = def ? `on ${def.name}` : 'on this random stage';
+    const def = stageDef(), full = def && def.maxPlayers && peers.length > def.maxPlayers;
+    $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
+    $('mpStart').disabled = !!full;
   },
   renderBoard(rows) {
     const b = $('mpBoard'), res = $('mpRes'); if (!b) return;
