@@ -139,12 +139,9 @@ const STAGES = [
         racks: [2464, 2704],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
         canyon: [678, 860], crane: 868, carrier: { s0: 3372, s1: 3650, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
-        walls: [[142, 492]], // striped parapets: the climbing loop between J1 and J2
+        walls: [[404, 496]], // striped parapets only where the ground falls away beside the J2 take-off ramp
         carpark: { x: -30, z: 330, r: 30 }, hall: [4252, 4340], drop: 2404,
-        shortcuts: [
-          { from: 544, to: 684, via: [[20, 62, 11.8], [52, 100, 9.2]], kick: [{ s: 85, h: 0.7, L: 8 }], surf: 'tarmac' },
-          { from: 1074, to: 1324, via: [[520, 70, 6.8], [565, 18, 8.4]], kick: [{ s: 95, h: 1.8, L: 16 }], surf: 'gravel', half: 3.2 },
-          { from: 2934, to: 3044, via: [[262, 258, 6.0], [290, 275, 5.6]], kick: [{ s: 70, h: 0.5, L: 6 }], surf: 'gravel' }],
+        runoff: [[1320, 1380, 1, 10]], // the fast exit out of the scrapyard onto the hill
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },
 ];
