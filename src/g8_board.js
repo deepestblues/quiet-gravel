@@ -42,7 +42,7 @@ const LB = {
   buildUI() {
     const css = document.createElement('style');
     css.textContent = `#lbPanel{display:flex;flex-direction:column;gap:10px}
-#lbPanel.wide{position:fixed;top:calc(max(18px,env(safe-area-inset-top,0px)) + 54px);right:max(22px,env(safe-area-inset-right,0px));width:min(460px,33vw);max-height:calc(100% - 120px);overflow-y:auto;box-sizing:border-box;z-index:3;
+#lbPanel.wide{position:fixed;top:calc(max(18px,env(safe-area-inset-top,0px)) + 54px);right:max(22px,env(safe-area-inset-right,0px));width:min(460px,33vw);max-height:calc(100% - 340px);overflow-y:auto;box-sizing:border-box;z-index:3;
   background:var(--paper);border:1px solid var(--hair);padding:18px 22px 16px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:auto}
 #lbPanel h3{font-weight:200;font-size:32px;margin:0;line-height:1.05}
 .lbrows{display:grid;grid-template-columns:2em minmax(0,1fr) auto auto;gap:8px 14px;align-items:center;font-size:14px;color:var(--ink-2)}
