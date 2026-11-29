@@ -109,6 +109,7 @@ const SKINS = {
   eth: { name: 'ETH', body: '#215caf', stripe: '#f4f4f0', hub: '#f4f4f0', decal: { text: 'ETH zürich', fg: '#ffffff', bg: '#215caf', eth: true } },
   ranger: { name: 'Ranger', body: '#3f5a3a', stripe: '#c8b183', hub: '#c8b183', decal: { text: 'PARK RANGER', fg: '#f1ede4', bg: '#3f5a3a' } },
   miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
+  flightdeck: { name: 'Flight Deck', body: '#4a535c', stripe: '#e3b23c', hub: '#e3b23c', rough: 0.7 },
   gold: { name: 'Solid Gold', body: '#f0c64e', stripe: '#d8a93a', hub: '#fbe39a', metal: 0.35, rough: 0.28 },
 };
 // a decal's canvas: lettering (ETH: a bold ETH and a light zürich) or a chequer

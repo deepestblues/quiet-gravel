@@ -180,7 +180,7 @@ const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel'] },
-  { key: 'spring', name: 'Spring', stages: ['quiet-park', 'iron-works'] },
+  { key: 'spring', name: 'Spring', stages: ['quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);
