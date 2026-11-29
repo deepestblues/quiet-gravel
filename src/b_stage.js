@@ -423,6 +423,17 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   if (P.path && P.at && P.at.water) st.water = P.at.water;
   return st;
 }
+// is ground at height g at (x, z) under water Wt (st.water or st.sea) by more than m metres? Under a sheet (or far
+// water) any ground below the surface is; water only in polygons (a lake on a hilly map) is only inside them, so a
+// valley lower down stays dry land
+function underWater(Wt, g, m, x, z) {
+  if (!Wt || g >= Wt.y - (m || 0)) return false;
+  if (Wt.sheet || Wt.far || !Wt.polys || Wt.bands) return true;
+  return Wt.polys.some(pl => inPoly(x, z, pl));
+}
+function inPoly(x, z, pl) {
+  let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c;
+}
 
 /* A drawn stage: P.path is a list of [x, z, y] control points in metres (x east, z north, y height).
    A centripetal Catmull-Rom spline through them is resampled every DS metres; P.loop closes it into a circuit
