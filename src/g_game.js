@@ -11,7 +11,7 @@ const G = {
 };
 window.__QG = G; // exposed for testing
 // menu selections (persisted): stage, a car per mode, setting overrides
-G.sel = { stageId: STAGES[0].id, cars: { rally: 'cuneo' }, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
+G.sel = { stageId: STAGES[0].id, cars: { rally: 'cuneo' }, skins: {}, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
 const saveSel = () => store.set('qg:sel', G.sel);
 
 const REC_F = 12, REC_N = 60 * 7;
@@ -83,10 +83,10 @@ function newStage(seed) {
 }
 // swap the player's car (mesh, physics and handling); quiet = called from newStage
 function setCar(key, quiet) {
-  if (!CARS[key]) key = CARS_BY_MODE[G.opts.mode][0];
+  if (!CARS[key] || !CAMP.carUnlocked(key)) key = CARS_BY_MODE[G.opts.mode][0];
   G.carKey = key; applyCarPhysics(key);
   if (G.carMesh) { DAMAGE.restore(G.carMesh); GFX.scene.remove(G.carMesh.root); G.carMesh.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
-  G.carMesh = buildCarFor(key);
+  G.carMesh = buildCarFor(key, CAMP.colorsOf(key));
   addCarLights(G.carMesh);
   GFX.scene.add(G.carMesh.root);
   if (!quiet) { applyEnv(); rivalsBuild(); resetRun(); }
@@ -479,8 +479,9 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, unl = camp ? CAMP.afterRun(G.st.def.id, prev, total) : null;
-  if (unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = unl; $('resBest').appendChild(u); AU.beep && AU.beep(1175, 0.25, 0.1); }
+  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, unl = camp ? CAMP.afterRun(G.st.def.id, prev, total) : [];
+  for (const t of unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = t; $('resBest').appendChild(u); }
+  if (unl.length) AU.beep && AU.beep(1175, 0.25, 0.1);
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
@@ -736,7 +737,7 @@ function lapDone() {
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
   if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
-    const unl = G.sel.tab !== 'multi' && G.st.def ? CAMP.afterRun(G.st.def.id, G.bestLap, t) : null; if (unl) setTimeout(() => popup(unl), 1800);
+    const unl = G.sel.tab !== 'multi' && G.st.def ? CAMP.afterRun(G.st.def.id, G.bestLap, t) : []; unl.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700));
     G.bestLap = t; store.set(bestKey(), t);
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
@@ -1101,10 +1102,13 @@ function renderTitle() {
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
   if (m) { const best = store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
+  { const rw = def && CAMPAIGN.includes(def.id) ? CAMP.rewardsOf(def.id) : []; $('sdRewards').textContent = rw.join(' · '); $('sdRewards').hidden = !rw.length; }
   // cars for this mode
   const mode = G.opts.mode;
   const ck = CARS[G.carKey]; $('carName').textContent = ck.name; $('carRole').textContent = ck.role;
-  const sw = $('carSw'); sw.innerHTML = ''; for (const c of [ck.colors.body, ck.colors.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
+  const pc = Object.assign({}, ck.colors, CAMP.colorsOf(G.carKey)), skn = CAMP.skinOf(G.carKey);
+  const sw = $('carSw'); sw.innerHTML = ''; for (const c of [pc.body, pc.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
+  if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
 }
 function wireUI() {
@@ -1142,7 +1146,7 @@ async function boot() {
   initProtos(); initMaterials(); initRenderer($('gl')); initFx(); TUNE.init(); resizeRenderer();
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
-  if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set) }); }
+  if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
   if (G.sel.tab !== 'multi') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
