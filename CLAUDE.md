@@ -27,6 +27,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 
 ## Build and run
 
+- **Studio ident:** every page load opens with a ~4.5 s "Hanno & Amin Game Studios" intro (`#intro` in `src/shell.html`: CSS animation of an SVG rally car, the name, a sheen). The small controller at the top of `g_game.js` ends it and lets any key, click or tap skip it (that key does nothing else).
 - **Build:** `./build.sh` concatenates `src/shell.html`, the three.js tag, `voice/clips.js` and the `src/*.js` files in a fixed order into `quiet-gravel.html`. It also writes `test.html`. The concatenation order is in `build.sh`.
 - **Preview:** the `game` config in `.claude/launch.json` starts a server on port 8766. Open `http://localhost:8766/quiet-gravel.html`. Characters like "·" show garbled on the local server; on the live page they render fine.
 - **Driving it from the browser console:** the game's globals are reachable, e.g. `G`, `G.st`, `G.car`, `newStage()`, `startCountdown()`, `STAGES`.
