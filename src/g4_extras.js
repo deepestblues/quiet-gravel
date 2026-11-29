@@ -220,7 +220,8 @@ function trainCheck() {
    crane uses the land's own vertex-colour material, so its first appearance compiles no new shader (no stutter). */
 const CRANE_T = 5;
 const CRANE = {
-  g: null, turret: null, boom: null, cable: null, hook: null,
+  mine: null, // my crane; other players' cranes hang off their remote cars (g7_multi)
+  // a new crane, hidden, not yet in the scene
   build() {
     const g = new THREE.Group(), box = (w, h, l, hex, x, y, z, parent) => {
       const geo = new THREE.BoxGeometry(w, h, l).toNonIndexed(), c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
@@ -237,7 +238,7 @@ const CRANE = {
     box(0.7, 0.7, 1, Y, 0, 0, 0.5, boom); // unit length along +z, scaled per frame
     const cable = new THREE.Group(); g.add(cable); box(0.06, 1, 0.06, W, 0, -0.5, 0, cable);
     const hook = box(0.5, 0.45, 0.5, D, 0, 0, 0); box(0.9, 0.12, 0.9, Y, 0, -0.3, 0, hook);
-    this.g = g; this.turret = turret; this.boom = boom; this.cable = cable; this.hook = hook; g.visible = false;
+    g.visible = false; return { g, turret, boom, cable, hook };
   },
   start() {
     const st = G.st, c = G.car;
@@ -251,10 +252,10 @@ const CRANE = {
     let px = Math.cos(to.yaw), pz = -Math.sin(to.yaw), reach = st.half + 6;
     if (d > 3) { px = -dz / d; pz = dx / d; reach = 8; if (px * Fx + pz * Fz < 0) { px = -px; pz = -pz; } }
     const bx = (from.x + to.x) / 2 + px * reach, bz = (from.z + to.z) / 2 + pz * reach;
-    if (!this.g) this.build();
-    if (this.g.parent !== GFX.scene) GFX.scene.add(this.g);
-    this.g.position.set(bx, st.terrainAt(bx, bz), bz); this.g.rotation.y = Math.atan2(px, pz); this.g.visible = true;
-    G.lift = { t: 0, idx: to.i, from, to, top: Math.max(from.y, to.y) + 5.5, down: false };
+    const base = { x: bx, y: st.terrainAt(bx, bz), z: bz, ry: Math.atan2(px, pz) };
+    if (!this.mine) this.mine = this.build();
+    this.place(this.mine, base);
+    G.lift = { t: 0, idx: to.i, from, to, top: Math.max(from.y, to.y) + 5.5, down: false, base };
     G.stuckT = 0; G.offT = 0; showMsg('');
     if (AU.beep) AU.beep(520, 0.12, 0.06);
   },
@@ -277,21 +278,24 @@ const CRANE = {
     }
   },
   // per frame: the crane points its boom at the car and lowers the hook onto it
-  pose(pose) {
-    const L = G.lift; if (!L || !this.g) return;
-    const g = this.g, t = L.t, roofY = pose.y + 1.9, top = L.top + 8;
+  place(C, b) { if (C.g.parent !== GFX.scene) GFX.scene.add(C.g); C.g.position.set(b.x, b.y, b.z); C.g.rotation.y = b.ry; C.g.visible = true; },
+  pose(pose) { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, pose); },
+  // crane C, t seconds into its lift (top: the lift height), the car at `pose`
+  draw(C, t, top0, pose) {
+    const g = C.g, roofY = pose.y + 1.9, top = top0 + 8;
     const hookY = t < 0.9 ? lerp(top - 1, roofY, clamp(t / 0.9, 0, 1)) : t > 4.4 ? lerp(roofY, top - 1, clamp((t - 4.4) / 0.6, 0, 1)) : roofY;
     const pop = t < 0.35 ? t / 0.35 : t > CRANE_T - 0.3 ? (CRANE_T - t) / 0.3 : 1; g.scale.setScalar(Math.max(0.01, 1 - (1 - pop) ** 2 * 0.9));
     g.updateMatrixWorld(true);
     // turret faces the point above the car; the boom reaches up to it
     _cr.set(pose.x, top, pose.z); const local = g.worldToLocal(_cr.clone());
-    this.turret.rotation.y = Math.atan2(local.x - this.turret.position.x, local.z - this.turret.position.z);
-    this.turret.updateMatrixWorld(true);
-    const bp = this.boom.getWorldPosition(_cb); const len = bp.distanceTo(_cr);
-    this.boom.lookAt(_cr); this.boom.scale.set(1, 1, len / g.scale.x);
-    this.cable.position.copy(g.worldToLocal(_cr.clone())); this.cable.scale.y = Math.max(0.1, (top - hookY)) / g.scale.x;
-    this.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z)));
+    C.turret.rotation.y = Math.atan2(local.x - C.turret.position.x, local.z - C.turret.position.z);
+    C.turret.updateMatrixWorld(true);
+    const bp = C.boom.getWorldPosition(_cb); const len = bp.distanceTo(_cr);
+    C.boom.lookAt(_cr); C.boom.scale.set(1, 1, len / g.scale.x);
+    C.cable.position.copy(g.worldToLocal(_cr.clone())); C.cable.scale.y = Math.max(0.1, (top - hookY)) / g.scale.x;
+    C.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z)));
   },
-  clear() { G.lift = null; if (this.g) this.g.visible = false; },
+  clear() { G.lift = null; if (this.mine) this.mine.g.visible = false; },
+  drop(C) { GFX.scene.remove(C.g); C.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
 };
 const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();
