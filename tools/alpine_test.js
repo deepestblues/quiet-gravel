@@ -1,6 +1,6 @@
 // Paste/eval into the game page (after tools/autodrive.js), then: alpineTest() -> report. On a small test stage that is
-// never shipped, it checks the alpine plumbing with the real physics: the helicopter drop start, a widened road, a
-// halfpipe with an ice floor, the helicopter transport between the two pieces of a drawn map, a ski jump's distance and
+// never shipped, it checks the alpine plumbing with the real physics: the helicopter drop start, a widened road, an ice
+// floor, the helicopter transport between the two pieces of a drawn map, a ski jump's distance and
 // its board, the mountains far from the road, and rivals that fly too.
 // the test stage, added to STAGES (alpineTestRemove() takes it out again)
 window.alpineTestStage = function () {
@@ -12,9 +12,8 @@ window.alpineTestStage = function () {
   base.gen.at = {
     wide: [{ s0: 0, s1: 150, half: 28 }, { s0: L1 - 4, s1: L1 - 90, half: 20 }, { s0: L1, s1: L1 + 70, half: 20 }],
     surf: [[0, 'snow'], [200, 'ice'], [440, 'snow']],
-    pipe: [{ s0: 220, s1: 420, r: 5, h: 3.2 }],
     heliStart: { s: 14 },
-    flight: { T: 15, via: [[200, -400, 120], [-150, -150, 190]] },
+    flight: { T: 10, via: [[200, -400, 120], [-150, -150, 190]] },
     music: [{ x: 0, z: -100, r: 150 }],
     kick: [{ s: L1 + 150, h: 1.2, L: 14 }],
     skiJump: { lip: L1 + 150, board: [-285, -545, 0] },
@@ -37,20 +36,17 @@ window.alpineTest = function () {
   setState('run'); let land = 0; for (let k = 0; k < 360; k++) { physicsStep(); if (c.landed) land = Math.max(land, c.landed); }
   ok('drops at GO and lands softly', G.state === 'run' && c.grounded && land < 9.5, `impact ${land.toFixed(1)}`);
   ok('five helicopters, they climb away', W.heliStart.helis.length === 5);
-  // the wide start and the halfpipe
+  // the wide start and the ice
   const [wx, wz] = st.posAt(12, 1, 22); ok('the start funnel is road 22 m out', Math.abs(st.heightAt(wx, wz, 12) - st.Y[12]) < 0.2 && st.edge(12) > 22, `edge ${st.edge(12).toFixed(1)}`);
-  const ip = Math.round(320 / DS), [px, pz] = st.posAt(ip, 1, st.half + 5);
-  ok('a halfpipe wall rises 3.2 m', Math.abs(st.heightAt(px, pz, ip) - st.Y[ip] - 3.2) < 0.15, (st.heightAt(px, pz, ip) - st.Y[ip]).toFixed(2));
-  placeCarAt(ip - 20); c.yaw += 0.35; c.vx = Math.sin(c.yaw) * 16; c.vz = Math.cos(c.yaw) * 16; G.state = 'run';
-  let up = 0; for (let k = 0; k < 240; k++) { G.input = { up: true, thrAbs: 0.4 }; physicsStep(); if (c.prog) up = Math.max(up, c.y - c.prog.y); }
-  ok('a car rides up the wall and stays on its wheels', G.state === 'run' && up > 1, `${up.toFixed(1)} m up, ${c.surface}`);
-  ok('the halfpipe floor is ice', SURF_IDX[st.surf[ip]] === 'ice');
+  const ip = Math.round(320 / DS);
+  placeCarAt(ip - 20); G.state = 'run'; for (let k = 0; k < 60; k++) physicsStep();
+  ok('the ice is ice', SURF_IDX[st.surf[ip]] === 'ice' && G.car.surface === 'ice', G.car.surface);
   // the mountains: far from the road the ground climbs
   const far = st.terrainAt(250, -250) - st.Y[st.nearestIdx(250, -250, 30)]; ok('mountains far from the road', far > 20, `${far.toFixed(0)} m above the nearest road at 250,-250`);
   // a full drive: the scripted driver into a cage, flown up, down the ski jump, measured, to the finish
   let flewAt = null, maxUp = 0;
   const r = autoDrive({ stage: def.id, car: 'cuneo', maxT: 200, onStep: () => { if (G.fly && flewAt == null) flewAt = G.runTime; if (G.fly) maxUp = Math.max(maxUp, c.y - st.terrainAt(c.x, c.z)); } });
-  ok('drives into a cage and is flown 15 s', flewAt != null && G.flown && maxUp > 15, `at ${flewAt && flewAt.toFixed(1)} s, ${maxUp.toFixed(0)} m above the ground`);
+  ok('drives into a cage and is flown 10 s', flewAt != null && G.flown && maxUp > 15, `at ${flewAt && flewAt.toFixed(1)} s, ${maxUp.toFixed(0)} m above the ground`);
   ok('finishes after the flight', r.state === 'finish', `${r.time} s`);
   skiJumpStep();
   ok('the ski jump is measured and on the board', G.jumpDist > 5 && W.skiBoard && W.skiBoard.key && W.skiBoard.key.includes('"d"'), G.jumpDist && G.jumpDist.toFixed(1) + ' m');

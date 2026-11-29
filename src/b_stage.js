@@ -352,18 +352,12 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     sea: null,
   };
   // a drawn map's road can widen (gen.at.wide: [{ s0, s1, half }]: that half-width at s0, easing to the normal one by
-  // s1, either way along the road) and run through a halfpipe (gen.at.pipe: [{ s0, s1, r, h, rin, rout }]: beyond the road's edge the surface
-  // rises h metres over r metres, a parabola, easing in over rin and out over rout metres). Walls are road too.
-  if (P.at && (P.at.wide || P.at.pipe)) {
-    const hw = new Float32Array(N).fill(st.half), pr = new Float32Array(N), ph = new Float32Array(N);
-    for (const w of P.at.wide || []) for (let k = 0; k < N; k++) { const s = k * DS; if (s >= Math.min(w.s0, w.s1) && s <= Math.max(w.s0, w.s1)) hw[k] = Math.max(hw[k], lerp(w.half, st.half, smoothstep(w.s0, w.s1, s))); }
-    for (const q of P.at.pipe || []) for (let k = 0; k < N; k++) {
-      const s = k * DS; if (s < q.s0 || s > q.s1) continue;
-      pr[k] = q.r; ph[k] = q.h * Math.min(smoothstep(q.s0, q.s0 + (q.rin || 20), s), smoothstep(q.s1, q.s1 - (q.rout || 20), s));
-    }
-    st.halfW = hw; st.pipeR = pr; st.pipeH = ph;
-    st.edge = (i) => hw[i] + pr[i]; // the drivable half-width: the road and a halfpipe's walls
-    st.wallY = (i, a) => { const r = pr[i]; if (!r || a <= hw[i]) return 0; const u = Math.min(1, (a - hw[i]) / r); return ph[i] * u * u; };
+  // s1, either way along the road)
+  if (P.at && P.at.wide) {
+    const hw = new Float32Array(N).fill(st.half);
+    for (const w of P.at.wide) for (let k = 0; k < N; k++) { const s = k * DS; if (s >= Math.min(w.s0, w.s1) && s <= Math.max(w.s0, w.s1)) hw[k] = Math.max(hw[k], lerp(w.half, st.half, smoothstep(w.s0, w.s1, s))); }
+    st.halfW = hw;
+    st.edge = (i) => hw[i]; // the drivable half-width
   }
   st.nearestIdx = (px, pz, rings = 2) => {
     const cx = Math.floor(px / RC), cz = Math.floor(pz / RC);
@@ -383,7 +377,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (i < 0) return 99;
     return Math.hypot(X[i] - px, Z[i] - pz);
   };
-  if (st.edge) st.roadDist = (px, pz) => { const i = st.nearestIdx(px, pz, 2); return i < 0 ? 99 : Math.hypot(X[i] - px, Z[i] - pz) - (st.edge(i) - st.half); }; // scenery keeps off a wide road and a halfpipe
+  if (st.edge) st.roadDist = (px, pz) => { const i = st.nearestIdx(px, pz, 2); return i < 0 ? 99 : Math.hypot(X[i] - px, Z[i] - pz) - (st.edge(i) - st.half); }; // scenery keeps off a wide road
   st.project = (px, pz, hint, out) => {
     let best = 1e18, bi = -1, bt = 0;
     const scan = (a, b) => {

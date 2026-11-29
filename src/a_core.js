@@ -58,7 +58,7 @@ const SURF = {
   gravel: { name: 'gravel', mu: 1.04, B: 7.0, C: 1.45, roll: 50, loose: 1 },
   snow:   { name: 'snow',   mu: 0.76, B: 6.0, C: 1.36, roll: 62, loose: 1 },
   mud:    { name: 'mud',    mu: 0.84, B: 6.3, C: 1.38, roll: 105, loose: 1 },
-  ice:    { name: 'ice',    mu: 0.45, B: 5.0, C: 1.30, roll: 30, loose: 0 }, // a frozen lake, a halfpipe's floor
+  ice:    { name: 'ice',    mu: 0.45, B: 5.0, C: 1.30, roll: 30, loose: 0 }, // a frozen lake
 };
 const SURF_IDX = ['tarmac', 'gravel', 'snow', 'mud', 'ice'];
 const WET_MUL = {
