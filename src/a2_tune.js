@@ -82,6 +82,7 @@ const TUNE_DEFS = [
   { id: 'camDistSmooth', tab: 'camera', group: 'Follow', label: 'Zoom smoothing', unit: '1/s', min: 0.1, max: 10, step: 0.05, def: 1.5, dp: 2 },
   { id: 'jumpCam', tab: 'camera', group: 'Jump cam', label: 'Jump cam', kind: 'toggle', def: true, note: 'a trackside shot of the biggest jumps, back to the normal view before you land' },
   { id: 'jumpCamMin', tab: 'camera', group: 'Jump cam', label: 'Big enough from', unit: 's in the air', min: 0.6, max: 2.5, step: 0.05, def: 1.0, dp: 2 },
+  { id: 'jumpCamSlow', tab: 'camera', group: 'Jump cam', label: 'Slow motion', unit: '× speed', min: 0.15, max: 1, step: 0.05, def: 0.4, dp: 2, note: '1 = none; the stage clock counts game time, so it costs nothing' },
   { id: 'jumpCamBack', tab: 'camera', group: 'Jump cam', label: 'Back before landing', unit: 's', min: 0.1, max: 1, step: 0.05, def: 0.35, dp: 2 },
   { id: 'shakeMul', tab: 'camera', group: 'Follow', label: 'Shake', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2 },
 

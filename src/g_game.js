@@ -575,7 +575,9 @@ function flightPredict(c, maxT = 4) {
 }
 function jumpCam(dt, pose) {
   const c = G.car, TV = TUNE.v, st = G.st;
-  if (G.state !== 'run' || c.tumble || !TV.jumpCam || G.lift) { if (G.jc) jumpCamEnd(pose); return false; }
+  // the campaign only: never online, where slowing your own game down would put you out of step with everyone else's
+  const off = G.sel.tab === 'multi' || (typeof MP !== 'undefined' && MP.race);
+  if (G.state !== 'run' || c.tumble || !TV.jumpCam || G.lift || off) { if (G.jc) jumpCamEnd(pose); return false; }
   if (!G.jc) {
     if (c.grounded || c.airT > 0.25 || c.speed() < 15 || (G.jcCool || 0) > G.time) return false;
     const f = flightPredict(c); if (f.t < TV.jumpCamMin) return false;
@@ -816,6 +818,8 @@ function loop(now) {
   pollPad();
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
+  // slow motion while the jump cam holds a big jump (the physics, the clock and the effects all slow together)
+  if (G.jc) dt *= TUNE.v.jumpCamSlow;
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
