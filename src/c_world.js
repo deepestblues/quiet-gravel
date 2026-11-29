@@ -158,6 +158,7 @@ function buildWorld(st, weather) {
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
   const roadHeightAt = (x, z, hint) => {
     const p = st.project(x, z, hint);
+    if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p); if (h != null) return h; } // a broken slab, or flat ice beside the road
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
     if (p) {
       const a = Math.abs(p.lat), hw = st.halfW ? st.halfW[p.i] : half;
@@ -247,12 +248,14 @@ function buildWorld(st, weather) {
   // stretch (open [[s0, s1]], a bridge) the water runs right under the road as well.
   if (st.water) {
     const Wt = st.water, bed = Wt.y - (Wt.bed || 5);
-    const bands = Wt.bands || [], opens = Wt.open || [], drys = Wt.dry || [];
+    const bands = Wt.bands || [], opens = Wt.open || [], drys = Wt.dry || [], strips = Wt.strips || [];
     for (let id = 0; id < NV; id++) {
       const i = Ii[id], s = i * DS, open = i >= 0 && opens.some(o => s >= o[0] && s <= o[1]);
-      if (Dd[id] < half + 1.5 && !open) continue;
       const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS;
-      let wet = open || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));
+      // strips ({ s0, s1, w }): water within w metres of the road, the road included (under Frozen Lake's thin ice)
+      const strip = i >= 0 && strips.some(b => s >= b.s0 && s <= b.s1 && Math.abs((vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i])) <= b.w);
+      if (Dd[id] < half + 1.5 && !open && !strip) continue;
+      let wet = open || strip || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));
       if (!wet && i >= 0) for (const b of bands) {
         if (s < b.s0 || s > b.s1) continue;
         const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]);
@@ -283,8 +286,11 @@ function buildWorld(st, weather) {
       const f = clamp((fbm(x / 150, z / 150, sd + 9, 2) * 0.5 + 0.5) * gcol.length * 1.15 - 0.07 * gcol.length - 0.5, 0, gcol.length - 1);
       const k = Math.min(gcol.length - 2, Math.floor(f)); return out.copy(gcol[k]).lerp(gcol[k + 1], f - k);
     };
+    // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
+    const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
     const vtx = (b, x, y, z, dist, slope) => {
-      groundAt(x, z, c0); c0.lerp(slopeC, slope); c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
+      groundAt(x, z, c0); c0.lerp(slopeC, slope);
+      if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
       const j = 1 + (hash2(Math.floor(x / 9), Math.floor(z / 9), sd) - 0.5) * 0.03;
       b.p.push(x, y, z); b.c.push(c0.r * j, c0.g * j, c0.b * j);
     };
@@ -359,8 +365,9 @@ function buildWorld(st, weather) {
     // a drawn map's decks (the road over another stretch of itself) get meshes of their own, so they can fade
     const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
     if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
+    const thin = st.thinIce; // thin ice: its slabs are the road there (c6_ice)
     for (let i = 0; i < N - 1; i++) {
-      if (inGap(i)) continue;
+      if (inGap(i) || (thin && i >= thin.a && i < thin.b)) continue;
       const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;
       for (let o = 0; o < NO - 1; o++) {
         const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o];

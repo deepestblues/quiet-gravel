@@ -194,6 +194,7 @@ function setpieceStep(dt) {
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
+  iceStep(dt); // Frozen Lake: cracks on a timetable, the thin ice breaking up behind the car (c6_ice)
   sakuraStep(dt); // cherry petals drifting round the car on Sakura Pass (c5_japan)
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the train
