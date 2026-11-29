@@ -159,6 +159,26 @@ const STAGES = [
         runoff: [[1320, 1380, 1, 10]], // the fast exit out of the scrapyard onto the hill
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },
+  { id: 'alpine-lift', name: 'Alpine Lift', mode: 'rally', biome: 'taiga', seed: 7311, tod: 0, weather: 'clear', maxPlayers: 5,
+    blurb: 'Dropped by helicopter onto the top of the mountain: over an alm, down a black run, over the gondolas, through the park and a jump over the mountain railway, down the race slope, through the town and over the frozen lake to the airfield, then a helicopter back up for the ski-flying hill.',
+    // a drawn map (x east, z south) in two pieces: the mountain down to the airfield on the lake, and after the helicopter
+    // flight (gen.at.flight) the ski-flying hill at the top. Metres in gen.at count along both (the second from 4654)
+    gen: { landmarks: 'alpine', setpieces: ['heliStart', 'flight', 'skiJump', 'alm', 'blackRun', 'gondola', 'park', 'railway', 'skiRace', 'speedCam', 'lake', 'airfield', 'skiHill'], half: 4.4, clearRoad: true, gvyMin: -40, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1,
+      path: [[-790, -650, 331], [-765, -645, 330], [-700, -632, 321], [-640, -620, 314], [-580, -608, 305], [-530, -598, 297], [-480, -588, 290], [-430, -570, 283], [-400, -562, 279], [-370, -556, 275.5], [-340, -550, 269], [-310, -543, 260], [-280, -535, 249.5], [-250, -526, 239], [-220, -517, 228.5], [-190, -508, 219], [-150, -504, 207], [-110, -505, 201], [-70, -506, 197], [-30, -507, 194], [10, -510, 191], [45, -522, 189], [75, -544, 187], [105, -566, 185], [135, -588, 179.5], [170, -610, 171.5], [220, -630, 168.5], [310, -642, 168], [400, -650, 167.5], [480, -650, 167], [545, -628, 166.5], [565, -590, 166], [535, -560, 165], [470, -565, 164.5], [415, -548, 163.5], [388, -515, 162], [382, -470, 157], [385, -400, 154], [390, -330, 151], [393, -260, 148], [395, -200, 145], [396, -150, 142], [397, -105, 139], [398, -60, 136], [399, -20, 133], [400, 10, 130], [400, 20, 127.04], [400, 30, 122.74], [400, 40, 120.24], [400, 50, 117.86], [400, 60, 115.1], [400, 70, 111.94], [400, 80, 108.4], [400, 90, 104.46], [400, 100, 100.32], [400, 110, 96.18], [400, 120, 92.05], [400, 130, 87.91], [400, 140, 83.78], [400, 150, 79.64], [400, 160, 75.5], [400, 170, 71.66], [400, 180, 68.41], [400, 190, 65.75], [400, 200, 63.67], [400, 210, 62.19], [400, 220, 61.3], [400, 230, 60.7], [400, 240, 60.1], [397, 262, 59.7], [375, 285, 58.3], [330, 288, 56.6], [280, 268, 54.1], [220, 250, 51.1], [160, 218, 47.6], [100, 190, 45.1], [60, 184, 43.6], [20, 180, 42.1], [-20, 176, 40.6], [-55, 200, 36], [-70, 255, 31], [-40, 300, 25], [-75, 345, 19], [-60, 385, 14], [-100, 415, 11], [-150, 425, 9], [-210, 430, 7], [-260, 400, 6], [-320, 430, 5], [-380, 405, 4], [-440, 445, 4], [-500, 410, 3], [-560, 440, 2], [-630, 460, 1], [-700, 455, 0.3], [-790, 430, 0.3], [-880, 460, 0.3], [-930, 530, 0.3], [-920, 610, 0.3], [-960, 680, 0.3], [-1040, 700, 0.3], [-1190, 700, 0.3], [-1240, 665, 0.3], [-1252, 615, 0.3], [-1252, 585, 0.3]],
+      path2: [[-1100, -742, 372], [-1100, -732, 372], [-1100, -722, 372], [-1100, -712, 368.5], [-1100, -702, 365], [-1100, -692, 361.5], [-1100, -682, 358], [-1100, -672, 354.5], [-1100, -662, 351], [-1100, -652, 347.5], [-1100, -642, 344], [-1100, -636, 342.94], [-1100, -630, 341.89], [-1100, -620, 338.19], [-1100, -610, 332.41], [-1100, -600, 327.21], [-1100, -590, 322.8], [-1100, -580, 317.64], [-1100, -570, 311.72], [-1100, -560, 305.04], [-1100, -550, 297.61], [-1100, -540, 289.42], [-1100, -530, 280.48], [-1100, -520, 271.16], [-1100, -510, 261.84], [-1100, -500, 252.51], [-1100, -490, 243.19], [-1100, -480, 234.45], [-1100, -470, 226.88], [-1100, -460, 220.47], [-1100, -450, 215.23], [-1100, -440, 211.15], [-1100, -430, 208.24], [-1100, -420, 206.49], [-1100, -410, 205.91], [-1100, -390, 205.91], [-1100, -370, 205.91], [-1100, -350, 205.91]],
+      at: {
+        surf: [[0, 'snow'], [1008, 'tarmac'], [1648, 'snow'], [2460, 'tarmac'], [2878, 'snow'], [3298, 'tarmac'], [3778, 'ice'], [4374, 'tarmac'], [4672, 'snow']],
+        wide: [{ s0: 0, s1: 170, half: 28 }, { s0: 230, s1: 978, half: 9, rin: 30, rout: 40 }, { s0: 1724, s1: 2460, half: 8, rin: 30, rout: 40 }, { s0: 2878, s1: 3238, half: 8, rin: 30, rout: 30 }, { s0: 4668, s1: 4580, half: 18 }, { s0: 4672, s1: 4742, half: 18 }],
+        heliStart: { s: 14 },
+        flight: { T: 10, via: [[-1180,520,60],[-900,445,50],[-560,430,45],[-200,420,50]] },
+        kick: [{ s: 290, h: 1.6, L: 18 }, { s: 748, h: 1.4, L: 18 }, { s: 1764, h: 0.8, L: 10 }, { s: 1844, h: 1, L: 12 }, { s: 1924, h: 0.8, L: 10 }, { s: 2806, h: 1.4, L: 16 }],
+        gap: [{ s: 290, len: 18, trench: 6 }, { s: 748, len: 22, trench: 8 }, { s: 948, len: 10 }, { s: 2806, len: 18, trench: 7 }],
+        lift: [{ s0: 908, s1: 948, h: 2, rin: 40, rout: 0 }, { s0: 2026, s1: 2060, h: 1.5, rin: 34, rout: 0 }, { s0: 2074, s1: 2104, h: 1.5, rin: 30, rout: 0 }],
+        music: [{ x: -497, z: -578, r: 170 }],
+        skiJump: { lip: 4784, board: [-1080,-380,3.1416] },
+        mountains: { rise: 0.5, amp: 80 },
+        marks: {"alm":290,"gond":748,"drop":948,"village":1008,"villageEnd":1648,"k1":1764,"k2":1844,"k3":1924,"d1":2060,"d2":2104,"small":2142,"big":2174,"train":2806,"slope":2878,"cam":3238,"town":3298,"lake":3778,"runway":4374,"pickup":4668,"blackEnd":618,"pass":2460,"lip":4784,"finishArea":5044}, // where things are along the road, for the set pieces (c4_alpine)
+      } } },
 ];
 // medal times (seconds): [gold, silver, bronze]. From a scripted test driver's run on each stage:
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
@@ -185,6 +205,7 @@ const MEDALS = {
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
+  'alpine-lift': [163, 181, 217], // autodrive Cuneo 215.5 s incl. the 10 s helicopter flight, scaled like the others
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
@@ -192,7 +213,7 @@ const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
-  { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel'] },
+  { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel', 'alpine-lift'] },
   { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
 ];

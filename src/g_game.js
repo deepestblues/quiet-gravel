@@ -131,7 +131,7 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
-  CRANE.clear(); flightReset(); G.flown = false; G.sj = null; G.jumpDist = null;
+  CRANE.clear(); flightReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;

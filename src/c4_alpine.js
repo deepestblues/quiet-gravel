@@ -249,4 +249,279 @@ function skiJumpStep() {
     rows.sort((a, b) => b.d - a.d); skiBoardDraw(G.W.skiBoard, rows);
   }
 }
-function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); }
+function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); speedCamStep(); }
+
+/* ============================================================
+   Alpine Lift (gen.landmarks 'alpine'): the props of an alpine stage, the dense fill along the road (LANDMARKS.alpine)
+   and its set pieces. Where things are comes from gen.at.marks (metres along the road).
+   ============================================================ */
+const AL = { wood: '#7a5236', wood2: '#5c3d28', plaster: '#efe9dd', stone: '#9a9590', snow: '#f4f6f6', red: '#c8202d', orange: '#ef7424', blue: '#2a5aa8',
+  dark: '#2a2b2d', steel: '#8f969b', glass: '#9fb8c8', ice: '#d6e6ee', jacket: ['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a', '#e8742a', '#7a3a8a', '#f2f2f2'] };
+const alMark = (st, k) => Math.round(st.P.at.marks[k] / DS);
+function alTools(c) {
+  const T = flTools(c), { st, R, gy, getB } = c, add = T.add, at = T.at, A = { T };
+  // a chalet facing yaw (+u toward the road): a stone base, plaster below and timber above, a wide snowy roof, a
+  // balcony with red flower boxes along the front
+  A.chalet = (x, z, yaw, w, d, h, o = {}) => {
+    const g0 = T.ground(x, z, yaw, w + 2, d + 2) - 0.3, P2 = (u, v) => at(x, z, yaw, u, v);
+    add(P.box, x, g0, z, yaw, w, 1.3, d, AL.stone, 0.04);
+    add(P.box, x, g0 + 1.3, z, yaw, w, h * 0.45, d, o.wall || R.pick([AL.plaster, '#e8dfcc', '#f1e9d8']), 0.03);
+    add(P.box, x, g0 + 1.3 + h * 0.45, z, yaw, w, h * 0.55 - 1.3, d, R.pick([AL.wood, AL.wood2, '#8a5d3a']), 0.04);
+    getB(x, z).add(P.roof, mkMat(x, g0 + h, z, yaw, w * 1.32, o.pitch || h * 0.32, d * 1.3), col(AL.snow), 0.02, R.f);
+    for (const v of [-w / 3, 0, w / 3]) for (const y of [g0 + 2.1, g0 + h * 0.62]) { const [px, pz] = P2(d / 2 + 0.04, v); add(P.box, px, y, pz, yaw, 0.9, 1.0, 0.06, AL.glass); }
+    const [bx, bz] = P2(d / 2 + 0.6, 0); add(P.box, bx, g0 + h * 0.5, bz, yaw, w * 0.9, 0.15, 1.2, AL.wood2); add(P.box, bx, g0 + h * 0.5 + 0.15, bz, yaw, w * 0.9, 0.35, 1.2, AL.red, 0.05); // balcony, flowers
+    T.solid(x, z, yaw, w + 0.4, d + 1.4); c.occAdd(x, z, Math.hypot(w, d) / 2 + 1.5);
+  };
+  A.church = (x, z, yaw) => {
+    const g0 = T.ground(x, z, yaw, 10, 18) - 0.3; add(P.box, x, g0, z, yaw, 9, 7, 16, AL.plaster, 0.02);
+    getB(x, z).add(P.roof, mkMat(x, g0 + 7, z, yaw, 11, 3.6, 17), col(AL.snow), 0.02, R.f);
+    const [tx, tz] = at(x, z, yaw, 9, 0); add(P.box, tx, g0, tz, yaw, 4, 17, 4, AL.plaster); add(P.dodec, tx, g0 + 18.5, tz, 0, 2.3, 2.6, 2.3, '#4f6f5a'); add(P.cone5, tx, g0 + 20.3, tz, 0, 0.9, 3, 0.9, '#4f6f5a'); add(P.cyl5, tx, g0 + 23, tz, 0, 0.06, 1.6, 0.06, '#c9a227');
+    T.solid(x, z, yaw, 10, 22); c.occAdd(x, z, 13);
+  };
+  // a person: a jacket, dark trousers, a hat; on skis if `ski`
+  A.person = (x, z, yaw, ski) => {
+    const y = gy(x, z), cl = R.pick(AL.jacket); add(P.box, x, y, z, yaw, 0.38, 0.85, 0.3, '#2b2c30'); add(P.box, x, y + 0.85, z, yaw, 0.5, 0.75, 0.34, cl); add(P.box, x, y + 1.6, z, yaw, 0.26, 0.28, 0.26, '#e8c9a8'); add(P.box, x, y + 1.86, z, yaw, 0.3, 0.14, 0.3, R.pick(AL.jacket));
+    if (ski) for (const v of [-0.14, 0.14]) { const [sx, sz] = at(x, z, yaw, 0, v); add(P.box, sx, y + 0.02, sz, yaw, 0.09, 0.04, 1.8, R.pick(['#c8202d', '#222', '#2a5aa8'])); }
+  };
+  // an orange safety net between two points: posts every 3 m and the net panels
+  A.net = (x0, z0, x1, z1) => {
+    const L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3));
+    for (let k = 0; k <= n; k++) { const x = lerp(x0, x1, k / n), z = lerp(z0, z1, k / n), y = gy(x, z); add(P.box, x, y - 0.2, z, 0, 0.08, 1.9, 0.08, AL.dark); if (k < n) { const xm = lerp(x0, x1, (k + 0.5) / n), zm = lerp(z0, z1, (k + 0.5) / n); add(P.box, xm, gy(xm, zm) + 0.3, zm, yaw, 0.04, 1.3, L / n, AL.orange, 0.05); } }
+  };
+  A.flag = (x, z, cl) => { const y = gy(x, z); add(P.cyl5, x, y - 0.2, z, 0, 0.05, 6.5, 0.05, '#d8dadb'); add(P.box, x + 0.55, y + 5.2, z, 0, 1.1, 1.1, 0.04, cl || R.pick(AL.jacket)); };
+  A.gate = (x, z, yaw, cl) => { const y = gy(x, z); for (const v of [-0.6, 0.6]) { const [px, pz] = at(x, z, yaw, 0, v); add(P.cyl5, px, y - 0.1, pz, 0, 0.04, 1.9, 0.04, cl); } add(P.box, x, y + 0.9, z, yaw, 1.2, 0.8, 0.04, cl); };
+  A.rock = (x, z, s) => { const y = gy(x, z); add(P.dodec, x, y - 0.4 * s, z, R.f() * 6, s * R.range(0.9, 1.4), s * R.range(0.6, 1), s * R.range(0.9, 1.4), R.pick(c.B.rock), 0.05); add(P.ico, x, y + 0.35 * s, z, R.f() * 6, s * 0.8, s * 0.25, s * 0.8, AL.snow); c.occAdd(x, z, s * 1.4); };
+  A.drift = (x, z, s) => add(P.ico, x, gy(x, z) - 0.3 * s, z, R.f() * 6, s * 1.6, s * 0.55, s * 1.1, AL.snow, 0.02);
+  A.lamp = (x, z) => T.lamp(x, z, 5.5);
+  A.bench = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.45, z, yaw, 1.6, 0.08, 0.45, AL.wood); add(P.box, x, y, z, yaw, 1.4, 0.45, 0.3, AL.dark); };
+  A.sled = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.2, z, yaw, 0.6, 0.12, 1.3, AL.red); };
+  A.hut = (x, z, yaw, cl) => { const g0 = T.ground(x, z, yaw, 2.6, 2.6) - 0.1; add(P.box, x, g0, z, yaw, 2.2, 2.0, 2.2, cl || R.pick(['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a'])); getB(x, z).add(P.roof, mkMat(x, g0 + 2, z, yaw, 2.6, 0.8, 2.6), col(AL.snow), 0.02, R.f); c.occAdd(x, z, 2.2); };
+  A.woodpile = (x, z, yaw) => { const y = gy(x, z); for (let k = 0; k < 6; k++) add(P.cyl8, x + (k % 3 - 1) * 0.42, y + 0.2 + Math.floor(k / 3) * 0.4, z, yaw, 0.2, 1.6, 0.2, AL.wood, 0.1, Math.PI / 2); };
+  return A;
+}
+
+/* ---------- the dense fill: what stands beside each stretch of the road ---------- */
+LANDMARKS.alpine = (c) => {
+  const { st, R } = c, A = alTools(c), T = A.T, m = (k) => alMark(st, k), L1 = st.flyIdx, F0 = L1 + 1;
+  const edge = (i) => (st.edge ? st.edge(Math.round(clamp(i, 0, st.N - 1))) : st.half);
+  const forest = (x, z, d) => { if (d > 7 && R.chance(0.62)) c.addTree(x, z, R.range(0.85, 1.35), 'pine'); else if (R.chance(0.12)) A.rock(x, z, R.range(0.8, 1.6)); else if (R.chance(0.25)) A.drift(x, z, R.range(0.8, 1.6)); };
+  const fill = (a, b, reach, step, pick) => {
+    for (let i = Math.max(2, a); i < Math.min(st.N - 2, b); i += step / DS) for (const side of [1, -1]) for (let d = edge(i) + 2.4; d < reach + edge(i); d += step) {
+      const [x, z] = st.posAt(i + R.range(-0.4, 0.4) * step / DS, side, d + R.range(-0.45, 0.45) * step);
+      if (!c.roadOK(x, z, 1.8) || !c.occFree(x, z, 0.9)) continue;
+      pick(x, z, d - edge(i), i, side);
+    }
+  };
+  // houses face the road, a row each side every `gap` metres, set back `back`
+  const street = (a, b, gap, back) => { for (let i = a; i < b; i += gap / DS) for (const side of [1, -1]) {
+    if (R.chance(0.12)) continue; const d = edge(i) + back + R.range(0, 4), [x, z] = st.posAt(i, side, d);
+    if (!c.roadOK(x, z, back - 1) || !c.occFree(x, z, 6)) continue;
+    A.chalet(x, z, T.face(i, side), R.range(8, 11), R.range(8, 10), R.range(7, 9.5));
+    if (R.chance(0.5)) { const [lx, lz] = st.posAt(i + 3, side, edge(i) + 2.4); if (c.occFree(lx, lz, 0.5)) A.lamp(lx, lz); }
+  } };
+  // the top: the start's snowfield with flags, then forest down to the alm
+  fill(2, m('alm') - 30, 42, 4.5, (x, z, d) => { if (d < 9 && R.chance(0.1)) A.flag(x, z); else forest(x, z, d); });
+  // the alm and the black run: open slopes, nets along the run, pines behind
+  fill(m('alm') - 30, m('blackEnd') + 20, 45, 4, (x, z, d, i, side) => { if (d < 4 && R.chance(0.08)) A.person(x, z, T.face(i, side), true); else if (d > 9) forest(x, z, d); });
+  // the gondola and the drop: forest
+  fill(m('blackEnd') + 20, m('village') - 10, 45, 4, (x, z, d) => forest(x, z, d));
+  // the village: chalets both sides, a church, lamps, people, sleds and woodpiles; forest behind
+  street(m('village'), m('villageEnd'), 17, 9);
+  { const i = Math.round((m('village') + m('villageEnd')) / 2), [x, z] = st.posAt(i, 1, edge(i) + 16); if (c.occFree(x, z, 12)) A.church(x, z, T.face(i, 1)); }
+  fill(m('village'), m('villageEnd'), 40, 3.5, (x, z, d, i, side) => { const r = R.f(); if (d < 4) { if (r < 0.2) A.person(x, z, T.face(i, side) + R.range(-1, 1)); else if (r < 0.26) A.bench(x, z, T.face(i, side)); else if (r < 0.3) A.sled(x, z, R.f() * 6); } else if (r < 0.1) A.woodpile(x, z, T.face(i, side)); else if (d > 22) forest(x, z, d); else if (r < 0.3) A.drift(x, z, 1); });
+  // the freestyle park and the landing hill: spectators, flags and banners along the sides, pines behind
+  fill(m('k1') - 30, m('pass'), 42, 4, (x, z, d, i, side) => { if (d < 6) { if (R.chance(0.22)) A.person(x, z, T.face(i, side) + R.range(-0.6, 0.6)); else if (R.chance(0.06)) A.flag(x, z); } else if (d > 12) forest(x, z, d); });
+  // the pass: forest and rocks; the ski race slope: spectators behind its nets
+  fill(m('pass'), m('slope'), 45, 4, (x, z, d) => forest(x, z, d));
+  fill(m('slope'), m('cam'), 42, 4, (x, z, d, i, side) => { if (d < 7 && d > 3 && R.chance(0.3)) A.person(x, z, T.face(i, side)); else if (d > 10) forest(x, z, d); });
+  // the valley town
+  street(m('town'), m('lake') - 10, 15, 8);
+  { const i = Math.round((m('town') + m('lake')) / 2), [x, z] = st.posAt(i, -1, edge(i) + 15); if (c.occFree(x, z, 12)) A.church(x, z, T.face(i, -1)); }
+  fill(m('town'), m('lake') - 10, 38, 3.5, (x, z, d, i, side) => { const r = R.f(); if (d < 4) { if (r < 0.22) A.person(x, z, T.face(i, side) + R.range(-1, 1)); else if (r < 0.3) T.car(x, z, T.face(i, side) + Math.PI / 2, R.pick(['#a8493c', '#2f4a52', '#e8e2d6', '#3a3a3a'])); else if (r < 0.34) A.bench(x, z, T.face(i, side)); } else if (d > 20) forest(x, z, d); });
+  // the frozen lake: snow drifts along the road, ice-fishing huts and skaters further out
+  fill(m('lake'), m('runway'), 40, 5, (x, z, d, i, side) => { const r = R.f(); if (d < 3) { if (r < 0.5) A.drift(x, z, R.range(0.7, 1.2)); } else if (r < 0.06) A.hut(x, z, R.f() * 6); else if (r < 0.14) A.person(x, z, R.f() * 6); });
+  // the finale: spectators packed along the ski jump's outrun, flags
+  fill(F0 + Math.round(120 / DS), st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d < 10 && R.chance(0.05)) A.flag(x, z); else if (d > 14) forest(x, z, d); });
+  fill(F0, F0 + Math.round(120 / DS), 40, 4.5, (x, z, d) => { if (d > 8) forest(x, z, d); });
+};
+
+/* ---------- Alpine Lift's set pieces ---------- */
+const gapNear = (st, k) => st.gaps.find(g => !g.fly && Math.abs(g.a * DS - st.P.at.marks[k]) < 6);
+// the alm in the gully under the first jump: a hut with a terrace, tables, umbrellas and its guests (the music plays here)
+SETPIECES.alm = (c) => {
+  const { st, R } = c, A = alTools(c), T = A.T, g = gapNear(st, 'alm'); if (!g) return;
+  const m = (g.a + g.b) / 2, [x, z] = st.posAt(m, 1, -14), yaw = st.H[Math.round(m)] + Math.PI / 2, y = c.gy(x, z) - 0.2;
+  T.add(P.box, x, y, z, yaw, 9, 1.2, 7, AL.stone); T.add(P.box, x, y + 1.2, z, yaw, 9, 2.2, 7, AL.wood, 0.04);
+  c.getB(x, z).add(P.roof, mkMat(x, y + 3.4, z, yaw, 11.5, 1.6, 9), col(AL.snow), 0.02, R.f);
+  for (const v of [-2.5, 2.5]) { const [wx, wz] = T.at(x, z, yaw, 3.55, v); T.add(P.box, wx, y + 1.7, wz, yaw, 1, 1, 0.06, AL.glass); }
+  const [dx, dz] = T.at(x, z, yaw, 7.5, 0); T.add(P.box, dx, y + 0.4, dz, yaw, 9, 0.25, 8, AL.wood2); // the terrace
+  for (let k = 0; k < 4; k++) { const [tx, tz] = T.at(dx, dz, yaw, (k % 2 - 0.5) * 3.6, (k < 2 ? -1 : 1) * 2.4); T.table(tx, tz, yaw); T.umbrella(tx, tz, R.pick([AL.red, '#f2f2f2', AL.blue])); for (const s of [-1, 1]) { const [px, pz] = T.at(tx, tz, yaw, s * 1.1, 0); A.person(px, pz, yaw + (s > 0 ? Math.PI : 0)); } }
+  c.addBox(x, z, 4.5, 3.5, yaw, 'house', [y - 1, y + 4.5]); c.occAdd(x, z, 9);
+};
+// the black run: a black-diamond warning sign each side at its top, "steep" boards, orange nets along both edges
+SETPIECES.blackRun = (c) => {
+  const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'alm') + 30, b = alMark(st, 'blackEnd');
+  for (const side of [1, -1]) {
+    const [x, z] = st.posAt(a, side, st.edge(a) + 3); T.sign(x, z, T.face(a, side), 2.4, 2.4, '◆', { bg: '#f1ede4', fg: '#111', lift: 1.2, weight: 700 });
+    const [x2, z2] = st.posAt(a + 8, side, st.edge(a + 8) + 3); T.sign(x2, z2, T.face(a + 8, side), 3.6, 1.4, 'ACHTUNG\nSTEIL', { bg: '#f2c11d', fg: '#111', lift: 1.0, weight: 700 });
+    for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6); A.net(x0, z0, x1, z1); }
+  }
+};
+// the gondola: a cable along the gully under the second jump, a tower each side well clear of the road, cabins going
+// both ways below the jumpers (scenery only)
+SETPIECES.gondola = (c) => {
+  const { st, W } = c, A = alTools(c), T = A.T, g = gapNear(st, 'gond'); if (!g) return;
+  const m = (g.a + g.b) / 2, i = Math.round(m), h = st.H[i], lx = Math.cos(h), lz = -Math.sin(h), [cx, cz] = st.posAt(m, 1, 0);
+  const floor = c.gy(cx, cz), cy = floor + 4.2, S = 130; // the cable sags to 4.2 m above the gully floor at the road
+  const tower = (s) => { const x = cx + lx * s, z = cz + lz * s, y = c.gy(x, z); T.add(P.box, x, y - 0.3, z, h, 1.2, cy + 6 - y, 1.2, AL.steel); T.add(P.box, x, cy + 5.5, z, h, 1.4, 0.6, 6, AL.steel); c.addBox(x, z, 0.8, 0.8, h, 'pole'); c.occAdd(x, z, 3); return [x, cy + 5.8, z]; };
+  const p0 = tower(-S), p1 = tower(S);
+  for (const side of [-1.9, 1.9]) { const ox = Math.sin(h) * side, oz = Math.cos(h) * side, mid = [cx + ox, cy, cz + oz];
+    for (const [a, b] of [[p0, mid], [mid, p1]]) { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]), pit = Math.atan2(b[1] - a[1], L); T.add(P.box, (a[0] + ox * (a === mid ? 0 : 1) + b[0] + ox * (b === mid ? 0 : 1)) / 2, (a[1] + b[1]) / 2, (a[2] + oz * (a === mid ? 0 : 1) + b[2] + oz * (b === mid ? 0 : 1)) / 2, yaw, 0.06, 0.06, Math.hypot(L, b[1] - a[1]), AL.dark, 0, -pit); } }
+  const cab = new Batch(); cab.add(P.box, mkMat(0, -2.6, 0, 0, 1.9, 2.0, 1.9), col(AL.red)); cab.add(P.box, mkMat(0, -1.7, 0, 0, 1.95, 0.7, 1.95), col(AL.glass)); cab.add(P.box, mkMat(0, -0.6, 0, 0, 0.1, 0.6, 0.1), col(AL.dark));
+  const geo = cab.geometry(); W.movers = W.movers || [];
+  const yAt = (s) => { const u = Math.abs(s) / S; return cy + (p0[1] - cy) * u * u; }; // the cable's sag
+  for (let n = 0; n < 6; n++) for (const dir of [1, -1]) {
+    const mesh = new THREE.Mesh(geo, MAT.vc); mesh.castShadow = true; W.group.add(mesh);
+    const side = dir * 1.9, off = n / 6;
+    W.movers.push({ mesh, pose: (t) => { const s = ((((t * 5 / (2 * S)) * dir + off) % 1 + 1) % 1) * 2 * S - S; return { x: cx + lx * s + Math.sin(h) * side, y: yAt(s), z: cz + lz * s + Math.cos(h) * side, ry: h }; } });
+  }
+};
+// the freestyle park: rails and boxes beside the line, an arch over the entry, banners
+SETPIECES.park = (c) => {
+  const { st, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'k1') - 30, b = alMark(st, 'big');
+  { const [x, z] = st.posAt(a, 1, 0), y = c.gy(x, z), h = st.H[a], w = st.edge(a) + 1.5; for (const s of [-1, 1]) { const [px, pz] = st.posAt(a, s, w); T.add(P.box, px, c.gy(px, pz) - 0.2, pz, h, 0.6, 7, 0.6, AL.orange); } T.add(P.box, x, y + 6.4, z, h + Math.PI / 2, 2 * w + 0.6, 1.4, 0.5, AL.orange); }
+  { const [x, z] = st.posAt(a, 1, 0); T.sign(x, z, st.H[a] + Math.PI, 7, 1.3, 'FREESTYLE PARK', { bg: '#1d1f22', fg: '#ef7424', lift: 6.45, posts: false, weight: 700 }); }
+  for (let i = a + 10; i < b - 10; i += 14) { const side = (i / 14) % 2 < 1 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 2.2), y = c.gy(x, z), h = st.H[i];
+    if (R.chance(0.5)) { T.add(P.box, x, y, z, h, 0.5, 0.8, 7, AL.dark); T.add(P.box, x, y + 0.8, z, h, 0.12, 0.08, 7.2, AL.steel); } else T.add(P.box, x, y, z, h, 1.4, 0.7, 6, R.pick(['#f2c11d', AL.blue, AL.red])); c.addBox(x, z, 0.7, 3.6, h, 'wall'); }
+};
+// the mountain railway (scenery only: it never touches a car): from the south-east it crosses over the pass road on a
+// stone viaduct, runs down the far side of the pass in view of the road, into a tunnel, out of its portal just before
+// the third jump's cut, through the cut under the jumpers and on to a station below the town. A red train runs it,
+// through the cut as a silver-pace driver flies over
+const RAIL_IN = [[330, 470], [300, 385], [262, 300], [250, 230], [215, 170], [150, 112], [100, 90]], RAIL_OUT = [[45, 335], [15, 410], [-60, 480], [-200, 496], [-380, 502]]; // [x, z] before and after the cut
+const RAIL = RAIL_IN.concat(RAIL_OUT);
+SETPIECES.railway = (c) => {
+  const { st, W, R } = c, A = alTools(c), T = A.T, g = gapNear(st, 'train'); if (!g) return;
+  const [jx, jz] = st.posAt((g.a + g.b) / 2, 1, 0), floor = c.gy(jx, jz) + 0.2;
+  // through the cut along its axis (square to the road), 85 m each way, from its north end to its south end
+  const hc = st.H[Math.round((g.a + g.b) / 2)], ax = Math.cos(hc), az = -Math.sin(hc), sg = az < 0 ? 1 : -1;
+  const pts = RAIL_IN.map(p => p.slice()).concat([[jx + sg * ax * 85, jz + sg * az * 85], [jx, jz], [jx - sg * ax * 85, jz - sg * az * 85]], RAIL_OUT.map(p => p.slice()));
+  const dense = []; for (let k = 0; k < pts.length - 1; k++) { const [a, b] = [pts[k], pts[k + 1]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6); for (let q = 0; q < n; q++) dense.push([lerp(a[0], b[0], q / n), lerp(a[1], b[1], q / n)]); } dense.push(pts[pts.length - 1]);
+  const kb = dense.findIndex(p => Math.hypot(p[0] - jx, p[1] - jz) < 4);
+  // where it crosses the pass road: high enough to clear it
+  let kv = -1, kd = 1e9; for (let k = 0; k < kb - 20; k++) { const d = st.roadDist(dense[k][0], dense[k][1]); if (d < kd) { kd = d; kv = k; } } if (kd > 6) kv = -1;
+  const iv = kv >= 0 ? st.nearestIdx(dense[kv][0], dense[kv][1], 3) : -1, over = iv >= 0 ? st.Y[iv] + 8.5 : 0;
+  let ys = dense.map(([x, z]) => c.gy(x, z));
+  for (let pass = 0; pass < 8; pass++) ys = ys.map((y, k) => (ys[Math.max(0, k - 2)] + ys[Math.max(0, k - 1)] + y + ys[Math.min(ys.length - 1, k + 1)] + ys[Math.min(ys.length - 1, k + 2)]) / 5);
+  const cutD = (k) => Math.hypot(dense[k][0] - jx, dense[k][1] - jz); // the cut runs straight across the road, ~100 m each way
+  for (let k = 0; k < ys.length; k++) { ys[k] = lerp(c.gy(dense[k][0], dense[k][1]) + 0.2, ys[k], smoothstep(80, 110, cutD(k))); if (kv >= 0) { const dv = Math.abs(k - kv); ys[k] = lerp(over, ys[k], smoothstep(4, 22, dv)); } }
+  const cum = [0]; for (let k = 1; k < dense.length; k++) cum.push(cum[k - 1] + Math.hypot(dense[k][0] - dense[k - 1][0], dense[k][1] - dense[k - 1][1]));
+  // the tunnel the train comes out of: a rocky hill over the line from 60 to 150 m before the cut, its portal facing the cut
+  const tun = (k) => k < kb && cutD(k) > 60 && cutD(k) < 150;
+  const inTunnel = (k) => tun(k) || (c.gy(dense[k][0], dense[k][1]) > ys[k] + 3.5 && cutD(k) > 20);
+  let kp = kb; while (kp > 1 && cutD(kp - 1) <= 60) kp--;
+  for (let k = 0; k < kb; k++) if (tun(k) && k % 3 === 0) { const [x, z] = dense[k]; c.getB(x, z).add(P.dodec, mkMat(x, ys[k] - 2, z, k, 13, 9 + 3 * Math.sin(k), 11), col(R.pick(c.B.rock)), 0.05, R.f); c.getB(x, z).add(P.ico, mkMat(x, ys[k] + 5.5 + 3 * Math.sin(k), z, k, 9, 2.5, 8), col(AL.snow)); c.occAdd(x, z, 10); }
+  for (let k = 0; k < dense.length - 1; k++) {
+    const [x, z] = dense[k], [x2, z2] = dense[k + 1], yaw = Math.atan2(x2 - x, z2 - z), L = Math.hypot(x2 - x, z2 - z), y = ys[k], gd = c.gy(x, z), rd = st.roadDist(x, z);
+    if (inTunnel(k)) continue;
+    if (rd < 9 && cutD(k) > 12 && (kv < 0 || Math.abs(k - kv) > 4)) continue; // only across the road over the viaduct or in the cut
+    T.add(P.box, x, y - 0.1, z, yaw, 2.6, 0.3, L + 0.2, '#8a8580'); for (const v of [-0.72, 0.72]) { const [rx, rz] = T.at(x, z, yaw, 0, v); T.add(P.box, rx, y + 0.2, rz, yaw, 0.08, 0.12, L + 0.1, '#5a5d60'); }
+    if (gd < y - 2.2) { // a stone viaduct: a deck with a parapet, a pier every other span (never on the road)
+      T.add(P.box, x, y - 1.4, z, yaw, 3.8, 1.3, L + 0.3, '#b3aa9c', 0.03);
+      for (const v of [-1.85, 1.85]) { const [px, pz] = T.at(x, z, yaw, 0, v); T.add(P.box, px, y - 0.1, pz, yaw, 0.25, 0.7, L + 0.3, '#a59c90'); }
+      if (k % 2 === 0 && rd > st.half + 2.5) { T.add(P.box, x, gd - 1, z, yaw, 3.4, y - 1.4 - gd + 1, 2.4, '#a59c90', 0.04); c.addBox(x, z, 1.7, 1.2, yaw, 'wall', [gd - 1, y]); }
+    }
+  }
+  // the tunnel portals: a stone face round a dark mouth, the hillside over it
+  for (const k of [kp, ...(() => { for (let q = kp - 2; q > 0; q--) if (!inTunnel(q)) return [q + 1]; return []; })()]) {
+    const [px, pz] = dense[k], k2 = Math.min(dense.length - 1, k + 1), pyaw = Math.atan2(dense[k2][0] - px, dense[k2][1] - pz) + (k < kp ? Math.PI : 0), py = ys[k];
+    T.add(P.box, px, py - 0.5, pz, pyaw, 7, 7, 1.6, '#8f8a84', 0.04); { const [ix, iz] = T.at(px, pz, pyaw, 0.85, 0); T.add(P.box, ix, py - 0.2, iz, pyaw, 3.8, 4.8, 0.2, '#1c1d1f'); }
+    c.occAdd(px, pz, 6);
+  }
+  // the train: a red engine and two coaches at 14 m/s, the engine through the cut a second before a silver-pace driver
+  // flies over it; hidden in the tunnel
+  W.movers = W.movers || [];
+  const tb = new Batch(); tb.add(P.box, mkMat(0, 0.5, 0, 0, 2.6, 2.6, 11), col(AL.red)); tb.add(P.box, mkMat(0, 1.6, 0, 0, 2.65, 0.8, 10), col(AL.glass)); tb.add(P.box, mkMat(0, 3.1, 0, 0, 2.2, 0.2, 10.5), col('#d8d4cc')); tb.add(P.box, mkMat(0, 0, 0, 0, 2.2, 0.5, 10), col(AL.dark));
+  const tg = tb.geometry(), V = 14, due = () => paceTime(st.P.at.marks.train + 9) - (cum[kb] + 14) / V;
+  for (let n = 0; n < 3; n++) {
+    const mesh = new THREE.Mesh(tg, MAT.vc); mesh.castShadow = true; W.group.add(mesh);
+    W.movers.push({ mesh, pose: (t) => { const s = (t - due()) * V - n * 11.8; if (s < 0 || s > cum[cum.length - 1] - 6) return null; let k = 1; while (k < cum.length - 1 && cum[k] < s) k++; if (inTunnel(k)) return null; const f = (s - cum[k - 1]) / (cum[k] - cum[k - 1]), a = dense[k - 1], b = dense[k]; return { x: lerp(a[0], b[0], f), y: lerp(ys[k - 1], ys[k], f), z: lerp(a[1], b[1], f), ry: Math.atan2(b[0] - a[0], b[1] - a[1]) }; } });
+  }
+};
+// the ski race slope: gates down both edges in turn, orange nets, a start hut, a timing board at its foot
+SETPIECES.skiRace = (c) => {
+  const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'cam');
+  for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4); A.net(x0, z0, x1, z1); }
+  let k = 0; for (let i = a + 10; i < b - 10; i += 13, k++) { const side = k % 2 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 1.2); A.gate(x, z, st.H[i], k % 2 ? AL.red : AL.blue); }
+  { const [x, z] = st.posAt(a + 2, 1, st.edge(a) + 6); A.hut(x, z, T.face(a, 1), AL.red); }
+  { const [x, z] = st.posAt(b - 6, -1, st.edge(b - 6) + 6); T.sign(x, z, T.face(b - 6, -1), 6, 2, 'ZIEL · 1:42.37', { bg: '#1d1f22', fg: '#f2c11d', lift: 2.6, weight: 700 }); }
+};
+// the speed camera at the foot of the ski slope: a grey box on a post that flashes as you pass and shows your speed
+SETPIECES.speedCam = (c) => {
+  const { st, W } = c, T = alTools(c).T, i = alMark(st, 'cam'), side = 1, [x, z] = st.posAt(i, side, st.edge(i) + 2.2), y = c.gy(x, z), yaw = T.face(i, side) + 0.5;
+  T.add(P.box, x, y - 0.2, z, yaw, 0.18, 3.4, 0.18, AL.steel); T.add(P.box, x, y + 3.2, z, yaw, 0.7, 0.9, 1.1, '#5c6064'); const [lx, lz] = T.at(x, z, yaw, 0.56, 0); T.add(P.box, lx, y + 3.45, lz, yaw, 0.4, 0.4, 0.05, '#1c1d1f');
+  c.addBox(x, z, 0.3, 0.3, yaw, 'pole');
+  W.speedCam = { i };
+};
+function speedCamStep() {
+  const W = G.W, c = G.car; if (!W || !W.speedCam || G.state !== 'run' || !c.prog) return;
+  if (!G.camFlash && c.prog.i >= W.speedCam.i && c.prog.i < W.speedCam.i + 6) {
+    G.camFlash = true; popup(`📸 ${Math.round(c.speed() * 3.6)} km/h`);
+    let f = document.getElementById('camFlash'); if (!f) { f = document.createElement('div'); f.id = 'camFlash'; f.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s;z-index:5'; document.body.appendChild(f); }
+    f.style.transition = 'none'; f.style.opacity = '0.75'; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
+  }
+}
+// the frozen lake: a sheet of ice under the road's stretch on the lake, wider than the camera sees
+SETPIECES.lake = (c) => {
+  const { st, W } = c, a = alMark(st, 'lake'), b = alMark(st, 'runway') + 40, sb = new Batch();
+  for (let i = a; i < b; i += 4) { const [x, z] = st.posAt(i, 1, 0); sb.add(P.box, mkMat(x, Math.min(st.Y[i], 0.3) - 0.28, z, st.H[i], 150, 0.2, 9), col(AL.ice), 0.03, c.R.f); }
+  const m = new THREE.Mesh(sb.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
+};
+// the airfield on the lake: the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and
+// a windsock; two helicopter pads where helicopters land and take off, and propeller planes that land on runway 2 as
+// you drive (scenery only)
+SETPIECES.airfield = (c) => {
+  const { st, W, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'runway'), b = st.flyIdx - Math.round(110 / DS);
+  for (let i = a; i < b; i += 3) { const [x, z] = st.posAt(i, 1, 0); T.add(P.box, x, st.Y[i] - 0.32, z, st.H[i], 34, 0.3, DS * 3.1, '#6b6e72'); if (i % 9 === 0) T.add(P.box, x, st.Y[i] + 0.06, z, st.H[i], 0.4, 0.02, 3, '#f2f2f2'); for (const s of [1, -1]) if (i % 12 === 0) { const [lx, lz] = st.posAt(i, s, 16.5); T.add(P.cyl5, lx, st.Y[i] - 0.1, lz, 0, 0.12, 0.45, 0.12, '#f2c11d'); } }
+  // runway 2: across the lake, crossing runway 1 at its middle
+  const im = Math.round((a + b) / 2), [mx, mz] = st.posAt(im, 1, 0), h2 = st.H[im] + 0.75, L2 = 420;
+  for (let s = -L2 / 2; s < L2 / 2; s += 12) { const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue; T.add(P.box, x, 0.02, z, h2, 30, 0.28, 12.4, '#74777b'); if ((s / 12 | 0) % 2 === 0) T.add(P.box, x, 0.32, z, h2, 0.4, 0.02, 4, '#f2f2f2'); }
+  // hangars, the tower, a windsock, beside runway 1 on its left
+  for (const [k, w] of [[0.25, 26], [0.55, 30]]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 46), yaw = T.face(i, 1); T.add(P.box, x, -0.2, z, yaw, w, 9, 22, '#8d949a', 0.03); c.getB(x, z).add(P.roof, mkMat(x, 8.8, z, yaw, w * 1.04, 3, 23), col(AL.snow), 0.02, R.f); T.add(P.box, ...T.at(x, z, yaw, 11.1, 0).flatMap((p, q) => q ? [-0.1, p] : [p]), yaw, w * 0.7, 7, 0.1, '#3a3d40'); T.solid(x, z, yaw, w, 22); c.occAdd(x, z, 18); }
+  { const i = Math.round(lerp(a, b, 0.8)), [x, z] = st.posAt(i, 1, 40); T.add(P.box, x, -0.2, z, 0, 5, 14, 5, AL.plaster); T.add(P.box, x, 13.8, z, 0, 6.4, 3, 6.4, AL.glass); T.add(P.box, x, 16.8, z, 0, 7, 0.5, 7, AL.dark); T.solid(x, z, 0, 5, 5); c.occAdd(x, z, 6); }
+  { const i = Math.round(lerp(a, b, 0.1)), [x, z] = st.posAt(i, -1, 24); T.add(P.cyl5, x, -0.2, z, 0, 0.08, 6, 0.08, AL.steel); T.add(P.cone5, x + 1.4, 5.2, z, 0, 0.5, 2.8, 0.5, AL.orange, 0, 0, Math.PI / 2); }
+  W.movers = W.movers || [];
+  // two helicopter pads on the right of runway 1, a helicopter on each, landing and taking off in turn
+  for (const k of [0.3, 0.62]) {
+    const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, -1, 40), yaw = st.H[i];
+    T.add(P.cyl8, x, 0.02, z, 0, 9, 0.3, 9, '#5c6064'); T.add(P.box, x, 0.33, z, yaw, 0.8, 0.02, 5, '#f2f2f2'); T.add(P.box, x, 0.33, z, yaw, 4, 0.02, 0.8, '#f2f2f2');
+    const hl = alHeliSmall(c), ph = k * 9;
+    W.movers.push({ mesh: hl.root, pose: (t) => { const u = ((t + ph) % 18 + 18) % 18, up = u < 6 ? 0 : u < 9 ? smoothstep(6, 9, u) : u < 15 ? 1 : 1 - smoothstep(15, 18, u); for (const r of hl.rotors) r.rotation.y = t * 30; return { x, y: 0.35 + up * 38, z, ry: yaw + up * 0.6 }; } });
+  }
+  // propeller planes landing on runway 2, one every 11 s, the second offset
+  for (let n = 0; n < 2; n++) {
+    const pl = alPlane(c), ox = Math.sin(h2), oz = Math.cos(h2);
+    W.movers.push({ mesh: pl, pose: (t) => { const u = ((t - n * 11) % 22 + 22) % 22; if (u > 14) return null; const s = -L2 / 2 - 260 + u * 42 - Math.max(0, u - 7) ** 2 * 1.4, y = Math.max(0.35, 24 - u * 3.4); return { x: mx + ox * s, y, z: mz + oz * s, ry: h2, rx: y > 0.4 ? -0.08 : 0 }; } });
+  }
+};
+// a small helicopter (one rotor) and a high-wing propeller plane, their own meshes (they move)
+function alHeliSmall(c) {
+  const b = new Batch(); b.add(P.box, mkMat(0, 0.6, 0, 0, 1.8, 1.8, 4), col(AL.red)); b.add(P.box, mkMat(0, 1.2, 1.4, 0, 1.6, 0.9, 1.4), col(AL.glass)); b.add(P.box, mkMat(0, 1.3, -4, 0, 0.3, 0.4, 4.5), col(AL.red)); b.add(P.box, mkMat(0, 0, 0, 0, 2, 0.1, 3), col(AL.dark));
+  const root = new THREE.Group(), m = new THREE.Mesh(b.geometry(), MAT.vc); m.castShadow = true; root.add(m);
+  const rb = new Batch(); for (let k = 0; k < 2; k++) rb.add(P.box, mkMat(0, 0, 0, k * Math.PI / 2, 0.3, 0.06, 9.5), col(AL.dark));
+  const r = new THREE.Mesh(rb.geometry(), MAT.vc); r.position.y = 2.5; root.add(r); c.W.group.add(root); return { root, rotors: [r] };
+}
+function alPlane(c) {
+  const b = new Batch(), w = col('#f2f2f2'), r = col(AL.red); b.add(P.box, mkMat(0, 0.9, 0, 0, 1.4, 1.5, 9), w); b.add(P.box, mkMat(0, 2.3, 0.6, 0, 12, 0.15, 1.8), r); b.add(P.box, mkMat(0, 1.5, -4.2, 0, 3.6, 0.12, 1), r); b.add(P.box, mkMat(0, 1.6, -4.2, 0, 0.12, 1.6, 1.2), r);
+  b.add(P.box, mkMat(0, 1.2, 4.6, 0, 0.12, 1.8, 0.08), col(AL.dark)); b.add(P.box, mkMat(0, 1.6, 2, 0, 1.3, 0.6, 1.6), col(AL.glass)); for (const v of [-1.3, 1.3]) b.add(P.box, mkMat(v, 0, 0.8, 0, 0.2, 0.9, 0.5), col(AL.dark));
+  const m = new THREE.Mesh(b.geometry(), MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; c.W.group.add(m); return m;
+}
+// the ski-flying hill: the judges' tower beside the landing hill, distance lines across it every 10 m (the K-point red),
+// flags and banners, the finish line across the outrun
+SETPIECES.skiHill = (c) => {
+  const { st } = c, A = alTools(c), T = A.T, lip = Math.round(st.P.at.skiJump.lip / DS);
+  for (let d = 20; d <= 150; d += 10) { const i = lip + d / DS; if (i >= st.N - 2) break; T.add(P.box, ...st.posAt(i, 1, 0).flatMap((p, q) => q ? [st.Y[Math.round(i)] + 0.05, p] : [p]), st.H[Math.round(i)] + Math.PI / 2, 2 * st.edge(Math.round(i)), 0.02, 0.35, d === 100 ? AL.red : AL.blue); }
+  { const i = lip + 50, [x, z] = st.posAt(i, 1, st.edge(i) + 14), y = c.gy(x, z); T.add(P.box, x, y - 0.3, z, 0, 4, 16, 4, AL.plaster); T.add(P.box, x, y + 15, z, T.face(i, 1), 5, 3, 5, AL.glass); T.add(P.box, x, y + 18, z, 0, 5.6, 0.5, 5.6, AL.dark); T.solid(x, z, 0, 4, 4); c.occAdd(x, z, 5); }
+  for (let i = lip - 40; i < lip; i += 6) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 1); T.add(P.box, x, st.Y[i] - 0.6, z, st.H[i], 0.3, 1.4, DS * 6.1, AL.wood); } // the inrun's rails
+  for (let i = lip + 10; i < st.N - 10; i += 10) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 3); A.flag(x, z, s > 0 ? AL.red : '#f2f2f2'); }
+};
