@@ -32,7 +32,7 @@ function wsLobby() {
         const flush = () => { pend = null; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'p', p: mine })); };
         const api = {
           name,
-          presence(patch) { for (const k in patch) { if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; } if (!pend) pend = setTimeout(flush, 33); return Promise.resolve(); },
+          presence(patch) { for (const k in patch) { if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; } if (!pend) pend = setTimeout(flush, 25); /* ~40 updates a second */ return Promise.resolve(); },
           peers: all,
           onPeers(f) { subs.push(f); setTimeout(() => f({ peers: all(), joined: all(), left: [], updated: [] }), 0); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
           onConnection(f) { conn.push(f); return () => { const i = conn.indexOf(f); if (i >= 0) conn.splice(i, 1); }; },
@@ -145,7 +145,7 @@ const MP = {
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
-    if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); }
+    if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; }
     else P.pose = null;
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     if (!racing && !force) {
@@ -169,23 +169,26 @@ const MP = {
       if (p.sameTab) continue;
       const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title';
       let R = this.remote.get(p.peer);
-      if (!show) { if (R) R.cm.root.visible = false, R.tag.hidden = true; continue; }
+      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.arrow) R.arrow.hidden = true; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
       if (!R || R.car !== car) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
       if (![x, y, z, yaw].every(isFinite)) continue;
-      // smooth toward the latest pose, leaning ahead by its speed so a 30 Hz stream doesn't stutter
-      const v = +ps.v || 0, lead = Math.min(0.12, v > 1 ? 0.08 : 0);
-      const tx = x + Math.sin(yaw) * v * lead, tz = z + Math.cos(yaw) * v * lead;
-      const o = R.cm.root, k = 1 - Math.exp(-dt * 14), far = Math.hypot(o.position.x - tx, o.position.z - tz) > 12;
+      // predict where the car is NOW: its last pose moved on by its velocity and yaw rate for as long as the update
+      // has been travelling (time since it arrived, plus ~40 ms on the wire), then ease the drawn car onto that
+      const v = +ps.v || 0, pr = this.predict(p, ps, x, z, yaw, v);
+      const o = R.cm.root, k = 1 - Math.exp(-dt * 18), far = Math.hypot(o.position.x - pr.x, o.position.z - pr.z) > 8;
       o.visible = true;
-      if (far || !R.placed) { o.position.set(tx, y, tz); o.rotation.set(rx || 0, yaw, rz || 0, 'YXZ'); R.placed = true; }
-      else { o.position.x += (tx - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (tz - o.position.z) * k; o.rotation.y += wrapA(yaw - o.rotation.y) * k; o.rotation.x += ((rx || 0) - o.rotation.x) * k; o.rotation.z += ((rz || 0) - o.rotation.z) * k; }
+      if (far || !R.placed) { o.position.set(pr.x, y, pr.z); o.rotation.set(rx || 0, pr.yaw, rz || 0, 'YXZ'); R.placed = true; }
+      else { o.position.x += (pr.x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (pr.z - o.position.z) * k; o.rotation.y += wrapA(pr.yaw - o.rotation.y) * k; o.rotation.x += ((rx || 0) - o.rotation.x) * k; o.rotation.z += ((rz || 0) - o.rotation.z) * k; }
       R.cm.wheels.forEach(w => { w.rotation.x += v / 0.34 * dt; });
+      // ahead or behind me along the stage, in metres
+      const gap = (+ps.prog - this.myProg()) * this.stageLen(), ahead = gap >= 0, colr = ahead ? '#e0533c' : '#3a8fd0';
       // a name tag over the car
       _mpv.set(o.position.x, o.position.y + 2.6, o.position.z).project(GFX.cam);
       const on = _mpv.z < 1 && Math.abs(_mpv.x) < 1.1 && Math.abs(_mpv.y) < 1.1;
-      R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + fmtTime(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; }
+      R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + fmtTime(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; R.tag.style.borderLeft = '3px solid ' + colr; }
+      this.pointAt(R, on, ps, gap, colr);
     }
     if (mine && mine.col) this.collide(peers);
     // standings in the HUD and on the results card
@@ -195,6 +198,34 @@ const MP = {
       if (['countdown', 'run', 'finish', 'crash'].includes(G.state) && rows.length > 1) setText('hudPos', `P${me + 1} / ${rows.length}`);
       this.renderBoard(rows);
     } else this.renderBoard(null);
+  },
+  predict(p, ps, x, z, yaw, v) {
+    const age = Math.min(0.25, Math.max(0, (Date.now() - (p.updatedAt || Date.now())) / 1000) + 0.04);
+    const vel = Array.isArray(ps.vel) ? ps.vel.map(Number) : [Math.sin(yaw) * v, Math.cos(yaw) * v, 0];
+    return { x: x + (vel[0] || 0) * age, z: z + (vel[1] || 0) * age, yaw: yaw + (vel[2] || 0) * age, vx: vel[0] || 0, vz: vel[1] || 0 };
+  },
+  myProg() { const st = G.st; return st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx); },
+  stageLen() { const st = G.st; return (st.loop ? st.N - 1 : st.finishIdx - st.startIdx) * DS; },
+  // an arrow at the screen edge toward a player who is off screen: orange if they're ahead of me, blue if behind
+  pointAt(R, onScreen, ps, gap, colr) {
+    if (!R.arrow) {
+      R.arrow = document.createElement('div'); R.arrow.className = 'mparrow';
+      R.arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 L19 4 L14 12 L19 20 Z"/></svg><span></span>';
+      $('ui').appendChild(R.arrow);
+    }
+    const A = R.arrow, show = !onScreen && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
+    A.hidden = !show; if (!show) return;
+    // direction from the screen centre; a point behind the camera projects mirrored, so flip it
+    _mpv.copy(R.cm.root.position).project(GFX.cam);
+    let dx = _mpv.x, dy = _mpv.y; if (_mpv.z > 1) { dx = -dx; dy = -dy; }
+    const W = window.innerWidth, H = window.innerHeight, m = 56, ax = W / 2 - m, ay = H / 2 - m;
+    const sx = dx * W / 2, sy = -dy * H / 2, sc = Math.min(ax / Math.max(1e-3, Math.abs(sx)), ay / Math.max(1e-3, Math.abs(sy)));
+    const px = W / 2 + sx * sc, py = H / 2 + sy * sc, ang = Math.atan2(sy, sx);
+    A.style.transform = `translate(${px.toFixed(0)}px,${py.toFixed(0)}px)`;
+    const svg = A.firstChild; svg.style.transform = `rotate(${(ang + Math.PI).toFixed(3)}rad)`; svg.style.fill = colr;
+    const label = `${String(ps.nick || 'Driver').slice(0, 14)} · ${Math.round(Math.abs(gap))} m ${gap >= 0 ? 'ahead' : 'behind'}`;
+    if (A.lastChild.textContent !== label) A.lastChild.textContent = label;
+    A.lastChild.style.color = colr;
   },
   // my preference for races I start (the race itself carries the setting everyone uses)
   colPref() { return store.get('qg:mpCol', true) !== false; },
@@ -209,8 +240,7 @@ const MP = {
       if (p.sameTab) continue;
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === this.race.id && Array.isArray(ps.pose) && ps.s === 'run')) continue;
       const [x, y, z, yaw] = ps.pose.map(Number), v = +ps.v || 0; if (![x, y, z, yaw].every(isFinite)) continue;
-      const age = Math.min(0.15, Math.max(0, (now - (p.updatedAt || now)) / 1000));
-      const bvx = Math.sin(yaw) * v, bvz = Math.cos(yaw) * v, bx0 = x + bvx * age, bz0 = z + bvz * age;
+      const pr = this.predict(p, ps, x, z, yaw, v), bvx = pr.vx, bvz = pr.vz, bx0 = pr.x, bz0 = pr.z;
       if ((A.x - bx0) ** 2 + (A.z - bz0) ** 2 > 25 || Math.abs(A.y - y) > 1.5) continue;
       const sb = Math.sin(yaw), cb = Math.cos(yaw);
       for (const oa of CC_OFF) for (const ob of CC_OFF) {
@@ -228,8 +258,8 @@ const MP = {
         worst = Math.max(worst, -vn);
       }
     }
-    // contact with another player bumps and shakes but never crashes you: nobody can knock a friend out of a race
-    if (worst > 0.8) { AU.bump(worst); G.shake = Math.max(G.shake, Math.min(worst, 14) * 0.04); }
+    // contact with another player bumps, shakes and crunches but never crashes you: nobody can knock a friend out
+    if (worst > 0.8) { if (G.time - (this.hitT || -9) > 0.25) { this.hitT = G.time; AU.carHit(worst); } G.shake = Math.max(G.shake, Math.min(worst, 14) * 0.04); }
   },
   standings(peers) {
     const mine = this.race, rows = [];
@@ -252,7 +282,7 @@ const MP = {
   dropRemote(peer) {
     const R = this.remote.get(peer); if (!R) return;
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
-    R.tag.remove(); this.remote.delete(peer);
+    R.tag.remove(); if (R.arrow) R.arrow.remove(); this.remote.delete(peer);
   },
   clearRemote() { for (const k of [...this.remote.keys()]) this.dropRemote(k); this.renderBoard(null); },
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
@@ -264,6 +294,9 @@ const MP = {
 .mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.6}.mppeers b{font-weight:400;color:var(--ink)}
 .mpnote{font-size:12px;color:var(--accent);min-height:1em}
 .mptag{position:absolute;left:0;top:0;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:var(--paper);padding:1px 6px;white-space:nowrap;pointer-events:none;z-index:3}
+.mparrow{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;z-index:3;margin:-14px 0 0 -14px}
+.mparrow svg{width:28px;height:28px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.mparrow span{font-family:var(--f-mono);font-size:11px;background:var(--paper);padding:1px 6px;white-space:nowrap}
 #mpBoard{position:absolute;left:max(28px,env(safe-area-inset-left,0px));top:calc(max(22px,env(safe-area-inset-top,0px)) + 96px);font-family:var(--f-mono);font-size:12px;color:var(--ink);background:var(--paper);padding:6px 10px;z-index:3;pointer-events:none;line-height:1.55;min-width:11em}
 #mpBoard .me{color:var(--accent)}
 .res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}`;
