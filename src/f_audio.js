@@ -320,6 +320,17 @@ const AU = {
     const n = this.noise(false), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.4);
     const ng = c.createGain(); this.env1(ng, t, 0.002, 0.5, 1.5); n.connect(lp); lp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 1.7);
   },
+  // a jet going by: a roar of filtered noise that rises, peaks and falls away, a low rumble under it (k 0..1: how close)
+  jet(k) {
+    if (!this.ready || k < 0.03) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k; g0.connect(this.sfx);
+    const n = this.noise(true), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 1.1); bp.frequency.exponentialRampToValueAtTime(380, t + 3);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+    n.connect(bp); bp.connect(g); g.connect(g0); n.start(t, Math.random()); n.stop(t + 3.3);
+    const r = this.noise(true), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
+    const rg = c.createGain(); rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.5, t + 1.2); rg.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
+    r.connect(lp); lp.connect(rg); rg.connect(g0); r.start(t, Math.random()); r.stop(t + 3.7);
+  },
   // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
   carHit(k) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, s = clamp(k / 12, 0.15, 1);
