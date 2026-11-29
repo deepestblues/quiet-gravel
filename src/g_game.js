@@ -1116,6 +1116,7 @@ async function boot() {
   renderTitle(); syncAudioLabels();
   setState('title');
   if (typeof MP !== 'undefined') MP.init(); // online races (g7_multi.js, optional)
+  if (typeof LB !== 'undefined') LB.init(); // leaderboards on the hosted website (g8_board.js, optional)
   requestAnimationFrame((t) => { G.last = t; loop(t); });
 }
 boot();
