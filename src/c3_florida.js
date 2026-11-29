@@ -18,8 +18,8 @@ const FL = {
 function flTools(c) {
   const { st, R, half, gy, getB } = c, L = lmTools(c), wy = st.water ? st.water.y : -99;
   const add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx, rz) => getB(x, z).add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, rz || 0), col(cl), vary || 0, R.f);
-  const dry = (x, z, m = 0.25) => gy(x, z) > wy + m;
-  const wet = (x, z) => gy(x, z) < wy - 0.3;
+  const dry = (x, z, m = 0.25) => !underWater(st.water, gy(x, z), -m, x, z);
+  const wet = (x, z) => underWater(st.water, gy(x, z), 0.3, x, z);
   const free = (x, z, r, road = 1.5) => c.occFree(x, z, r) && c.roadOK(x, z, r + road);
   // (u along yaw, v to its left) from x, z
   const at = (x, z, yaw, u, v) => [x + Math.sin(yaw) * u + Math.cos(yaw) * v, z + Math.cos(yaw) * u - Math.sin(yaw) * v];

@@ -119,6 +119,21 @@ const STAGES = [
             { s0: 2050, s1: 3000, d: 34, side: 1 }],
           open: [KY_BRIDGE] },
       } } },
+  // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
+  { id: 'sakura-pass', name: 'Sakura Pass', mode: 'rally', biome: 'sakura', seed: 3303, tod: 0, weather: 'clear',
+    blurb: 'Out of the hot-spring town, past the rice terraces and up a ladder of hairpins through bamboo and cherry blossom, then a jump across the mountain lake over the torii in the water, and through a tunnel of gates to the shrine.',
+    gen: { landmarks: 'sakura', setpieces: ['toriiJump', 'toriiTunnel'], half: 3.9, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      path: [[0, 60, 2], [0, -40, 2], [10, -120, 3], [-12, -200, 4], [0, -260, 5], [40, -300, 7], [110, -322, 10], [180, -312, 14], [240, -332, 18],
+        [290, -362, 21], [300, -398, 23], [272, -414, 25], [200, -418, 29], [140, -422, 33], [108, -444, 35], [128, -470, 37], [200, -474, 41],
+        [262, -478, 45], [288, -500, 47], [262, -524, 49], [190, -528, 53], [130, -532, 57], [104, -554, 59], [126, -580, 61], [200, -588, 64],
+        [272, -606, 66], [330, -646, 66], [362, -706, 62], [374, -770, 56], [380, -830, 51], [383, -860, 51], [385, -892, 51], [384, -930, 49.5],
+        [362, -978, 48.5], [305, -1008, 48], [235, -1020, 48], [150, -1022, 48], [60, -1020, 49], [-20, -1024, 51]],
+      at: { surf: [[0, 'tarmac']], mountains: { rise: 0.35, amp: 55 },
+        // the jump over the mountain lake, over the torii standing in the water (SK in c5_japan)
+        kick: [{ s: SK.jump, h: 1.8, L: 22 }],
+        gap: [{ s: SK.jump, len: SK.jumpLen }],
+        water: { y: 46, bed: 3.5, color: '#4f8088', spec: '#3c5a60', msg: 'Into the lake', open: [[SK.jump - 1, SK.jump + SK.jumpLen + 1]],
+          polys: [[[395, -835], [425, -830], [448, -858], [434, -890], [392, -898], [389, -940], [366, -980], [326, -1004], [286, -1008], [272, -962], [292, -905], [326, -858], [352, -828], [376, -826]]] } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
     blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
@@ -168,6 +183,7 @@ const MEDALS = {
   'iron-works': [62, 69, 83], // autodrive Cuneo 82.7 s, scaled like the others
   'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
+  'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
@@ -177,7 +193,7 @@ const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel'] },
-  { key: 'spring', name: 'Spring', stages: ['quiet-park', 'iron-works', 'carrier-run'] },
+  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);

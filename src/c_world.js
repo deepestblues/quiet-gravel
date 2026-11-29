@@ -247,7 +247,6 @@ function buildWorld(st, weather) {
   // stretch (open [[s0, s1]], a bridge) the water runs right under the road as well.
   if (st.water) {
     const Wt = st.water, bed = Wt.y - (Wt.bed || 5);
-    const inPoly = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
     const bands = Wt.bands || [], opens = Wt.open || [], drys = Wt.dry || [];
     for (let id = 0; id < NV; id++) {
       const i = Ii[id], s = i * DS, open = i >= 0 && opens.some(o => s >= o[0] && s <= o[1]);
@@ -507,9 +506,27 @@ function buildWorld(st, weather) {
     for (let t = 0; t < 3; t++) { const ty = y + ht * (0.55 + t * 0.17), r = (1.9 - t * 0.45) * s; b.add(P.ico, mkMat(x + R.range(-.4, .4), ty, z + R.range(-.4, .4), R.f() * TAU, r, 0.55 * s, r), c, 0.08, R.f); if (R.chance(0.6)) b.add(P.cone5, mkMat(x + r * 0.6, ty - 1.3 * s, z, R.f() * 3, 0.3 * s, 1.3 * s, 0.3 * s), col('#a7aa98'), 0.05, R.f); }
     addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 1.4 * s); W.stats.trees++;
   };
+  // a cherry tree in bloom: a dark crooked trunk forking into a wide, soft crown of pink clouds
+  const addSakura = (x, z, s) => {
+    const y = gy(x, z) - 0.1, b = getB(x, z), lean = R.range(-0.25, 0.25), dir = R.f() * TAU, tc = col(B.trunk);
+    b.add(P.cyl5, mkMat(x, y, z, dir, 0.24 * s, 1.8 * s, 0.24 * s, lean), tc);
+    const tx = x + Math.sin(dir) * Math.sin(lean) * 1.8 * s, tz = z + Math.cos(dir) * Math.sin(lean) * 1.8 * s, ty = y + 1.7 * s;
+    for (let k = 0; k < 3; k++) { const a = dir + k * 2.1 + R.range(-.3, .3); b.add(P.cyl5, mkMat(tx, ty, tz, a, 0.12 * s, 1.5 * s, 0.12 * s, 0.75), tc); }
+    for (let k = 0; k < 5; k++) { const a = R.f() * TAU, r = R.range(0.4, 1.5) * s; b.add(P.ico, mkMat(tx + Math.cos(a) * r, ty + R.range(1.1, 2.1) * s, tz + Math.sin(a) * r, R.f() * 3, R.range(1.1, 1.6) * s, R.range(0.8, 1.1) * s, R.range(1.1, 1.6) * s), col(R.pick(B.tree)), 0.06, R.f); }
+    addCircle(x, z, 0.35 * s, 'tree'); occAdd(x, z, 1.9 * s); W.stats.trees++;
+  };
+  // a Japanese cedar: a straight dark column of foliage
+  const addCedar = (x, z, s) => {
+    const y = gy(x, z) - 0.1, b = getB(x, z), c = col(R.pick(B.cypress));
+    b.add(P.cyl5, mkMat(x, y, z, 0, 0.2 * s, 2.0 * s, 0.2 * s), col('#5a4030'));
+    b.add(P.cone6, mkMat(x, y + 1.6 * s, z, R.f() * TAU, 1.3 * s, 7.5 * s, 1.3 * s), c, 0.05, R.f);
+    addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 1.3 * s); W.stats.trees++;
+  };
   const addTree = (x, z, s, kind) => {
     kind = kind || B.treeKind;
-    if (kind === 'palm') addPalm(x, z, s);
+    if (kind === 'sakura') addSakura(x, z, s);
+    else if (kind === 'cedar') addCedar(x, z, s);
+    else if (kind === 'palm') addPalm(x, z, s);
     else if (kind === 'mangrove') addMangrove(x, z, s);
     else if (kind === 'baldcypress') addBaldCypress(x, z, s);
     else if (kind === 'pine') addPine(x, z, s);
@@ -608,7 +625,7 @@ function buildWorld(st, weather) {
   /* spectators */
   const addSpect = (x, z) => {
     if (!roadOK(x, z, 2.2) || !occFree(x, z, 0.6)) return false;
-    if (st.water && gy(x, z) < st.water.y + 0.15) return false; // nobody stands in the water
+    if (underWater(st.water, gy(x, z), -0.15, x, z)) return false; // nobody stands in the water
     const p = st.project(x, z);
     const face = p ? Math.atan2(st.X[p.i] - x, st.Z[p.i] - z) : 0;
     W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 });
