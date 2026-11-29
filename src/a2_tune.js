@@ -13,6 +13,8 @@ const TUNE_TABS = [
   { key: 'game', name: 'Game' }, { key: 'presets', name: 'Presets' },
 ];
 const TUNE_DEFS = [
+  // ---------- game: stage set pieces ----------
+  { id: 'trainLead', tab: 'game', group: 'Set pieces', label: 'Train after gold pace', unit: 's', min: -3, max: 8, step: 0.1, def: 0, dp: 1, note: 'Coastal Tarmac: seconds after an even gold-medal pace that the train reaches the crossing' },
   // ---------- physics: global forces and multipliers on every car's stats ----------
   { id: 'gravity', tab: 'physics', group: 'Forces', label: 'Gravity', unit: 'm/s²', min: 3, max: 20, step: 0.01, def: 9.81, dp: 2 },
   { id: 'massMul', tab: 'physics', group: 'Forces', label: 'Mass', unit: '×', min: 0.5, max: 2, step: 0.01, def: 1, dp: 2, note: 'multiplies each car’s mass and yaw inertia' },

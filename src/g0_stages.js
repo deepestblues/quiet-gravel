@@ -59,15 +59,6 @@ const STAGES = [
       path: [[0, -150, 0], [0, 100, 0], [0, 290, 0], [14, 352, 0], [70, 384, 0.5], [160, 380, 1], [240, 402, 2], [310, 452, 4], [362, 520, 6.5], [420, 560, 8.5],
         [478, 576, 10], [516, 552, 10], [520, 506, 9.5], [496, 470, 9], [482, 410, 8], [484, 300, 6], [480, 190, 4], [470, 128, 3], [450, 92, 2.6], [476, 56, 2.2],
         [462, 14, 1.8], [436, -44, 1.2], [400, -94, 0.8], [422, -154, 0.4], [390, -214, 0], [300, -262, 0], [180, -286, 0], [66, -280, 0], [18, -262, 0]] } },
-  // ETH Zentrum, stylised: down Universitätstrasse and Rämistrasse past the Hauptgebäude, round by Karl-Schmid-Strasse and
-  // Leonhardstrasse, across the Polyterrasse and down the hill beside the Polybahn to Central. Points from the city map, scaled 1.5x;
-  // x is east and z is SOUTH (the game's +x is on a north-bound car's right only with z pointing south).
-  { id: 'eth-zentrum', name: 'ETH Zentrum', mode: 'rally', kind: 'city', biome: 'zurich', seed: 1855, tod: 1, weather: 'clear',
-    blurb: 'Down Rämistrasse past the Hauptgebäude, across the Polyterrasse and straight down the hill beside the Polybahn to Central.',
-    gen: { half: 4.4, landmarks: 'eth', clearRoad: true, surfaces: [['tarmac', 1]], jumps: 0, crests: 0, canyons: 0, villages: 0, runout: 80, pathScale: 1.5,
-      path: [[148.8, -425.0, 10], [153, -280.5, 8], [159.8, -161.5, 6], [180.2, -59.5, 4], [204, 42.5, 2], [216.8, 93.5, 0.5], [195.5, 108.8, 0.3], [153, 119.0, 0],
-        [93.5, 129.2, -0.5], [46.8, 137.7, -0.8], [32.3, 110.5, -0.3], [23.8, 68.0, 0.6], [-4.3, 34.0, 1.2], [-42.5, 4.3, 1.2], [-80.8, -23.8, 0.6],
-        [-136, -18.7, -13], [-195.5, -11.9, -29], [-255, -5.1, -40]] } },
 ];
 // medal times (seconds): [gold, silver, bronze]. From a scripted test driver's run on each stage:
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
@@ -87,8 +78,7 @@ const MEDALS = {
   'marathon': [103, 115, 138],
   'blind-crests': [91, 101, 121],
   'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
-  // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s; ETH: 53.2 s), scaled the same way
+  // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [64, 71, 85],
-  'eth-zentrum': [40, 45, 54],
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));

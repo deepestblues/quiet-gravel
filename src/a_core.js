@@ -144,26 +144,6 @@ const BIOMES = {
     off: { name: 'off', mu: 0.72, B: 6.0, C: 1.34, roll: 160, loose: 1 },
     palette: ['#8fa266', '#c8382c', '#6d6b68', '#d9e0e4'],
   },
-  // Zürich: pavement, park lawns, sandstone and grey roofs
-  zurich: {
-    key: 'zurich', name: 'Zürich', desc: 'City streets on a hillside',
-    ground: ['#b9b4a8', '#c2bdb1', '#a9b08f', '#b4b3a2'],
-    slope: '#a29c8e', shoulder: '#c9c4b8',
-    surf: { tarmac: '#6f6e6b', gravel: '#bdb5a2', mud: '#8c7456', snow: '#e0e3e3' },
-    tree: ['#6f8a55', '#7c9660', '#86955c'], cypress: ['#4e6448'], trunk: '#5e4c3e',
-    bush: ['#7f9460', '#8aa068'],
-    rock: ['#b4b0a4', '#a8a498'], wall: ['#d6cdb8', '#cdc3ad', '#ddd5c2'],
-    house: ['#efe7d6', '#e6dcc7', '#ded3bd', '#f1ece1', '#d9cfbb'], roof: ['#7a6a5e', '#8a7466', '#6e6a66'], door: '#4a5a66',
-    fence: '#6e6a62', hay: '#d8c48a', cone: '#e07a3c', tuft: '#8ea060', snowcap: '#ffffff',
-    spect: ['#2f5f8a', '#e8e4da', '#7d2f2a', '#3d6b52', '#2a2824', '#c9a24f'],
-    car: { body: '#2f5f8a', stripe: '#efe6d2' },
-    dust: '#bdb5a2', precip: 'rain', treeKind: 'decid',
-    sky: { day: '#d3dce2', golden: '#efc9a2', night: '#111722' },
-    zones: [['field', 1]], village: 0,
-    surfaces: [['tarmac', 1]], relief: 1,
-    off: { name: 'off', mu: 0.95, B: 8.0, C: 1.45, roll: 60, loose: 0 },
-    palette: ['#d6cdb8', '#2f5f8a', '#6f6e6b', '#d3dce2'],
-  },
 };
 
 /* ---------- geometry prototypes & batching ---------- */
