@@ -23,7 +23,7 @@ Open two browser tabs, join the same room in both, and start a race to test onli
 1. Make a free Cloudflare account at dash.cloudflare.com.
 2. `cd server && npx wrangler login` (opens the browser to allow it).
 3. `npx wrangler d1 create quiet-gravel`, then paste the `database_id` it prints into `wrangler.jsonc`, replacing the zeros.
-4. `npm run deploy`. It prints the address, something like `https://quiet-gravel.<your-name>.workers.dev`.
+4. `npm run deploy`. It prints the address: `https://rally.<account subdomain>.workers.dev` (the Worker is called `rally`).
 
 ## Deploy on every merge to main
 
