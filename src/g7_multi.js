@@ -101,7 +101,7 @@ const MP = {
     this.code = code; store.set('qg:roomCode', code); this.status = 'in'; this.seen.clear();
     this.offPeers = this.r.onPeers((ch) => this.onPeers(ch), () => { this.status = 'ready'; this.r = null; this.clearRemote(); this.note('The room connection ended.'); this.renderUI(); });
     this.offConn = this.r.onConnection((ok) => { this.connected = ok; this.renderUI(); });
-    this.send(); this.renderUI();
+    this.send(true); this.renderUI();
   },
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.clearRemote();
@@ -119,7 +119,7 @@ const MP = {
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     newStage(); renderTitle(); startCountdown();
-    this.send();
+    this.send(true);
     if (!mine) showMsg('Race started by ' + this.nickOf(race.by), 2);
   },
   onPeers(ch) {
@@ -136,7 +136,10 @@ const MP = {
   },
   nickOf(peer) { const p = this.r && this.r.peers().find(q => q.peer === peer); return p && p.presence && p.presence.nick ? String(p.presence.nick).slice(0, 18) : 'another driver'; },
   /* ---------- every frame ---------- */
-  send() {
+  // presence: every frame while racing (the room sends ~30 a second). Outside a race (menus, results, replays) at
+  // most twice a second and only when something changed: the server's free quota counts incoming messages.
+  // force: send now (race start, joining, a new name).
+  send(force) {
     if (!this.r) return;
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
@@ -144,6 +147,13 @@ const MP = {
     const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
     if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); }
     else P.pose = null;
+    const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
+    if (!racing && !force) {
+      const key = JSON.stringify(P), now = performance.now();
+      if (key === this.idleKey || now - (this.idleAt || 0) < 500) return;
+      this.idleKey = key; this.idleAt = now;
+    } else this.idleKey = null;
+    this.sent = (this.sent || 0) + 1;
     this.r.presence(P).catch(() => { });
   },
   frame(dt) {
@@ -230,7 +240,7 @@ const MP = {
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
-    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(); };
+    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(true); };
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
