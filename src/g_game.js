@@ -131,13 +131,14 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
-  CRANE.clear();
+  CRANE.clear(); flightReset(); G.flown = false; G.sj = null; G.jumpDist = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
   if (RIV.list.length) rivalsReset();
   placeCarAt(G.st.startIdx - 3);
   if (G.opts.race === 'rivals') placePlayerOnGrid();
+  if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.hornDone = false; G.trainDue = null; G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
   G.runTime = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
@@ -601,6 +602,7 @@ function jumpCamEnd(pose) {
   G.camYaw = c.speed() > 3 ? Math.atan2(c.vx, c.vz) : pose.yaw; G.camT.set(pose.x, pose.y + TUNE.v.camLift, pose.z);
 }
 function updateGameCam(dt, pose) {
+  if (flightCam()) return; // carried by helicopter: three shots (c4_alpine)
   if (jumpCam(dt, pose)) return;
   const c = G.car, sp = c.speed();
   const vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
@@ -727,12 +729,13 @@ function physicsStep() {
   const c = G.car, st = G.st;
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
+  if (G.fly && G.state === 'run') { G.runTime += DT; ghostRecStep(); rivalsStep(); if (!flightCarry(c, G.fly)) { G.progIdx = c.hint; G.fly = null; } G.stepN++; if (G.stepN % 2 === 0) record(); return; } // carried by helicopter (c4_alpine)
   if (G.state === 'crash') {
     if (c.stepTumble(DT, st, EV)) { if (G.stepN % 2 === 0) record(); startReplay(); return; }
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? G.input : {};
-    c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish' }, EV);
+    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish' }, EV); // a helicopter start: hanging still until GO
     if (live) {
       G.runTime += DT;
       const p = c.prog;
@@ -744,6 +747,8 @@ function physicsStep() {
         if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
       }
+      if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
+      skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
       gatesCheck(); cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
@@ -783,7 +788,7 @@ function lapDone() {
   G.lapValid = true;
 }
 function resetToRoad() {
-  if (G.state !== 'run' || G.lift) return;
+  if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
   CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
 }
 function pollPad() {

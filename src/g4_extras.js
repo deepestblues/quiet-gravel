@@ -147,7 +147,7 @@ function cliffCheck() {
 /* ---------- canyon gaps ---------- */
 // short of the far side: the car drops into the canyon, crashes, and the marshals put it back on the landing side
 const inGap = (st, i) => st.gaps && st.gaps.find(g => i >= g.a && i < g.b);
-const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.b + 10; return idx; };
+const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.fly && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight
 function canyonCheck() {
   const c = G.car, st = G.st; if (!st.gaps || !st.gaps.length || !c.prog || G.state !== 'run') return;
   if (inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10));
@@ -194,6 +194,7 @@ function setpieceStep(dt) {
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
+  alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the train
   if (W.train) {
     if (G.trainDue == null) G.trainDue = trainDue();
