@@ -69,9 +69,9 @@ export class Room extends DurableObject {
   webSocketMessage(ws, raw) {
     if (typeof raw !== 'string' || raw.length > 2000) return;
     const att = ws.deserializeAttachment(); if (!att) return;
-    // at most ~45 updates a second per player; the game sends about 30
+    // at most ~60 updates a second per player; the game sends about 40
     const now = Date.now(), r = this.rate.get(att.peer) || { t: now, n: 0 };
-    if (now - r.t > 1000) { r.t = now; r.n = 0; } if (++r.n > 45) return; this.rate.set(att.peer, r);
+    if (now - r.t > 1000) { r.t = now; r.n = 0; } if (++r.n > 60) return; this.rate.set(att.peer, r);
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
     att.presence = m.p; ws.serializeAttachment(att);
