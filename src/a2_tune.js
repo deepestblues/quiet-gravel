@@ -80,6 +80,9 @@ const TUNE_DEFS = [
   { id: 'camSmoothY', tab: 'camera', group: 'Follow', label: 'Height smoothing', unit: '1/s', min: 0.5, max: 30, step: 0.1, def: 3, dp: 1 },
   { id: 'camYawSmooth', tab: 'camera', group: 'Follow', label: 'Turn smoothing', unit: '1/s', min: 0.1, max: 10, step: 0.05, def: 0.85, dp: 2 },
   { id: 'camDistSmooth', tab: 'camera', group: 'Follow', label: 'Zoom smoothing', unit: '1/s', min: 0.1, max: 10, step: 0.05, def: 1.5, dp: 2 },
+  { id: 'jumpCam', tab: 'camera', group: 'Jump cam', label: 'Jump cam', kind: 'toggle', def: true, note: 'a trackside shot of the biggest jumps, back to the normal view before you land' },
+  { id: 'jumpCamMin', tab: 'camera', group: 'Jump cam', label: 'Big enough from', unit: 's in the air', min: 0.6, max: 2.5, step: 0.05, def: 1.0, dp: 2 },
+  { id: 'jumpCamBack', tab: 'camera', group: 'Jump cam', label: 'Back before landing', unit: 's', min: 0.1, max: 1, step: 0.05, def: 0.35, dp: 2 },
   { id: 'shakeMul', tab: 'camera', group: 'Follow', label: 'Shake', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2 },
 
   // ---------- audio ----------
