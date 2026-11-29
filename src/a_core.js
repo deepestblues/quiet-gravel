@@ -91,7 +91,7 @@ const BIOMES = {
     key: 'taiga', name: 'Taiga', desc: 'Snowy pine forest',
     ground: ['#eef1f1', '#e7ebec', '#f5f6f5', '#e2e7ea'],
     slope: '#c3cfd6', shoulder: '#dde3e6',
-    surf: { snow: '#c9d1d6', gravel: '#b8b2a6', tarmac: '#6e7174', mud: '#8a7b6a' },
+    surf: { snow: '#c9d1d6', gravel: '#b8b2a6', tarmac: '#6e7174', mud: '#8a7b6a', ice: '#86a8b8' },
     tree: ['#4c675d', '#46605a', '#557064', '#3f5a52'], cypress: ['#3f5a52'], trunk: '#66574b',
     bush: ['#5e7a6f', '#6b8479'],
     rock: ['#8d999f', '#a2acb1', '#7d898f'], wall: ['#9aa3a6', '#8c9598', '#a5adb0'],

@@ -84,10 +84,14 @@ function jpTools(c, T) {
 function jpFill(c, T, reach, step, pick) {
   const { st, R, half } = c, X = st.X, Z = st.Z; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < st.N; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); }
-  for (let gx = x0 - reach; gx < x1 + reach; gx += step) for (let gz = z0 - reach; gz < z1 + reach; gz += step) {
+  const C = 24, far = (cx, cz) => { const i = st.nearestIdx(cx, cz, 2); return i < 0 || Math.hypot(X[i] - cx, Z[i] - cz) > reach + C * 0.75; };
+  for (let cx = x0 - reach; cx < x1 + reach; cx += C) for (let cz = z0 - reach; cz < z1 + reach; cz += C) {
+    if (far(cx + C / 2, cz + C / 2)) continue; // a whole cell far from the road
+    for (let gx = cx; gx < cx + C; gx += step) for (let gz = cz; gz < cz + C; gz += step) {
     const x = gx + R.range(-0.45, 0.45) * step, z = gz + R.range(-0.45, 0.45) * step, i = st.nearestIdx(x, z, 2); if (i < 0) continue;
     const d = Math.hypot(X[i] - x, Z[i] - z); if (d > reach || !c.roadOK(x, z, 2.4) || !c.occFree(x, z, 0.9)) continue;
     pick(x, z, T.wet(x, z), d, i);
+    }
   }
 }
 LANDMARKS.sakura = (c) => {
