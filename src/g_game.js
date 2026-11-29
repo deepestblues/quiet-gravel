@@ -685,7 +685,10 @@ function physicsStep() {
     if (live) {
       G.runTime += DT;
       const p = c.prog;
+      // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
+      const side = st.sideRoadAt && !st.loop ? st.sideRoadAt(c.x, c.z, 3) : null;
       if (st.loop) lapStep(p);
+      else if (side) G.progIdx = Math.max(G.progIdx, side.main);
       else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
         if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
@@ -695,7 +698,7 @@ function physicsStep() {
       gatesCheck(); cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
-      const lat = p ? Math.abs(p.lat) : 99;
+      const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
       if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
       else G.offT = 0;
       if (c.speed() < 1.2 && (G.input.up || G.input.down || !c.onRoad)) { G.stuckT += DT; if (G.stuckT > 3 && G.msgT <= 0) showMsg(G.touchUI ? 'Stuck? Tap Reset' : 'Stuck? Press T for the road', 0.6); } else G.stuckT = 0;

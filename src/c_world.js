@@ -138,6 +138,21 @@ function buildWorld(st, weather) {
     }
     if (!moved) break;
   }
+  // the same under a drawn map's shortcuts
+  for (const o of st.shortcuts || []) for (let pass = 0; pass < 3; pass++) {
+    let moved = 0;
+    for (let i = 0; i < o.N; i++) {
+      if (o.gaps.some(g => i >= g.a && i <= g.b)) continue;
+      const lim = o.Y[i] - 0.1;
+      for (let lat = -(o.half + 0.4); lat <= o.half + 0.4; lat += 0.8) {
+        const [x, z] = o.posAt(i, 1, lat), fx = (x - minX) / CS, fz = (z - minZ) / CS, a = Math.floor(fx), b = Math.floor(fz);
+        if (a < 0 || b < 0 || a >= nx || b >= nz || terrainAt(x, z) <= lim) continue;
+        const iA = b * VW + a, ids = fz - b > fx - a ? [iA, iA + VW, iA + VW + 1] : [iA, iA + VW + 1, iA + 1];
+        for (const id of ids) if (Hh[id] > lim) { Hh[id] = lim; moved++; }
+      }
+    }
+    if (!moved) break;
+  }
   // logs across the track: a round bump the wheels climb over
   // the wheels ride a gentle 2.6 m hump rather than the log's own steep profile, so a log jolts the car without launching it
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
@@ -156,14 +171,22 @@ function buildWorld(st, weather) {
   };
   // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
   // top you are over. A stage without them keeps the plain road model.
-  if (st.pads && st.pads.length) {
+  // A drawn map's shortcuts are roads too: on one, the higher of it and the main road model (its edges ease into the ground).
+  const hasPads = !!(st.pads && st.pads.length), hasSide = !!(st.shortcuts && st.shortcuts.length);
+  if (hasPads || hasSide) {
     const _pq = [];
     st.heightAt = (x, z, hint) => {
       let y = roadHeightAt(x, z, hint);
-      const a = st.padHash.query(x, z, 0, _pq);
-      for (let q = 0; q < a.length; q++) {
-        const pd = a[q], dx = x - pd.x, dz = z - pd.z;
-        if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
+      if (hasPads) {
+        const a = st.padHash.query(x, z, 0, _pq);
+        for (let q = 0; q < a.length; q++) {
+          const pd = a[q], dx = x - pd.x, dz = z - pd.z;
+          if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
+        }
+      }
+      if (hasSide) {
+        const q = st.sideRoadAt(x, z, 1.7);
+        if (q && !q.gap) { const a = Math.abs(q.lat), hw = q.o.half, ys = a <= hw ? q.y + 0.03 + 0.02 * (1 - a / hw) : lerp(q.y + 0.03, terrainAt(x, z) + 0.02, (a - hw) / 1.7); if (ys > y) y = ys; }
       }
       return y;
     };
@@ -198,6 +221,17 @@ function buildWorld(st, weather) {
       if (i < S.a || i > S.b) continue;
       const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]);
       if (lat * S.side > half + 1) Hh[id] = bed;
+    }
+  }
+  // water areas (st.water: { y, polys: [[[x, z], ...], ...], bed }): inside a polygon the ground drops to a bed below
+  // the surface, except along a road
+  if (st.water) {
+    const Wt = st.water, bed = Wt.y - (Wt.bed || 5);
+    const inPoly = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
+    for (let id = 0; id < NV; id++) {
+      if (Dd[id] < half + 1.5) continue;
+      const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS;
+      if (Wt.polys.some(pl => inPoly(vx, vz, pl))) Hh[id] = bed;
     }
   }
   /* ---------- chunked batches ---------- */
@@ -293,15 +327,18 @@ function buildWorld(st, weather) {
         for (const v of quad) { pos.push(v[0], v[1], v[2]); cols.push(face.r, face.g, face.b); }
       }
     }
+    // a drawn map's decks (the road over another stretch of itself) get meshes of their own, so they can fade
+    const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
+    if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
     for (let i = 0; i < N - 1; i++) {
       if (inGap(i)) continue;
-      const A = ring[i], Bv = ring[i + 1];
+      const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;
       for (let o = 0; o < NO - 1; o++) {
         const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o];
         // winding: forward = +i, offsets increase to the right? offs negative = right side (lat positive = left)
-        pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-        pos.push(a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
-        for (const v of [a, b, c, a, c, d]) cols.push(v[3].r, v[3].g, v[3].b);
+        P_.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+        P_.push(a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+        for (const v of [a, b, c, a, c, d]) C_.push(v[3].r, v[3].g, v[3].b);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -317,6 +354,45 @@ function buildWorld(st, weather) {
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, MAT.road); m.receiveShadow = true; W.group.add(m);
     W.roadMesh = m;
+    // the decks: same surface and winding, a material of their own that can fade, and a plain concrete slab beneath;
+    // set pieces add their bridge parts to each deck's group so the whole bridge fades together (g4_extras layersStep)
+    W.decks = [];
+    if (st.decks) st.decks.forEach((dk, k) => {
+      const P_ = dpos[k], C_ = dcol[k]; if (!P_.length) return;
+      if (up < 0) for (const arr of [P_, C_]) for (let q = 0; q < arr.length; q += 9) for (let r = 0; r < 3; r++) { const t = arr[q + 3 + r]; arr[q + 3 + r] = arr[q + 6 + r]; arr[q + 6 + r] = t; }
+      const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(P_, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(C_, 3)); dg.computeVertexNormals(); dg.computeBoundingSphere();
+      const mat = MAT.road.clone(); mat.transparent = true;
+      const group = new THREE.Group(), mesh = new THREE.Mesh(dg, mat); mesh.receiveShadow = true; group.add(mesh);
+      const slab = new Batch(), sc = col('#b3ad9e');
+      for (let i = dk.a; i < dk.b; i++) { const [x, z] = st.posAt(i + 0.5, 1, 0), y = (st.Y[i] + st.Y[i + 1]) / 2; slab.add(P.box, mkMat(x, y - 1.3, z, H[i], 2 * half + 1.0, 1.2, DS * 1.06), sc); }
+      const smat = MAT.vc.clone(); smat.transparent = true;
+      const sm = new THREE.Mesh(slab.geometry(), smat); sm.castShadow = true; group.add(sm);
+      W.group.add(group);
+      W.decks.push(Object.assign({ group, mats: [mat, smat], k: 1 }, dk));
+    });
+  }
+  // a drawn map's water areas: a flat surface over each polygon (the ground inside was cut below it)
+  if (st.water) {
+    const wm = new THREE.MeshPhongMaterial({ color: '#3d6c7d', specular: '#d8ecf2', shininess: 45, flatShading: true });
+    for (const pl of st.water.polys) {
+      const sh = new THREE.Shape(pl.map(([x, z]) => new THREE.Vector2(x, -z))), wg = new THREE.ShapeGeometry(sh); wg.rotateX(-Math.PI / 2);
+      const wmesh = new THREE.Mesh(wg, wm); wmesh.position.y = st.water.y; wmesh.receiveShadow = true; W.group.add(wmesh);
+    }
+    W.seaMat = wm;
+  }
+  // a drawn map's shortcuts: narrow ribbons of their own, their edges just under the road like a deck's
+  for (const o of st.shortcuts || []) {
+    const sp = [], sc2 = [], offs2 = [-(o.half + 1.2), -o.half, o.half, o.half + 1.2], sCol = col(B.surf[SURF_IDX[o.surf]] || '#888888'), gnd = col(B.shoulder);
+    const rows = [];
+    for (let i = 0; i < o.N; i++) rows.push(offs2.map((d, q) => { const [x, z] = o.posAt(i, 1, d), edge = q === 0 || q === 3; const y = edge ? Math.max(terrainAt(x, z) + 0.02, o.Y[i] - 0.6) : o.Y[i] + 0.04; const c = sCol.clone(); if (edge) c.lerp(gnd, 0.65); return [x, y, z, c]; }));
+    for (let i = 0; i < o.N - 1; i++) {
+      if (o.gaps.some(g => i >= g.a && i < g.b)) continue;
+      for (let q = 0; q < 3; q++) { const a = rows[i][q], b = rows[i][q + 1], c = rows[i + 1][q + 1], d = rows[i + 1][q]; for (const v of [a, c, b, a, d, c]) { sp.push(v[0], v[1], v[2]); sc2.push(v[3].r, v[3].g, v[3].b); } }
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc2, 3)); sg.computeVertexNormals();
+    if (sg.attributes.normal.array[1] < 0) { for (let q = 0; q < sp.length; q += 9) for (let r = 0; r < 3; r++) { const t = sp[q + 3 + r]; sp[q + 3 + r] = sp[q + 6 + r]; sp[q + 6 + r] = t; } sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.computeVertexNormals(); }
+    sg.computeBoundingSphere();
+    const sm = new THREE.Mesh(sg, MAT.road); sm.receiveShadow = true; W.group.add(sm);
   }
 
   /* ---------- placement helpers ---------- */
@@ -324,7 +400,8 @@ function buildWorld(st, weather) {
   const occAdd = (x, z, r) => W.occ.insert(x, z, r, { x, z, r });
   const roadOK = (x, z, need) => st.roadDist(x, z) >= half + need;
   const addCircle = (x, z, r, kind) => { const c = { t: 'c', x, z, r, kind }; W.colliders.insert(x, z, r, c); };
-  const addBox = (x, z, hx, hz, yaw, kind) => { const c = { t: 'b', x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), kind }; W.colliders.insert(x, z, Math.hypot(hx, hz), c); };
+  // yr [y0, y1]: a collider only between those heights (a bridge's parapet must not stop the road below it)
+  const addBox = (x, z, hx, hz, yaw, kind, yr) => { const c = { t: 'b', x, z, hx, hz, c: Math.cos(yaw), s: Math.sin(yaw), kind }; if (yr) { c.y0 = yr[0]; c.y1 = yr[1]; } W.colliders.insert(x, z, Math.hypot(hx, hz), c); };
   const gy = (x, z) => terrainAt(x, z);
   // set pieces claim their ground before any scenery is placed
   for (const sp of (st.P && st.P.setpieces) || []) if (SETPIECES[sp] && SETPIECES[sp].reserve) SETPIECES[sp].reserve({ st, half, occAdd, R });
