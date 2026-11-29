@@ -149,6 +149,7 @@ function resetRun() {
 }
 function setState(s) {
   G.state = s;
+  if (WMAP.on && s !== 'title') WMAP.leave(); else if (s === 'title') WMAP.sync();
   if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { }); }
   $('title').hidden = s !== 'title';
   $('hud').classList.toggle('on', ['countdown', 'run', 'finish', 'crash'].includes(s));
@@ -826,10 +827,10 @@ function loop(now) {
   }
   if (G.state === 'replay' || G.state === 'crash') DAMAGE.update(G.carMesh, dt * (G.state === 'replay' && G.rp ? G.rp.rate : 1), G.st);
   // on the title screen, shift the projection so the diorama sits beside the menu panel
-  const wantOff = s === 'title' && window.innerWidth > 760 ? Math.round(Math.min(900, window.innerWidth * 0.66) / 2) : 0;
+  const wantOff = s === 'title' && window.innerWidth > 760 ? Math.round((WMAP.on ? Math.min(470, window.innerWidth * 0.38) : Math.min(900, window.innerWidth * 0.66)) / 2) : 0;
   if (wantOff !== (G.viewOff || 0)) { G.viewOff = wantOff; if (wantOff) GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); else GFX.cam.clearViewOffset(); }
   else if (wantOff && G.viewOffW !== window.innerWidth) { G.viewOffW = window.innerWidth; GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); }
-  if (s === 'title') updateTitleCam(dt);
+  if (s === 'title') { if (WMAP.on) WMAP.update(dt); else updateTitleCam(dt); } // the campaign's world map, or the stage
   else if (s === 'photo') updatePhotoCam(dt);
   else if (s !== 'replay' && s !== 'results' && s !== 'paused') updateGameCam(dt, pose);
   else if (s === 'results' || s === 'paused') updateGameCam(dt * 0.3, pose);
@@ -838,7 +839,7 @@ function loop(now) {
     // sharp band sits on the car, sliding toward the look-ahead point as speed rises so the road ahead stays readable
     _v.set(pose.x, pose.y + 0.8, pose.z).project(GFX.cam); let fy = _v.y * 0.5 + 0.5;
     if (s === 'run' || s === 'finish') { _v.copy(G.camT).project(GFX.cam); fy = lerp(fy, _v.y * 0.5 + 0.5, clamp(c.speed() / 30, 0, 1) * 0.55); }
-    GFX.post.focus = damp(GFX.post.focus, clamp(fy, 0.2, 0.8), 6, dt);
+    GFX.post.focus = damp(GFX.post.focus, WMAP.on && s === 'title' ? 0.5 : clamp(fy, 0.2, 0.8), 6, dt);
   }
   if (s === 'countdown') {
     G.cd -= dt; const k = Math.ceil(G.cd);
@@ -1111,6 +1112,7 @@ function renderTitle() {
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
+  WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
@@ -1139,7 +1141,7 @@ function wireUI() {
   $('pfSave').onclick = () => savePNG();
   $('pfHide').onclick = () => $('photoUi').classList.add('bare');
   $('pfExit').onclick = () => exitPhoto();
-  window.addEventListener('resize', resizeRenderer);
+  window.addEventListener('resize', () => { resizeRenderer(); WMAP.sync(); });
 }
 
 /* ---------- boot ---------- */
