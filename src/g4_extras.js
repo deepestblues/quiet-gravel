@@ -269,3 +269,89 @@ function worksCheck() {
     c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg('Into the harbour', 2.5);
   }
 }
+
+/* ---------- back on the road by crane (T) ----------
+   A mobile crane beside the road hooks the car, lifts it, swings it back over the road and sets it down. The clock
+   runs on while it works, so a reset costs CRANE_T seconds. A fixed number, not a setting: it is part of the time. The
+   crane uses the land's own vertex-colour material, so its first appearance compiles no new shader (no stutter). */
+const CRANE_T = 5;
+const CRANE = {
+  mine: null, // my crane; other players' cranes hang off their remote cars (g7_multi)
+  // a new crane, hidden, not yet in the scene
+  build() {
+    const g = new THREE.Group(), box = (w, h, l, hex, x, y, z, parent) => {
+      const geo = new THREE.BoxGeometry(w, h, l).toNonIndexed(), c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      const m = new THREE.Mesh(geo, MAT.vc); m.position.set(x, y, z); m.castShadow = true; (parent || g).add(m); return m;
+    };
+    const Y = '#e2b53e', D = '#3b3a37', W = '#2a2a2a';
+    box(2.5, 1.0, 7.2, Y, 0, 1.2, 0); box(2.5, 1.3, 1.8, D, 0, 2.2, 2.9); // chassis and cab
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(0.5, 0.9, 0.5, W, sx * 1.3, 0.45, sz * 2.4); box(1.6, 0.25, 0.3, Y, sx * 2.0, 0.9, sz * 3.0); box(0.4, 0.9, 0.4, D, sx * 2.7, 0.45, sz * 3.0); } // wheels, outriggers, feet
+    const turret = new THREE.Group(); turret.position.set(0, 1.7, -1.2); g.add(turret);
+    box(2.2, 1.2, 2.6, Y, 0, 0.6, 0, turret); box(2.0, 0.9, 1.0, D, 0, 0.5, -1.6, turret); // turret and counterweight
+    const boom = new THREE.Group(); boom.position.set(0, 1.4, 0.4); turret.add(boom);
+    box(0.7, 0.7, 1, Y, 0, 0, 0.5, boom); // unit length along +z, scaled per frame
+    const cable = new THREE.Group(); g.add(cable); box(0.06, 1, 0.06, W, 0, -0.5, 0, cable);
+    const hook = box(0.5, 0.45, 0.5, D, 0, 0, 0); box(0.9, 0.12, 0.9, Y, 0, -0.3, 0, hook);
+    g.visible = false; return { g, turret, boom, cable, hook };
+  },
+  start() {
+    const st = G.st, c = G.car;
+    let idx;
+    if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
+    else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
+    const to = roadSpot(idx), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
+    // the crane stands 8 m to one side of the lift's path (the side ahead, where the camera sees it); for a car
+    // that is stuck on the road itself, beside the road
+    const Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
+    let px = Math.cos(to.yaw), pz = -Math.sin(to.yaw), reach = st.half + 6;
+    if (d > 3) { px = -dz / d; pz = dx / d; reach = 8; if (px * Fx + pz * Fz < 0) { px = -px; pz = -pz; } }
+    const bx = (from.x + to.x) / 2 + px * reach, bz = (from.z + to.z) / 2 + pz * reach;
+    const base = { x: bx, y: st.terrainAt(bx, bz), z: bz, ry: Math.atan2(px, pz) };
+    if (!this.mine) this.mine = this.build();
+    this.place(this.mine, base);
+    G.lift = { t: 0, idx: to.i, from, to, top: Math.max(from.y, to.y) + 5.5, down: false, base };
+    G.stuckT = 0; G.offT = 0; showMsg('');
+    if (AU.beep) AU.beep(520, 0.12, 0.06);
+  },
+  // one physics step while the crane works: the car follows the hook, the clock runs on
+  step() {
+    const L = G.lift, c = G.car, f = L.from, o = L.to; L.t += DT;
+    const t = L.t, ez = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+    let x = f.x, z = f.z, y = f.y, yaw = f.yaw, lev = 0;
+    if (t < 0.9) { /* the hook comes down */ }
+    else if (t < 1.7) { const u = ez((t - 0.9) / 0.8); y = lerp(f.y, L.top, u); lev = u; }
+    else if (t < 3.7) { const u = ez((t - 1.7) / 2.0); x = lerp(f.x, o.x, u); z = lerp(f.z, o.z, u); y = L.top + Math.sin(u * Math.PI) * 1.2; yaw = f.yaw + wrapA(o.yaw - f.yaw) * u; lev = 1; }
+    else { const u = ez((t - 3.7) / 0.7); x = o.x; z = o.z; y = lerp(L.top, o.y, u); yaw = o.yaw; lev = 1; if (u >= 1 && !L.down) { L.down = true; if (AU.thump) AU.thump(2.5); } }
+    const sway = t > 1.7 && t < 4.4 ? Math.sin(t * 3.1) * 0.06 * Math.sin(clamp((t - 1.7) / 2.7, 0, 1) * Math.PI) : 0;
+    Object.assign(c, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, w: 0, throttle: 0, brake: 0, tumble: null, visRoll: 0, visPitch: 0, gRoll: lerp(f.roll, 0, lev) + sway, gPitch: lerp(f.pitch, 0, lev) });
+    c.rpm = Math.max(CARP.idle, c.rpm - 4000 * DT);
+    G.runTime += DT; ghostRecStep(); rivalsStep(); // the ghost record and the rivals keep time with the clock
+    if (t >= CRANE_T) {
+      this.clear(); placeCarAt(L.idx); G.rec = newRec();
+      G.camYaw = G.car.yaw; showMsg('Back on the road', 1.2);
+    }
+  },
+  // per frame: the crane points its boom at the car and lowers the hook onto it
+  place(C, b) { if (C.g.parent !== GFX.scene) GFX.scene.add(C.g); C.g.position.set(b.x, b.y, b.z); C.g.rotation.y = b.ry; C.g.visible = true; },
+  pose(pose) { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, pose); },
+  // crane C, t seconds into its lift (top: the lift height), the car at `pose`
+  draw(C, t, top0, pose) {
+    const g = C.g, roofY = pose.y + 1.9, top = top0 + 8;
+    const hookY = t < 0.9 ? lerp(top - 1, roofY, clamp(t / 0.9, 0, 1)) : t > 4.4 ? lerp(roofY, top - 1, clamp((t - 4.4) / 0.6, 0, 1)) : roofY;
+    const pop = t < 0.35 ? t / 0.35 : t > CRANE_T - 0.3 ? (CRANE_T - t) / 0.3 : 1; g.scale.setScalar(Math.max(0.01, 1 - (1 - pop) ** 2 * 0.9));
+    g.updateMatrixWorld(true);
+    // turret faces the point above the car; the boom reaches up to it
+    _cr.set(pose.x, top, pose.z); const local = g.worldToLocal(_cr.clone());
+    C.turret.rotation.y = Math.atan2(local.x - C.turret.position.x, local.z - C.turret.position.z);
+    C.turret.updateMatrixWorld(true);
+    const bp = C.boom.getWorldPosition(_cb); const len = bp.distanceTo(_cr);
+    C.boom.lookAt(_cr); C.boom.scale.set(1, 1, len / g.scale.x);
+    C.cable.position.copy(g.worldToLocal(_cr.clone())); C.cable.scale.y = Math.max(0.1, (top - hookY)) / g.scale.x;
+    C.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z)));
+  },
+  clear() { G.lift = null; if (this.mine) this.mine.g.visible = false; },
+  drop(C) { GFX.scene.remove(C.g); C.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
+};
+const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();

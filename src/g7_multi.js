@@ -66,7 +66,7 @@ const MP_LAPS = 3;
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
 const _mpRed = new THREE.Color('#ff6a3a');
 const MP = {
-  fx: [], strikeSeen: new Map(), own: null,
+  fx: [], strikeSeen: new Map(), own: null, wrecks: [],
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
     if (!MP_ENABLED) return;
@@ -118,12 +118,12 @@ const MP = {
     this.begin({ id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() }, true);
   },
   begin(race, mine) {
-    this.race = race; this.myFin = null;
+    this.race = race; this.myFin = null; this.clearWrecks();
     if (!mine) this.useHost(race.phys);
     if (G.sel.stageId !== race.stage) { G.sel.stageId = race.stage; saveSel(); }
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
-    newStage(); renderTitle(); startCountdown();
+    newStage(); renderTitle(); startCountdown(); this.gridPlace();
     this.send(true);
     const nPhys = race.phys ? Object.keys(race.phys).length : 0;
     if (!mine) showMsg('Race started by ' + this.nickOf(race.by) + (race.col ? ' · collisions on' : ' · no collisions') + (nPhys ? ` · their physics (${nPhys} changed)` : ''), 2.6);
@@ -158,6 +158,8 @@ const MP = {
     // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
     if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp) }; }
     P.crash = this.race && (G.state === 'crash' || G.state === 'replay') ? this.crashInfo : null;
+    // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
+    const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
     P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     if (!racing && !force) {
@@ -171,6 +173,7 @@ const MP = {
   frame(dt) {
     if (!this.r) return;
     if (this.own && G.state === 'title') this.restoreOwn(); // back in the menu: my own physics again
+    if (this.wrecks.length && G.state === 'title') this.clearWrecks();
     this.strikes(dt);
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
@@ -183,7 +186,7 @@ const MP = {
       if (p.sameTab) continue;
       const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title';
       let R = this.remote.get(p.peer);
-      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; } continue; }
+      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.crane) R.crane.g.visible = false; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
       if (!R || R.car !== car) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
@@ -203,8 +206,16 @@ const MP = {
         const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: cr.roll || 1, seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
         DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
         if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev);
-      } else if (!cr && R.crashN != null) { DAMAGE.restore(R.cm); R.crashN = null; }
+        popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
+      } else if (!cr && R.crashN != null) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
+      // their crane: same spot, hook on the car as I draw it; the lift time runs on from their last update
+      const lf = Array.isArray(ps.lift) && ps.lift.length === 6 && ps.lift.every(n => isFinite(+n)) ? ps.lift.map(Number) : null;
+      if (lf) {
+        if (!R.crane) R.crane = CRANE.build();
+        CRANE.place(R.crane, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] });
+        CRANE.draw(R.crane, Math.min(CRANE_T, lf[5] + (Date.now() - p.updatedAt) / 1000), lf[4], o.position);
+      } else if (R.crane && R.crane.g.visible) R.crane.g.visible = false;
       const colr = this.colorOf(p.peer);
       // a name tag over the car
       _mpv.set(o.position.x, o.position.y + 2.6, o.position.z).project(GFX.cam);
@@ -251,6 +262,15 @@ const MP = {
     }
     for (const d of [...box.children]) if (!seen.has(d.dataset.peer)) d.remove();
   },
+  // side by side on the grid, two abreast, 8 m between rows; the order is the sorted room ids, so every screen agrees
+  gridPlace() {
+    const st = G.st, peers = this.r.peers(), ids = peers.map(p => p.peer).sort(), meP = peers.find(p => p.sameTab);
+    const slot = Math.max(0, ids.indexOf(meP ? meP.peer : '')), row = slot >> 1, side = slot % 2 ? -1 : 1, lat = Math.min(st.half * 0.5, 2.3);
+    placeCarAt(st.startIdx - 3 - row * 4);
+    const c = G.car, Lx = Math.cos(c.yaw), Lz = -Math.sin(c.yaw);
+    c.x += Lx * side * lat; c.z += Lz * side * lat; c.lastGy = st.heightAt(c.x, c.z, c.hint); c.y = c.lastGy;
+    G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; G.camT.set(c.x, c.y, c.z);
+  },
   /* Host physics: a race carries the starter's Physics and Car settings (only those that differ from the defaults).
      Everyone else races on them; their own come back when they return to the menu or leave the room. */
   physIds() { return TUNE_DEFS.filter(d => d.tab === 'physics' || d.tab === 'car').map(d => d.id); },
@@ -265,7 +285,7 @@ const MP = {
     for (const id in this.own) TUNE.set(id, this.own[id], true);
     this.own = null; TUNE.save();
   },
-  /* Developer cheat: O during an online race calls an orbital strike on the nearest other player. The strike travels
+  /* Developer cheat: Ctrl+P during an online race calls an orbital strike on the nearest other player. The strike travels
      in my presence ({ n, t: their room id }); every screen draws the beam, and the target's own game crashes its car. */
   strikeKey() {
     if (!this.r || !this.race || !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return false;
@@ -296,9 +316,14 @@ const MP = {
       if (u >= 1) { GFX.scene.remove(f.g); f.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.fx.splice(this.fx.indexOf(f), 1); continue; }
       const k = u < 0.18 ? u / 0.18 : 1 - (u - 0.18) / 0.82, w = u < 0.18 ? 0.25 + u * 4 : 1 + (u - 0.18) * 0.6;
       f.core.scale.set(w, 1, w); f.glow.scale.set(w * 1.4, 1, w * 1.4); f.core.material.opacity = 0.95 * k; f.glow.material.opacity = 0.35 * k;
-      f.ring.scale.setScalar(1 + u * 9); f.ring.material.opacity = 0.8 * (1 - u); f.light.intensity = 9 * k;
+      f.ring.scale.setScalar(1 + u * 9); f.ring.material.opacity = 0.8 * (1 - u); f.pool.material.opacity = 0.4 * k;
+      if (!f.boom && f.follow) { f.x = f.follow.x; f.y = f.follow.y; f.z = f.follow.z; f.g.position.set(f.x, f.y, f.z); } // it locks on until it hits
       if (u > 0.18 && !f.boom) { f.boom = true; G.shake = Math.max(G.shake, Math.hypot(f.x - G.car.x, f.z - G.car.z) < 60 ? 0.9 : 0.25); for (let i = 0; i < 40; i++) { const a = Math.random() * TAU, s = 2 + Math.random() * 9; emitDust(f.x, f.y + 0.3, f.z, Math.cos(a) * s, 1.5 + Math.random() * 5, Math.sin(a) * s, 1.2, 6, 1.6, 0.5, _mpRed); } }
     }
+  },
+  flash() {
+    let el = $('mpFlash'); if (!el) { el = document.createElement('div'); el.id = 'mpFlash'; el.style.cssText = 'position:fixed;inset:0;background:#ff2a10;pointer-events:none;z-index:8;opacity:0'; document.body.appendChild(el); }
+    el.style.transition = 'none'; el.style.opacity = '0.5'; void el.offsetWidth; el.style.transition = 'opacity 1s ease-out'; el.style.opacity = '0';
   },
   fire(pos) {
     const x = pos.x, y = pos.y, z = pos.z, g = new THREE.Group(), H = 400;
@@ -306,9 +331,11 @@ const MP = {
     const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, H, 12, 1, true), mat('#ff2a1a', 0)); core.position.y = H / 2;
     const glow = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, H, 16, 1, true), mat('#ff5a3a', 0)); glow.position.y = H / 2;
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.9, 32), mat('#ff3a24', 0.8)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15;
-    const light = new THREE.PointLight(0xff3020, 0, 60, 1.6); light.position.y = 3;
-    g.add(core, glow, ring, light); g.position.set(x, y, z); GFX.scene.add(g);
-    this.fx.push({ g, core, glow, ring, light, t: 0, x, y, z, boom: false });
+    // no light: adding one makes three.js recompile every material, which froze the target's game
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(9, 32), mat('#ff2a10', 0)); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.1;
+    g.add(core, glow, ring, pool); g.position.set(x, y, z); GFX.scene.add(g);
+    this.fx.push({ g, core, glow, ring, pool, t: 0, x, y, z, boom: false, follow: pos });
+    if (pos === G.car) this.flash();
     if (AU.laser) AU.laser(clamp(1 - Math.hypot(x - G.car.x, z - G.car.z) / 300, 0.25, 1));
   },
   // my preference for races I start (the race itself carries the setting everyone uses)
@@ -317,7 +344,7 @@ const MP = {
      by its speed and heading (updates are ~70 ms old). Only my own car moves here: every player's game resolves its
      own half of the hit, so both feel it. Same maths as the AI rivals (g2_rivals carsCollide). */
   collide(peers) {
-    const A = G.car; if (G.state !== 'run' || A.tumble || !G.st) return;
+    const A = G.car; if (G.state !== 'run' || A.tumble || G.lift || !G.st) return;
     const now = Date.now(), sa = Math.sin(A.yaw), ca = Math.cos(A.yaw), M = CARP.m * TUNE.v.massMul, I = CARP.I * TUNE.v.massMul;
     let worst = 0;
     for (const p of peers) {
@@ -365,11 +392,22 @@ const MP = {
   },
   dropRemote(peer) {
     const R = this.remote.get(peer); if (!R) return;
+    if (R.crane) CRANE.drop(R.crane);
     DAMAGE.restore(R.cm); // puts flying parts back on the car so they are removed with it
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
     R.tag.remove(); this.remote.delete(peer);
   },
-  clearRemote() { for (const k of [...this.remote.keys()]) this.dropRemote(k); this.renderBoard(null); },
+  clearRemote() { for (const k of [...this.remote.keys()]) this.dropRemote(k); this.clearWrecks(); this.renderBoard(null); },
+  /* After a crash the player comes back on a repaired car. The parts that flew off stay where they landed for the
+     rest of the race, so whoever comes past later still sees what happened. */
+  respawn(peer, R) {
+    const d = R.cm.dmg, keep = d.debris.map(b => b.o).concat(d.extra);
+    d.debris = []; d.extra = []; this.wrecks.push(...keep); // these now belong to the road, not the car
+    GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry && !keep.includes(o)) o.geometry.dispose(); });
+    R.tag.remove(); this.remote.delete(peer); if (R.crane) CRANE.drop(R.crane);
+    const N = this.addRemote(peer, R.car); N.crashN = null; return N;
+  },
+  clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
   buildUI() {
     const css = document.createElement('style');

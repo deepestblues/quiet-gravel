@@ -115,6 +115,8 @@ function addCarLights(cm) {
   cm.headGlow = [spr(0xffe9c0, -0.62, ly, hz + 0.1, 0.8), spr(0xffe9c0, 0.62, ly, hz + 0.1, 0.8), spr(0xffe9c0, 0, ly + 0.25, hz, 0.6)];
   cm.tailGlow = [spr(0xff4a30, -0.66, S.bodyY + 0.15, -hz - 0.1, 1.0), spr(0xff4a30, 0.66, S.bodyY + 0.15, -hz - 0.1, 1.0)];
 }
+// where placeCarAt puts the car for a given road sample (the crane needs it before the car is moved)
+function roadSpot(idx) { const st = G.st, i = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3); return { i, x: st.X[i], y: st.heightAt(st.X[i], st.Z[i], i), z: st.Z[i], yaw: st.H[i] }; }
 function placeCarAt(idx, back = 0) {
   const st = G.st; idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
   const c = G.car;
@@ -124,6 +126,7 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
+  CRANE.clear();
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -186,6 +189,7 @@ function crash(imp) {
   // damage: impact direction in car space (+z nose, +x left) and a severity from impact and speed
   let dx = 0, dz = 1, vx = c.vx, vz = c.vz;
   if (h) { const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw); dx = -(h.nx * cy - h.nz * sy); dz = -(h.nx * sy + h.nz * cy); vx = h.vx; vz = h.vz; }
+  CRANE.clear();
   setState('crash');
   c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
@@ -671,6 +675,7 @@ function burst(n, sp) {
 function physicsStep() {
   const c = G.car, st = G.st;
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
+  if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
   if (G.state === 'crash') {
     if (c.stepTumble(DT, st, EV)) { if (G.stepN % 2 === 0) record(); startReplay(); return; }
   } else {
@@ -691,7 +696,7 @@ function physicsStep() {
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
       const lat = p ? Math.abs(p.lat) : 99;
-      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) { resetToRoad(); showMsg('Back to the road', 1.8); } }
+      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
       else G.offT = 0;
       if (c.speed() < 1.2 && (G.input.up || G.input.down || !c.onRoad)) { G.stuckT += DT; if (G.stuckT > 3 && G.msgT <= 0) showMsg(G.touchUI ? 'Stuck? Tap Reset' : 'Stuck? Press T for the road', 0.6); } else G.stuckT = 0;
     }
@@ -723,11 +728,8 @@ function lapDone() {
   G.lapValid = true;
 }
 function resetToRoad() {
-  if (G.state !== 'run') return;
-  if (G.st.loop) { const h = G.car.hint >= 0 ? G.car.hint : G.st.startIdx; placeCarAt(clamp(h, 3, G.st.N - 4)); G.stuckT = 0; G.offT = 0; showMsg(''); G.rec = newRec(); return; }
-  const idx = clamp(G.car.hint >= 0 ? G.car.hint : G.progIdx, Math.max(G.st.startIdx - 3, G.progIdx - 10), G.st.N - 5);
-  placeCarAt(Math.min(idx, G.progIdx + 2));
-  G.stuckT = 0; G.offT = 0; showMsg(''); G.rec = newRec();
+  if (G.state !== 'run' || G.lift) return;
+  CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
 }
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -791,7 +793,7 @@ function loop(now) {
     GFX.bars = damp(GFX.bars, 0, 6, dt);
     if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, (s === 'title' ? 0.6 : 1.0) * TUNE.v.tiltShift, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
   }
-  poseCar(pose);
+  poseCar(pose); CRANE.pose(pose);
   rivalsPose(clamp(G.acc / DT, 0, 1));
   ghostPose();
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
@@ -867,7 +869,8 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
-  if (e.code === 'KeyO') { if (typeof MP !== 'undefined' && MP.strikeKey && MP.strikeKey()) return; toggleSettings(); return; } // in an online race, O is the orbital strike
+  if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; } // online race: orbital strike (not print)
+  if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
   if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }
