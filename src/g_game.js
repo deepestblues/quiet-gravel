@@ -1074,7 +1074,6 @@ function renderTitle() {
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
   const camp = tab !== 'multi';
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(!camp));
-  if (typeof MP !== 'undefined' && $('mpBox')) $('mpBox').style.display = camp ? 'none' : ''; // online races live in their own tab
   const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : 'Every stage is open online';
   // the campaign map, or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
@@ -1110,6 +1109,7 @@ function renderTitle() {
   const sw = $('carSw'); sw.innerHTML = ''; for (const c of [pc.body, pc.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
+  if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
