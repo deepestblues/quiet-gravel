@@ -194,6 +194,7 @@ function setpieceStep(dt) {
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
+  sakuraStep(dt); // cherry petals drifting round the car on Sakura Pass (c5_japan)
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the train
   if (W.train) {
@@ -276,8 +277,9 @@ function worksCheck() {
       if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9 && c.y + 1.3 > q.y && c.y < q.y + 2 * m.box.hy) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg(m.msg || 'Crashed', 2.5); return; }
     }
   }
+  // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
-  if (S && c.y < S.y + 0.5 && st.terrainAt(c.x, c.z) < S.y - 0.3) {
+  if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
     splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
     c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg(S.msg || 'Into the harbour', 2.5);
   }
