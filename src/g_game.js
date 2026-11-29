@@ -144,7 +144,7 @@ function resetRun() {
 }
 function setState(s) {
   G.state = s;
-  if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state === 'suspended') AU.ctx.resume(); }
+  if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { }); }
   $('title').hidden = s !== 'title';
   $('hud').classList.toggle('on', ['countdown', 'run', 'finish', 'crash'].includes(s));
   $('replayUi').classList.toggle('on', s === 'replay');
