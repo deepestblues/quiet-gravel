@@ -1,0 +1,531 @@
+/* ============================================================
+   South Florida: two drawn maps, Everglades (LANDMARKS.glades) and Florida Keys (LANDMARKS.keys), with their set
+   pieces. Road shapes and water come from the stage's P.at (b_stage, c_world: water bands, an open stretch under the
+   bridge, a lift for the deck); these builders dress them densely, since the camera only ever sees about 40 m either
+   side of the road, so every metre of that strip gets something. Runtime (sliding gators, airboats, the crossing gator,
+   the sea battle) is floridaStep at the bottom, called from setpieceStep.
+   ============================================================ */
+// where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
+const GL_JUMP = 1255, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
+const FL = {
+  white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
+  navy: '#2f4a6f', thatch: '#b8975a', thatch2: '#a38449', gator: '#4a5233', gator2: '#3c4329', belly: '#8f8b62', asphalt: '#5a5a58',
+  concrete: '#cfcac0', rust: '#8c5a44', usHull: '#8e979c', usDeck: '#7d7468', jpHull: '#6f757b', jpDeck: '#6a6256', teal: '#2f8a8a',
+  carCols: ['#c8382c', '#2f6fb0', '#f1ede4', '#2a2928', '#e3b23c', '#3d8a62', '#9aa3a8', '#d65a7a', '#5a3f7a'],
+  boatCols: ['#f6f2e8', '#2f8a8a', '#c8382c', '#2f4a6f', '#e3b23c'],
+};
+// what every Florida builder uses: placement tests against the water and the road, a local frame, and the props
+function flTools(c) {
+  const { st, R, half, gy, getB } = c, L = lmTools(c), wy = st.water ? st.water.y : -99;
+  const add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx, rz) => getB(x, z).add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, rz || 0), col(cl), vary || 0, R.f);
+  const dry = (x, z, m = 0.25) => gy(x, z) > wy + m;
+  const wet = (x, z) => gy(x, z) < wy - 0.3;
+  const free = (x, z, r, road = 1.5) => c.occFree(x, z, r) && c.roadOK(x, z, r + road);
+  // (u along yaw, v to its left) from x, z
+  const at = (x, z, yaw, u, v) => [x + Math.sin(yaw) * u + Math.cos(yaw) * v, z + Math.cos(yaw) * u - Math.sin(yaw) * v];
+  // the yaw that turns a thing at lat side `side` of road sample i to face the road
+  const face = (i, side) => st.H[clamp(Math.round(i), 0, st.N - 1)] - side * Math.PI / 2;
+  const ground = (x, z, yaw, w, d) => { let g = 1e9; for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]]) { const [px, pz] = at(x, z, yaw, u * d / 2, v * w / 2); g = Math.min(g, gy(px, pz)); } return g; };
+  const T = { st, R, half, gy, getB, wy, add, dry, wet, free, at, face, ground, box: L.box, solid: L.solid };
+  // a house: on stilts over sand or water if o.stilts, a porch on its front (+u, facing the road), pitched tin roof,
+  // shuttered windows; a collider and a scenery exclusion round it
+  T.house = (x, z, yaw, w, d, h, o = {}) => {
+    const g0 = Math.max(ground(x, z, yaw, w + 3, d + 3), wy), y0 = o.stilts ? g0 + o.stilts : g0 + 0.25;
+    const wall = o.wall || R.pick(c.B.house), roof = o.roof || R.pick(c.B.roof), trim = o.trim || FL.white, P2 = (u, v) => at(x, z, yaw, u, v);
+    if (o.stilts) for (const u of [-d / 2 + 0.4, 0, d / 2 - 0.4]) for (const v of [-w / 2 + 0.4, w / 2 - 0.4]) { const [px, pz] = P2(u, v); add(P.box, px, Math.min(gy(px, pz), wy) - 0.8, pz, yaw, 0.32, y0 - Math.min(gy(px, pz), wy) + 0.8, 0.32, FL.wood2); }
+    add(P.box, x, y0 - 0.3, z, yaw, w + 0.3, 0.3, d + 0.3, FL.white);
+    add(P.box, x, y0, z, yaw, w, h, d, wall, 0.03);
+    getB(x, z).add(P.roof, mkMat(x, y0 + h, z, yaw, w * 1.12, o.pitch || h * 0.42, d * 1.1), col(roof), 0.02, R.f);
+    // porch: floor, posts, rail and its own low roof
+    const pd = o.porch === false ? 0 : 2.2;
+    if (pd) {
+      const [qx, qz] = P2(d / 2 + pd / 2, 0);
+      add(P.box, qx, y0 - 0.25, qz, yaw, w, 0.25, pd, FL.plank);
+      for (const v of [-w / 2 + 0.2, -w / 6, w / 6, w / 2 - 0.2]) { const [px, pz] = P2(d / 2 + pd - 0.15, v); add(P.box, px, y0, pz, yaw, 0.16, 2.6, 0.16, trim); }
+      const [rx, rz] = P2(d / 2 + pd - 0.15, 0); add(P.box, rx, y0 + 0.85, rz, yaw, w, 0.1, 0.1, trim);
+      add(P.box, qx, y0 + 2.6, qz, yaw, w + 0.2, 0.14, pd + 0.2, roof);
+      if (o.stilts) { const [sx, sz] = P2(d / 2 + pd + 1.3, w / 2 - 0.8); add(P.box, sx, (y0 + g0) / 2 - 0.4, sz, yaw, 0.9, 0.2, 3.2, FL.plank, 0, -Math.atan2(y0 - g0, 2.6)); }
+    }
+    // windows with shutters on the front and the sides, a door
+    const sh = o.shutter || R.pick(['#3f7f8a', '#2f6f5a', '#5a7fae', '#b8566a', '#ffffff']);
+    for (const v of [-w / 3, w / 3]) { const [px, pz] = P2(d / 2 + 0.04, v); add(P.box, px, y0 + 1.0, pz, yaw, 0.9, 1.1, 0.06, FL.glass); for (const e of [-0.6, 0.6]) { const [qx2, qz2] = P2(d / 2 + 0.05, v + e); add(P.box, qx2, y0 + 1.0, qz2, yaw, 0.32, 1.15, 0.06, sh); } }
+    { const [px, pz] = P2(d / 2 + 0.05, 0); add(P.box, px, y0, pz, yaw, 0.95, 2.05, 0.06, o.door || c.B.door); }
+    for (const sv of [1, -1]) for (let u = -d / 2 + 1.6; u < d / 2 - 1; u += 2.8) { const [px, pz] = P2(u, sv * (w / 2 + 0.04)); add(P.box, px, y0 + 1.0, pz, yaw + Math.PI / 2, 0.8, 1.0, 0.06, FL.glass); }
+    if (h > 5) for (const v of [-w / 3, w / 3]) { const [px, pz] = P2(d / 2 + 0.04, v); add(P.box, px, y0 + 3.9, pz, yaw, 0.9, 1.1, 0.06, FL.glass); }
+    if (!o.noAC) { const [ax, az] = P2(-d / 2 - 0.5, w / 4); add(P.box, ax, y0 - (o.stilts ? 0.3 : 0.25), az, yaw, 0.8, 0.7, 0.6, '#d6d8d4'); }
+    T.solid(x, z, yaw, w + 0.4, d + 0.4 + pd * 2); c.occAdd(x, z, Math.hypot(w, d + pd * 2) / 2 + 1.2);
+    return y0;
+  };
+  // a board on two posts with a painted name (its own small canvas texture; a stage has only a handful)
+  T.sign = (x, z, yaw, w, h, text, o = {}) => {
+    const y = (o.y != null ? o.y : gy(x, z)) + (o.lift != null ? o.lift : 2.2), cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * h / w);
+    const cx = cv.getContext('2d'); cx.fillStyle = o.bg || '#f1ede4'; cx.fillRect(0, 0, cv.width, cv.height);
+    if (o.band) { cx.fillStyle = o.band; cx.fillRect(0, 0, cv.width, cv.height * 0.14); cx.fillRect(0, cv.height * 0.86, cv.width, cv.height * 0.14); }
+    cx.fillStyle = o.fg || '#2a2824'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const lines = String(text).split('\n'); let fs = Math.min(cv.height / (lines.length + 0.6), 130); cx.font = `${o.weight || 500} ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`;
+    for (const ln of lines) while (cx.measureText(ln).width > cv.width * 0.9 && fs > 10) { fs -= 4; cx.font = `${o.weight || 500} ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`; }
+    lines.forEach((ln, k) => cx.fillText(ln, cv.width / 2, cv.height * (k + 0.5) / lines.length + (lines.length > 1 ? 0 : 4)));
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+    const fm = new THREE.MeshLambertMaterial({ map: tex }), sm = new THREE.MeshLambertMaterial({ color: o.bg || '#f1ede4' });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), [sm, sm, sm, sm, fm, fm]); m.position.set(x, y + h / 2, z); m.rotation.y = yaw; m.castShadow = true; c.W.group.add(m);
+    if (o.posts !== false) for (const v of [-w / 2 + 0.3, w / 2 - 0.3]) { const [px, pz] = at(x, z, yaw, 0, v); add(P.box, px, gy(px, pz) - 0.3, pz, yaw, 0.16, y - gy(px, pz) + 0.3, 0.16, o.post || FL.dark); }
+    c.occAdd(x, z, w / 2 + 0.5);
+  };
+  // a parked car: body, cabin, glass and wheels
+  T.car = (x, z, yaw, cl) => {
+    const y = gy(x, z) - 0.05; cl = cl || R.pick(FL.carCols);
+    add(P.box, x, y + 0.35, z, yaw, 1.8, 0.62, 4.3, cl, 0.03); const [cx2, cz2] = at(x, z, yaw, -0.3, 0); add(P.box, cx2, y + 0.95, cz2, yaw, 1.6, 0.6, 2.3, cl);
+    add(P.box, cx2, y + 1.0, cz2, yaw, 1.64, 0.42, 2.0, FL.glass);
+    for (const u of [-1.35, 1.35]) for (const v of [-0.85, 0.85]) { const [wx, wz] = at(x, z, yaw, u, v); add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.24, 0.34, '#222', 0, 0, Math.PI / 2); }
+    T.solid(x, z, yaw, 1.9, 4.4); c.occAdd(x, z, 2.5);
+  };
+  // boats: a centre-console fisherman, a sailboat, an airboat. y is the waterline
+  T.boat = (x, y, z, yaw, len, cl, kind = 'fish', b = null, ox = 0, oy = 0, oz = 0) => {
+    const ad = b ? (proto, px, py, pz, ry, sx, sy, sz, c2, rx2, rz2) => b.add(proto, mkMat(px - ox, py - oy, pz - oz, ry, sx, sy, sz, rx2 || 0, rz2 || 0), col(c2)) : (proto, px, py, pz, ry, sx, sy, sz, c2, rx2, rz2) => add(proto, px, py, pz, ry, sx, sy, sz, c2, 0.02, rx2, rz2);
+    const w = len * 0.34, P2 = (u, v) => at(x, z, yaw, u, v);
+    if (kind === 'airboat') {
+      ad(P.box, x, y - 0.25, z, yaw, w * 1.15, 0.5, len * 0.9, cl); const [bx, bz] = P2(len * 0.45, 0); ad(P.box, bx, y - 0.1, bz, yaw, w * 1.1, 0.35, len * 0.16, cl, -0.35);
+      for (const u of [len * 0.15, -len * 0.05]) { const [sx2, sz2] = P2(u, 0); ad(P.box, sx2, y + 0.25, sz2, yaw, w * 0.95, 0.35, 0.6, '#d8d2c2'); }
+      const [hx, hz] = P2(-len * 0.22, 0); ad(P.box, hx, y + 0.25, hz, yaw, 0.7, 1.6, 0.7, FL.dark); ad(P.box, hx, y + 1.85, hz, yaw, 0.8, 0.5, 0.8, '#d8d2c2');
+      const [fx, fz] = P2(-len * 0.4, 0); ad(P.cyl8, fx, y + 1.9, fz, yaw, 1.25, 0.3, 1.25, FL.dark, Math.PI / 2); ad(P.box, fx, y + 0.25, fz, yaw, 0.8, 1.0, 0.7, '#6e7275');
+      const [rx, rz] = P2(-len * 0.5, 0); for (const v of [-0.4, 0.4]) { const [qx, qz] = P2(-len * 0.5, v); ad(P.box, qx, y + 0.9, qz, yaw, 0.06, 1.6, 0.6, '#c9ccc8'); } void rx; void rz;
+      return;
+    }
+    ad(P.box, x, y - 0.4, z, yaw, w, 0.9, len * 0.72, cl);
+    const [nx, nz] = P2(len * 0.36, 0); ad(P.box, nx, y - 0.4, nz, yaw + Math.PI / 4, w * 0.7, 0.9, w * 0.7, cl);
+    ad(P.box, x, y + 0.48, z, yaw, w * 0.9, 0.06, len * 0.7, '#ece6d6');
+    if (kind === 'sail') {
+      const [cx3, cz3] = P2(-len * 0.05, 0); ad(P.box, cx3, y + 0.5, cz3, yaw, w * 0.6, 0.7, len * 0.32, FL.white);
+      const [mx, mz] = P2(len * 0.12, 0); ad(P.cyl5, mx, y + 0.5, mz, yaw, 0.07, len * 1.15, 0.07, '#d8d2c2');
+      const [gx, gz] = P2(-len * 0.08, 0); ad(P.box, gx, y + 1.7, gz, yaw, 0.12, 0.12, len * 0.42, '#d8d2c2'); ad(P.box, gx, y + 1.85, gz, yaw, 0.3, 0.25, len * 0.4, '#2f4a6f');
+    } else {
+      const [cx3, cz3] = P2(0, 0); ad(P.box, cx3, y + 0.5, cz3, yaw, w * 0.45, 0.9, len * 0.14, FL.white);
+      for (const u of [len * 0.1, -len * 0.1]) for (const v of [-w * 0.3, w * 0.3]) { const [px, pz] = P2(u, v); ad(P.box, px, y + 0.5, pz, yaw, 0.06, 1.9, 0.06, '#c9ccc8'); }
+      ad(P.box, cx3, y + 2.4, cz3, yaw, w * 0.75, 0.1, len * 0.26, cl === FL.white ? FL.teal : FL.white);
+      const [ex, ez] = P2(-len * 0.38, 0); ad(P.box, ex, y + 0.1, ez, yaw, 0.5, 1.0, 0.5, '#2a2a2a');
+    }
+  };
+  // an alligator: armoured back, a long snout, a tail swinging off to one side. In b (a Batch) at a local origin, or
+  // in the world's batches. sub: lying in the water with only its back, eyes and snout showing
+  T.gator = (x, y, z, yaw, s, sub, b = null, ox = 0, oy = 0, oz = 0, swing = 0.25) => {
+    const ad = b ? (proto, px, py, pz, ry, sx, sy, sz, c2) => b.add(proto, mkMat(px - ox, py - oy, pz - oz, ry, sx, sy, sz), col(c2)) : (proto, px, py, pz, ry, sx, sy, sz, c2) => add(proto, px, py, pz, ry, sx, sy, sz, c2, 0.05);
+    const y0 = sub ? y - 0.3 * s : y, P2 = (u, v, ry = yaw) => at(x, z, ry, u, v);
+    ad(P.box, x, y0, z, yaw, 0.95 * s, 0.4 * s, 2.0 * s, FL.gator);
+    ad(P.box, x, y0 + 0.36 * s, z, yaw, 0.5 * s, 0.1 * s, 1.8 * s, FL.gator2);
+    let [hx, hz] = P2(1.3 * s, 0); ad(P.box, hx, y0 + 0.04 * s, hz, yaw, 0.62 * s, 0.34 * s, 0.75 * s, FL.gator);
+    [hx, hz] = P2(1.95 * s, 0); ad(P.box, hx, y0 + 0.02 * s, hz, yaw, 0.42 * s, 0.2 * s, 0.75 * s, FL.gator);
+    for (const v of [-0.17, 0.17]) { const [ex, ez] = P2(1.15 * s, v * s); ad(P.box, ex, y0 + 0.36 * s, ez, yaw, 0.12 * s, 0.12 * s, 0.14 * s, '#c9b04a'); }
+    if (!sub) for (const u of [0.65, -0.65]) for (const v of [-0.6, 0.6]) { const [lx, lz] = P2(u * s, v * s); ad(P.box, lx, y0 - 0.12 * s, lz, yaw + v * 0.6, 0.32 * s, 0.22 * s, 0.4 * s, FL.gator2); }
+    // the tail in three pieces, each turned a little further
+    let tx = x, tz = z, ty = yaw;
+    for (const [L, w2, h2] of [[0.8, 0.62, 0.34], [0.75, 0.42, 0.26], [0.7, 0.24, 0.18]]) {
+      [tx, tz] = at(tx, tz, ty, -(L * s) / 2 - (ty === yaw ? 1.0 * s : 0.35 * s), 0); ty += swing;
+      ad(P.box, tx, y0 + (sub ? -0.05 : 0), tz, ty, w2 * s, h2 * s, L * s, FL.gator);
+    }
+  };
+  // a wading bird: an egret (white) or a heron (blue-grey), standing on one spot
+  T.bird = (x, y, z, yaw, cl = FL.white, s = 1) => {
+    add(P.box, x, y + 0.55 * s, z, yaw, 0.26 * s, 0.32 * s, 0.6 * s, cl); const [nx, nz] = at(x, z, yaw, 0.32 * s, 0); add(P.box, nx, y + 0.8 * s, nz, yaw, 0.08 * s, 0.5 * s, 0.08 * s, cl);
+    const [bx, bz] = at(x, z, yaw, 0.46 * s, 0); add(P.box, bx, y + 1.25 * s, bz, yaw, 0.06 * s, 0.06 * s, 0.32 * s, '#e3b23c');
+    for (const v of [-0.06, 0.06]) { const [lx, lz] = at(x, z, yaw, 0, v * s); add(P.box, lx, y, lz, 0, 0.03, 0.56 * s, 0.03, '#2a2928'); }
+  };
+  // sawgrass in the shallows, a lily pad, a cluster of cattails
+  T.sawgrass = (x, z, s = 1) => { const y = Math.max(gy(x, z), wy - 0.1); for (let k = 0; k < 5; k++) add(P.cone5, x + R.range(-.8, .8) * s, y - 0.1, z + R.range(-.8, .8) * s, R.f() * 3, 0.22 * s, R.range(0.9, 1.5) * s, 0.22 * s, c.B.tuft, 0.12); };
+  T.lily = (x, z) => { add(P.cyl8, x, wy + 0.01, z, R.f() * 3, R.range(0.35, 0.7), 0.03, R.range(0.35, 0.7), R.pick(['#5f8a45', '#6f9a4f', '#4f7a3f'])); if (R.chance(0.15)) add(P.ico, x + 0.2, wy + 0.08, z, 0, 0.1, 0.07, 0.1, R.pick(['#f1ede4', '#f2c9d4'])); };
+  // a palmetto: a fan of stiff fronds low to the ground
+  T.palmetto = (x, z, s = 1) => { const y = gy(x, z), cl = R.pick(c.B.bush); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + R.f() * 0.3; add(P.box, x + Math.sin(a) * 0.5 * s, y + 0.35 * s, z + Math.cos(a) * 0.5 * s, a, 0.55 * s, 0.05, 1.3 * s, cl, 0.08, 0.6); } c.occAdd(x, z, 1.1 * s); };
+  // a dock on posts: planks at deck height y over len metres along yaw
+  T.dock = (x, z, yaw, len, w, y = wy + 0.6) => {
+    add(P.box, x, y - 0.15, z, yaw, w, 0.15, len, FL.plank, 0.04);
+    for (let u = -len / 2 + 0.5; u <= len / 2; u += 3) for (const v of [-w / 2 + 0.15, w / 2 - 0.15]) { const [px, pz] = at(x, z, yaw, u, v); add(P.cyl5, px, wy - 1.2, pz, 0, 0.13, y - wy + 1.6, 0.13, FL.wood2); }
+    c.occAdd(x, z, Math.max(len, w) / 2 + 0.5);
+  };
+  // a chickee: the Seminole hut, a thatched roof on four cypress poles
+  T.chickee = (x, z, yaw, w = 4, d = 5) => {
+    const y = gy(x, z) - 0.1;
+    for (const u of [-d / 2, d / 2]) for (const v of [-w / 2, w / 2]) { const [px, pz] = at(x, z, yaw, u, v); add(P.cyl5, px, y, pz, 0, 0.14, 3.0, 0.14, FL.wood); }
+    getB(x, z).add(P.roof, mkMat(x, y + 2.9, z, yaw, w + 1.6, 2.2, d + 1.4), col(R.pick([FL.thatch, FL.thatch2])), 0.04, R.f);
+    add(P.box, x, y + 0.75, z, yaw, 1.4, 0.08, 2.4, FL.plank); T.solid(x, z, yaw, w, d); c.occAdd(x, z, Math.hypot(w, d) / 2 + 1);
+  };
+  T.picket = (x0, z0, x1, z1, cl = FL.white) => { const L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0); for (let s = 0; s <= L; s += 0.5) { const x = x0 + (x1 - x0) * s / L, z = z0 + (z1 - z0) * s / L; add(P.box, x, gy(x, z) - 0.1, z, yaw, 0.1, 1.0, 0.08, cl); } const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; add(P.box, mx, gy(mx, mz) + 0.6, mz, yaw, 0.05, 0.08, L, cl); };
+  T.lamp = (x, z, h = 7, y) => { const yy = y != null ? y : gy(x, z); add(P.cyl5, x, yy - 0.2, z, 0, 0.1, h, 0.1, '#4a4c4f'); add(P.box, x, yy + h - 0.3, z, 0, 0.6, 0.2, 0.4, '#fff1cf'); c.addCircle(x, z, 0.2, 'pole'); c.occAdd(x, z, 0.8); };
+  T.umbrella = (x, z, cl) => { const y = gy(x, z); add(P.cyl5, x, y, z, 0, 0.05, 2.2, 0.05, '#d8d2c2'); add(P.cone7c, x, y + 1.9, z, 0, 1.4, 0.6, 1.4, cl || R.pick(['#e8556a', '#2fa5b0', '#f2b43c', '#f6f2e8'])); c.occAdd(x, z, 1.5); };
+  T.table = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.7, z, yaw, 0.9, 0.08, 1.8, FL.plank); for (const v of [-0.75, 0.75]) { const [px, pz] = at(x, z, yaw, 0, v); add(P.box, px, y + 0.4, pz, yaw, 0.3, 0.06, 1.8, FL.plank); } add(P.box, x, y, z, yaw, 0.12, 0.7, 1.2, FL.wood2); c.occAdd(x, z, 1.4); };
+  T.trap = (x, z) => { const y = gy(x, z), n = R.int(2, 5); for (let q = 0; q < n; q++) add(P.box, x + R.range(-.1, .1), y + q * 0.62, z + R.range(-.1, .1), R.f() * 0.3, 0.9, 0.6, 0.9, R.pick(['#c9a24f', '#2f8a8a', '#c8382c', '#8a8d8f']), 0.08); c.occAdd(x, z, 1.1); };
+  return T;
+}
+// fill whatever is still empty within `reach` metres of the road from sample a to b: wet spots get the water's
+// plants, dry ones the land's (pick(x, z, wet, d) does the placing)
+function flFill(c, T, a, b, reach, step, pick) {
+  const { st, half, R } = c;
+  for (let i = Math.max(2, a); i < Math.min(st.N - 2, b); i += step / DS) for (const side of [1, -1]) for (let d = half + 2.4; d < reach; d += step) {
+    const [x, z] = st.posAt(i + R.range(-0.4, 0.4) * step / DS, side, d + R.range(-0.45, 0.45) * step);
+    if (!c.roadOK(x, z, 1.8) || !c.occFree(x, z, 0.9)) continue;
+    pick(x, z, T.wet(x, z), d, i, side);
+  }
+}
+
+/* ============================================================ Everglades ============================================================ */
+const GL = { park: [0, 330], alley: [330, 1000], channel: [1000, GL_JUMP + 30], mangrove: [GL_JUMP + 30, 1960], camp: [1960, 9e9] };
+const glTheme = (s) => s < GL.park[1] ? 'park' : s < GL.alley[1] ? 'alley' : s < GL.channel[1] ? 'channel' : s < GL.mangrove[1] ? 'mangrove' : 'camp';
+LANDMARKS.glades = (c) => {
+  const { st, R, N, H, half, gy } = c, T = flTools(c), W = c.W;
+  W.flGators = []; W.flBoats = [];
+  const gB = new Batch(); T.gator(0, 0, 0, 0, 1, false, gB); const gatorGeo = gB.geometry();
+  // gators: some lie still on the banks or in the water; near the road a few wait and slide in as the car comes
+  const bankGator = (i, side, d, slide) => {
+    const [x, z] = st.posAt(i, side, d); if (!c.occFree(x, z, 1.6) || !c.roadOK(x, z, 1.2)) return false;
+    const w = T.wet(x, z), s = R.range(0.8, 1.25), yaw = T.face(i, -side) + R.range(-0.9, 0.9); // facing away from the road, toward the water
+    const y = w ? T.wy : gy(x, z) + 0.2 * s;
+    if (slide && !w) {
+      const m = new THREE.Mesh(gatorGeo, MAT.vc); m.castShadow = true; m.position.set(x, y, z); m.rotation.y = yaw; m.scale.setScalar(s); W.group.add(m);
+      W.flGators.push({ m, x, y, z, yaw, s, k: 0 });
+    } else T.gator(x, y, z, yaw, s, w);
+    c.occAdd(x, z, 1.8 * s); return true;
+  };
+  const birds = (x, z, n) => { for (let k = 0; k < n; k++) { const bx = x + R.range(-4, 4), bz = z + R.range(-4, 4); if (!c.roadOK(bx, bz, 1.5)) continue; const w = T.wet(bx, bz); T.bird(bx, w ? T.wy - 0.25 : gy(bx, bz), bz, R.f() * TAU, R.chance(0.7) ? FL.white : '#7f8f9f', R.range(0.9, 1.3)); } };
+
+  /* ---- the gator park: a gift shop, chickees, a parking lot full of cars, the airboat dock on the lagoon ---- */
+  {
+    const i0 = st.startIdx;
+    // left of the road: the lot, the gift shop and the pen
+    for (let i = i0 - 12; i < i0 + 120; i += 3) {
+      const [x, z] = st.posAt(i, 1, half + 11); T.add(P.box, x, gy(x, z) + 0.02, z, H[i], 14, 0.06, DS * 3.05, FL.asphalt, 0.02);
+      for (const d of [half + 6.5, half + 15.5]) if ((i - i0) % 6 === 0 && R.chance(0.8)) { const [cx, cz] = st.posAt(i, 1, d); T.car(cx, cz, H[i] + Math.PI / 2 + R.range(-.06, .06)); }
+      c.occAdd(x, z, 6);
+    }
+    { const k = i0 + 45, [x, z] = st.posAt(k, 1, half + 32), yaw = T.face(k, 1);
+      T.house(x, z, yaw, 22, 12, 5, { wall: '#efe2c9', roof: '#5d6a6e', trim: FL.white, noAC: true });
+      const [sx, sz] = st.posAt(k + 1, 1, half + 22); T.sign(sx, sz, yaw, 9, 2.4, 'GATOR PARK\nAIRBOAT RIDES · GIFTS', { bg: '#2f6f5a', fg: '#f6f2e8', lift: 3.2 });
+      // a big gator statue out front
+      const [gx, gz] = st.posAt(k - 9, 1, half + 18); T.add(P.box, gx, gy(gx, gz) - 0.2, gz, yaw, 4, 0.9, 9, '#cfcac0'); T.gator(gx, gy(gx, gz) + 1.5, gz, yaw + 0.4, 2.6, false); c.occAdd(gx, gz, 5);
+    }
+    { const k = i0 + 85, [px, pz] = st.posAt(k, 1, half + 30);
+      for (let a = 0; a < TAU; a += 0.32) { const fx = px + Math.cos(a) * 9, fz = pz + Math.sin(a) * 7; T.add(P.box, fx, gy(fx, fz) - 0.1, fz, -a, 0.12, 1.2, 1.9, FL.wood); }
+      T.add(P.cyl8, px, gy(px, pz) + 0.04, pz, 0, 7, 0.06, 5, '#55705c');
+      for (let k2 = 0; k2 < 7; k2++) T.gator(px + R.range(-6, 6), gy(px, pz) + 0.25, pz + R.range(-4, 4), R.f() * TAU, R.range(0.8, 1.3), false);
+      c.occAdd(px, pz, 10); c.crowd(k, 1, half + 20, half + 23, 7, 12);
+    }
+    for (let k = i0 + 20; k < i0 + 130; k += 22) { const [x, z] = st.posAt(k, 1, half + R.range(22, 28)); if (c.occFree(x, z, 3)) T.chickee(x, z, H[k] + R.range(-.3, .3)); }
+    // right of the road: the dock and its airboats, tourists queueing
+    for (let i = i0 + 40; i < i0 + 140; i += 16) {
+      const [x, z] = st.posAt(i, -1, half + 24); T.dock(x, z, H[i] + Math.PI / 2, 20, 2.4);
+      for (const o of [-6, 6]) { const [bx, bz] = st.posAt(i + o / DS, -1, half + 33); T.boat(bx, T.wy + 0.05, bz, H[i] + Math.PI / 2 + R.range(-.1, .1), 6, R.pick(FL.boatCols), 'airboat'); c.occAdd(bx, bz, 3); }
+    }
+    { const k = i0 + 60, [sx, sz] = st.posAt(k, -1, half + 9); T.sign(sx, sz, T.face(k, -1), 6, 1.8, 'AIRBOAT TOURS\nEVERY 20 MINUTES', { bg: '#f1ede4', band: FL.teal }); c.crowd(k + 8, -1, half + 6, half + 14, 9, 16); }
+    for (let i = i0 + 10; i < i0 + 150; i += 5) for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 3.2); if (c.occFree(x, z, 0.5) && T.dry(x, z)) { T.add(P.box, x, gy(x, z) - 0.1, z, H[i], 0.2, 0.9, 0.2, FL.wood); } }
+  }
+
+  /* ---- gator alley: canals both sides, gators on every bank, egrets, cypress domes out in the water ---- */
+  const [a0, a1] = [Math.round(GL.alley[0] / DS), Math.round(GL.alley[1] / DS)];
+  for (let i = a0; i < a1; i += 3) for (const side of [1, -1]) {
+    if (R.chance(0.55)) bankGator(i, side, half + R.range(2.6, 4.2), R.chance(0.35));
+    if (R.chance(0.45)) bankGator(i, side, half + R.range(5, 16), false);
+  }
+  for (let i = a0; i < a1; i += 14) { const side = R.chance(0.5) ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(4, 12)); birds(x, z, R.int(1, 4)); }
+  // cypress domes: tight round clumps of cypress standing in the water
+  for (let i = a0 + 8; i < a1; i += 22) {
+    const side = (i >> 3) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(16, 32));
+    for (let k = 0; k < 16; k++) { const a = R.f() * TAU, r = Math.sqrt(R.f()) * 9, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (c.roadOK(tx, tz, 4) && c.occFree(tx, tz, 1)) c.addTree(tx, tz, R.range(0.9, 1.35) * (1.2 - r / 18), 'baldcypress'); }
+  }
+  { const k = a0 + 30, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 3.6, 1.6, 'DANGER\nALLIGATORS · NO SWIMMING', { bg: '#e3b23c', lift: 1.2 }); }
+  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there
+  {
+    const sX = 860, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
+    const h = H[i];
+    W.movers = (W.movers || []).concat([{ mesh: m, box: { hx: 0.55, hy: 0.4, hz: 2.4 }, msg: 'Hit a gator',
+      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + 6) / 13, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
+    for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
+  }
+
+  /* ---- the airboat channel: a broad canal on the left, airboats racing you down it, marsh and hammocks on the right ---- */
+  const [c0, c1] = [Math.round(GL.channel[0] / DS), Math.round(GL_JUMP / DS)];
+  {
+    const hullOf = (cl) => { const b = new Batch(); T.boat(0, 0, 0, 0, 6.4, '#f1ede4', 'airboat', b); b.add(P.box, mkMat(0, 0.02, 0, 0, 2.3, 0.18, 5.4), col(cl)); return b.geometry(); };
+    const hullGeo = hullOf('#f1ede4');
+    const pB = new Batch(); for (const r of [0, Math.PI / 2]) pB.add(P.box, mkMat(0, 0, 0, 0, 0.18, 2.1, 0.08, 0, r), col('#3a3a38')); const propGeo = pB.geometry();
+    const cols = ['#c8382c', '#2f6fb0', '#e3b23c', '#f1ede4', FL.teal];
+    for (let k = 0; k < 5; k++) {
+      const g = new THREE.Group(); const hull = new THREE.Mesh(hullOf(cols[k]), MAT.vc); hull.castShadow = true; g.add(hull); // one colour per boat, baked in: no new material
+      const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -6.4 * 0.42); g.add(prop); W.group.add(g);
+      W.flBoats.push({ g, prop, lat: 13 + (k % 3) * 4.5, lead: [-14, 6, -4, 16, -24][k], s: c0 * DS - 40 + k * 7, v: 0, vmax: 42 + k * 1.5, s0: c0 * DS - 40, s1: c1 * DS - 18 - k * 4, bob: k });
+    }
+    // one more waits in the cross canal and runs under the jump as you fly over it
+    const g = new THREE.Group(); g.add(new THREE.Mesh(hullGeo, MAT.vc)); const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -2.7); g.add(prop); W.group.add(g);
+    W.flCross = { g, prop, i: Math.round((GL_JUMP + 6.5) / DS), lat: -70, v: 0 };
+  }
+  for (let i = c0; i < c1; i += 2) {
+    // channel markers on the canal's far bank, reed edges, a few moored boats; hammocks and birds on the marsh side
+    if (i % 20 === 0) { const [x, z] = st.posAt(i, 1, half + 30); T.add(P.cyl5, x, T.wy - 1, z, 0, 0.12, 3.6, 0.12, FL.wood2); T.add(P.box, x, T.wy + 2.2, z, H[i], 0.7, 0.7, 0.06, (i / 20) % 2 ? '#3d8a62' : FL.red); }
+    if (R.chance(0.5)) bankGator(i, 1, half + R.range(2.6, 4), R.chance(0.3));
+    if (R.chance(0.4)) bankGator(i, -1, half + R.range(2.6, 4), R.chance(0.3));
+    if (i % 3 === 0) for (const d of [half + 9.5, half + 33]) { const [x, z] = st.posAt(i, 1, d + R.range(-1, 1)); if (c.occFree(x, z, 0.8)) T.sawgrass(x, z, R.range(0.8, 1.2)); }
+  }
+  for (let i = c0 + 6; i < c1 - 6; i += 18) { const [x, z] = st.posAt(i, -1, half + R.range(24, 34)); for (let k = 0; k < 10; k++) { const tx = x + R.range(-8, 8), tz = z + R.range(-8, 8); if (c.occFree(tx, tz, 1.5) && c.roadOK(tx, tz, 8)) c.addTree(tx, tz, R.range(0.9, 1.3), R.chance(0.5) ? 'palm' : 'baldcypress'); } birds(x + 6, z, 3); }
+  { const k = c0 + 20, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 4, 1.5, 'NO WAKE\nMANATEE ZONE', { bg: '#f1ede4', band: '#2f6fb0', lift: 1.4 }); }
+  // the cut: a wooden bridge's broken abutments either side of the gap, warning boards, people waiting on the far bank
+  {
+    const g = st.gaps[0];
+    if (g) {
+      for (const k of [g.a, g.b]) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 0.6); T.add(P.box, x, T.wy - 1.2, z, H[k], 1.0, st.Y[k] + 1.1 - (T.wy - 1.2), 1.0, FL.wood2); c.addCircle(x, z, 0.6, 'pole'); }
+      for (let k = g.a; k <= g.b; k += 2) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.cyl5, x, T.wy - 1.2, z, 0, 0.16, 1.6, 0.16, FL.wood2); }
+      for (const d of [70, 40]) for (const sv of [1, -1]) { const [x, z] = st.posAt(g.a - d / DS, sv, half + 2.6); T.sign(x, z, T.face(g.a - d / DS, sv), 2.2, 1.0, d === 40 ? 'JUMP' : 'BRIDGE OUT', { bg: '#e3b23c', lift: 1.0 }); }
+      c.crowd(g.b + 10, 1, half + 3, half + 7, 9, 14); c.crowd(g.b + 10, -1, half + 3, half + 7, 9, 14);
+    }
+  }
+
+  /* ---- the mangroves: a tunnel of them right up to the road, a boardwalk, kayaks in the creeks ---- */
+  const [m0, m1] = [Math.round(GL.mangrove[0] / DS), Math.round(GL.mangrove[1] / DS)];
+  for (let i = m0; i < m1; i += 1.5) for (const side of [1, -1]) {
+    const [x, z] = st.posAt(i + R.range(-.3, .3), side, half + R.range(2.8, 5.5)); if (c.occFree(x, z, 1.4) && c.roadOK(x, z, 1.6)) c.addTree(x, z, R.range(0.9, 1.25), 'mangrove');
+  }
+  for (let i = m0 + 30; i < m0 + 150; i += 1) { const [x, z] = st.posAt(i, -1, half + 11); T.add(P.box, x, T.wy + 0.55, z, H[i], 2.0, 0.12, DS * 1.05, FL.plank); if (i % 3 === 0) for (const v of [-1, 1]) { const [px, pz] = st.posAt(i, -1, half + 11 + v); T.add(P.cyl5, px, T.wy - 1, pz, 0, 0.08, 2.6, 0.08, FL.wood2); } c.occAdd(x, z, 1.4); }
+  c.crowd(m0 + 80, -1, half + 10, half + 12, 7, 30);
+  for (let i = m0; i < m1; i += 25) { const [x, z] = st.posAt(i, 1, half + R.range(14, 22)); if (T.wet(x, z) && c.occFree(x, z, 2)) { const yaw = H[i] + R.range(-.6, .6); T.add(P.box, x, T.wy - 0.1, z, yaw, 0.7, 0.35, 3.6, R.pick(['#e8556a', '#e3b23c', '#2fa5b0'])); T.add(P.ico, x, T.wy + 0.35, z, 0, 0.22, 0.25, 0.22, '#e0bfa0'); c.occAdd(x, z, 2.4); } }
+
+  /* ---- the fish camp: stilt houses and docks over the bay on the right, the store and the finish crowd on the left ---- */
+  const [f0] = [Math.round(GL.camp[0] / DS)];
+  for (let i = f0 + 6; i < N - 4; i += 9) {
+    const [x, z] = st.posAt(i, -1, half + R.range(17, 22)); if (c.occFree(x, z, 5)) { const yaw = T.face(i, -1); T.house(x, z, yaw, R.range(6, 8), R.range(6, 7.5), 3, { stilts: 2.6, roof: '#c9ccc8' }); const [dx, dz] = st.posAt(i, -1, half + 9); T.dock(dx, dz, yaw, 8, 1.8); }
+    const [bx, bz] = st.posAt(i + 3, -1, half + R.range(10, 14)); if (c.occFree(bx, bz, 2.8)) { T.boat(bx, T.wy + 0.05, bz, H[i] + R.range(-.3, .3), R.range(5, 7), R.pick(FL.boatCols), R.chance(0.3) ? 'airboat' : 'fish'); c.occAdd(bx, bz, 3); }
+    const [lx, lz] = st.posAt(i + 2, 1, half + R.range(9, 16)); if (c.occFree(lx, lz, 4.5) && T.dry(lx, lz)) T.house(lx, lz, T.face(i, 1), R.range(7, 10), R.range(6, 8), 3.2, { roof: '#9b7b55' });
+    for (let q = 0; q < 2; q++) { const [tx, tz] = st.posAt(i + R.range(0, 8), 1, half + R.range(3.5, 7)); if (c.occFree(tx, tz, 1.2) && T.dry(tx, tz)) T.trap(tx, tz); }
+    for (let q = 0; q < 2; q++) { const [bx2, bz2] = st.posAt(i + R.range(0, 9), -1, half + R.range(24, 40)); if (T.wet(bx2, bz2) && c.occFree(bx2, bz2, 2.8)) { T.boat(bx2, T.wy + 0.05, bz2, R.f() * TAU, R.range(5, 8), R.pick(FL.boatCols), R.pick(['fish', 'fish', 'airboat', 'sail'])); c.occAdd(bx2, bz2, 3.2); } }
+    { const [cx2, cz2] = st.posAt(i + 5, 1, half + R.range(5, 7)); if (c.occFree(cx2, cz2, 2.6) && T.dry(cx2, cz2) && R.chance(0.5)) T.car(cx2, cz2, H[i] + R.range(-.2, .2), R.pick(['#c8382c', '#f1ede4', '#2f4a6f', '#8a6a4e'])); }
+  }
+  { const k = f0 + 24, [x, z] = st.posAt(k, 1, half + 24), yaw = T.face(k, 1); T.house(x, z, yaw, 14, 9, 4, { wall: '#d8e2dc', roof: '#8a6a4e' }); const [sx, sz] = st.posAt(k, 1, half + 15); T.sign(sx, sz, yaw, 7, 2, 'GATOR BAY FISH CAMP\nBAIT · ICE · BEER', { bg: '#8a6a4e', fg: '#f6f2e8', lift: 2.6 });
+    // a water tower over the camp
+    const [wx, wz] = st.posAt(k + 18, 1, half + 30), wyy = gy(wx, wz); for (const [u, v] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) T.add(P.box, wx + u, wyy, wz + v, 0, 0.3, 12, 0.3, FL.wood2); T.add(P.cyl8, wx, wyy + 12, wz, 0, 3, 4, 3, FL.wood); T.add(P.cone7c, wx, wyy + 16, wz, 0, 3.2, 1.6, 3.2, '#5d6a6e'); c.addCircle(wx, wz, 3, 'house'); c.occAdd(wx, wz, 4.5); }
+
+  /* ---- and then fill every gap: sawgrass, lilies and cypress in the water, palmettos, palms and hardwoods on land ---- */
+  flFill(c, T, 2, N - 2, 46, 3.0, (x, z, w, d, i, side) => {
+    const th = glTheme(i * DS), r = R.f(), mg = th === 'mangrove' || th === 'camp';
+    if (w) {
+      if (mg && d > half + 5 && r < 0.4) c.addTree(x, z, R.range(0.9, 1.3), 'mangrove');
+      else if (r < 0.5) T.sawgrass(x, z, R.range(0.8, 1.3)); else if (r < 0.7) T.lily(x, z); else if (r < 0.8 && d > half + 8) c.addTree(x, z, R.range(0.8, 1.2), mg ? 'mangrove' : 'baldcypress');
+      else if (r < 0.85) bankGator(i, side, d, false); else if (r < 0.9) T.bird(x, T.wy - 0.25, z, R.f() * TAU, R.chance(0.7) ? FL.white : '#7f8f9f', 1.1); else T.sawgrass(x, z, 0.7);
+      return;
+    }
+    if (th === 'camp' && r < 0.2) { if (R.chance(0.5)) T.trap(x, z); else T.table(x, z, R.f() * 3); return; }
+    if (r < 0.3) T.palmetto(x, z, R.range(0.8, 1.2)); else if (r < 0.48) c.addTree(x, z, R.range(0.8, 1.25), mg ? 'mangrove' : R.chance(0.55) ? 'palm' : 'decid');
+    else if (r < 0.8) T.sawgrass(x, z, R.range(0.7, 1.1)); else { T.add(P.ico, x, gy(x, z) + 0.3, z, R.f() * 3, R.range(0.8, 1.3), R.range(0.5, 0.8), R.range(0.8, 1.3), R.pick(c.B.bush), 0.08); c.occAdd(x, z, 1.2); }
+  });
+};
+SETPIECES.gatorPark = () => { }; SETPIECES.airboats = () => { }; SETPIECES.fishCamp = () => { }; // all built in LANDMARKS.glades
+
+/* ============================================================ Florida Keys ============================================================ */
+const KY = { largo: [0, 600], causeway: [600, KY_BRIDGE[0]], bridge: KY_BRIDGE, key: KY_KEY, west: [KY_KEY[1], 9e9] };
+LANDMARKS.keys = (c) => {
+  const { st, R, N, H, half, gy } = c, T = flTools(c), W = c.W, Y = st.Y;
+  const [b0, b1] = [Math.round(KY_BRIDGE[0] / DS), Math.round(KY_BRIDGE[1] / DS)];
+  const lift = st.P.at.lift[0], [r0, r1] = [Math.round(lift.s0 / DS), Math.round(lift.s1 / DS)];
+
+  /* ---- the bridge: a concrete deck on piers over the open water, parapets, lamps; the old rail bridge alongside, one span gone ---- */
+  for (let k = r0; k <= r1; k++) {
+    const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(N - 1, k + 1)]) / 2, g = gy(x, z);
+    if (k >= b0 && k <= b1) T.add(P.box, x, y - 1.3, z, H[k], 2 * half + 1.8, 1.25, DS * 1.04, FL.concrete, 0.02);
+    else if (y - 0.6 - g > 0.15) T.add(P.box, x, g - 0.3, z, H[k], 2 * half + 1.8, y - g + 0.25, DS * 1.04, '#b9b2a2', 0.02);
+    if (k >= b0 && k <= b1 && k % 10 === 0) for (const sv of [1, -1]) { const [px, pz] = st.posAt(k, sv, half - 1); T.add(P.box, px, T.wy - 3, pz, H[k], 1.6, y - 1.2 - (T.wy - 3), 1.6, '#bdb7a8'); }
+  }
+  iwSideWalls(c, r0, b0, { parapet: 0.85, color: '#d8d3c6' }); iwSideWalls(c, b1, r1, { parapet: 0.85, color: '#d8d3c6' });
+  for (let k = b0; k <= b1; k++) for (const sv of [1, -1]) { const [x, z] = st.posAt(k + 0.5, sv, half + 0.6); T.add(P.box, x, Y[k] - 0.35, z, H[k], 0.55, 1.2, DS * 1.06, '#d8d3c6', 0.02); T.solid(x, z, H[k], 0.55, DS * 1.06, 'wall'); if (k % 2 === 0) T.add(P.box, x, Y[k] + 0.85, z, H[k], 0.57, 0.06, DS, (k >> 1) % 2 ? '#c8382c' : '#f1ede4'); }
+  for (let k = r0 + 10; k < r1; k += 20) { const sv = (k / 20) % 2 ? 1 : -1, [x, z] = st.posAt(k, sv, half + 0.9); T.lamp(x, z, 6, Y[k] + 0.85); }
+  // the old rail bridge, 28 m to the right: steel girders on stone piers, rusted; one span has fallen into the sea
+  {
+    const off = -19, miss = Math.round((b0 + b1) / 2 + 30);
+    for (let k = b0 - 6; k <= b1 + 6; k++) {
+      const [x, z] = st.posAt(k, 1, off), gap = Math.abs(k - miss) < 10;
+      if (k % 12 === 0) T.add(P.box, x, T.wy - 3, z, H[k], 5, 3 + 2.6, 2.4, '#a8a092');
+      if (!gap) { T.add(P.box, x, T.wy + 2.6, z, H[k], 5.2, 0.5, DS * 1.05, '#7a5a48', 0.04); for (const v of [-2.4, 2.4]) { const [gx, gz] = st.posAt(k, 1, off + v); T.add(P.box, gx, T.wy + 3.1, gz, H[k], 0.3, 1.6, DS * 1.05, FL.rust, 0.05); } }
+    }
+    const [fx, fz] = st.posAt(miss, 1, off); T.add(P.box, fx, T.wy - 1.4, fz, H[miss] + 0.25, 5.2, 0.6, 22, '#6a4a3a', 0, 0.12, 0.2); // the fallen span, half under water
+  }
+  /* ---- the fleets: the US Navy to the south (right), the Japanese navy to the north (left), broadside to the bridge ---- */
+  W.fleet = { ships: [], s0: KY_BRIDGE[0], s1: KY_KEY[1] - 40 };
+  const ship = (k, side, big) => {
+    const us = side < 0, h = H[k] + (us ? 0 : Math.PI) + R.range(-0.08, 0.08), lat = (big ? R.range(32, 35) : R.range(23, 25)) + (us ? 6 : 0), [x, z] = st.posAt(k, side, lat);
+    const Ls = big ? 78 : 48, Bs = big ? 11.5 : 7, fb = big ? 3.6 : 2.6, hull = us ? FL.usHull : FL.jpHull, deck = us ? FL.usDeck : FL.jpDeck, y0 = T.wy, P2 = (u, v) => T.at(x, z, h, u, v);
+    const sb = (u, v, y, w, hh, l, cl, ry = 0) => { const [px, pz] = P2(u, v); T.add(P.box, px, y, pz, h + ry, w, hh, l, cl, 0.02); };
+    sb(0, 0, y0 - 2, Bs, fb + 2, Ls * 0.78, hull); sb(Ls * 0.39, 0, y0 - 2, Bs * 0.71, fb + 2.2, Bs * 0.71, hull, Math.PI / 4); sb(Ls * 0.45, 0, y0 - 2, Bs * 0.35, fb + 2.3, Bs * 0.35, hull, Math.PI / 4);
+    sb(-Ls * 0.39, 0, y0 - 2, Bs * 0.84, fb + 1.6, Bs * 0.4, hull); sb(0, 0, y0 - 0.25, Bs + 0.06, 0.45, Ls * 0.78 + 0.05, '#7a3b2e');
+    sb(0, 0, y0 + fb, Bs - 0.6, 0.12, Ls * 0.76, deck);
+    // superstructure, funnels and the mast: the US ships a tower and two funnels, the Japanese a tall pagoda mast and one raked funnel
+    sb(0, 0, y0 + fb, Bs * 0.55, big ? 5 : 3, Ls * 0.24, hull);
+    if (us) { sb(Ls * 0.08, 0, y0 + fb + (big ? 5 : 3), Bs * 0.42, big ? 4 : 2.6, Ls * 0.1, hull); sb(Ls * 0.08, 0, y0 + fb + (big ? 9 : 5.6), Bs * 0.3, 1.2, Ls * 0.06, '#3a4a52');
+      for (const u of [-0.02, -0.12]) { const [fx, fz] = P2(u * Ls, 0); T.add(P.cyl8, fx, y0 + fb + 3, fz, 0, big ? 1.4 : 0.9, big ? 7 : 4.5, big ? 1.4 : 0.9, '#7f878c'); }
+      const [mx, mz] = P2(Ls * 0.05, 0); T.add(P.cyl5, mx, y0 + fb + 8, mz, 0, 0.15, big ? 14 : 9, 0.15, '#5d6266');
+    } else { for (let q = 0; q < (big ? 6 : 3); q++) sb(Ls * 0.1, 0, y0 + fb + 5 + q * 2.4, Bs * (0.5 - q * 0.06), 2.0, Ls * (0.09 - q * 0.008), q % 2 ? hull : '#5d6266');
+      const [fx, fz] = P2(-Ls * 0.06, 0); T.add(P.cyl8, fx, y0 + fb + 3, fz, 0, big ? 1.8 : 1.1, big ? 8 : 5, big ? 1.4 : 0.9, '#62686e', 0, -0.28, 0); }
+    // smoke from the funnels
+    for (let q = 0; q < 5; q++) { const [sx, sz] = P2(-Ls * 0.06 - q * 3, q * 1.2); T.add(P.dodec, sx, y0 + fb + 12 + q * 2.4, sz, q, 2 + q * 0.7, 1.6 + q * 0.5, 2 + q * 0.7, q < 2 ? '#6a6a6a' : '#9a9a98', 0.05); }
+    // turrets (trained on the bridge, guns elevated) and the flag at the stern
+    const turrets = [];
+    const tur = (u, lift2, n) => { const [tx, tz] = P2(u, 0), ty = y0 + fb + lift2, face = h + (side > 0 ? Math.PI / 2 : -Math.PI / 2) * (us ? -1 : 1);
+      const toRoad = Math.atan2(st.X[k] - tx, st.Z[k] - tz);
+      T.add(P.box, tx, ty, tz, toRoad, big ? 4.2 : 2.6, big ? 1.8 : 1.3, big ? 4.6 : 2.8, hull); void face;
+      for (let q = 0; q < n; q++) { const v = (q - (n - 1) / 2) * (big ? 1.1 : 0.6), [bx, bz] = T.at(tx, tz, toRoad, big ? 1.9 : 1.2, v); T.add(P.cyl5, bx, ty + 0.9, bz, toRoad, 0.2, big ? 6.4 : 3.8, 0.2, '#4a5056', 0, Math.PI / 2 - 0.35, 0); }
+      turrets.push([tx, ty + 1.2, tz]); };
+    if (big) { tur(Ls * 0.27, 0, 3); tur(Ls * 0.16, 2.2, 3); tur(-Ls * 0.27, 0, 3); } else { tur(Ls * 0.26, 0, 1); tur(-Ls * 0.27, 0, 1); }
+    const [fx, fz] = P2(-Ls * 0.42, 0); T.add(P.cyl5, fx, y0 + fb, fz, 0, 0.08, 6, 0.08, '#d8d2c2');
+    const [gx, gz] = P2(-Ls * 0.42, -1.2);
+    if (us) { T.add(P.box, gx, y0 + fb + 4.6, gz, h + Math.PI / 2, 2.4, 1.3, 0.05, '#f1ede4'); for (let q = 0; q < 3; q++) T.add(P.box, gx, y0 + fb + 4.65 + q * 0.42, gz, h + Math.PI / 2, 2.42, 0.2, 0.06, '#b22234'); const [cx2, cz2] = P2(-Ls * 0.42, -0.65); T.add(P.box, cx2, y0 + fb + 5.25, cz2, h + Math.PI / 2, 1.1, 0.7, 0.07, '#3c3b6e'); }
+    else { T.add(P.box, gx, y0 + fb + 4.6, gz, h + Math.PI / 2, 2.4, 1.5, 0.05, '#ffffff'); T.add(P.cyl8, gx, y0 + fb + 5.35, gz, h + Math.PI / 2, 0.45, 0.07, 0.45, '#bc002d', Math.PI / 2); }
+    // a white bow wave and wake: they are under way
+    for (const [u, w2, l2] of [[Ls * 0.47, Bs * 0.9, 3], [-Ls * 0.44, Bs * 0.7, 6], [-Ls * 0.53, Bs * 1.0, 8]]) sb(u, 0, y0 - 0.06, w2, 0.1, l2, '#a9ddd9');
+    for (let u = -Ls / 2; u <= Ls / 2; u += 8) { const [ox, oz] = P2(u, 0); c.occAdd(ox, oz, Bs * 0.7); }
+    W.fleet.ships.push({ k, side, big, turrets, next: R.range(0, 1.5) });
+  };
+  // both fleets along the bridge; past it the Japanese side is land, so only the US ships carry on down the key
+  for (let k = b0 + 25, n = 0; k < Math.round((KY_KEY[1] - 60) / DS); k += 34, n++) { if (k < b1 - 15) ship(k, 1, n % 2 === 0); ship(k + 17, -1, n % 2 === 1); }
+  // buoys, a few sailboats keeping clear, pelicans on the piers
+  for (let k = b0; k < b1; k += 9) for (const sv of [1, -1]) { const [x, z] = st.posAt(k + R.range(-3, 3), sv, R.range(9, 16)); if (!c.occFree(x, z, 2) || (sv < 0 && Math.abs(Math.abs(st.project(x, z) ? st.project(x, z).lat : 0) - 19) < 5)) continue; const r = R.f(); if (r < 0.3) T.boat(x, T.wy + 0.05, z, H[k] + R.range(-1, 1), R.range(6, 9), FL.white, R.chance(0.6) ? 'sail' : 'fish'); else if (r < 0.45) { T.add(P.cyl8, x, T.wy - 0.3, z, 0, 0.5, 1.4, 0.5, R.pick([FL.red, '#3d8a62'])); } else if (r < 0.6) T.bird(x, T.wy - 0.2, z, R.f() * TAU, '#8a7a66', 1.2); c.occAdd(x, z, 3); }
+
+  /* ---- Key Largo: motels, bait shops, a dive shop, stilt houses, palms and parked cars all along the strip; the marina on the right ---- */
+  const lot = (i, side, d) => { const [x, z] = st.posAt(i, side, d); T.add(P.box, x, gy(x, z) + 0.02, z, H[i], 9, 0.05, DS * 4.1, FL.asphalt, 0.02); };
+  const shopNames = ['BAIT & TACKLE', 'DIVE SHOP\nREEF TRIPS', 'CONCH FRITTERS', 'KEY LIME PIE', 'MOTEL · VACANCY', 'MARINA', 'SUNSET BAR', 'GAS · ICE · BAIT'];
+  let sn = 0;
+  const strip = (from, to, density, sides = [1, -1]) => {
+    for (let i = Math.round(from / DS); i < Math.round(to / DS); i += 4) for (const side of sides) {
+      if (!R.chance(density)) continue;
+      const d = half + R.range(10, 14), [x, z] = st.posAt(i, side, d); if (!T.dry(x, z, 0.4) || !c.occFree(x, z, 6)) continue;
+      const yaw = T.face(i, side), r = R.f();
+      if (r < 0.28) { T.house(x, z, yaw, R.range(10, 16), R.range(8, 11), R.range(4, 6.5), { wall: R.pick(c.B.house), roof: R.pick(['#f4f1ea', '#c7d1d4']) }); if (sn < shopNames.length && R.chance(0.6)) { const [sx, sz] = st.posAt(i + 2, side, half + 4.2); T.sign(sx, sz, yaw, 4.2, 1.6, shopNames[sn++], { bg: R.pick(['#f6f2e8', '#2fa5b0', '#e8556a', '#f2b43c']), fg: '#2a2824', lift: 2.6 }); } lot(i, side, half + 4.6); }
+      else T.house(x, z, yaw, R.range(7, 9), R.range(6.5, 8), 3.2, { stilts: R.chance(0.6) ? 2.4 : 0 });
+    }
+  };
+  strip(20, 560, 0.85);
+  // the key after the bridge: a village on the left all the way along, the shore and the sea on the right
+  strip(KY_KEY[0] + 50, KY_KEY[1], 0.95, [1]);
+  for (let i = Math.round((KY_KEY[0] + 40) / DS); i < Math.round(KY_KEY[1] / DS); i++) { const [x, z] = st.posAt(i, -1, half + R.range(3.5, 6)); if (c.occFree(x, z, 0.8)) { T.add(P.dodec, x, T.wy - 0.2, z, R.f() * 3, R.range(0.7, 1.3), R.range(0.5, 0.9), R.range(0.7, 1.3), R.pick(['#e3dccb', '#cfc8b5', '#bdb6a3']), 0.05); c.occAdd(x, z, 1); } }
+  for (let i = Math.round((KY_KEY[0] + 70) / DS); i < Math.round((KY_KEY[1] - 20) / DS); i += 18) { c.crowd(i, -1, half + 2.4, half + 3.2, 2, 4); c.crowd(i + 9, 1, half + 3, half + 6, R.int(2, 5), 8); }
+  { const k = Math.round((KY_KEY[0] + 160) / DS), [x, z] = st.posAt(k, 1, half + 13); if (c.occFree(x, z, 2)) { const [sx, sz] = st.posAt(k, 1, half + 4); T.sign(sx, sz, T.face(k, 1), 4.6, 1.6, 'STONE CRAB\nFRESH TODAY', { bg: '#f2b43c', lift: 2.4 }); } }
+  // the marina basin on the right: docks, boats, a fuel dock
+  for (let i = Math.round(310 / DS); i < Math.round(460 / DS); i += 7) {
+    const [x, z] = st.posAt(i, -1, half + 38), yaw = H[i] + Math.PI / 2; T.dock(x, z, yaw, 22, 2);
+    for (const v of [-3.2, 3.2]) { const [bx, bz] = st.posAt(i + v / DS * 3, -1, half + 40 + R.range(-6, 6)); if (T.wet(bx, bz) && c.occFree(bx, bz, 2.5)) { T.boat(bx, T.wy + 0.05, bz, yaw + R.range(-.1, .1), R.range(7, 11), R.pick(FL.boatCols), R.chance(0.4) ? 'sail' : 'fish'); c.occAdd(bx, bz, 3); } }
+  }
+  // a gas station canopy at the start of town
+  { const k = st.startIdx + 30, [x, z] = st.posAt(k, -1, half + 11), yaw = H[k]; T.add(P.box, x, gy(x, z) + 4.4, z, yaw, 10, 0.6, 14, '#f1ede4'); T.add(P.box, x, gy(x, z) + 4.4, z, yaw, 10.1, 0.25, 14.1, '#c8382c');
+    for (const [u, v] of [[-5, -3], [-5, 3], [5, -3], [5, 3]]) { const [px, pz] = T.at(x, z, yaw, u, v); T.add(P.box, px, gy(px, pz), pz, yaw, 0.4, 4.4, 0.4, '#e9e6dd'); c.addCircle(px, pz, 0.3, 'pole'); }
+    for (const u of [-3, 3]) { const [px, pz] = T.at(x, z, yaw, u, 0); T.add(P.box, px, gy(px, pz), pz, yaw, 0.8, 1.6, 1.2, '#d8d6d0'); }
+    c.occAdd(x, z, 8); T.car(...T.at(x, z, yaw, 3, -2.5), yaw); }
+  { const k = st.startIdx + 8, [sx, sz] = st.posAt(k, 1, half + 4); T.sign(sx, sz, T.face(k, 1), 5, 1.6, 'KEY LARGO\nMILE 100', { bg: '#2f6f5a', fg: '#f6f2e8', lift: 2.6 }); }
+  // a dive flag here and there, mailboxes and palms right along the kerb
+  for (let i = st.startIdx; i < st.N - 6; i += 6) for (const side of [1, -1]) {
+    if (i * DS > 600 && i * DS < KY_KEY[0] + 40) continue;
+    const [x, z] = st.posAt(i + R.range(-1, 1), side, half + R.range(2.8, 4.5)); if (!c.occFree(x, z, 1.4) || !T.dry(x, z)) continue;
+    const r = R.f(); if (r < 0.55) c.addTree(x, z, R.range(1.0, 1.4), 'palm'); else if (r < 0.7) { T.add(P.box, x, gy(x, z), z, 0, 0.12, 1.1, 0.12, '#5d6266'); T.add(P.box, x, gy(x, z) + 1.1, z, H[i], 0.35, 0.35, 0.55, R.pick(['#f1ede4', '#2f6fb0', '#e8556a'])); c.occAdd(x, z, 0.6); }
+    else if (r < 0.78) { T.add(P.cyl5, x, gy(x, z), z, 0, 0.05, 3, 0.05, '#d8d2c2'); T.add(P.box, x, gy(x, z) + 2.4, z, H[i], 0.05, 0.6, 0.9, '#c8382c'); c.occAdd(x, z, 0.6); }
+  }
+  for (let i = st.startIdx + 10; i < Math.round(560 / DS); i += 30) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 3, half + 7, R.int(4, 8), 12);
+  // the causeway: rocks on the banks, people fishing, pelicans on the posts
+  for (let i = Math.round(600 / DS); i < b0; i += 1) for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + R.range(3.5, 6)); if (c.occFree(x, z, 0.8)) { T.add(P.dodec, x, T.wy - 0.2, z, R.f() * 3, R.range(0.7, 1.3), R.range(0.5, 0.9), R.range(0.7, 1.3), R.pick(['#e3dccb', '#cfc8b5', '#bdb6a3']), 0.05); c.occAdd(x, z, 1); } }
+  for (let i = Math.round(610 / DS); i < b0 - 4; i += 12) { const side = (i / 12) % 2 ? 1 : -1; c.crowd(i, side, half + 2.6, half + 3.6, 2, 4); const [px, pz] = st.posAt(i + 4, side, half + 6.5); T.add(P.cyl5, px, T.wy - 0.5, pz, 0, 0.15, 2.2, 0.15, FL.wood2); T.bird(px, T.wy + 1.7, pz, R.f() * TAU, '#8a7a66', 1.1); }
+
+  /* ---- Key West: conch houses with porches and picket fences, a lighthouse, the Mile 0 sign and the southernmost point ---- */
+  const w0 = Math.round(KY_KEY[1] / DS);
+  for (let i = w0; i < N - 6; i += 4.2) for (const side of [1, -1]) {
+    const d = half + R.range(8.5, 11), [x, z] = st.posAt(i, side, d); if (!T.dry(x, z, 0.4) || !c.occFree(x, z, 5)) continue;
+    const yaw = T.face(i, side); T.house(x, z, yaw, R.range(6.5, 8.5), R.range(7, 9), R.chance(0.4) ? 6 : 3.4, { wall: R.pick(['#ffffff', '#f3d36b', '#8fd3c6', '#f0a98c', '#9dbcec', '#ee9fb8', '#ffffff']), roof: R.pick(['#c7d1d4', '#f4f1ea']), shutter: R.pick(['#2f6f5a', '#3f7f8a', '#5a7fae']) });
+    const [ax, az] = st.posAt(i - 1.8, side, half + 2.6), [bx, bz] = st.posAt(i + 1.8, side, half + 2.6); T.picket(ax, az, bx, bz);
+  }
+  { const k = w0 + 120, [x, z] = st.posAt(k, 1, half + 30), y = gy(x, z); T.add(P.cyl8, x, y, z, 0, 2.2, 22, 2.2, '#ffffff', 0); T.add(P.cyl8, x, y + 22, z, 0, 1.6, 2.6, 1.6, '#2a2928'); T.add(P.box, x, y + 23, z, 0, 1.2, 1.2, 1.2, '#f2d79a'); T.add(P.cone7c, x, y + 24.6, z, 0, 1.8, 1.6, 1.8, '#2a2928'); c.addCircle(x, z, 2.4, 'house'); c.occAdd(x, z, 6);
+    T.house(...st.posAt(k, 1, half + 16), T.face(k, 1), 9, 7, 4, { wall: '#ffffff', roof: '#d06a4a' }); }
+  { const k = st.finishIdx - 14, [sx, sz] = st.posAt(k, 1, half + 2.8); T.sign(sx, sz, T.face(k, 1), 1.6, 2.2, 'END\nU.S.\n1\nMILE 0', { bg: '#2f6f3f', fg: '#ffffff', lift: 1.6, weight: 600 }); }
+  { const k = st.finishIdx + 8, [x, z] = st.posAt(k, 1, half + 16), y = gy(x, z); let yy = y; /* the southernmost point buoy, in bands */ for (const [cl, hh] of [['#2a2928', 0.6], ['#c8382c', 1.2], ['#2a2928', 0.3], ['#e3b23c', 1.0], ['#c8382c', 0.6]]) { T.add(P.cyl8, x, yy, z, 0, 1.5 - (yy - y) * 0.15, hh, 1.5 - (yy - y) * 0.15, cl); yy += hh; } c.addCircle(x, z, 1.6, 'house'); c.occAdd(x, z, 4); c.crowd(k, 1, half + 9, half + 14, 12, 14); }
+  for (let i = w0; i < N - 6; i += 26) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 3, half + 6, R.int(4, 9), 10);
+
+  /* ---- fill the rest: palms, sea grape and hibiscus on land, mangrove islets and seagrass in the shallows ---- */
+  flFill(c, T, 2, N - 2, 46, 3.0, (x, z, w, d, i) => {
+    const s = i * DS, r = R.f(); if (s > KY_BRIDGE[0] - 10 && s < KY_BRIDGE[1] + 10 && w) { if (r < 0.04 && d > 16) c.addTree(x, z, R.range(0.8, 1.1), 'mangrove'); else c.occAdd(x, z, 1); return; }
+    if (w) { if (r < 0.18 && d > half + 6) c.addTree(x, z, R.range(0.8, 1.2), 'mangrove'); else if (r < 0.32) T.add(P.cyl8, x, T.wy - 0.25, z, R.f() * 3, R.range(1, 2.4), 0.3, R.range(1, 2.4), '#4f9a8a'); else c.occAdd(x, z, 1.2); return; }
+    if (r < 0.32) c.addTree(x, z, R.range(0.9, 1.4), 'palm'); else if (r < 0.52) T.palmetto(x, z, R.range(0.9, 1.3)); else if (r < 0.62) { T.add(P.ico, x, gy(x, z) + 0.5, z, R.f() * 3, R.range(0.8, 1.4), R.range(0.6, 1.0), R.range(0.8, 1.4), R.pick(['#e8556a', '#f2b43c', '#5f9a5a', '#d65a7a']), 0.08); c.occAdd(x, z, 1.4); }
+    else if (r < 0.68 && (s < 600 || s > KY_KEY[0])) T.car(x, z, R.f() * TAU); else if (r < 0.74) T.umbrella(x, z); else if (r < 0.8) T.table(x, z, R.f() * 3); else T.sawgrass(x, z, 0.7);
+  });
+};
+SETPIECES.keyLargo = () => { }; SETPIECES.seaBattle = () => { }; SETPIECES.keyWest = () => { }; // all built in LANDMARKS.keys
+
+/* ============================================================ runtime ============================================================ */
+const _flRed = new THREE.Color('#ffb347'), _flSmoke = new THREE.Color('#8f8c86'), _flFoam = new THREE.Color('#f4f8f8'), _flShell = new THREE.Color('#ffd27a');
+const FLX = { shells: [], splashes: [], flashes: [] };
+function flCarPos() { const rp = G.state === 'replay' && G.rp; return rp ? G.carMesh.root.position : G.car; }
+function floridaStep(dt) {
+  const W = G.W, st = G.st; if (!W || !st) return;
+  if (!W.flGators && !W.fleet) { if (FLX.shells.length || FLX.splashes.some(o => o.on)) fleetStep(dt, false, G.car, 0, G.car); return; }
+  const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state) || G.state === 'replay', c = flCarPos(), car = G.car;
+  const ci = G.state === 'replay' ? (st.project(c.x, c.z, car.hint) || { i: car.hint }).i : car.hint, cs = Math.max(0, ci) * DS;
+  if (G.state === 'countdown' || G.runTime < 0.05) { // a new run: everything back where it started
+    for (const g of W.flGators || []) { g.k = 0; g.m.visible = true; g.m.position.set(g.x, g.y, g.z); }
+    for (const b of W.flBoats || []) { b.s = b.s0 + (b.lead > 0 ? b.lead : 0); b.v = 0; }
+    if (W.flCross) { W.flCross.lat = -70; W.flCross.v = 0; }
+  }
+  // gators near the road slide off the bank into the canal as you come
+  for (const g of W.flGators || []) {
+    if (!g.k && live && (g.x - c.x) ** 2 + (g.z - c.z) ** 2 < 26 * 26) g.k = 0.001;
+    if (g.k > 0 && g.k < 1) { g.k = Math.min(1, g.k + dt / 1.4); const u = g.k, f = Math.sin(g.yaw), h = Math.cos(g.yaw); g.m.position.set(g.x + f * u * 3.2, g.y - u * u * 1.0, g.z + h * u * 3.2); if (u >= 1) g.m.visible = false; if (u > 0.5 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); } }
+  }
+  // the airboats race you down the channel: each keeps its place round the car until the channel ends
+  for (const b of W.flBoats || []) {
+    const near = live && cs > b.s0 - 60 && cs < b.s1 + 20, target = near ? cs + b.lead : b.s;
+    const want = near ? clamp((target - b.s) * 1.6 + (car.speed ? car.speed() : 30), 0, b.vmax) : 0;
+    b.v = damp(b.v, b.s >= b.s1 ? 0 : want, 2.6, dt); b.s = Math.min(b.s1, b.s + b.v * dt);
+    const i = b.s / DS, [x, z] = st.posAt(i, 1, b.lat), h = st.H[clamp(Math.round(i), 0, st.N - 1)];
+    b.g.position.set(x, (st.water ? st.water.y : 0) + 0.25 + Math.sin(G.time * 3 + b.bob) * 0.05, z); b.g.rotation.set(-0.04 * clamp(b.v / 30, 0, 1), h, 0);
+    b.prop.rotation.z += dt * (10 + b.v * 1.5);
+    if (b.v > 6 && Math.random() < dt * 30) { const bx = x - Math.sin(h) * 3.2, bz = z - Math.cos(h) * 3.2; emitDust(bx, 0.3, bz, -Math.sin(h) * 3, 1.2, -Math.cos(h) * 3, 0.5, 2.2, 0.8, 0.5, _flFoam); }
+  }
+  // the one in the cross canal runs under the jump as the car gets there
+  const X0 = W.flCross;
+  if (X0) {
+    const ds = X0.i * DS - cs, cv = Math.max(10, car.speed ? car.speed() : 20);
+    if (X0.lat >= 60 || !live) X0.v = 0; else if (ds < 140 && ds > -40) X0.v = clamp(Math.abs(X0.lat) / Math.max(0.6, ds / cv), 12, 45);
+    X0.lat += X0.v * dt; const [x, z] = st.posAt(X0.i, 1, X0.lat), h = st.H[X0.i] + Math.PI / 2;
+    X0.g.position.set(x, 0.25, z); X0.g.rotation.y = h; X0.prop.rotation.z += dt * 30;
+    if (X0.v > 6 && Math.random() < dt * 30) emitDust(x - Math.sin(h) * 3, 0.3, z - Math.cos(h) * 3, 0, 1.2, 0, 0.5, 2.2, 0.8, 0.5, _flFoam);
+  }
+  fleetStep(dt, live, c, cs, car);
+}
+// the sea battle: while the car is on or near the bridge the ships nearest it fire across the road; every shell flies
+// over the bridge and lands in the water on the far side. Spectacle only: nothing here can touch the car.
+function fleetStep(dt, live, c, cs, car) {
+  const F = G.W.fleet, st = G.st;
+  if (!F || G.state === 'title') { for (const s of FLX.shells) { s.o.on = false; s.mesh.visible = false; } FLX.shells.length = 0; for (const l of [FLX.splashes, FLX.flashes]) for (const o of l) { o.on = false; o.m.visible = false; } if (!F) return; }
+  const on = live && G.state !== 'countdown' && cs > F.s0 - 140 && cs < F.s1 + 40;
+  if (on) for (const sh of F.ships) {
+    const du = sh.k * DS - cs; if (du < -90 || du > 200) continue;
+    sh.next -= dt; if (sh.next > 0) continue;
+    sh.next = sh.big ? 1.6 + Math.random() * 1.6 : 1.0 + Math.random() * 1.2;
+    const t0 = sh.turrets[(Math.random() * sh.turrets.length) | 0], v = Math.max(8, car.speed ? car.speed() : 20), fl = 1.5 + Math.random() * 0.5;
+    const ai = clamp((cs + v * fl * 0.85 + (Math.random() - 0.3) * 30) / DS, 1, st.N - 2), [tx, tz] = st.posAt(ai, -sh.side, st.half + 10 + Math.random() * 26);
+    const so = flShell(); FLX.shells.push({ x0: t0[0], y0: t0[1], z0: t0[2], x1: tx, z1: tz, t: 0, T: fl, H: 26 + Math.random() * 16, mesh: so.m, o: so });
+    flFlash(t0[0], t0[1], t0[2]);
+    const dist = Math.hypot(t0[0] - c.x, t0[2] - c.z); if (AU.cannon) AU.cannon(clamp(1.1 - dist / 160, 0.12, 0.9)); G.shake = Math.max(G.shake, clamp(0.5 - dist / 300, 0.05, 0.4));
+  }
+  for (const s of FLX.shells.slice()) {
+    s.t += dt; const u = Math.min(1, s.t / s.T), x = lerp(s.x0, s.x1, u), z = lerp(s.z0, s.z1, u), y = lerp(s.y0, 0, u) + 4 * s.H * u * (1 - u);
+    s.mesh.position.set(x, y, z); s.mesh.lookAt(lerp(s.x0, s.x1, u + 0.02), lerp(s.y0, 0, u + 0.02) + 4 * s.H * (u + 0.02) * (1 - u - 0.02), lerp(s.z0, s.z1, u + 0.02));
+    if (Math.random() < 0.8) emitDust(x, y, z, 0, 0, 0, 0.5, 1.3, 0.45, 0.55, _flRed);
+    if (u >= 1) { FLX.shells.splice(FLX.shells.indexOf(s), 1); s.o.on = false; s.mesh.visible = false; flSplash(s.x1, s.z1, c); }
+  }
+  for (const s of FLX.splashes) { if (!s.on) continue; s.t += dt; const u = s.t / 1.8; if (u >= 1) { s.on = false; s.m.visible = false; continue; } const hgt = Math.sin(Math.min(1, u * 2.2) * Math.PI / 2) * (1 - Math.max(0, u - 0.45) / 0.55); s.m.scale.set(1 + u * 1.4, Math.max(0.01, hgt) * 16, 1 + u * 1.4); }
+  for (const f of FLX.flashes) { if (!f.on) continue; f.t += dt; const u = f.t / 0.28; if (u >= 1) { f.on = false; f.m.visible = false; continue; } f.m.scale.setScalar(2.6 * Math.sin(u * Math.PI)); }
+}
+// pools: built once per page, from the land's vertex-colour material so nothing new needs compiling mid-run
+function flPool(list, make) { let o = list.find(q => !q.on); if (!o) { o = { m: make(), on: false, t: 0 }; list.push(o); } if (o.m.parent !== GFX.scene) GFX.scene.add(o.m); o.on = true; o.t = 0; o.m.visible = true; return o; }
+const flGeo = (fn) => { const b = new Batch(); fn(b); return b.geometry(); };
+let _flShellG, _flSplashG, _flFlashG;
+function flShell() {
+  _flShellG = _flShellG || flGeo(b => { b.add(P.boxC, mkMat(0, 0, 0, 0, 0.36, 0.36, 1.5), col('#fff0c0')); b.add(P.boxC, mkMat(0, 0, -1.0, 0, 0.26, 0.26, 0.8), col('#ff9a3c')); });
+  return flPool(FLX.shellPool || (FLX.shellPool = []), () => new THREE.Mesh(_flShellG, MAT.vc));
+}
+function flSplash(x, z, c) {
+  _flSplashG = _flSplashG || flGeo(b => { b.add(P.cyl8, mkMat(0, 0, 0, 0, 1.2, 1, 1.2), col('#f4f8f8')); b.add(P.cyl8, mkMat(1.6, 0, 0.6, 0, 0.6, 0.65, 0.6), col('#e8f2f2')); b.add(P.cyl8, mkMat(-1.2, 0, -1.2, 0, 0.7, 0.5, 0.7), col('#e8f2f2')); });
+  const o = flPool(FLX.splashes, () => new THREE.Mesh(_flSplashG, MAT.vc)); o.m.position.set(x, -0.5, z); o.m.scale.set(1, 0.01, 1);
+  for (let k = 0; k < 12; k++) { const a = Math.random() * TAU, sp = 2 + Math.random() * 6; emitDust(x, 1, z, Math.cos(a) * sp, 6 + Math.random() * 8, Math.sin(a) * sp, 0.8, 2.6, 1.2, 0.45, _flFoam, 9); }
+  const d = Math.hypot(x - c.x, z - c.z); if (AU.splash) AU.splash(clamp(1.2 - d / 60, 0.1, 1)); if (d < 40) G.shake = Math.max(G.shake, 0.45 * (1 - d / 40));
+}
+function flFlash(x, y, z) {
+  _flFlashG = _flFlashG || flGeo(b => { b.add(P.ico, mkMat(0, 0, 0), col('#ffd27a')); b.add(P.ico, mkMat(0.8, 0.2, 0, 0, 0.6, 0.6, 0.6), col('#ff8a3c')); });
+  const o = flPool(FLX.flashes, () => new THREE.Mesh(_flFlashG, MAT.vc)); o.m.position.set(x, y, z);
+  for (let k = 0; k < 10; k++) emitDust(x + (Math.random() - 0.5) * 3, y + Math.random() * 2, z + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 2.5, 7, 2.4, 0.5, _flSmoke);
+}
