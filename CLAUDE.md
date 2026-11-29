@@ -41,6 +41,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 | `a2_tune` | `TUNE_DEFS`: every adjustable number (tab, label, unit, min, max, default). Live values in `TUNE.v`, key bindings in `TUNE.binds` |
 | `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes. Drawn maps can shape their road by metres along it (`gen.at`: `pathShapes` for decks, kickers and gaps, `pathPads` for drivable roofs and a quay), pass over and under themselves (`pathLayers`, `pathDecks`) and have shortcuts (`pathShortcut`, `st.sideRoadAt`) |
 | `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits), `LANDMARKS.industrial` (Iron Works' sheds, tanks, silos, containers) and the set-piece builders (`SETPIECES`). An ETH Zentrum city map was removed at the user's request |
+| `c3_florida` | Everglades (`LANDMARKS.glades`) and Florida Keys (`LANDMARKS.keys`): `flTools` props (stilt houses, signs, boats, airboats, gators, birds, docks, chickees), `flFill` fills every free spot near the road, and the runtime `floridaStep` (sliding gators, airboats racing you, the crossing gator, the sea battle). `GL_JUMP`, `KY_BRIDGE`, `KY_KEY` place the set pieces |
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt`. For drawn maps: deck meshes that fade (`W.decks`), shortcut ribbons, water areas, colliders limited to a height range (`addBox(..., [y0, y1])`) |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
 | `d2_damage` | Crash deformation |
@@ -49,7 +50,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 | `e_render` | Renderer and tilt-shift post-processing |
 | `f_audio` | Engine and effect sounds |
 | `f2_music` | Music styles |
-| `g0_stages` | The 17 `STAGES` (seed, biome, `gen` params) and `MEDALS`. Two are drawn maps: `quiet-park` (a closed circuit, `loop: true`) and `iron-works` (point to point, with `gen.at` shapes) |
+| `g0_stages` | The 19 `STAGES` (seed, biome, `gen` params) and `MEDALS`. Four are drawn maps: `quiet-park` (a closed circuit, `loop: true`), `iron-works`, `everglades` and `florida-keys` (point to point, with `gen.at` shapes) |
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals; Iron Works' freight trains and hazards (`worksStep`, `worksCheck`); drawn maps' timed movers (`W.movers`, `moversStep`, `paceTime`) and fading decks (`layersStep`). `CRANE`: T (back on the road) is a 5 s crane lift (`CRANE_T`, a fixed number because it counts on the clock); it uses `MAT.vc` so it compiles no new shader |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
@@ -88,6 +89,8 @@ Prove changes before publishing.
 - **Capabilities** the page is published with: `{downloads: {}, db: {}, user: {}, room: {}}` (room only for online races). Shared presets need `db`. A friend on another account needs Editor access (an outside Viewer can only read).
 
 - **Record versions:** when a stage's layout changes, bump its entry in `RECORD_VERSIONS` (`g_game.js`). That clears the player's old best time, last time and ghost once. Width or colour changes don't need it.
+- **Maps are dense.** The game camera only shows about 30-40 m either side of the road, so a drawn map fills every metre of that strip (buildings, props, plants, people; `flFill` in `c3_florida` is the pattern). Long empty stretches, open ground or open water read as unfinished. Keep a stretch of pure water short, with land on at least one side.
+- **Water** on a drawn map (`gen.at.water`): `bands` (water beyond d metres from the road, by distance along it, one side or both), `open` (water right under the road: a bridge), `far` (everything the road grid didn't reach), `dry` islands, `sheet` (one surface under the whole map), `color`, `spec`, `msg` (the crash text). Spectators never stand in it.
 - **Ground under the road:** a pass in `c_world` lowers any ground triangle that pokes above the road. Keep it.
 - **Rivers and canyons** share one system (`st.rivers`, with `canyon: true` for gorges). A river follows the terrain and stops before it reaches another stretch of road.
 - **Road gaps** (`st.gaps`): the road isn't drawn over them, `heightAt` returns the ground there, falling in crashes the car, and `gapSafeIdx` puts cars back past the gap.
@@ -100,6 +103,8 @@ Prove changes before publishing.
 - **Harbour Gymkhana:** a container ramp over the harbour basin (`longStraight`, `canyonGap: 10`, `canyonDepth: 4.5`, `SETPIECES.containerJump`). Clears from ~65 km/h; soft landings 70-160 km/h. Layout changed in version 30 (`RECORD_VERSIONS` 2).
 - **Coastal Tarmac:** a level crossing (`gen.crossing`, `SETPIECES.crossing`) with a scripted train: same timetable every run, due at the crossing 1.5 s after a silver-pace driver (`trainDue` in `g4_extras`). Barriers, lamps, bell, horn; touching it is a crash. Road unchanged.
 - **Iron Works:** an industrial drawn map (biome `industrial`). Up a loading ramp onto a factory roof, a jump over the alley to the next roof, a drop onto steel plates, a pipeline jump over a trench, four freight tracks with trains on a timetable (they never touch the road; the flyover crosses them), and a harbour whose quay has no barrier: water on the right from the coast to the finish, a pier with a hairpin round a crane's foot. Its shapes are all in `gen.at` (`lift` decks, `kick`, `gap`, `pads` roofs, `quay`, `yard`); roofs and the quay apron are `st.pads`, which `heightAt` takes the highest of. Short of a gap's far side is a crash (`Short of the landing`), so is the harbour, the pipeline and a train.
+- **Everglades:** gator park start, gator alley (gators on every bank, some slide in as you pass, one crosses the road on a timetable: halfway across when a silver-pace driver arrives; hitting it is a crash), the airboat channel (five airboats race you, one runs under the jump), a jump over the cross canal (`GL_JUMP`, soft landings from 110 km/h), the mangroves and the fish camp.
+- **Florida Keys:** Key Largo, a ~450 m bridge (`KY_BRIDGE`) between two fleets, Japanese on the left and US on the right, firing over the road (spectacle only, nothing can hit the car), then the highway along a key with the US ships still on the sea side (`KY_KEY`), and Key West to Mile 0.
 - Builders live in `c2_landmarks.js` (`SETPIECES[name]` builds, `.reserve` claims the ground before scenery); runtime in `g4_extras.js` (`setpieceStep`, `trainCheck`).
 
 ## Backlog
