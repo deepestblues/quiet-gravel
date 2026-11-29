@@ -85,11 +85,47 @@ function applyCarPhysics(key) {
   setHandling(spec.handling);
 }
 
+/* Paint jobs: any car can wear any of these once it is unlocked (g9_campaign: gold on a stage unlocks one, gold on
+   every stage unlocks Solid Gold). body/stripe/hub colours; metal/rough for the paint; decal: lettering on the doors
+   and the bonnet (or a chequer); lightbar: a police light bar on the roof. 'factory' is the car's own colours. */
+const SKINS = {
+  factory: { name: 'Factory' },
+  pearl: { name: 'Pearl', body: '#f1ede4', stripe: '#2a2824', hub: '#2a2824' },
+  bordeaux: { name: 'Bordeaux', body: '#5e1f2c', stripe: '#d4b25a', hub: '#d4b25a' },
+  riviera: { name: 'Riviera', body: '#8fbfdc', stripe: '#e8742c', hub: '#e8742c' },
+  papaya: { name: 'Papaya', body: '#f08a24', stripe: '#1f2a33', hub: '#1f2a33' },
+  midnight: { name: 'Midnight', body: '#1a1c21', stripe: '#c9a24f', hub: '#c9a24f', rough: 0.3 },
+  dune: { name: 'Dune', body: '#c8b183', stripe: '#6f6a45', hub: '#6f6a45', rough: 0.8 },
+  police: { name: 'Police', body: '#16181c', stripe: '#f4f4f0', hub: '#d8d8d8', decal: { text: 'POLICE', fg: '#16181c', bg: '#f4f4f0' }, lightbar: true },
+  forest: { name: 'Racing Green', body: '#1f4a35', stripe: '#efe6d2', hub: '#efe6d2' },
+  rust: { name: 'Rust', body: '#8c4a2f', stripe: '#3a2a22', hub: '#3a2a22', rough: 0.9 },
+  sisu: { name: 'Sisu', body: '#f4f4f0', stripe: '#1d4fa0', hub: '#1d4fa0' },
+  dockyard: { name: 'Dockyard', body: '#e3b23c', stripe: '#1f1f1f', hub: '#1f1f1f' },
+  taxi: { name: 'Taxi', body: '#f2c230', stripe: '#1f1f1f', hub: '#1f1f1f', decal: { text: 'TAXI', fg: '#1f1f1f', bg: '#f2c230' } },
+  arctic: { name: 'Arctic', body: '#eef4f7', stripe: '#7fb3d0', hub: '#7fb3d0' },
+  neon: { name: 'Neon', body: '#15171b', stripe: '#7dff5a', hub: '#7dff5a' },
+  alpine: { name: 'Alpine', body: '#1d4fa0', stripe: '#f4f4f0', hub: '#d8382c' },
+  chequered: { name: 'Chequered', body: '#f4f4f0', stripe: '#16181c', hub: '#16181c', decal: { checks: true, fg: '#16181c', bg: '#f4f4f0' } },
+  eth: { name: 'ETH', body: '#215caf', stripe: '#f4f4f0', hub: '#f4f4f0', decal: { text: 'ETH zürich', fg: '#ffffff', bg: '#215caf', eth: true } },
+  ranger: { name: 'Ranger', body: '#3f5a3a', stripe: '#c8b183', hub: '#c8b183', decal: { text: 'PARK RANGER', fg: '#f1ede4', bg: '#3f5a3a' } },
+  miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
+  gold: { name: 'Solid Gold', body: '#f0c64e', stripe: '#d8a93a', hub: '#fbe39a', metal: 0.35, rough: 0.28 },
+};
+// a decal's canvas: lettering (ETH: a bold ETH and a light zürich) or a chequer
+function skinDecalTex(d, w, h) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.max(64, Math.round(512 * h / w)); const x = cv.getContext('2d');
+  x.fillStyle = d.bg; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = d.fg;
+  if (d.checks) { const q = cv.height / 2; for (let i = 0; i * q < cv.width; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) x.fillRect(i * q, j * q, q, q); }
+  else if (d.eth) { x.textBaseline = 'middle'; x.font = `700 ${cv.height * 0.7}px Jost, Futura, "Helvetica Neue", sans-serif`; const a = x.measureText('ETH ').width; x.font = `300 ${cv.height * 0.62}px Jost, Futura, "Helvetica Neue", sans-serif`; const b = x.measureText('zürich').width, s = (cv.width - a - b) / 2;
+    x.font = `700 ${cv.height * 0.7}px Jost, Futura, "Helvetica Neue", sans-serif`; x.fillText('ETH', s, cv.height * 0.54); x.font = `300 ${cv.height * 0.62}px Jost, Futura, "Helvetica Neue", sans-serif`; x.fillText('zürich', s + a, cv.height * 0.56); }
+  else { let fs = cv.height * 0.72; x.font = `600 ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`; while (x.measureText(d.text).width > cv.width * 0.92) { fs -= 4; x.font = `600 ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`; } x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(d.text, cv.width / 2, cv.height * 0.54); }
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
+}
 function buildCarFor(key, colorsOverride) {
   const spec = CARS[key], S = spec.shape, C = Object.assign({}, spec.colors, colorsOverride || {});
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, flatShading: true, roughness: 0.6, metalness: 0.05 }, o));
-  const mBody = std(C.body, { roughness: 0.45 }), mStripe = std(C.stripe, { roughness: 0.5 });
+  const mBody = std(C.body, { roughness: C.rough != null ? C.rough : 0.45, metalness: C.metal || 0.05 }), mStripe = std(C.stripe, { roughness: 0.5, metalness: C.metal ? C.metal * 0.8 : 0.05 });
   const mDark = std('#2b2c2d', { roughness: 0.8 }), mGlass = std('#36424b', { roughness: 0.25, metalness: 0.2 });
   const mHead = new THREE.MeshStandardMaterial({ color: '#f3ead6', emissive: '#fff1d0', emissiveIntensity: 0.0, roughness: 0.3 });
   const mTail = new THREE.MeshStandardMaterial({ color: '#7a2a22', emissive: '#ff3a24', emissiveIntensity: 0.0, roughness: 0.4 });
@@ -152,6 +188,18 @@ function buildCarFor(key, colorsOverride) {
     const spin = new THREE.Group(); pv.add(spin);
     add(wg, mWheel, 0, 0, 0, spin); add(hg, mHub, 0, 0, 0, spin);
     wheels.push(spin); if (front) pivots.push(pv);
+  }
+  // paint job extras: lettering on both doors and the bonnet, a light bar on the roof
+  if (C.decal) {
+    const dw = Math.min(1.7, L * 0.42), dh = 0.3, mat = new THREE.MeshStandardMaterial({ map: skinDecalTex(C.decal, dw, dh), roughness: 0.5, flatShading: true });
+    for (const sv of [1, -1]) { const g = new THREE.PlaneGeometry(dw, dh); g.rotateY(sv * Math.PI / 2); add(g, mat, sv * (W / 2 + 0.013), S.bodyY + 0.2, -0.1); }
+    const bw = Math.min(W * 0.62, 1.1), bh = bw * 0.28, g = new THREE.PlaneGeometry(bw, bh); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI);
+    add(g, mat, 0, top + 0.03 - S.noseDrop * 0.45, hz - Math.min(1.2, S.noseLen + 0.8) / 2 - 0.15);
+  }
+  if (C.lightbar && !S.open) {
+    const ry = cabY + cb.h / 2 + 0.06, rz = cb.z + cb.shift;
+    add(new THREE.BoxGeometry(cb.w * cb.tx * 0.8, 0.08, 0.28), mDark, 0, ry, rz);
+    for (const [x, c] of [[-0.24, '#e8352c'], [0.24, '#2f6fe0']]) add(new THREE.BoxGeometry(0.4, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.3 }), x, ry + 0.09, rz);
   }
   const cm = { root, body, wheels, pivots, mHead, mTail, mGlass, key, shape: S };
   DAMAGE.prepare(cm);
