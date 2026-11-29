@@ -32,7 +32,7 @@ function wsLobby() {
         const flush = () => { pend = null; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'p', p: mine })); };
         const api = {
           name,
-          presence(patch) { for (const k in patch) { if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; } if (!pend) pend = setTimeout(flush, 25); /* ~40 updates a second */ return Promise.resolve(); },
+          presence(patch) { for (const k in patch) { if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; } if (!pend) pend = setTimeout(flush, 20); /* ~50 updates a second */ return Promise.resolve(); },
           peers: all,
           onPeers(f) { subs.push(f); setTimeout(() => f({ peers: all(), joined: all(), left: [], updated: [] }), 0); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
           onConnection(f) { conn.push(f); return () => { const i = conn.indexOf(f); if (i >= 0) conn.splice(i, 1); }; },
@@ -62,7 +62,8 @@ function wsLobby() {
     },
   };
 }
-const MP_LAPS = 3; // a race on a circuit is this many laps
+const MP_LAPS = 3;
+const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
 const MP = {
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
@@ -145,8 +146,13 @@ const MP = {
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
-    if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; }
+    const q = (v) => Math.round(v * 100) / 100;
+    if (live && root && this.race) { P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; this.lastPose = P.pose; }
+    else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
     else P.pose = null;
+    // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
+    if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp) }; }
+    P.crash = this.race && (G.state === 'crash' || G.state === 'replay') ? this.crashInfo : null;
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     if (!racing && !force) {
       const key = JSON.stringify(P), now = performance.now();
@@ -169,7 +175,7 @@ const MP = {
       if (p.sameTab) continue;
       const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title';
       let R = this.remote.get(p.peer);
-      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.arrow) R.arrow.hidden = true; } continue; }
+      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
       if (!R || R.car !== car) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
@@ -182,15 +188,23 @@ const MP = {
       if (far || !R.placed) { o.position.set(pr.x, y, pr.z); o.rotation.set(rx || 0, pr.yaw, rz || 0, 'YXZ'); R.placed = true; }
       else { o.position.x += (pr.x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (pr.z - o.position.z) * k; o.rotation.y += wrapA(pr.yaw - o.rotation.y) * k; o.rotation.x += ((rx || 0) - o.rotation.x) * k; o.rotation.z += ((rz || 0) - o.rotation.z) * k; }
       R.cm.wheels.forEach(w => { w.rotation.x += v / 0.34 * dt; });
-      // ahead or behind me along the stage, in metres
-      const gap = (+ps.prog - this.myProg()) * this.stageLen(), ahead = gap >= 0, colr = ahead ? '#e0533c' : '#3a8fd0';
+      // their crash: dent the car and throw the same parts they see (same seed), once per crash; repaired when they restart
+      const cr = ps.crash;
+      if (cr && typeof cr.n === 'number' && cr.n !== R.crashN) {
+        R.crashN = cr.n; o.updateMatrixWorld(true);
+        const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: cr.roll || 1, seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
+        DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
+        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev);
+      } else if (!cr && R.crashN != null) { DAMAGE.restore(R.cm); R.crashN = null; }
+      DAMAGE.update(R.cm, dt, G.st);
+      const colr = this.colorOf(p.peer);
       // a name tag over the car
       _mpv.set(o.position.x, o.position.y + 2.6, o.position.z).project(GFX.cam);
       const on = _mpv.z < 1 && Math.abs(_mpv.x) < 1.1 && Math.abs(_mpv.y) < 1.1;
       R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + fmtTime(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; R.tag.style.borderLeft = '3px solid ' + colr; }
-      this.pointAt(R, on, ps, gap, colr);
     }
     if (mine && mine.col) this.collide(peers);
+    this.renderDots(peers);
     // standings in the HUD and on the results card
     if (mine && G.st && G.st.def && G.st.def.id === mine.stage) {
       const rows = this.standings(peers);
@@ -206,26 +220,28 @@ const MP = {
   },
   myProg() { const st = G.st; return st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx); },
   stageLen() { const st = G.st; return (st.loop ? st.N - 1 : st.finishIdx - st.startIdx) * DS; },
-  // an arrow at the screen edge toward a player who is off screen: orange if they're ahead of me, blue if behind
-  pointAt(R, onScreen, ps, gap, colr) {
-    if (!R.arrow) {
-      R.arrow = document.createElement('div'); R.arrow.className = 'mparrow';
-      R.arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 L19 4 L14 12 L19 20 Z"/></svg><span></span>';
-      $('ui').appendChild(R.arrow);
+  // one colour per player, the same on every screen: players sorted by their room id take the palette in order
+  colorOf(peer) {
+    const ids = this.r ? this.r.peers().map(p => p.peer).sort() : [peer], i = Math.max(0, ids.indexOf(peer));
+    return MP_COLORS[i % MP_COLORS.length];
+  },
+  // the progress bar at the bottom: a dot per player in the race, in their colour, mine with a ring
+  renderDots(peers) {
+    const track = document.querySelector('.progress .track'); if (!track) return;
+    let box = $('mpDots'); if (!box) { box = document.createElement('div'); box.id = 'mpDots'; track.appendChild(box); }
+    const mine = this.race, racing = mine && G.st && G.st.def && G.st.def.id === mine.stage && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
+    box.hidden = !racing; if (!racing) return;
+    const seen = new Set();
+    for (const p of peers) {
+      const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
+      let f = p.sameTab ? this.myProg() : +ps.prog || 0; if (G.st.loop) f -= Math.floor(f); f = clamp(f, 0, 1);
+      let d = box.querySelector(`[data-peer="${CSS.escape(p.peer)}"]`);
+      if (!d) { d = document.createElement('i'); d.dataset.peer = p.peer; d.appendChild(document.createElement('b')); box.appendChild(d); }
+      d.className = p.sameTab ? 'me' : ''; d.style.left = (f * 100).toFixed(2) + '%'; d.style.background = this.colorOf(p.peer);
+      const nm = p.sameTab ? this.nick : String(ps.nick || 'Driver'); if (d.firstChild.textContent !== nm.slice(0, 10)) d.firstChild.textContent = nm.slice(0, 10);
+      d.firstChild.style.color = this.colorOf(p.peer); seen.add(p.peer);
     }
-    const A = R.arrow, show = !onScreen && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
-    A.hidden = !show; if (!show) return;
-    // direction from the screen centre; a point behind the camera projects mirrored, so flip it
-    _mpv.copy(R.cm.root.position).project(GFX.cam);
-    let dx = _mpv.x, dy = _mpv.y; if (_mpv.z > 1) { dx = -dx; dy = -dy; }
-    const W = window.innerWidth, H = window.innerHeight, m = 56, ax = W / 2 - m, ay = H / 2 - m;
-    const sx = dx * W / 2, sy = -dy * H / 2, sc = Math.min(ax / Math.max(1e-3, Math.abs(sx)), ay / Math.max(1e-3, Math.abs(sy)));
-    const px = W / 2 + sx * sc, py = H / 2 + sy * sc, ang = Math.atan2(sy, sx);
-    A.style.transform = `translate(${px.toFixed(0)}px,${py.toFixed(0)}px)`;
-    const svg = A.firstChild; svg.style.transform = `rotate(${(ang + Math.PI).toFixed(3)}rad)`; svg.style.fill = colr;
-    const label = `${String(ps.nick || 'Driver').slice(0, 14)} · ${Math.round(Math.abs(gap))} m ${gap >= 0 ? 'ahead' : 'behind'}`;
-    if (A.lastChild.textContent !== label) A.lastChild.textContent = label;
-    A.lastChild.style.color = colr;
+    for (const d of [...box.children]) if (!seen.has(d.dataset.peer)) d.remove();
   },
   // my preference for races I start (the race itself carries the setting everyone uses)
   colPref() { return store.get('qg:mpCol', true) !== false; },
@@ -281,8 +297,9 @@ const MP = {
   },
   dropRemote(peer) {
     const R = this.remote.get(peer); if (!R) return;
+    DAMAGE.restore(R.cm); // puts flying parts back on the car so they are removed with it
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
-    R.tag.remove(); if (R.arrow) R.arrow.remove(); this.remote.delete(peer);
+    R.tag.remove(); this.remote.delete(peer);
   },
   clearRemote() { for (const k of [...this.remote.keys()]) this.dropRemote(k); this.renderBoard(null); },
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
@@ -294,9 +311,10 @@ const MP = {
 .mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.6}.mppeers b{font-weight:400;color:var(--ink)}
 .mpnote{font-size:12px;color:var(--accent);min-height:1em}
 .mptag{position:absolute;left:0;top:0;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:var(--paper);padding:1px 6px;white-space:nowrap;pointer-events:none;z-index:3}
-.mparrow{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;z-index:3;margin:-14px 0 0 -14px}
-.mparrow svg{width:28px;height:28px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
-.mparrow span{font-family:var(--f-mono);font-size:11px;background:var(--paper);padding:1px 6px;white-space:nowrap}
+#mpDots{position:absolute;left:0;right:0;top:0;height:0}
+#mpDots i{position:absolute;top:-5px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--paper);transition:left .25s linear}
+#mpDots i.me{width:13px;height:13px;margin-left:-6.5px;top:-6px;box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--ink)}
+#mpDots i b{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font:400 10px/1 var(--f-mono);white-space:nowrap;background:var(--paper);padding:1px 4px}
 #mpBoard{position:absolute;left:max(28px,env(safe-area-inset-left,0px));top:calc(max(22px,env(safe-area-inset-top,0px)) + 96px);font-family:var(--f-mono);font-size:12px;color:var(--ink);background:var(--paper);padding:6px 10px;z-index:3;pointer-events:none;line-height:1.55;min-width:11em}
 #mpBoard .me{color:var(--accent)}
 .res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}`;
