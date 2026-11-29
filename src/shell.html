@@ -381,13 +381,19 @@ body.touch .choice{padding:9px 0 8px}
 #intro.s-name .ic-t1{opacity:1;letter-spacing:.42em;text-indent:.42em;filter:blur(0)}
 #intro.s-sub .ic-t2{opacity:1}
 #intro.s-shine .ic-t1{background-position:0 0}
-.ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28)}
+.ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);opacity:0}
+#intro.play .ic-skip{opacity:1;transition:opacity 1s ease 1s}
+.ic-gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ic-gate span{font:300 15px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:#d8d2c4;padding:16px 0;border-top:1px solid rgba(224,122,60,.6);border-bottom:1px solid rgba(224,122,60,.6);animation:icPulse 2.4s ease-in-out infinite}
+@keyframes icPulse{0%,100%{opacity:.35}50%{opacity:1}}
+#intro.play .ic-gate{display:none}
 </style>
 
-<div id="intro" role="img" aria-label="Hanno &amp; Amin Game Studios">
+<div id="intro" role="button" aria-label="Marty Supreme Game Studios: click to start">
   <canvas id="icCv"></canvas>
-  <div class="ic-mono" id="icMono">H<b>&amp;</b>A</div>
-  <div class="ic-text" id="icText"><div class="ic-t1">HANNO &amp; AMIN</div><div class="ic-t2">GAME STUDIOS</div></div>
+  <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
+  <div class="ic-mono" id="icMono">M<b>S</b></div>
+  <div class="ic-text" id="icText"><div class="ic-t1">MARTY SUPREME</div><div class="ic-t2">GAME STUDIOS</div></div>
   <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
 <script>
@@ -398,7 +404,7 @@ body.touch .choice{padding:9px 0 8px}
 (() => {
   const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
-  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.getElementById('icSkip').textContent = 'Tap to skip';
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) { document.getElementById('icSkip').textContent = 'Tap to skip'; document.getElementById('icGateTxt').textContent = 'Tap to start'; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
   cv.width = W * dpr; cv.height = H * dpr; cx.scale(dpr, dpr);
   const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mx = mk.getContext('2d'); mx.scale(dpr, dpr);
@@ -438,10 +444,64 @@ body.touch .choice{padding:9px 0 8px}
     cx.fillStyle = '#c0392b'; cx.fillRect(-L * 0.5, -BW * 0.42, L * 0.025, BW * 0.14); cx.fillRect(-L * 0.5, BW * 0.28, L * 0.025, BW * 0.14);
     cx.restore();
   };
-  let start = null, done = false, stage = 0, raf = 0, lastT = 0, lastF = 0;
-  const end = () => { if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', skip, true); setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 800); };
-  const skip = (e) => { e.preventDefault(); e.stopImmediatePropagation(); end(); };
-  window.addEventListener('keydown', skip, true); el.addEventListener('pointerdown', end);
+  let start = null, done = false, stage = 0, raf = 0, lastT = 0, lastF = 0, playing = false, actx = null, master = null;
+  const end = () => {
+    if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', key, true);
+    // the game's own sound (and its music) start now, after the intro: the page has had its gesture by then
+    if (playing && typeof firstGesture === 'function') try { firstGesture(); } catch (e) { }
+    if (master) { master.gain.setTargetAtTime(0.0001, actx.currentTime, 0.08); setTimeout(() => actx.close(), 900); }
+    setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 800);
+  };
+  // the first click, tap or key starts it (browsers only allow sound after one); the next one skips it
+  const go = () => {
+    if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Marty Supreme Game Studios');
+    sound();
+    if (reduce) { el.classList.add('s-mono', 's-name', 's-sub'); cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
+  };
+  const key = (e) => { e.preventDefault(); e.stopImmediatePropagation(); go(); }; // the key does nothing else (Enter would start a stage)
+  window.addEventListener('keydown', key, true); el.addEventListener('pointerdown', (e) => { e.stopPropagation(); go(); });
+  for (const ev of ['pointerup', 'touchend', 'click']) el.addEventListener(ev, (e) => e.stopPropagation()); // the game wakes its sound at the end
+  /* the soundtrack, synthesised on the spot: an engine that builds as the car comes in and bounces on the limiter
+     through the donuts, a tyre squeal over the spin, the pass-by as it leaves, a whoosh for the monogram and a deep
+     thud with a low rumble as the name lands */
+  const sound = () => {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    let a; try { a = actx = new AC(); } catch (e) { return; }
+    const t0 = a.currentTime + 0.03, out = master = a.createGain(), comp = a.createDynamicsCompressor(); out.gain.value = 0.75; out.connect(comp); comp.connect(a.destination);
+    const nb = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const noise = (at, dur) => { const s = a.createBufferSource(); s.buffer = nb; s.loop = true; s.start(at, Math.random()); s.stop(at + dur); return s; };
+    const env = (g, at, peak, att, dec) => { g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + att + dec); };
+    const thud = (at) => {
+      const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(95, at); o.frequency.exponentialRampToValueAtTime(30, at + 0.8); env(g, at, 1.0, 0.006, 1.6); o.connect(g); g.connect(out); o.start(at); o.stop(at + 1.8);
+      const n = noise(at, 0.7), lp = a.createBiquadFilter(), ng = a.createGain(); lp.type = 'lowpass'; lp.frequency.value = 220; env(ng, at, 0.7, 0.004, 0.55); n.connect(lp); lp.connect(ng); ng.connect(out);
+      const r = a.createOscillator(), rg = a.createGain(); r.frequency.value = 41; env(rg, at + 0.05, 0.28, 0.2, 2.6); r.connect(rg); rg.connect(out); r.start(at); r.stop(at + 3);
+    };
+    if (reduce) { thud(t0 + 0.25); return; }
+    // engine: two detuned saws through a lowpass, the pitch following the timeline
+    const lp = a.createBiquadFilter(), eg = a.createGain(); lp.type = 'lowpass'; lp.Q.value = 3; lp.connect(eg); eg.connect(out);
+    for (const det of [0, 12]) {
+      const o = a.createOscillator(), f = o.frequency; o.type = 'sawtooth'; o.detune.value = det;
+      f.setValueAtTime(60, t0); f.setValueAtTime(60, t0 + T0); f.exponentialRampToValueAtTime(185, t0 + T1);
+      for (let k = 0, tt = t0 + T1 + 0.1; tt < t0 + T2; k++, tt += 0.12) f.linearRampToValueAtTime(k % 2 ? 196 : 228, tt);
+      f.exponentialRampToValueAtTime(310, t0 + T2 + 0.35); f.exponentialRampToValueAtTime(140, t0 + T3 + 0.45);
+      o.connect(lp); o.start(t0); o.stop(t0 + T3 + 0.7);
+    }
+    lp.frequency.setValueAtTime(500, t0); lp.frequency.linearRampToValueAtTime(1500, t0 + T1); lp.frequency.linearRampToValueAtTime(1900, t0 + T2 + 0.3); lp.frequency.linearRampToValueAtTime(450, t0 + T3 + 0.5);
+    eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.16, t0 + T0 + 0.3); eg.gain.setValueAtTime(0.16, t0 + T2); eg.gain.exponentialRampToValueAtTime(0.28, t0 + T2 + 0.22); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
+    // squeal: noise through three narrow, warbling bands and a rubbery grind under them, for the whole spin
+    const sg = a.createGain(); sg.gain.setValueAtTime(0.0001, t0); sg.gain.setValueAtTime(0.0001, t0 + T1 - 0.05); sg.gain.exponentialRampToValueAtTime(0.32, t0 + T1 + 0.2);
+    sg.gain.setValueAtTime(0.32, t0 + T2 - 0.25); sg.gain.exponentialRampToValueAtTime(0.0001, t0 + T2 + 0.2); sg.connect(out);
+    const n = noise(t0, T3);
+    for (const [fq, q, gn] of [[1250, 18, 0.9], [2500, 14, 0.5], [3650, 10, 0.25]]) {
+      const bp = a.createBiquadFilter(), lfo = a.createOscillator(), lg = a.createGain(), bg = a.createGain(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q;
+      lfo.frequency.value = 6 + Math.random() * 3; lg.gain.value = fq * 0.05; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(t0); lfo.stop(t0 + T3); bg.gain.value = gn; n.connect(bp); bp.connect(bg); bg.connect(sg);
+    }
+    const gr = a.createBiquadFilter(), gg = a.createGain(); gr.type = 'lowpass'; gr.frequency.value = 650; gg.gain.value = 0.3; n.connect(gr); gr.connect(gg); gg.connect(sg);
+    // whoosh for the monogram, then the thud for the name
+    const w = noise(t0 + T3 + 0.15, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3 + 0.15); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
+    env(wg, t0 + T3 + 0.15, 0.22, 0.25, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
+    thud(t0 + T3 + 0.5);
+  };
   const ring = (k) => { // the logo's ring over the marks: cream outside, a thin orange line inside
     cx.save(); cx.lineCap = 'round';
     cx.strokeStyle = '#f1ede4'; cx.lineWidth = Math.max(2, R * 0.016); cx.beginPath(); cx.arc(C.x, C.y, R, Math.PI / 2, Math.PI / 2 + k * 2 * Math.PI); cx.stroke();
@@ -474,8 +534,6 @@ body.touch .choice{padding:9px 0 8px}
     if (t > T3 + 2.9 && !hold) end();
     if (!done || el.isConnected) raf = requestAnimationFrame(frame);
   };
-  if (reduce) { el.classList.add('s-mono', 's-name', 's-sub'); cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1400); }
-  else raf = requestAnimationFrame(frame);
 })();
 </script>
 <canvas id="gl" tabindex="0" aria-label="Rally stage"></canvas>
