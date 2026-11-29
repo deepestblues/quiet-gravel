@@ -13,7 +13,19 @@ const SKIN_FOR_GOLD = {
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
-  medal(id) { return medalFor(store.get('qg:best:' + id, null), MEDALS[id]); },
+  // campaign progress keeps its own best time per stage, set only by runs on the default Physics and Car settings
+  // (a 3x engine would make every gold easy). Your plain best time (qg:best) still counts every run
+  best(id) { return store.get('qg:camp:' + id, null); },
+  medal(id) { return medalFor(this.best(id), MEDALS[id]); },
+  ranked() { return TUNE_DEFS.every(d => (d.tab !== 'physics' && d.tab !== 'car') || TUNE.v[d.id] === d.def); },
+  // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count
+  record(id, t) {
+    if (G.sel.tab === 'multi' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
+    if (!this.ranked()) return { lines: [], counted: false, why: 'Not counted for the campaign: your Physics or Car settings differ from the defaults.' };
+    const prev = this.best(id), lines = this.afterRun(id, prev, t);
+    if (prev == null || t < prev) store.set('qg:camp:' + id, t);
+    return { lines, counted: true };
+  },
   beaten(id) { return !!this.medal(id); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
@@ -23,10 +35,11 @@ const CAMP = {
   current() { return CAMPAIGN.find(s => !this.beaten(s)) || CAMPAIGN[CAMPAIGN.length - 1]; },
   next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
-  carUnlocked(k) { return !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
+  // online races ignore the campaign: every car and paint is open in the Multiplayer tab
+  carUnlocked(k) { return G.sel.tab === 'multi' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
   skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
-  skinUnlocked(sk) { if (sk === 'factory') return true; if (sk === 'gold') return this.allGold(); const id = this.skinStage(sk); return !!id && this.medal(id) === 'gold'; },
+  skinUnlocked(sk) { if (sk === 'factory' || G.sel.tab === 'multi') return true; if (sk === 'gold') return this.allGold(); const id = this.skinStage(sk); return !!id && this.medal(id) === 'gold'; },
   skinHow(sk) { return sk === 'gold' ? 'Gold on every stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name}`; },
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
   // the paint on a car: what you picked for it, if it is unlocked

@@ -479,12 +479,13 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, unl = camp ? CAMP.afterRun(G.st.def.id, prev, total) : [];
+  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [] }, unl = rec.lines;
+  if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
   for (const t of unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = t; $('resBest').appendChild(u); }
   if (unl.length) AU.beep && AU.beep(1175, 0.25, 0.1);
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
-  if (camp && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
+  if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (isBest) ghostLoad();
   setState('results');
   setTimeout(() => $('resNext').focus(), 50);
@@ -736,8 +737,8 @@ function lapDone() {
   const t = G.runTime - G.lapStart, first = G.lap === 0;
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
+  if (G.lapValid && G.st.def) { const rec = CAMP.record(G.st.def.id, t); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
   if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
-    const unl = G.sel.tab !== 'multi' && G.st.def ? CAMP.afterRun(G.st.def.id, G.bestLap, t) : []; unl.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700));
     G.bestLap = t; store.set(bestKey(), t);
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
@@ -1099,7 +1100,7 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
   { const rw = def && CAMPAIGN.includes(def.id) ? CAMP.rewardsOf(def.id) : []; $('sdRewards').textContent = rw.join(' · '); $('sdRewards').hidden = !rw.length; }
   // cars for this mode
@@ -1115,7 +1116,7 @@ function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
-  const setTab = (t) => { if (G.sel.tab === t) return; G.sel.tab = t; saveSel(); CAMP.scrolled = false; if (CAMP.ensure()) newStage(); renderTitle(); };
+  const setTab = (t) => { if (G.sel.tab === t) return; G.sel.tab = t; saveSel(); CAMP.scrolled = false; setCar(G.sel.cars.rally, true); if (CAMP.ensure()) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } renderTitle(); };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
