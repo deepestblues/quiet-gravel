@@ -15,7 +15,9 @@ const RIVAL_LOOKS = [
 ];
 const RIVAL_EV = { shift() { }, land() { }, impact() { }, knock() { } };
 const RIV = { list: [] };
-const RIVAL_TUNE = { top: 28, bend: 32, off: 16 }; // off = metres past the road edge before a marshal puts them back // straight-line target speed (m/s) and how much a bend ahead slows them
+const RIVAL_TUNE = { top: 28, bend: 32, off: 16, straight: 0.008 }; // off = metres past the road edge before a marshal puts them back // straight-line target speed (m/s) and how much a bend ahead slows them
+// the first sample of a gap's straight run-up: past the last bend sharper than RIVAL_TUNE.straight (1/m) in the 140 m before the lip
+function lipRun(st, g) { if (g.rivalRun == null) { g.rivalRun = Math.max(0, g.a - 70); for (let q = g.a - 1; q >= g.rivalRun; q--) if (Math.abs(st.K[q]) > RIVAL_TUNE.straight) { g.rivalRun = q + 1; break; } } return g.rivalRun; }
 const GRID_GAP = 3, GRID_LAT = 1.35; // rows 6 m apart (in 2 m samples), cars 2.7 m apart side by side
 
 function rivalsClear() {
@@ -90,7 +92,8 @@ function rivalsStep() {
     const a = st.posAt(i, 0, 0), b = st.posAt(i + 20 / DS, 0, 0), e = st.posAt(i + 45 / DS, 0, 0);
     const dh = Math.abs(wrapA(Math.atan2(e[0] - b[0], e[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1])));
     let vmax = Math.max(9, (st.P.rivalTop || RIVAL_TUNE.top) - dh * RIVAL_TUNE.bend) * r.look.skill * (1 + 0.05 * Math.sin(i * 0.071 + r.ph)) * (c.surface === 'snow' ? 0.92 : 1);
-    if (st.gaps.some(g => i > g.a - 70 && i <= g.a)) vmax = Math.max(vmax, 36); // flat out at a canyon
+    // flat out at a canyon; a stage with bends in its run-ups (P.rivalLipStraight) waits until no bend is left before the lip
+    if (st.gaps.some(g => i > g.a - 70 && i <= g.a && (!st.P.rivalLipStraight || i >= lipRun(st, g)))) vmax = Math.max(vmax, 36);
     if (block && bAlong < 7 && Math.abs(bRight) < 1.8) vmax = Math.min(vmax, block.speed() + (bAlong - 3) * 0.8); // don't drive into the car in front
     const inp = r.finished ? {} : { steerAbs: clamp(Math.atan2(-rt, fw) * 2.2, -1, 1), up: sp < vmax, thrAbs: 1, down: sp > vmax + 1.5, brkAbs: 1 };
     c.step(DT, inp, st, G.W, { weather: G.opts.weather, autoBrake: r.finished }, RIVAL_EV);
