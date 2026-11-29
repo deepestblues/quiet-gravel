@@ -282,6 +282,19 @@ const AU = {
     this.crowdLvlPrev = k;
   },
   bump(strength) { if (!this.ready) return; this.thump(strength * 0.6); },
+  // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
+  carHit(k) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, s = clamp(k / 12, 0.15, 1);
+    const n = this.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(3200, t); bp.frequency.exponentialRampToValueAtTime(900, t + 0.25);
+    const g = c.createGain(); this.env1(g, t, 0.002, 0.25 * s, 0.22 + 0.15 * s); n.connect(bp); bp.connect(g); g.connect(this.sfx); n.start(t, Math.random()); n.stop(t + 0.5);
+    for (const f of [180 + Math.random() * 80, 410 + Math.random() * 160]) {
+      const o = c.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.18);
+      const og = c.createGain(); this.env1(og, t + 0.005, 0.002, 0.035 * s, 0.16); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+      o.connect(lp); lp.connect(og); og.connect(this.sfx); o.start(t); o.stop(t + 0.3);
+    }
+    this.thump(2 + 6 * s);
+  },
   knock(kind) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime;
     const n = this.noise(false); const bp = c.createBiquadFilter(); bp.type = 'bandpass';
