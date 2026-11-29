@@ -210,3 +210,348 @@ SETPIECES.crossing = (c) => {
   W.train = { group: train, cars, CL, ox, oz, Dx, Dz, ang, railY, RL, i, n: 5 };
 };
 SETPIECES.crossing.reserve = (c) => { const X0 = c.st.crossing; if (!X0) return; const ang = c.st.H[X0.i] + Math.PI / 2 + X0.skew; for (let s = -260; s <= 260; s += 4) c.occAdd(c.st.X[X0.i] + Math.sin(ang) * s, c.st.Z[X0.i] + Math.cos(ang) * s, 4.5); };
+
+/* ============================================================
+   Iron Works: an industrial drawn map. Its road shapes come from the stage's P.at (b_stage: pathShapes, pathPads):
+   decks over the ground (two factory roofs, the flyover), gaps (the alley between the halls, the drop off the far
+   roof, the pipeline trench) and a quay. These builders dress them; g4_extras runs the trains and the hazards.
+   ============================================================ */
+const IW = {
+  wall: ['#c9c0ac', '#b9ae98', '#9aa3a6', '#d3cbb9', '#a99c86'], roof: '#7a7c7c', rib: '#8f897a', rust: '#8c5a44', steel: '#6e7275',
+  dark: '#3a3b3c', concrete: '#bdb7a8', concrete2: '#aaa496', yellow: '#e3b23c', red: '#c8382c', white: '#ece8de', glass: '#a9bcc4',
+  pipe: '#a7b4bc', win: '#3f4a52',
+};
+const sIdx = (st, s) => clamp(Math.round(s / DS), 0, st.N - 1);
+// concrete walls under both edges of a raised stretch of road (samples i0..i1): flush with the road, or a parapet above it
+function iwSideWalls(c, i0, i1, o = {}) {
+  const { st, half, gy } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H;
+  for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
+    const [x, z] = st.posAt(k, side, half + 0.9), g = gy(x, z) - 0.3, top = Y[k] + (o.parapet || -0.02);
+    if (o.skip && o.skip(x, z)) continue;
+    if (top - g < 0.15) continue;
+    box(x, g, z, st.H[k], 1.8, top - g, DS * 1.06, o.color || IW.concrete, 0.02);
+    if (o.parapet) { solid(x, z, H[k], 1.8, DS * 1.06, 'wall'); if (k % 2 === 0) box(x, top, z, H[k], 1.84, 0.07, DS, (k >> 1) % 2 ? IW.yellow : IW.dark); }
+  }
+}
+// a brick chimney with white bands and a lazy plume of smoke
+function iwChimney(c, x, z, h) {
+  const g = c.gy(x, z) - 0.5, b = c.getB(x, z), brick = col('#8c5a44');
+  b.add(P.box, mkMat(x, g, z, 0.3, 4.4, 3, 4.4), col('#7a4e3c'));
+  b.add(P.cyl8, mkMat(x, g, z, 0, 1.8, h, 1.8), brick, 0.03, c.R.f);
+  for (const t of [0.78, 0.9]) b.add(P.cyl8, mkMat(x, g + h * t, z, 0, 1.86, 1.4, 1.86), col(IW.white));
+  b.add(P.cyl8, mkMat(x, g + h, z, 0, 1.95, 0.6, 1.95), col('#3a3332'));
+  for (let k = 0; k < 6; k++) { const s = 1.6 + k * 0.7; b.add(P.dodec, mkMat(x + k * 2.1, g + h + 1.5 + k * 1.3, z - k * 1.2, k, s, s * 0.8, s), col(k < 2 ? '#d9d5cc' : '#e6e3dc'), 0.03, c.R.f); }
+  c.addCircle(x, z, 2.2, 'house'); c.occAdd(x, z, 3.5);
+}
+
+/* ---------- the halls: a loading ramp up onto one roof, a jump over the alley to the next, a drop onto steel plates ---------- */
+SETPIECES.roofJump = (c) => {
+  const { st, half, gy, R, crowd } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H, at = st.P.at;
+  const roofs = st.pads.filter(p => p.kind === 'roof'), open = st.gaps.filter(g => g.open); if (!roofs.length) return;
+  // each roof is a pad (b_stage pathPads), so the roof you see is exactly the roof you drive on
+  roofs.forEach((pd, n) => {
+    const h = pd.h, fx = Math.sin(h), fz = Math.cos(h), lx = Math.cos(h), lz = -Math.sin(h);
+    const P2 = (u, v) => [pd.x + fx * u + lx * v, pd.z + fz * u + lz * v];
+    let g0 = 1e9; for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]]) { const [x, z] = P2(u * pd.hz, v * pd.hx); g0 = Math.min(g0, gy(x, z)); }
+    g0 -= 0.4;
+    const top = pd.y, hgt = top - 0.6 - g0;
+    box(pd.x, g0, pd.z, h, 2 * pd.hx, hgt, 2 * pd.hz, IW.wall[n % IW.wall.length], 0.02);
+    box(pd.x, top - 0.6, pd.z, h, 2 * pd.hx + 0.3, 0.6, 2 * pd.hz + 0.3, IW.roof);
+    // corrugated walls: ribs down every face, a dark window band under the eaves, big doors on the long sides
+    for (const sv of [1, -1]) {
+      for (let u = -pd.hz + 1.5; u < pd.hz - 1; u += 3) { const [x, z] = P2(u, sv * (pd.hx + 0.06)); box(x, g0, z, h, 0.12, hgt, 0.35, IW.rib); }
+      const [wx, wz] = P2(0, sv * (pd.hx + 0.1)); box(wx, top - 3.0, wz, h, 0.1, 1.5, 2 * pd.hz * 0.94, IW.win);
+      for (let u = -pd.hz + 14; u < pd.hz - 10; u += 26) { const [dx, dz] = P2(u, sv * (pd.hx + 0.14)); box(dx, g0, dz, h, 0.12, Math.min(6, hgt - 1), 7, '#6f6a60'); }
+      for (let v = -pd.hx + 1.5; v < pd.hx - 1; v += 3) { const [x, z] = P2(sv * (pd.hz + 0.06), v); box(x, g0, z, h, 0.35, hgt, 0.12, IW.rib); }
+    }
+    // on the roof: rows of skylights beside the lane, yellow lane edges, hazard stripes at both ends, vents near the edges
+    for (let v = half + 4; v < pd.hx - 3; v += 4.5) for (const sv of [1, -1]) { const [x, z] = P2(0, sv * v); box(x, top, z, h, 1.7, 0.05, 2 * pd.hz - 8, IW.glass); }
+    for (const sv of [1, -1]) { const [x, z] = P2(0, sv * (half + 0.25)); box(x, top, z, h, 0.3, 0.04, 2 * pd.hz, IW.yellow); }
+    for (const su of [1, -1]) for (let v = -pd.hx + 0.6, q = 0; v < pd.hx; v += 1.2, q++) { const [x, z] = P2(su * (pd.hz - 0.5), v); box(x, top, z, h, 1.2, 0.045, 0.9, q % 2 ? IW.yellow : IW.dark); }
+    for (let k = 0; k < 7; k++) {
+      const u = R.range(-pd.hz + 8, pd.hz - 8), sv = R.chance(0.5) ? 1 : -1, [x, z] = P2(u, sv * (pd.hx - R.range(2, 3.2)));
+      box(x, top, z, h, 2.2, 1.2, 2.2, '#9a9d9e', 0.04); c.getB(x, z).add(P.cyl8, mkMat(x, top + 1.2, z, 0, 0.8, 0.14, 0.8), col('#4a4c4f')); solid(x, z, h, 2.2, 2.2, 'house');
+    }
+    // a chimney beside each hall
+    const [cx, cz] = P2(R.range(-pd.hz * 0.4, pd.hz * 0.4), (n % 2 ? 1 : -1) * (pd.hx + 9)); iwChimney(c, cx, cz, 26 + n * 7);
+  });
+  // the loading ramp up to the first roof: concrete walls with a striped parapet
+  const r0 = roofs[0], rampEnd = Math.round(r0.i - r0.hz / DS), lift0 = (at.lift || []).find(l => Math.abs(l.s0 + (l.rin || 0) - (rampEnd * DS)) < 6);
+  if (lift0) iwSideWalls(c, sIdx(st, lift0.s0), rampEnd, { parapet: 0.9 });
+  // the alley between the halls: pallets, drums and a forklift below, and people looking up
+  const ga = open[0];
+  if (ga) {
+    const m = (ga.a + ga.b) / 2, hh = H[ga.a];
+    for (let k = 0; k < 16; k++) {
+      const [x, z] = st.posAt(m + R.range(-0.3, 0.3) * (ga.b - ga.a), 1, R.range(-15, 15)), y = gy(x, z);
+      const pj = st.project(x, z); if (pj && Math.abs(pj.lat) < half + 2) continue;
+      if (R.chance(0.55)) { const nn = R.int(1, 4); for (let q = 0; q < nn; q++) box(x, y + q * 0.16, z, hh + R.range(-.15, .15), 1.2, 0.14, 1.0, '#b08a5a', 0.06); }
+      else c.getB(x, z).add(P.cyl8, mkMat(x, y, z, 0, 0.32, 0.9, 0.32), col(R.pick([IW.red, '#2f5f8a', IW.yellow, '#3d6b52'])), 0.05, R.f);
+    }
+    const [fx, fz] = st.posAt(m, -1, half + 6), fy = gy(fx, fz);
+    box(fx, fy + 0.3, fz, hh + 0.4, 1.3, 1.1, 2.4, IW.yellow); box(fx, fy + 1.4, fz, hh + 0.4, 1.2, 1.1, 1.0, '#2a2928');
+    for (const sv of [1, -1]) crowd(m, sv, half + 3, half + 11, 5, 4);
+  }
+  // the drop: the far roof ends in a sheer edge over a ramp of steel sheets, then a yard paved with plates
+  const gd = open[1];
+  if (gd) {
+    const l = (at.lift || []).find(q => Math.abs(q.s0 - gd.b * DS) < 4), kEnd = l ? sIdx(st, l.s1) : gd.b + 40;
+    for (let k = gd.b; k <= kEnd + 40 && k < st.N - 1; k++) {
+      const [x, z] = st.posAt(k + 0.5, 1, 0), g = gy(x, z) - 0.2, y = (Y[k] + Y[k + 1]) / 2;
+      if (k <= kEnd && y - g > 0.3) box(x, g, z, H[k], 2 * (half + 1.8), y - 0.05 - g, DS * 1.04, '#55595c', 0.03);
+      box(x, y + 0.08, z, H[k], 2 * half + (k <= kEnd ? 3.4 : 7), 0.06, DS * 1.04, k % 2 ? '#7d8285' : '#71767a', 0.03);
+      if (k % 3 === 0) for (const sv of [1, -1]) { const [rx, rz] = st.posAt(k + 0.5, sv, half - 0.6); box(rx, y + 0.14, rz, H[k], 0.12, 0.02, 0.12, '#4a4d50'); }
+    }
+    for (const sv of [1, -1]) crowd(gd.b + 14, sv, half + 6, half + 14, 6, 10);
+  }
+};
+SETPIECES.roofJump.reserve = (c) => {
+  const { st, half, occAdd } = c, roofs = st.pads.filter(p => p.kind === 'roof'); if (!roofs.length) return;
+  for (const pd of roofs) for (let u = -pd.hz - 4; u <= pd.hz + 4; u += 5) for (let v = -pd.hx - 4; v <= pd.hx + 4; v += 5)
+    occAdd(pd.x + Math.sin(pd.h) * u + Math.cos(pd.h) * v, pd.z + Math.cos(pd.h) * u - Math.sin(pd.h) * v, 3.6);
+  const open = st.gaps.filter(g => g.open), i0 = Math.round(roofs[0].i - roofs[0].hz / DS) - 40, i1 = (open.length ? open[open.length - 1].b : i0) + 90;
+  for (let k = Math.max(0, i0); k <= Math.min(st.N - 1, i1); k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, half + 3.5); occAdd(x, z, 3.6); }
+};
+
+/* ---------- the pipeline: a big pipe in a trench across the road, and a kicker to clear it ---------- */
+SETPIECES.pipeline = (c) => {
+  const { st, half, gy, R, W } = c, { box } = lmTools(c), H = st.H, g = st.gaps.find(q => q.trench); if (!g) return;
+  const m = (g.a + g.b) / 2, mi = Math.round(m), h = H[mi], [cx, cz] = st.posAt(m, 1, 0), dx = Math.cos(h), dz = -Math.sin(h), base = st.YB[mi], L = 160;
+  W.pipes = [];
+  // a straight run across the road, off metres along the road from the trench's middle; saddles carry it from the ground
+  const run = (off, r, y, colr) => {
+    const ox = cx + Math.sin(h) * off, oz = cz + Math.cos(h) * off;
+    for (let s = -L; s < L; s += 12) {
+      const x = ox + dx * s, z = oz + dz * s;
+      c.getB(x, z).add(P.cyl8, mkMat(x, y, z, h + Math.PI / 2, r, 12.02, r, Math.PI / 2), col(colr), 0.015, R.f);
+      c.getB(x, z).add(P.cyl8, mkMat(x - dx * 0.2, y, z - dz * 0.2, h + Math.PI / 2, r * 1.16, 0.4, r * 1.16, Math.PI / 2), col(IW.rust));
+      for (const q of [3, 9]) { const sx = x + dx * q, sz = z + dz * q, gg = gy(sx, sz); if (y - r - gg > 0.1) box(sx, gg - 0.2, sz, h, 2.6 * r, y - r * 0.5 - gg + 0.2, 0.7, IW.concrete2); }
+    }
+    for (const s of [-L * 0.7, -L * 0.35, L * 0.4, L * 0.75]) { const x = ox + dx * s, z = oz + dz * s; c.getB(x, z).add(P.cyl8, mkMat(x, y + r, z, 0, 0.2, 0.7, 0.2), col(IW.dark)); c.getB(x, z).add(P.cyl8, mkMat(x, y + r + 0.7, z, h, 0.55, 0.12, 0.55, Math.PI / 2), col(IW.red)); }
+    W.pipes.push({ x: ox, z: oz, dx, dz, y, r, L });
+  };
+  run(0, 1.1, base + 0.45, IW.pipe);
+  run(-3.4, 0.5, base + 0.05, '#b9a48a');
+  // the kicker and the landing ramp: concrete walls flush with the road
+  const kick = (st.P.at.kick || []).find(q => Math.abs(q.s - g.a * DS) < 3), land = (st.P.at.lift || []).find(q => Math.abs(q.s0 - g.b * DS) < 3);
+  if (kick) iwSideWalls(c, sIdx(st, kick.s - kick.L), g.a, {});
+  if (land) iwSideWalls(c, g.b, sIdx(st, land.s1), {});
+  // warning boards before the kicker
+  for (const sv of [1, -1]) for (const d of [60, 38]) {
+    const [x, z] = st.posAt(g.a - d / DS, sv, half + 2.2), y = gy(x, z);
+    box(x, y - 0.2, z, 0, 0.12, 1.6, 0.12, IW.dark); for (let q = 0; q < 3; q++) box(x, y + 1.4 + q * 0.0, z, H[g.a], 1.3, 0.5, 0.06, q % 2 ? IW.dark : IW.yellow);
+  }
+};
+SETPIECES.pipeline.reserve = (c) => {
+  const { st, half, occAdd } = c, g = st.gaps.find(q => q.trench); if (!g) return;
+  const m = (g.a + g.b) / 2, h = st.H[Math.round(m)], [cx, cz] = st.posAt(m, 1, 0);
+  for (let s = -165; s <= 165; s += 5) occAdd(cx + Math.cos(h) * s, cz - Math.sin(h) * s, 6);
+  for (let k = g.a - 24; k <= g.b + 44; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, half + 2.5); occAdd(x, z, 2.6); }
+};
+
+/* ---------- the rail yard: four through tracks with freight trains on a timetable, and a flyover across them ---------- */
+const IW_WAGON = {
+  loco(b, z0) { const L = 17, a = (x, y, z, sx, sy, sz, cl) => b.add(P.box, mkMat(x, y, z0 - z, 0, sx, sy, sz), col(cl));
+    a(0, 0.75, L / 2, 2.9, 0.45, L, '#2a2928'); a(0, 1.2, L / 2 + 0.6, 2.75, 2.3, L - 3.4, IW.yellow); a(0, 1.2, 1.6, 2.9, 2.9, 3.0, IW.yellow);
+    a(0, 3.1, 1.6, 2.95, 0.9, 2.6, IW.win); a(0, 4.0, 1.6, 2.9, 0.3, 3.1, '#5d6266'); a(0, 3.5, L / 2 + 1, 2.4, 0.3, L - 6, '#5d6266');
+    a(0, 1.25, 0.12, 2.92, 0.5, 0.2, IW.red); a(0, 0.15, 3.2, 2.4, 0.7, 3.2, '#2a2928'); a(0, 0.15, L - 3.2, 2.4, 0.7, 3.2, '#2a2928'); return L; },
+  box(b, z0, cl) { const L = 14, a = (x, y, z, sx, sy, sz, c2) => b.add(P.box, mkMat(x, y, z0 - z, 0, sx, sy, sz), col(c2));
+    a(0, 0.75, L / 2, 2.8, 0.4, L, '#2a2928'); a(0, 1.1, L / 2, 2.95, 3.0, L - 0.4, cl); a(0, 4.1, L / 2, 2.6, 0.25, L - 0.6, '#7a7068');
+    for (let q = 1; q < 7; q++) a(0, 1.1, q * 2, 3.02, 3.0, 0.14, '#5a4436'); a(0, 0.15, 2.4, 2.3, 0.7, 2.6, '#2a2928'); a(0, 0.15, L - 2.4, 2.3, 0.7, 2.6, '#2a2928'); return L; },
+  tank(b, z0, cl) { const L = 13; b.add(P.box, mkMat(0, 0.75, z0 - L / 2, 0, 2.6, 0.4, L), col('#2a2928'));
+    b.add(P.cyl8, mkMat(0, 2.45, z0 - L + 0.6, 0, 1.35, L - 1.2, 1.35, Math.PI / 2), col(cl)); b.add(P.cyl8, mkMat(0, 3.6, z0 - L / 2, 0, 0.5, 0.5, 0.5), col(cl));
+    b.add(P.box, mkMat(0, 0.15, z0 - 2.2, 0, 2.3, 0.7, 2.6), col('#2a2928')); b.add(P.box, mkMat(0, 0.15, z0 - L + 2.2, 0, 2.3, 0.7, 2.6), col('#2a2928')); return L; },
+  flat(b, z0, cl) { const L = 14; b.add(P.box, mkMat(0, 0.75, z0 - L / 2, 0, 2.7, 0.45, L), col('#4a3f38'));
+    b.add(P.box, mkMat(0, 1.2, z0 - L / 2, 0, 2.45, 2.6, 12.1), col(cl)); for (let q = 1; q < 6; q++) b.add(P.box, mkMat(0, 1.2, z0 - 1 - q * 2, 0, 2.5, 2.6, 0.12), col('#2b2c2d'));
+    b.add(P.box, mkMat(0, 0.15, z0 - 2.4, 0, 2.3, 0.7, 2.6), col('#2a2928')); b.add(P.box, mkMat(0, 0.15, z0 - L + 2.4, 0, 2.3, 0.7, 2.6), col('#2a2928')); return L; },
+  hopper(b, z0, cl) { const L = 12; b.add(P.box, mkMat(0, 0.75, z0 - L / 2, 0, 2.6, 0.4, L), col('#2a2928'));
+    b.add(P.box, mkMat(0, 1.6, z0 - L / 2, 0, 2.9, 2.4, L - 0.6), col(cl)); b.add(P.box, mkMat(0, 1.0, z0 - L / 2, 0, 1.6, 0.8, L - 3), col(cl));
+    b.add(P.box, mkMat(0, 4.0, z0 - L / 2, 0, 2.95, 0.15, L - 0.4), col('#4a4846')); b.add(P.box, mkMat(0, 0.15, z0 - 2, 0, 2.3, 0.7, 2.4), col('#2a2928')); b.add(P.box, mkMat(0, 0.15, z0 - L + 2, 0, 2.3, 0.7, 2.4), col('#2a2928')); return L; },
+};
+SETPIECES.railYard = (c) => {
+  const { st, half, gy, R, W } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H, yd = st.P.at.yard; if (!yd) return;
+  const zs = yd.tracks, zLo = Math.min(...zs), zHi = Math.max(...zs), zm = (zLo + zHi) / 2, zh = (zHi - zLo) / 2;
+  // tracks: ballast, sleepers and rails along straight east-west lines
+  let ySum = 0, yN = 0;
+  for (const tz of zs) {
+    for (let x = yd.x0; x < yd.x1; x += 6) { const y = gy(x + 3, tz); ySum += y; yN++; box(x + 3, y - 0.14, tz, Math.PI / 2, 3.4, 0.24, 6.05, '#9b958a', 0.03); for (const r of [-0.72, 0.72]) box(x + 3, y + 0.16, tz + r, Math.PI / 2, 0.1, 0.14, 6.05, '#3c3b39'); }
+    for (let x = yd.x0; x < yd.x1; x += 2.2) box(x, gy(x, tz) + 0.06, tz, 0, 0.28, 0.1, 2.5, '#6b5a48');
+  }
+  const railY = ySum / yN + 0.3;
+  // signals between the tracks
+  for (let x = yd.x0 + 90; x < yd.x1; x += 160) for (let q = 0; q < zs.length - 1; q++) {
+    const z = (zs[q] + zs[q + 1]) / 2, y = gy(x, z); box(x, y - 0.2, z, 0, 0.2, 5.4, 0.2, IW.dark); box(x, y + 4.4, z, 0, 0.6, 1.2, 0.5, '#2a2928');
+    c.getB(x, z, true).add(P.box, mkMat(x + (q % 2 ? 0.31 : -0.31), y + 4.9, z, 0, 0.05, 0.22, 0.22), col(q % 2 ? '#7cff9a' : '#ff5a40'));
+  }
+  // a fence between the road and the yard wherever they run side by side
+  for (let k = 0; k < st.N; k += 2) {
+    const [x, z] = st.posAt(k, 1, 0); if (Math.abs(Y[k] - st.YB[k]) > 0.5) continue;
+    for (const sv of [1, -1]) {
+      const [fx, fz] = st.posAt(k, sv, half + 5); if (fz < zLo - 14 || fz > zLo - 5 || fx < yd.x0 || fx > yd.x1) continue;
+      const y = gy(fx, fz); box(fx, y - 0.2, fz, H[k], 0.1, 2.2, 0.1, '#5d6266'); box(fx, y + 0.2, fz, H[k], 0.04, 1.8, DS * 1.02, '#8e9294');
+    }
+  }
+  // the flyover: walls and a striped parapet along the whole deck; over the tracks a deck slab on steel girders
+  if (yd.bridge) {
+    const i0 = sIdx(st, yd.bridge[0]), i1 = sIdx(st, yd.bridge[1]), span = (x, z, e) => Math.abs(z - zm) < zh + 1.8 + e;
+    for (let k = i0; k <= i1; k++) {
+      const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(st.N - 1, k + 1)]) / 2, g = gy(x, z) - 0.3;
+      if (span(x, z, 5.5)) box(x, y - 1.4, z, H[k], 2 * half + 0.4, 0.8, DS * 1.05, IW.concrete2);
+      else if (y - 0.6 - g > 0.2) box(x, g, z, H[k], 2 * half + 0.4, y - 0.6 - g, DS * 1.05, IW.concrete2, 0.02);
+    }
+    iwSideWalls(c, i0, i1, { parapet: 0.9, skip: (x, z) => span(x, z, 1.2) });
+    for (let k = i0; k <= i1; k++) for (const sv of [1, -1]) {
+      const [x, z] = st.posAt(k, sv, half + 0.9); if (!span(x, z, 1.2)) continue;
+      box(x, Y[k] - 1.6, z, H[k], 1.0, 2.5, DS * 1.06, IW.rust, 0.03); solid(x, z, H[k], 1.8, DS * 1.06, 'wall');
+      if (k % 2 === 0) box(x, Y[k] + 0.9, z, H[k], 1.04, 0.07, DS, (k >> 1) % 2 ? IW.yellow : IW.dark);
+    }
+  }
+  // the trains: each one mesh, slid along its line by g4_extras
+  W.yard = { trains: [], x0: yd.x0, x1: yd.x1, y: railY };
+  const pal = ['#8c5a44', '#6b3f32', '#3d6b52', '#2f5f8a', '#a8493c', '#c9a24f', '#5d6670'];
+  for (const spec of yd.trains) {
+    const b = new Batch(), rnd = rngTools(mulberry32(spec.seed || 7)); let z = 0;
+    const kinds = spec.cars || [];
+    z -= IW_WAGON.loco(b, z) + 0.8;
+    for (const kd of kinds) z -= IW_WAGON[kd](b, z, kd === 'tank' ? rnd.pick(['#d9d6cf', '#2a2928', '#9aa3a6']) : rnd.pick(pal)) + 0.8;
+    const m = new THREE.Mesh(b.geometry(), MAT.vc); m.castShadow = true; m.visible = false; W.group.add(m);
+    W.yard.trains.push(Object.assign({ mesh: m, len: -z, tz: zs[spec.track] }, spec));
+  }
+};
+SETPIECES.railYard.reserve = (c) => {
+  const { st, half, occAdd } = c, yd = st.P.at.yard; if (!yd) return;
+  for (const tz of yd.tracks) for (let x = yd.x0 - 10; x <= yd.x1 + 10; x += 5) occAdd(x, tz, 4.5);
+  if (yd.bridge) for (let k = sIdx(st, yd.bridge[0]) - 4; k <= sIdx(st, yd.bridge[1]) + 4; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, half + 3); occAdd(x, z, 3.5); }
+};
+
+/* ---------- the harbour: a quay with no barrier, a pier with a hairpin round a crane's foot, a ship alongside ---------- */
+SETPIECES.harbour = (c) => {
+  const { st, half, gy, R, W } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H, S = st.sea; if (!S) return;
+  const sv = S.side, A = S.apron;
+  // the water: one flat sheet at sea level over the basin's side of the map; the land stands above it everywhere else
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let k = S.a; k <= S.b; k += 3) for (const d of [half + A, 60, 140]) { const [x, z] = st.posAt(k, sv, d); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  x0 -= 400; x1 += 400; z1 += 500; z0 -= 4;
+  const wg = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1); wg.rotateX(-Math.PI / 2);
+  const wm = new THREE.MeshPhongMaterial({ color: '#3d6c7d', specular: '#d8ecf2', shininess: 45, flatShading: true });
+  const water = new THREE.Mesh(wg, wm); water.position.set((x0 + x1) / 2, S.y, (z0 + z1) / 2); water.receiveShadow = true; W.group.add(water); W.seaMat = wm;
+  // the quay: a concrete apron level with the road (the pads you drive on), the wall's kerb, bollards and fenders
+  for (let k = S.a; k <= S.b; k++) {
+    const [x, z] = st.posAt(k, sv, half + A / 2 - 0.1), y = Y[k];
+    box(x, y - 0.7, z, H[k], A + 0.2, 0.68, DS * 1.5, k % 2 ? IW.concrete : '#b5af9f', 0.02);
+    const [wx, wz] = st.posAt(k, sv, half + A + 0.3); box(wx, S.y - 3, wz, H[k], 0.6, y + 0.1 - (S.y - 3), DS * 1.5, '#8f8a7e', 0.03);
+    if (k % 9 === 0) { const [bx, bz] = st.posAt(k, sv, half + A - 0.45); c.getB(bx, bz).add(P.cyl8, mkMat(bx, y - 0.1, bz, 0, 0.28, 0.75, 0.28), col('#2f3033')); c.addCircle(bx, bz, 0.32, 'pole'); }
+    if (k % 6 === 3) { const [fx, fz] = st.posAt(k, sv, half + A + 0.75); box(fx, S.y + 0.2, fz, H[k], 0.4, 1.4, 1.1, '#2a2928'); }
+  }
+  // where the basin begins, the ground grid would leave a stepped shore: a broad quay slab runs out along that edge
+  for (let d = half + A, ha = H[S.a]; d < 330; d += 6) {
+    const [x, z] = st.posAt(S.a, sv, d), [lx, lz] = st.posAt(S.a - 4, sv, d), top = Math.max(gy(lx, lz), Y[S.a] - 0.2) + 0.05;
+    box(x, S.y - 3, z, ha, 6.2, top - (S.y - 3), 16, k2col(d), 0.02);
+  }
+  function k2col(d) { return Math.round(d / 6) % 2 ? IW.concrete : '#b5af9f'; }
+  // the hairpin at the pier head turns round the foot of a portal crane
+  const kAt = (s) => sIdx(st, s), hp = (() => { let best = 0, bi = -1; for (let k = S.a; k <= S.b; k++) if (Math.abs(st.K[k]) > best && Math.abs(st.K[k]) > 1 / 16) { best = Math.abs(st.K[k]); bi = k; } return bi; })();
+  if (hp >= 0) {
+    const inside = st.K[hp] > 0 ? 1 : -1, Rr = 1 / Math.abs(st.K[hp]), [fx, fz] = st.posAt(hp, inside, Rr * 0.98), fy = gy(fx, fz) - 0.2, fs = Math.min(6, 2 * (Rr - half - 1.6));
+    box(fx, fy, fz, H[hp], fs, 1.3, fs, IW.concrete2); solid(fx, fz, H[hp], fs, fs, 'house');
+    box(fx, fy + 1.3, fz, H[hp], 2.2, 30, 2.2, IW.yellow);
+    const [gx, gz] = st.posAt(hp, inside, Rr + 28), gyy = gy(gx, gz) - 0.2; box(gx, gyy, gz, H[hp], 2.2, 31.3, 2.2, IW.yellow); solid(gx, gz, H[hp], 2.2, 2.2, 'house');
+    const [mx, mz] = st.posAt(hp, inside, Rr + 14); box(mx, fy + 30, mz, H[hp] + Math.PI / 2, 33, 2.4, 3, IW.yellow); box(mx, fy + 32.4, mz, H[hp], 4, 3, 5, '#5d6266');
+    for (let q = 0; q < 8; q++) { const [hx, hz] = st.posAt(hp, inside, Rr + 1 + q * 0.01); box(hx, fy + 1.3 + q * 3.6, hz, H[hp] + Math.PI / 4, 2.6, 0.2, 0.2, '#b98f2c'); }
+  }
+  // ship-to-shore cranes on the pier, their booms reaching over the road to a ship alongside
+  const crane = (k) => {
+    const h = H[k], base = gy(...st.posAt(k, -sv, half + 10)) - 0.2;
+    for (const du of [-8, 8]) for (const dv of [half + 4.5, half + 17]) { const [x, z] = st.posAt(k + du / DS, -sv, dv); box(x, base, z, h, 1.4, 22, 1.4, IW.red); solid(x, z, h, 1.4, 1.4, 'pole'); }
+    for (const du of [-8, 8]) { const [x, z] = st.posAt(k + du / DS, -sv, half + 10.75); box(x, base + 22, z, h + Math.PI / 2, 14, 1.6, 1.6, IW.red); }
+    const [ax, az] = st.posAt(k, -sv, half + 10.75); box(ax, base + 23.6, az, h, 3, 14, 3, IW.red);
+    const [bx, bz] = st.posAt(k, sv, 12); box(bx, base + 34, bz, h + Math.PI / 2, 2 * half + 70, 1.8, 2.2, IW.red);
+    const [mx, mz] = st.posAt(k, -sv, half + 13); box(mx, base + 35.8, mz, h, 6, 3.6, 7, IW.white);
+    const [tx, tz] = st.posAt(k, sv, half + A + 14), ty = base + 22; box(tx, ty, tz, h, 2.6, 2, 3, '#3a3a38'); for (const o of [-0.6, 0.6]) { const [wx, wz] = st.posAt(k + o / DS, sv, half + A + 14); box(wx, ty + 2, wz, 0, 0.06, 10, 0.06, '#2a2928'); }
+  };
+  // a ship alongside the pier: hull, a red waterline, containers on deck, the bridge house aft
+  const shipK = st.P.at.ship ? kAt(st.P.at.ship) : -1;
+  if (shipK > 0) {
+    const h = H[shipK], [sx, sz] = st.posAt(shipK, sv, half + A + 13), y0 = S.y, Ls = 104, Bs = 17;
+    const sb = (u, v, y, w, hh, l, cl) => { const x = sx + Math.sin(h) * u + Math.cos(h) * v, z = sz + Math.cos(h) * u - Math.sin(h) * v; c.getB(x, z).add(P.box, mkMat(x, y, z, h, w, hh, l), col(cl), 0.02, R.f); };
+    sb(0, 0, y0 - 3, Bs, 9, Ls - 16, '#2f4a5f'); sb(Ls / 2 - 11, 0, y0 - 3, Bs * 0.7, 9, 8, '#2f4a5f'); sb(Ls / 2 - 4.5, 0, y0 - 3, Bs * 0.38, 9, 5, '#2f4a5f'); sb(-Ls / 2 + 6, 0, y0 - 3, Bs * 0.85, 9, 4, '#2f4a5f');
+    sb(0, 0, y0 - 0.3, Bs + 0.06, 0.9, Ls - 16.05, '#8c3b2f');
+    for (let u = -Ls / 2 + 22; u < Ls / 2 - 18; u += 6.4) for (let v = -6; v <= 6; v += 2.6) { const n = 1 + Math.floor(R.f() * 3); for (let q = 0; q < n; q++) sb(u, v, y0 + 6 + q * 2.6, 2.45, 2.6, 6, R.pick(CONTAINER_COLS)); }
+    sb(-Ls / 2 + 12, 0, y0 + 6, Bs - 2, 10, 9, IW.white); sb(-Ls / 2 + 12, 0, y0 + 13, Bs - 1.6, 1.1, 9.1, IW.win); sb(-Ls / 2 + 9, 0, y0 + 16, 2.4, 5, 2.4, IW.red);
+    crane(shipK - 12); crane(shipK + 12);
+  }
+  // the finish: a container gantry straddling the road, one pair of legs on the land side and one on a pile in the water
+  const fk = st.finishIdx;
+  for (const du of [-5, 5]) {
+    const [lx, lz] = st.posAt(fk + du / DS, -sv, half + 6), ly = gy(lx, lz) - 0.2; box(lx, ly, lz, H[fk], 1.2, 16, 1.2, IW.yellow); solid(lx, lz, H[fk], 1.2, 1.2, 'pole');
+    const [rx, rz] = st.posAt(fk + du / DS, sv, half + A + 3.5); box(rx, S.y - 2, rz, H[fk], 1.2, 16 + 2 - S.y + ly, 1.2, IW.yellow); box(rx, S.y - 2, rz, H[fk], 2.6, 2.4, 2.6, IW.concrete2);
+  }
+  const gTop = gy(...st.posAt(fk, -sv, half + 6)) + 15.8;
+  for (const du of [-5, 5]) { const [bx, bz] = st.posAt(fk + du / DS, sv, (A + 3.5 - 6) / 2); box(bx, gTop, bz, H[fk] + Math.PI / 2, 2 * half + A + 12, 1.4, 1.4, IW.yellow); }
+  const [hx, hz] = st.posAt(fk, -sv, half + 4); box(hx, gTop - 0.4, hz, H[fk], 5, 3, 11, '#5d6266');
+  // a few stacks of containers on the pier and along the quay's land side
+  for (let k = S.a + 8; k < S.b - 20; k += 7) {
+    const [x, z] = st.posAt(k, -sv, half + R.range(9, 22)); if (!c.occFree(x, z, 4) || !c.roadOK(x, z, 6)) continue;
+    const yy = gy(x, z) - 0.05, n = R.int(1, 4), yaw = H[k] + (R.chance(0.3) ? Math.PI / 2 : 0);
+    for (let q = 0; q < n; q++) box(x, yy + q * 2.6, z, yaw, 2.45, 2.6, 12, R.pick(CONTAINER_COLS), 0.03);
+    solid(x, z, yaw, 2.45, 12, 'container'); c.occAdd(x, z, 6.5);
+  }
+};
+SETPIECES.harbour.reserve = (c) => {
+  const { st, half, occAdd } = c, S = st.sea; if (!S) return;
+  for (let k = S.a; k <= S.b; k += 2) for (const d of [half + 3, half + 12, half + 28, half + 50, half + 80, half + 120]) { const [x, z] = st.posAt(k, S.side, d); occAdd(x, z, d < half + 8 ? 3.2 : d < half + 20 ? 8 : 18); }
+};
+
+/* ---------- the works around it all: sheds, tanks, silos, stacks of containers, lamps, scrap and a few wild birches ---------- */
+LANDMARKS.industrial = (c) => {
+  const { st, R, N, H, half, gy, crowd } = c, { box, solid, building } = lmTools(c), S = st.sea, at = st.P.at;
+  const dry = (x, z) => !S || gy(x, z) > S.y + 1.2;
+  const free = (x, z, r) => dry(x, z) && c.occFree(x, z, r) && c.roadOK(x, z, r + 2.5);
+  const tank = (x, z, r, hh) => {
+    const y = gy(x, z) - 0.3, b = c.getB(x, z), cl = col(R.pick(['#e2ded5', '#d4d0c6', '#c9cdd0']));
+    b.add(P.cyl8, mkMat(x, y, z, 0, r, hh, r), cl, 0.02, R.f); b.add(P.cone7c, mkMat(x, y + hh, z, 0, r * 1.02, r * 0.25, r * 1.02), col('#9aa0a3'));
+    b.add(P.cyl8, mkMat(x, y + hh * 0.35, z, 0, r * 1.01, 0.6, r * 1.01), col(R.pick([IW.red, '#2f5f8a', IW.yellow])));
+    for (let q = 0; q < 10; q++) { const a = q * 0.18; b.add(P.box, mkMat(x + Math.cos(a) * (r + 0.3), y + q * hh / 10, z + Math.sin(a) * (r + 0.3), -a, 0.9, 0.12, 0.25), col(IW.dark)); }
+    c.addCircle(x, z, r, 'house'); c.occAdd(x, z, r + 3);
+  };
+  const silo = (x, z) => { const y = gy(x, z) - 0.2, b = c.getB(x, z); for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) b.add(P.box, mkMat(x + ox, y, z + oz, 0, 0.3, 6, 0.3), col(IW.dark));
+    b.add(P.cone7c, mkMat(x, y + 3, z, Math.PI, 2.6, 3, 2.6, Math.PI), col('#b8bcbe')); b.add(P.cyl8, mkMat(x, y + 6, z, 0, 2.6, 12, 2.6), col('#c9cdd0'), 0.02, R.f); b.add(P.cone7c, mkMat(x, y + 18, z, 0, 2.7, 1.4, 2.7), col('#9aa0a3'));
+    c.addCircle(x, z, 2.6, 'house'); c.occAdd(x, z, 5); };
+  const shed = (x, z, yaw, w, d, hh) => { box(x, gy(x, z) - 0.3, z, yaw, w + 8, 0.36, d + 8, R.pick(['#a9a597', '#9f9b8f', '#b3ad9e']), 0.02); building(x, z, yaw, w, d, hh, R.pick(IW.wall), R.pick([IW.roof, '#8c5a44', '#6e7275']), { pitched: R.chance(0.35), pitch: 2.2, win: IW.win }); c.occAdd(x, z, Math.hypot(w, d) / 2 + 2); };
+  const stack = (x, z, yaw) => { const y = gy(x, z) - 0.05, n = R.int(1, 4); for (let q = 0; q < n; q++) box(x, y + q * 2.6, z, yaw, 2.45, 2.6, 12, R.pick(CONTAINER_COLS), 0.03); solid(x, z, yaw, 2.45, 12, 'container'); c.occAdd(x, z, 6.5); };
+  const lamp = (x, z) => { const y = gy(x, z); c.getB(x, z).add(P.cyl5, mkMat(x, y - 0.2, z, 0, 0.1, 8, 0.1), col('#4a4c4f')); c.getB(x, z, true).add(P.box, mkMat(x, y + 7.7, z, 0, 0.7, 0.2, 0.45), col('#fff1cf')); c.addCircle(x, z, 0.2, 'pole'); c.occAdd(x, z, 0.8); };
+  const scrap = (x, z) => { const y = gy(x, z); for (let q = 0; q < 7; q++) c.getB(x, z).add(P.dodec, mkMat(x + R.range(-3, 3), y + R.range(0, 1.6), z + R.range(-3, 3), R.f() * 6, R.range(0.8, 1.8), R.range(0.5, 1.2), R.range(0.8, 1.8), R.f(), R.f()), col(R.pick([IW.rust, '#6b4a3a', '#7d8285', '#5a4a40'])), 0.06, R.f); c.addCircle(x, z, 3.2, 'rock'); c.occAdd(x, z, 4.5); };
+  const theme = (s) => s < 700 ? 'works' : s < 1010 ? 'tanks' : s < 1260 ? 'yard' : s < 1460 ? 'scrap' : 'docks';
+  // first the big things, set back from the road; then lamps along it; then small things and birches in what is left
+  for (let i = 4; i < N - 4; i += 5) for (const side of [1, -1]) {
+    const s = i * DS, th = theme(s);
+    if (R.chance(0.55)) continue;
+    const d = half + R.range(14, 46), [x, z] = st.posAt(i, side, d);
+    if (th === 'tanks') { const r = R.range(5, 8.5); if (free(x, z, r + 2)) tank(x, z, r, R.range(7, 12)); }
+    else if (th === 'docks') { if (free(x, z, 7)) stack(x, z, H[i] + (R.chance(0.25) ? Math.PI / 2 : 0)); }
+    else if (th === 'scrap' && R.chance(0.5)) { if (free(x, z, 5)) scrap(x, z); }
+    else if (R.chance(0.2)) { if (free(x, z, 6)) silo(x, z); }
+    else { const w = R.range(14, 26), dd = R.range(12, 22), [bx, bz] = st.posAt(i, side, half + 8 + dd / 2 + R.range(4, 26)); if (free(bx, bz, Math.hypot(w, dd) / 2 + 1)) shed(bx, bz, H[i], w, dd, R.range(6, 11)); }
+  }
+  for (let i = 6, sd = 1; i < N - 4; i += 16, sd = -sd) { const [x, z] = st.posAt(i, sd, half + 3); if (Math.abs(st.Y[i] - st.YB[i]) < 0.5 && free(x, z, 0.5)) lamp(x, z); }
+  // pipe racks along the tank farm
+  for (let i = sIdx(st, 720); i < sIdx(st, 1000); i += 4) for (const side of [1, -1]) {
+    const [x, z] = st.posAt(i, side, half + 9); if (!free(x, z, 1.2)) continue;
+    const y = gy(x, z); box(x, y - 0.2, z, H[i], 0.3, 4.6, 0.3, IW.dark); box(x, y + 4.2, z, H[i], 3.4, 0.3, 0.3, IW.dark);
+    for (const o of [-1.1, 0, 1.1]) { const [px, pz] = st.posAt(i + 0.01, side, half + 9 + o); c.getB(px, pz).add(P.cyl8, mkMat(px, y + 4.75, pz, H[i], 0.28, DS * 4.05, 0.28, Math.PI / 2), col(o ? IW.pipe : '#b9a48a')); }
+  }
+  for (let n = 0; n < N * 0.9; n++) {
+    const i = R.range(4, N - 4), side = R.chance(0.5) ? 1 : -1, d = half + R.range(5, 40), [x, z] = st.posAt(i, side, d);
+    if (!free(x, z, 1.2)) continue;
+    const r = R.f();
+    if (r < 0.22) c.addTree(x, z, R.range(0.7, 1.1), 'decid');
+    else if (r < 0.5) { const yy = gy(x, z), nn = R.int(1, 5); for (let q = 0; q < nn; q++) box(x, yy + q * 0.16, z, H[i | 0] + R.range(-.3, .3), 1.2, 0.14, 1.0, '#b08a5a', 0.06); c.occAdd(x, z, 1.2); }
+    else if (r < 0.72) { c.getB(x, z).add(P.cyl8, mkMat(x, gy(x, z), z, 0, 0.32, 0.9, 0.32), col(R.pick([IW.red, '#2f5f8a', IW.yellow, '#3d6b52', IW.rust])), 0.05, R.f); c.occAdd(x, z, 0.8); }
+    else if (r < 0.85) { const yy = gy(x, z); box(x, yy - 0.1, z, R.f() * 3, R.range(1.5, 3), R.range(0.4, 1), R.range(1.5, 3), R.pick(['#8f8a7e', '#a49f94']), 0.05); c.occAdd(x, z, 2); }
+  }
+  // the works gate at the start: brick posts and a raised barrier
+  { const k = st.startIdx + 14, [ax, az] = st.posAt(k, 1, half + 1.6), [bx, bz] = st.posAt(k, -1, half + 1.6);
+    for (const [x, z] of [[ax, az], [bx, bz]]) { box(x, gy(x, z) - 0.3, z, H[k], 1.2, 4.2, 1.2, '#8c5a44'); solid(x, z, H[k], 1.2, 1.2, 'wall'); }
+    const [hx, hz] = st.posAt(k + 4, -1, half + 6), hy = gy(hx, hz) - 0.2; box(hx, hy, hz, H[k], 3.2, 2.8, 4, IW.white); box(hx, hy + 1.3, hz, H[k], 3.3, 0.9, 4.1, IW.win); box(hx, hy + 2.8, hz, H[k], 3.8, 0.3, 4.6, '#5d6266'); solid(hx, hz, H[k], 3.2, 4, 'house');
+    const [px, pz] = st.posAt(k, -1, half + 1.6); c.getB(px, pz).add(P.box, mkMat(px, gy(px, pz) + 1.2, pz, H[k], 0.18, 6.5, 0.18, 0, 0.15), col(IW.red)); }
+};

@@ -182,8 +182,10 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       Y[k] += add;
     }
   }
+  // a drawn map can shape its own road by distance along the path (P.at): decks, kickers and gaps
+  const atGaps = P.path && P.at ? pathShapes(P.at, Y, N) : [];
   // over a canyon the road line runs straight from lip to deck (the camera and progress use it; there is no road there)
-  const gaps = feats.filter(f => f.type === 'canyon').map(f => ({ a: f.i0, b: f.i0 + f.gap }));
+  const gaps = feats.filter(f => f.type === 'canyon').map(f => ({ a: f.i0, b: f.i0 + f.gap })).concat(atGaps);
   for (const g of gaps) for (let k = g.a + 1; k < g.b; k++) Y[k] = lerp(Y[g.a], Y[g.b], (k - g.a) / (g.b - g.a));
 
   /* ---- surfaces ---- */
@@ -197,6 +199,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       prev = t; s += L;
     }
     for (let k = 0; k < 40; k++) surf[k] = surf[40];
+    // a drawn map can name its surfaces by distance: [[metres, 'gravel'], ...], each until the next
+    if (P.at && P.at.surf) for (const [s0, name] of P.at.surf) for (let k = Math.max(0, Math.round(s0 / DS)); k < N; k++) surf[k] = SURF_IDX.indexOf(name);
   }
   /* ---- villages ---- */
   const villages = [];
@@ -227,7 +231,13 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     // each river meanders across the valley; amp/freq/ph shape the bends, and it meets the road square-on
     pick(P.rivers || 0, 40, rivers, (i) => ({ i, w: R.range(7, 11), amp: R.range(7, 16), freq: R.range(0.025, 0.05), ph: R.range(0, TAU) }));
     // the road (and the ground model it sits on) dips into each ford
-    for (const g of gaps) rivers.push({ i: (g.a + g.b) >> 1, w: (g.b - g.a) * DS - 2, amp: R.range(10, 20), freq: R.range(0.02, 0.035), ph: R.range(0, TAU), canyon: true, depth: P.canyonDepth || 17 });
+    // a canyon under each gap; a drawn map's open gaps (between buildings) keep their ground, its trenches run straight
+    for (const g of gaps) {
+      if (g.open) continue;
+      const rv = { i: (g.a + g.b) >> 1, w: (g.b - g.a) * DS - 2, amp: R.range(10, 20), freq: R.range(0.02, 0.035), ph: R.range(0, TAU), canyon: true, depth: P.canyonDepth || 17 };
+      if (g.trench) Object.assign(rv, { amp: 0, depth: g.trench, dry: true });
+      rivers.push(rv);
+    }
     for (const rv of rivers) if (!rv.canyon) for (let q = -16; q <= 16; q++) { const k = rv.i + q; if (k >= 0 && k < N) { const dd = 0.85 * (0.5 + 0.5 * Math.cos(Math.PI * q / 16)); Y[k] -= dd; yb[k] -= dd; } }
     for (const rv of rivers) rv.y = rv.canyon ? Y[rv.i] - rv.depth : Y[rv.i] + 0.34; // water surface: about a wheel's depth over the road
     pick(P.logs || 0, 18, logs, (i) => ({ i, r: R.range(0.22, 0.32), skew: R.range(-0.25, 0.25) }));
@@ -270,6 +280,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (f.type === 'canyon') { notes.push({ kind: 'jump', canyon: true, s: (f.i0 - 18) * DS, len: 14, i0: f.i0, mods: [] }); continue; }
     notes.push({ kind: f.type, s: (f.i0 - (f.type === 'jump' ? (f.js > 1 ? 18 : 9) : 6)) * DS, len: 14, i0: f.i0, mods: [] });
   }
+  for (const g of atGaps) notes.push({ kind: 'jump', s: (g.a - 14) * DS, len: 14, i0: g.a, mods: [] });
   const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);
@@ -326,6 +337,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
     half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop, tunnel, crossing,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
+    sea: null,
   };
   st.nearestIdx = (px, pz, rings = 2) => {
     const cx = Math.floor(px / RC), cz = Math.floor(pz / RC);
@@ -378,6 +390,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     const Lx = Math.cos(hh), Lz = -Math.sin(hh);
     return [lerp(X[i0], X[i1], t) + Lx * side * d, lerp(Z[i0], Z[i1], t) + Lz * side * d];
   };
+  st.pads = P.path && P.at ? pathPads(P.at, st) : [];
   return st;
 }
 
@@ -431,4 +444,40 @@ function pathCenterline(P, X, Z, H, K) {
   }
   for (let i = 0; i < N; i++) { const a = Math.min(N - 1, i + 1), b = Math.max(0, i - 1); K.push(wrapA(H[a] - H[b]) / ((a - b) * DS || DS)); }
   P.pathY = ys;
+}
+
+/* A drawn map's own road shapes, by distance along the path in metres (P.at):
+   lift [{ s0, s1, h, rin, rout }]  the road raised h metres on a deck (a roof, a bridge) while the ground stays where
+                                    it is; it rises over rin metres and comes down over rout (cosine ramps; 0 = a sheer edge)
+   kick [{ s, h, L }]               a kicker whose lip is at s: h metres high, built up over its last L metres
+   gap  [{ s, len, trench }]        no road from s for len metres. With trench, a dry cut that deep runs under it (falling
+                                    in is a crash); without, the ground below stays where it is (the alley between two roofs)
+   Returns the gaps as index ranges for st.gaps. */
+function pathShapes(at, Y, N) {
+  const ramp = (u, L) => L > 0 ? 0.5 - 0.5 * Math.cos(Math.PI * clamp(u / L, 0, 1)) : (u >= 0 ? 1 : 0);
+  for (const l of at.lift || []) for (let k = 0; k < N; k++) {
+    const s = k * DS; if (s < l.s0 || s > l.s1) continue;
+    Y[k] += l.h * Math.min(ramp(s - l.s0, l.rin || 0), ramp(l.s1 - s, l.rout || 0));
+  }
+  for (const q of at.kick || []) for (let k = 0; k < N; k++) {
+    const u = k * DS - q.s; if (u > -q.L && u <= 0) Y[k] += q.h * Math.pow((u + q.L) / q.L, 1.5);
+  }
+  return (at.gap || []).map(g => ({ a: Math.round(g.s / DS), b: Math.round((g.s + g.len) / DS), open: !g.trench, trench: g.trench || 0 }));
+}
+/* Flat tops you can drive on beside the road (the stage's heightAt takes the highest of the road and any top under you):
+   pads [{ s0, s1, w }]            a roof: w metres either side of the road from s0 to s1, level with the road's middle
+   quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
+                                   wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
+function pathPads(at, st) {
+  const pads = [], { X, Z, H, Y, N, half } = st;
+  const pad = (i, lat, hx, hz, y, kind) => { const [x, z] = st.posAt(i, 1, lat), h = H[Math.round(clamp(i, 0, N - 1))]; pads.push({ x, z, h, c: Math.cos(h), s: Math.sin(h), hx, hz, y, kind, i }); };
+  for (const r of at.pads || []) { const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof'); }
+  if (at.quay) {
+    const q = at.quay, a = Math.round(q.s0 / DS), b = Math.min(N - 1, Math.round(q.s1 / DS));
+    for (let k = a; k <= b; k++) pad(k, q.side * (half + q.apron / 2), q.apron / 2, DS * 0.62, Y[k] - 0.02, 'quay');
+    st.sea = { a, b, side: q.side, apron: q.apron, y: q.y };
+  }
+  st.padHash = new Hash2(8);
+  for (const p of pads) st.padHash.insert(p.x, p.z, Math.hypot(p.hx, p.hz), p);
+  return pads;
 }

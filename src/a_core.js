@@ -144,6 +144,26 @@ const BIOMES = {
     off: { name: 'off', mu: 0.72, B: 6.0, C: 1.34, roll: 160, loose: 1 },
     palette: ['#8fa266', '#c8382c', '#6d6b68', '#d9e0e4'],
   },
+  // works, yards and docks: concrete, cinders and rust, a few birches gone wild between the sheds
+  industrial: {
+    key: 'industrial', name: 'Industrial', desc: 'Works, rail yards and docks',
+    ground: ['#a8a294', '#b1a993', '#9d998d', '#aaa18a', '#a39f96'],
+    slope: '#8b8475', shoulder: '#b7b0a0',
+    surf: { tarmac: '#5f5e5c', gravel: '#9e968a', mud: '#7a6a58', snow: '#e0e3e3' },
+    tree: ['#8b9a63', '#9aa56e', '#7f8f5c'], cypress: ['#5e6b4f'], trunk: '#d8d2c4',
+    bush: ['#8f9762', '#9a9d6a'],
+    rock: ['#a49f94', '#96918a'], wall: ['#c9c2b2', '#bdb5a3'],
+    house: ['#c9c0ac', '#b9ae98', '#d3cbb9', '#a99c86'], roof: ['#6e7275', '#7a7d7c', '#8c5a44'], door: '#3f4a52',
+    fence: '#6f6d68', hay: '#c9a86a', cone: '#e07a3c', tuft: '#a3a274', snowcap: '#ffffff',
+    spect: ['#e07a3c', '#2f5f8a', '#e8e4da', '#e3b23c', '#3d6b52', '#2a2824', '#c8382c'],
+    car: { body: '#e3b23c', stripe: '#2a2824' },
+    dust: '#b4ab98', precip: 'rain', treeKind: 'decid',
+    sky: { day: '#dcdcd6', golden: '#f0c69a', night: '#131821' },
+    zones: [['field', 2], ['scrub', 1]], village: 0,
+    surfaces: [['tarmac', 2], ['gravel', 1]], relief: 3,
+    off: { name: 'off', mu: 0.74, B: 6.0, C: 1.34, roll: 150, loose: 1 },
+    palette: ['#a8a294', '#e3b23c', '#5f5e5c', '#8c5a44'],
+  },
 };
 
 /* ---------- geometry prototypes & batching ---------- */
