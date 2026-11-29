@@ -64,6 +64,7 @@ const TUNE_DEFS = [
   { id: 'muGravel', tab: 'car', group: 'Tyres', label: 'Gravel grip', unit: 'μ', min: 0.4, max: 2, step: 0.01, def: 1.04, dp: 2, apply: v => { SURF.gravel.mu = v; } },
   { id: 'muSnow', tab: 'car', group: 'Tyres', label: 'Snow grip', unit: 'μ', min: 0.3, max: 1.6, step: 0.01, def: 0.76, dp: 2, apply: v => { SURF.snow.mu = v; } },
   { id: 'muMud', tab: 'car', group: 'Tyres', label: 'Mud grip', unit: 'μ', min: 0.3, max: 1.6, step: 0.01, def: 0.84, dp: 2, apply: v => { SURF.mud.mu = v; } },
+  { id: 'muIce', tab: 'car', group: 'Tyres', label: 'Ice grip', unit: 'μ', min: 0.15, max: 1.2, step: 0.01, def: 0.45, dp: 2, apply: v => { SURF.ice.mu = v; } },
   { id: 'offMul', tab: 'car', group: 'Tyres', label: 'Off-road grip', unit: '×', min: 0.3, max: 2, step: 0.01, def: 1, dp: 2 },
   { id: 'wetMul', tab: 'car', group: 'Tyres', label: 'Rain / snow grip loss', unit: '×', min: 0, max: 2, step: 0.01, def: 1, dp: 2, note: '0 = weather has no effect' },
   { id: 'tyreB', tab: 'car', group: 'Tyres', label: 'Tyre stiffness', unit: '×', min: 0.4, max: 2, step: 0.01, def: 1, dp: 2, note: 'how quickly grip builds with slip' },

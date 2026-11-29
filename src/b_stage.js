@@ -61,7 +61,14 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   const commit = (pts) => { for (const p of pts) push(p[0], p[1], p[2], p[3]); const l = pts[pts.length - 1]; x = l[0]; z = l[1]; h = l[2]; };
 
-  if (P.path) { pathCenterline(P, X, Z, H, K); } else {
+  if (P.path && P.path2) {
+    // a drawn map in two pieces joined by a helicopter flight (P.at.flight): the second piece's samples follow straight on
+    // from the first's last one, so the one step between them (flyIdx) spans the whole flight and has no road
+    const ro = P.runout; P.runout = DS; pathCenterline(P, X, Z, H, K); P.runout = ro;
+    const y1 = P.pathY, P2 = { path: P.path2, runout: P.runout }, X2 = [], Z2 = [], H2 = [], K2 = [];
+    pathCenterline(P2, X2, Z2, H2, K2);
+    P.flyIdx = X.length - 1; X.push(...X2); Z.push(...Z2); H.push(...H2); K.push(...K2); P.pathY = y1.concat(P2.pathY);
+  } else if (P.path) { pathCenterline(P, X, Z, H, K); } else {
   commit(sim([[84, 0, 0]]));
   const TARGET = R.range((P.len || [2100])[0], (P.len || [0, 2600])[1]);
   let len = 84, lastCorner = true, guard = 0, didLong = !P.longStraight;
@@ -126,7 +133,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     }
     return o;
   };
-  yb = P.path ? smoothArr(yb, 5) : smoothArr(smoothArr(yb, 22), 22);
+  const fly = P.path && P.path2 ? P.flyIdx : -1;
+  if (fly >= 0) { const a = smoothArr(yb.slice(0, fly + 1), 5), b = smoothArr(yb.slice(fly + 1), 5); yb = new Float32Array(N); yb.set(a); yb.set(b, fly + 1); } // each piece on its own
+  else yb = P.path ? smoothArr(yb, 5) : smoothArr(smoothArr(yb, 22), 22);
   // mountain stages climb steadily along the road
   if (P.cliff) { const climb = P.climb != null ? P.climb : 0.05; for (let i = 0; i < N; i++) yb[i] += climb * i * DS; }
   const Y = new Float32Array(yb);
@@ -186,6 +195,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   const atGaps = P.path && P.at ? pathShapes(P.at, Y, N) : [];
   // over a canyon the road line runs straight from lip to deck (the camera and progress use it; there is no road there)
   const gaps = feats.filter(f => f.type === 'canyon').map(f => ({ a: f.i0, b: f.i0 + f.gap })).concat(atGaps);
+  if (fly >= 0) gaps.push({ a: fly, b: fly + 1, fly: true }); // the flight: no road, and project never lands on it
   for (const g of gaps) for (let k = g.a + 1; k < g.b; k++) Y[k] = lerp(Y[g.a], Y[g.b], (k - g.a) / (g.b - g.a));
   // a drawn map whose road passes over and under itself (P.at.layers): which samples are decks over another stretch
   const over = P.path && P.at && P.at.layers ? pathLayers(P, X, Z, Y, yb, N) : null;
@@ -337,10 +347,24 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
   const st = {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
-    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop, tunnel, crossing,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop, tunnel, crossing, flyIdx: fly,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
     sea: null,
   };
+  // a drawn map's road can widen (gen.at.wide: [{ s0, s1, half }]: that half-width at s0, easing to the normal one by
+  // s1, either way along the road) and run through a halfpipe (gen.at.pipe: [{ s0, s1, r, h, rin, rout }]: beyond the road's edge the surface
+  // rises h metres over r metres, a parabola, easing in over rin and out over rout metres). Walls are road too.
+  if (P.at && (P.at.wide || P.at.pipe)) {
+    const hw = new Float32Array(N).fill(st.half), pr = new Float32Array(N), ph = new Float32Array(N);
+    for (const w of P.at.wide || []) for (let k = 0; k < N; k++) { const s = k * DS; if (s >= Math.min(w.s0, w.s1) && s <= Math.max(w.s0, w.s1)) hw[k] = Math.max(hw[k], lerp(w.half, st.half, smoothstep(w.s0, w.s1, s))); }
+    for (const q of P.at.pipe || []) for (let k = 0; k < N; k++) {
+      const s = k * DS; if (s < q.s0 || s > q.s1) continue;
+      pr[k] = q.r; ph[k] = q.h * Math.min(smoothstep(q.s0, q.s0 + (q.rin || 20), s), smoothstep(q.s1, q.s1 - (q.rout || 20), s));
+    }
+    st.halfW = hw; st.pipeR = pr; st.pipeH = ph;
+    st.edge = (i) => hw[i] + pr[i]; // the drivable half-width: the road and a halfpipe's walls
+    st.wallY = (i, a) => { const r = pr[i]; if (!r || a <= hw[i]) return 0; const u = Math.min(1, (a - hw[i]) / r); return ph[i] * u * u; };
+  }
   st.nearestIdx = (px, pz, rings = 2) => {
     const cx = Math.floor(px / RC), cz = Math.floor(pz / RC);
     let best = 1e18, bi = -1;
@@ -359,11 +383,13 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (i < 0) return 99;
     return Math.hypot(X[i] - px, Z[i] - pz);
   };
+  if (st.edge) st.roadDist = (px, pz) => { const i = st.nearestIdx(px, pz, 2); return i < 0 ? 99 : Math.hypot(X[i] - px, Z[i] - pz) - (st.edge(i) - st.half); }; // scenery keeps off a wide road and a halfpipe
   st.project = (px, pz, hint, out) => {
     let best = 1e18, bi = -1, bt = 0;
     const scan = (a, b) => {
       a = Math.max(0, a); b = Math.min(N - 2, b);
       for (let i = a; i <= b; i++) {
+        if (i === fly) continue; // the flight's step is no road
         const ax = X[i], az = Z[i], dx = X[i + 1] - ax, dz = Z[i + 1] - az;
         let t = ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz);
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -390,6 +416,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   st.posAt = (i, side, d) => {
     i = clamp(i, 0, N - 1.001);
+    if (fly >= 0 && Math.floor(i) === fly) i = i - fly < 0.5 ? fly : fly + 1; // never part way along the flight's step
     const i0 = Math.floor(i), t = i - i0, i1 = Math.min(N - 1, i0 + 1);
     const hh = H[i0] + wrapA(H[i1] - H[i0]) * t;
     const Lx = Math.cos(hh), Lz = -Math.sin(hh);

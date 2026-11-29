@@ -156,7 +156,7 @@ class Car {
 
     const p = st.project(this.x, this.z, this.hint, this._pj || (this._pj = {}));
     if (p) { this.hint = p.i; this.lat = p.lat; this.prog = p; }
-    let onRoad = !!p && Math.abs(p.lat) <= st.half + 0.25, si = onRoad ? st.surf[p.i] : 0;
+    let onRoad = !!p && Math.abs(p.lat) <= (st.edge ? st.edge(p.i) : st.half) + 0.25, si = onRoad ? st.surf[p.i] : 0;
     if (!onRoad && st.sideRoadAt) { const q = st.sideRoadAt(this.x, this.z); if (q && !q.gap) { onRoad = true; si = q.surf; } } // a drawn map's shortcut is road too
     this.onRoad = onRoad;
     let sf = onRoad ? SURF[SURF_IDX[si]] : st.biome.off;
