@@ -111,7 +111,7 @@ const MP = {
   // a new race: a fresh id in my presence; the others start when they see it
   start() {
     if (!this.r) return;
-    this.begin({ id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId }, true);
+    this.begin({ id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref() }, true);
   },
   begin(race, mine) {
     this.race = race; this.myFin = null;
@@ -120,7 +120,7 @@ const MP = {
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     newStage(); renderTitle(); startCountdown();
     this.send(true);
-    if (!mine) showMsg('Race started by ' + this.nickOf(race.by), 2);
+    if (!mine) showMsg('Race started by ' + this.nickOf(race.by) + (race.col ? ' · collisions on' : ' · no collisions'), 2.2);
   },
   onPeers(ch) {
     for (const p of ch.peers) {
@@ -128,7 +128,7 @@ const MP = {
       const ps = p.presence || {}, race = ps.race;
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
-      if (race && typeof race.id === 'number' && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) this.begin({ id: race.id, stage: race.stage, by: p.peer });
+      if (race && typeof race.id === 'number' && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) this.begin({ id: race.id, stage: race.stage, col: !!race.col, by: p.peer });
       this.seen.set(p.peer, race ? race.id : null);
     }
     for (const p of ch.left) { this.seen.delete(p.peer); this.dropRemote(p.peer); }
@@ -144,7 +144,7 @@ const MP = {
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
-    const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
+    const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
     if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); }
     else P.pose = null;
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
@@ -187,6 +187,7 @@ const MP = {
       const on = _mpv.z < 1 && Math.abs(_mpv.x) < 1.1 && Math.abs(_mpv.y) < 1.1;
       R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + fmtTime(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; }
     }
+    if (mine && mine.col) this.collide(peers);
     // standings in the HUD and on the results card
     if (mine && G.st && G.st.def && G.st.def.id === mine.stage) {
       const rows = this.standings(peers);
@@ -194,6 +195,41 @@ const MP = {
       if (['countdown', 'run', 'finish', 'crash'].includes(G.state) && rows.length > 1) setText('hudPos', `P${me + 1} / ${rows.length}`);
       this.renderBoard(rows);
     } else this.renderBoard(null);
+  },
+  // my preference for races I start (the race itself carries the setting everyone uses)
+  colPref() { return store.get('qg:mpCol', true) !== false; },
+  /* Collisions with other players: my car bounces off where each other car is now, extrapolated from its last update
+     by its speed and heading (updates are ~70 ms old). Only my own car moves here: every player's game resolves its
+     own half of the hit, so both feel it. Same maths as the AI rivals (g2_rivals carsCollide). */
+  collide(peers) {
+    const A = G.car; if (G.state !== 'run' || A.tumble || !G.st) return;
+    const now = Date.now(), sa = Math.sin(A.yaw), ca = Math.cos(A.yaw), M = CARP.m * TUNE.v.massMul, I = CARP.I * TUNE.v.massMul;
+    let worst = 0;
+    for (const p of peers) {
+      if (p.sameTab) continue;
+      const ps = p.presence || {}; if (!(ps.race && ps.race.id === this.race.id && Array.isArray(ps.pose) && ps.s === 'run')) continue;
+      const [x, y, z, yaw] = ps.pose.map(Number), v = +ps.v || 0; if (![x, y, z, yaw].every(isFinite)) continue;
+      const age = Math.min(0.15, Math.max(0, (now - (p.updatedAt || now)) / 1000));
+      const bvx = Math.sin(yaw) * v, bvz = Math.cos(yaw) * v, bx0 = x + bvx * age, bz0 = z + bvz * age;
+      if ((A.x - bx0) ** 2 + (A.z - bz0) ** 2 > 25 || Math.abs(A.y - y) > 1.5) continue;
+      const sb = Math.sin(yaw), cb = Math.cos(yaw);
+      for (const oa of CC_OFF) for (const ob of CC_OFF) {
+        const ax = A.x + sa * oa, az = A.z + ca * oa, bx = bx0 + sb * ob, bz = bz0 + cb * ob;
+        let dx = ax - bx, dz = az - bz, d = Math.hypot(dx, dz); const pen = 2 * CC_R - d; if (pen <= 0) continue;
+        if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
+        const nx = dx / d, nz = dz / d;
+        A.x += nx * pen * 0.5; A.z += nz * pen * 0.5; // my half of the separation
+        const px = (ax + bx) / 2, pz = (az + bz) / 2, rxa = px - A.x, rza = pz - A.z;
+        const vax = A.vx + A.w * rza, vaz = A.vz - A.w * rxa, vn = (vax - bvx) * nx + (vaz - bvz) * nz;
+        if (vn >= 0) continue;
+        const ka = rza * nx - rxa * nz, j = -(1 + CC_E) * vn / (2 / M + ka * ka / I);
+        A.vx += j * nx / M; A.vz += j * nz / M; A.w += j * ka / I;
+        const tx = -nz, tz = nx, vt = (vax - bvx) * tx + (vaz - bvz) * tz, f = vt * 0.04; A.vx -= tx * f; A.vz -= tz * f;
+        worst = Math.max(worst, -vn);
+      }
+    }
+    // contact with another player bumps and shakes but never crashes you: nobody can knock a friend out of a race
+    if (worst > 0.8) { AU.bump(worst); G.shake = Math.max(G.shake, Math.min(worst, 14) * 0.04); }
   },
   standings(peers) {
     const mine = this.race, rows = [];
@@ -235,7 +271,7 @@ const MP = {
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
     box.innerHTML = `<div class="kicker">Race online <span class="hint">experimental</span></div>
 <div class="mprow"><span class="hint">Name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpJoin"></button></div>
-<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mprow"><button class="linkbtn" id="mpStart">Start race for everyone</button></div><div class="mpnote" id="mpNote"></div>`;
+<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mprow"><button class="linkbtn" id="mpStart">Start race for everyone</button><button class="linkbtn" id="mpCol" title="Whether cars in the race bump into each other. The player who starts the race decides."></button></div><div class="mpnote" id="mpNote"></div>`;
     const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(box, anchor);
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
@@ -244,6 +280,7 @@ const MP = {
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
+    $('mpCol').onclick = () => { store.set('qg:mpCol', !this.colPref()); this.renderUI(); };
     $('mpFix').onclick = () => this.fixPermission();
   },
   note(t) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, 5000); },
@@ -258,7 +295,8 @@ const MP = {
       return;
     }
     $('mpJoin').textContent = this.r ? 'Leave' : this.status === 'joining' ? 'Joining…' : 'Join';
-    $('mpStart').hidden = !this.r; $('mpCode').disabled = !!this.r;
+    $('mpStart').hidden = !this.r; $('mpCol').hidden = !this.r; $('mpCode').disabled = !!this.r;
+    $('mpCol').textContent = 'Collisions: ' + (this.colPref() ? 'on' : 'off');
     const pe = $('mpPeers'); pe.textContent = '';
     if (!this.r) { pe.textContent = 'Share a room name with friends who can open this page, join it, then one of you starts the race.'; return; }
     const others = this.r.peers().filter(p => !p.sameTab);

@@ -2,7 +2,9 @@
 
 A stylised low-poly, top-down rally game in a single HTML file, built with three.js r128.
 
-**Live page:** https://claude.ai/artifact/GczuXQxx66s46p7BPUM9dn
+**Live website:** https://rally.fstudents.workers.dev (Cloudflare Worker `rally` on Hanno's account; deploy with `cd server && npm run deploy` after a merge to `main`).
+
+**Live page (Claude artifact, older home):** https://claude.ai/artifact/GczuXQxx66s46p7BPUM9dn
 
 - Publish updates to that URL with the Artifact tool, passing it as `url`, so the link stays the same. A new conversation must `read` it first.
 - The page is the built file `quiet-gravel.html`.
@@ -51,7 +53,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
 | `g6_carsel` | The garage (C on the title): turntable render, car list, stat bars from `measureCar` with a Cuneo tick |
-| `g7_multi.js` | **Experimental online races** over the artifact's `room` capability (no server): lobby by room name, race start, other players drawn as cars without collisions, live standings. Self-contained; see its header for how to remove it |
+| `g7_multi.js` | **Online races**: on the website over the server's rooms, in the artifact over its `room` capability. Lobby by room name, race start, live standings. Player collisions are per race (the starter's "Collisions" switch): each game moves only its own car, using the other car's extrapolated position; contact bumps but never crashes. Self-contained; see its header for how to remove it |
 | `g8_board.js` | **Leaderboards** on the hosted website (best time per driver and car per stage). Self-contained; hooks in by wrapping `showResults`, `lapDone`, `renderTitle` |
 | `g_game` | Game loop, states, input, menus, results, local storage |
 
