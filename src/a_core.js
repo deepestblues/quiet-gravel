@@ -185,6 +185,26 @@ const BIOMES = {
     off: { name: 'off', mu: 0.7, B: 5.9, C: 1.32, roll: 175, loose: 1 },
     palette: ['#8f9a5c', '#4f6a52', '#d8cfb2', '#f2c48e'],
   },
+  // spring in the Japanese mountains: fresh green slopes, cherry blossom, dark cedar, rice terraces, grey tiled roofs
+  sakura: {
+    key: 'sakura', name: 'Sakura', desc: 'Cherry blossom and mountain shrines',
+    ground: ['#93ad62', '#9fb86a', '#88a35a', '#a8bd74', '#8a9e5c'],
+    slope: '#7d8c55', shoulder: '#c9c0a2',
+    surf: { tarmac: '#66666a', gravel: '#c9bea2', mud: '#8a7458', snow: '#e8eaea', ice: '#dfe9ee' },
+    tree: ['#f4b6c8', '#f7c8d6', '#efa9bf', '#fbd9e3'], cypress: ['#3f5a45', '#4a6650'], trunk: '#5a4438',
+    bush: ['#6f9450', '#7fa45a', '#e88aa8', '#6a8a4a'],
+    rock: ['#a9a79e', '#9c9a91', '#b8b6ad'], wall: ['#c2bfb5', '#b5b2a8'],
+    house: ['#efe9dc', '#e6dfcf', '#8a6a4e', '#f4efe4'], roof: ['#737c88', '#68717d', '#7f8792', '#8a6f5e'], door: '#6a4a36',
+    fence: '#7a5a42', hay: '#cdb47a', cone: '#e07a3c', tuft: '#a4b470', snowcap: '#ffffff',
+    spect: ['#d8382c', '#2f4a6f', '#f6f2e8', '#e3b23c', '#3d6b52', '#d65a7a', '#2a2824'],
+    car: { body: '#d8382c', stripe: '#f6f2e8' },
+    dust: '#cfc4a6', precip: 'rain', treeKind: 'sakura',
+    sky: { day: '#e8e6ea', golden: '#f4c8a8', night: '#121624' },
+    zones: [['forest', 3], ['field', 2], ['orchard', 1.5]], village: 1.0,
+    surfaces: [['tarmac', 3], ['gravel', 1]], relief: 14,
+    off: { name: 'off', mu: 0.72, B: 5.9, C: 1.33, roll: 165, loose: 1 },
+    palette: ['#f4b6c8', '#93ad62', '#4a4e54', '#d8382c'],
+  },
   // the Keys: coral sand, palms and sea grape, pastel houses on stilts, turquoise shallows all round
   keys: {
     key: 'keys', name: 'Keys', desc: 'Coral islands and turquoise sea',
