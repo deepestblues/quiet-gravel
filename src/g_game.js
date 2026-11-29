@@ -18,6 +18,21 @@ const REC_F = 12, REC_N = 60 * 7;
 function newRec() { return { buf: new Float32Array(REC_N * REC_F), head: 0, count: 0 }; }
 function randomSeed() { return 10000 + Math.floor(Math.random() * 89999); }
 
+/* ---------- the studio ident (#intro in shell.html): its animation runs in CSS from the moment the page is parsed;
+   this ends it on time (or after a short hold with reduced motion) and lets any key, click or tap skip it. A key that
+   skips it does nothing else (Enter would otherwise start a stage). ---------- */
+(() => {
+  const el = document.getElementById('intro'); if (!el) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let done = false;
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) { const k = el.querySelector('.ic-skip'); if (k) k.textContent = 'Tap to skip'; }
+  const skip = (e) => { e.preventDefault(); e.stopImmediatePropagation(); end(); };
+  const end = () => { if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', skip, true); setTimeout(() => el.remove(), 800); };
+  window.addEventListener('keydown', skip, true);
+  el.addEventListener('pointerdown', end);
+  setTimeout(end, Math.max(500, (reduce ? 1400 : 4800) - performance.now()));
+})();
+
 /* ---------- preferences & best times (per viewer, optional) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
