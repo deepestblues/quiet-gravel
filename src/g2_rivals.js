@@ -31,7 +31,7 @@ function rivalsBuild() {
   rivalsClear();
   if (G.opts.race !== 'rivals' || !G.st || G.st.loop) return; // rivals race point to point only
   const mine = CARS[G.carKey].colors.body.toLowerCase(), models = RIVAL_MODELS;
-  const looks = RIVAL_LOOKS.filter(l => l.body.toLowerCase() !== mine).slice(0, 5);
+  const looks = RIVAL_LOOKS.filter(l => l.body.toLowerCase() !== mine).slice(0, heliStartOf(G.st) ? 4 : 5); // a helicopter start has five places
   looks.forEach((L, k) => {
     const cm = buildCarFor(models[k % models.length], { body: L.body, stripe: L.stripe });
     GFX.scene.add(cm.root);
@@ -53,7 +53,8 @@ function rivalsReset() {
   RIV.list.forEach((r, k) => {
     const s = gridSlot(k), idx = clamp(s.idx, 2, st.N - 3), [x, z] = st.posAt(idx, s.side, GRID_LAT), c = r.car;
     c.reset(x, st.heightAt(x, z, idx), z, st.H[idx]); c.hint = idx; c.lastGy = c.y;
-    Object.assign(r, { side: s.side, prog: idx, finished: false, time: null, stuck: 0, avoid: 0, prev: { x: c.x, y: c.y, z: c.z, yaw: c.yaw } });
+    if (heliStartOf(st)) heliHang(c, st, HELI_ORDER[k + 1]);
+    Object.assign(r, { fly: null, flown: false, side: s.side, prog: heliStartOf(st) ? c.hint : idx, finished: false, time: null, stuck: 0, avoid: 0, prev: { x: c.x, y: c.y, z: c.z, yaw: c.yaw } });
     r.cm.root.visible = true;
   });
 }
@@ -73,6 +74,8 @@ function rivalsStep() {
   const st = G.st, cars = allCars();
   for (const r of RIV.list) {
     const c = r.car; r.prev.x = c.x; r.prev.y = c.y; r.prev.z = c.z; r.prev.yaw = c.yaw;
+    if (r.fly) { if (!flightCarry(c, r.fly)) { r.prog = c.hint; r.fly = null; } continue; } // carried by helicopter (c4_alpine)
+    if (st.flyIdx >= 0 && !r.flown && (r.fly = flightCheck(c))) { r.flown = true; continue; }
     const i = c.prog ? c.prog.i : r.prog, sp = c.speed();
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = -fz, rz = fx;
     // traffic: the nearest car ahead in my path
@@ -93,7 +96,7 @@ function rivalsStep() {
     const dh = Math.abs(wrapA(Math.atan2(e[0] - b[0], e[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1])));
     let vmax = Math.max(9, (st.P.rivalTop || RIVAL_TUNE.top) - dh * RIVAL_TUNE.bend) * r.look.skill * (1 + 0.05 * Math.sin(i * 0.071 + r.ph)) * (c.surface === 'snow' ? 0.92 : 1);
     // flat out at a canyon; a stage with bends in its run-ups (P.rivalLipStraight) waits until no bend is left before the lip
-    if (st.gaps.some(g => i > g.a - 70 && i <= g.a && (!st.P.rivalLipStraight || i >= lipRun(st, g)))) vmax = Math.max(vmax, 36);
+    if (st.gaps.some(g => !g.fly && i > g.a - 70 && i <= g.a && (!st.P.rivalLipStraight || i >= lipRun(st, g)))) vmax = Math.max(vmax, 36);
     if (block && bAlong < 7 && Math.abs(bRight) < 1.8) vmax = Math.min(vmax, block.speed() + (bAlong - 3) * 0.8); // don't drive into the car in front
     const inp = r.finished ? {} : { steerAbs: clamp(Math.atan2(-rt, fw) * 2.2, -1, 1), up: sp < vmax, thrAbs: 1, down: sp > vmax + 1.5, brkAbs: 1 };
     c.step(DT, inp, st, G.W, { weather: G.opts.weather, autoBrake: r.finished }, RIVAL_EV);
