@@ -23,7 +23,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `a_core` | Constants (DT 1/120, DS 2 m per road sample), maths, biomes |
 | `a2_tune` | `TUNE_DEFS`: every adjustable number (tab, label, unit, min, max, default). Live values in `TUNE.v`, key bindings in `TUNE.binds` |
 | `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes |
-| `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits) and `LANDMARKS.eth` (Hauptgebäude with dome, Polyterrasse, Polybahn, Uni tower, Central, city blocks). ETH coordinates come from OpenStreetMap pixels via `ethXZ` |
+| `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits) and the set-piece builders (`SETPIECES`). An ETH Zentrum city map was removed at the user's request |
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
 | `d2_damage` | Crash deformation |
@@ -32,7 +32,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 | `e_render` | Renderer and tilt-shift post-processing |
 | `f_audio` | Engine and effect sounds |
 | `f2_music` | Music styles |
-| `g0_stages` | The 17 `STAGES` (seed, biome, `gen` params) and `MEDALS`. Two are drawn maps: `quiet-park` (a closed circuit, `loop: true`) and `eth-zentrum` |
+| `g0_stages` | The 16 `STAGES` (seed, biome, `gen` params) and `MEDALS`. One is a drawn map: `quiet-park` (a closed circuit, `loop: true`) |
 | `g2_rivals` | Race-mode AI rivals |
 | `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |

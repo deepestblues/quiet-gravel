@@ -159,10 +159,11 @@ function medalFor(t, m) { if (!m || t == null) return null; return t <= m[0] ? '
 
 /* ---------- set pieces at run time: the gallery's gloom and echo, the train's timetable ---------- */
 const TRAIN_V = 24; // m/s along the line
-// when the train's nose reaches the crossing: a driver at silver-medal pace gets there about 1.5 s earlier
+// when the train's nose reaches the crossing: TUNE.v.trainLead seconds after an even gold-medal pace would get there.
+// At the default (0) a driver on gold pace is through by a fraction of a second; at silver pace you wait for it.
 function trainDue() {
-  const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 30;
-  return (st.crossing.i - st.startIdx) * DS / vAvg + 1.5;
+  const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[0] : 33;
+  return (st.crossing.i - st.startIdx) * DS / vAvg + TUNE.v.trainLead;
 }
 function trainPose(t) {
   const T = G.W.train; if (!T) return null;
