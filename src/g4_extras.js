@@ -371,12 +371,12 @@ const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();
 // when a silver-pace driver reaches s metres along the stage: set pieces time their movers against it
 function paceTime(s) { const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 25; return (s / DS - st.startIdx) * DS / vAvg; }
 // moving obstacles a set piece adds (W.movers): { mesh, pose(t) -> { x, y, z, ry } or null (away), box: { hx, hy, hz }
-// half sizes around the pose (y is the box's bottom), msg }. Posed by the run clock, replays too; touching one is a
+// half sizes around the pose (y is the box's bottom), msg, step(q, t) optional extra posing (a crane's cables) }. Posed by the run clock, replays too; touching one is a
 // crash (worksCheck)
 function moversStep() {
   const W = G.W; if (!W || !W.movers) return;
   const t = worksTime();
-  for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; } }
+  for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; if (m.step) m.step(q, t); } }
 }
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car
