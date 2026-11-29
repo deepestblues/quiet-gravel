@@ -4,7 +4,7 @@
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
     const c = this.ctx = offline || new AC();
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
@@ -34,6 +34,7 @@ const AU = {
     const dlp = c.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200; this.delay.connect(dlp); dlp.connect(this.verb); dlp.connect(this.mus);
     this.buildEngine(); this.buildLoops();
     this.ready = true;
+    if (!offline) this.unlock();
     this.musicT = c.currentTime + 0.3; this.ambT = c.currentTime + 0.3; this.chord = 0;
     MUSIC.start(this, this.styleIdx || 0, this.styleSeed || 1);
     this.loadVoice();
@@ -79,6 +80,23 @@ const AU = {
     this.click(t); this.voiceBusy = t + 0.06;
     this.duck.gain.setTargetAtTime(0.4, t0 - 0.05, 0.04); this.duck.gain.setTargetAtTime(1, t + 0.05, 0.35);
     return true;
+  },
+  /* Phones (iOS above all) only start sound from inside a tap, mute web audio with the silent switch, and leave the
+     context 'interrupted' after a call or an app switch. Called on every tap: resume whatever state it is in, play
+     one silent sample (the unlock), and ask for media playback so the silent switch doesn't mute the game. */
+  unlock() {
+    const c = this.ctx; if (!c || !c.resume) return;
+    if (c.state !== 'running') c.resume().catch(() => { });
+    if (this.unlocked) return; this.unlocked = true;
+    try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+    // older iOS has no audioSession: a silent looping <audio> element moves the page onto the media channel instead
+    if (!navigator.audioSession && /iP(hone|ad|od)/.test(navigator.userAgent + (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform) ? 'iPad' : ''))) {
+      const n = 4000, buf = new Uint8Array(44 + n), dv = new DataView(buf.buffer), w = (o, t) => { for (let k = 0; k < t.length; k++) buf[o + k] = t.charCodeAt(k); };
+      w(0, 'RIFF'); dv.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); w(36, 'data'); dv.setUint32(40, n, true); buf.fill(128, 44);
+      const a = document.createElement('audio'); a.src = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })); a.loop = true; a.setAttribute('playsinline', ''); a.play().catch(() => { }); this.silentEl = a;
+    }
   },
   noise(loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = loop; return s; },
   buildEngine() {
