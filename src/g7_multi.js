@@ -158,6 +158,8 @@ const MP = {
     // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
     if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp) }; }
     P.crash = this.race && (G.state === 'crash' || G.state === 'replay') ? this.crashInfo : null;
+    // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
+    const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
     P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     if (!racing && !force) {
@@ -184,7 +186,7 @@ const MP = {
       if (p.sameTab) continue;
       const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title';
       let R = this.remote.get(p.peer);
-      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; } continue; }
+      if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.crane) R.crane.g.visible = false; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
       if (!R || R.car !== car) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
@@ -207,6 +209,13 @@ const MP = {
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
       } else if (!cr && R.crashN != null) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
+      // their crane: same spot, hook on the car as I draw it; the lift time runs on from their last update
+      const lf = Array.isArray(ps.lift) && ps.lift.length === 6 && ps.lift.every(n => isFinite(+n)) ? ps.lift.map(Number) : null;
+      if (lf) {
+        if (!R.crane) R.crane = CRANE.build();
+        CRANE.place(R.crane, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] });
+        CRANE.draw(R.crane, Math.min(CRANE_T, lf[5] + (Date.now() - p.updatedAt) / 1000), lf[4], o.position);
+      } else if (R.crane && R.crane.g.visible) R.crane.g.visible = false;
       const colr = this.colorOf(p.peer);
       // a name tag over the car
       _mpv.set(o.position.x, o.position.y + 2.6, o.position.z).project(GFX.cam);
@@ -383,6 +392,7 @@ const MP = {
   },
   dropRemote(peer) {
     const R = this.remote.get(peer); if (!R) return;
+    if (R.crane) CRANE.drop(R.crane);
     DAMAGE.restore(R.cm); // puts flying parts back on the car so they are removed with it
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
     R.tag.remove(); this.remote.delete(peer);
@@ -394,7 +404,7 @@ const MP = {
     const d = R.cm.dmg, keep = d.debris.map(b => b.o).concat(d.extra);
     d.debris = []; d.extra = []; this.wrecks.push(...keep); // these now belong to the road, not the car
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry && !keep.includes(o)) o.geometry.dispose(); });
-    R.tag.remove(); this.remote.delete(peer);
+    R.tag.remove(); this.remote.delete(peer); if (R.crane) CRANE.drop(R.crane);
     const N = this.addRemote(peer, R.car); N.crashN = null; return N;
   },
   clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
