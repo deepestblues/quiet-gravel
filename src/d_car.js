@@ -156,9 +156,10 @@ class Car {
 
     const p = st.project(this.x, this.z, this.hint, this._pj || (this._pj = {}));
     if (p) { this.hint = p.i; this.lat = p.lat; this.prog = p; }
-    const onRoad = !!p && Math.abs(p.lat) <= st.half + 0.25;
+    let onRoad = !!p && Math.abs(p.lat) <= st.half + 0.25, si = onRoad ? st.surf[p.i] : 0;
+    if (!onRoad && st.sideRoadAt) { const q = st.sideRoadAt(this.x, this.z); if (q && !q.gap) { onRoad = true; si = q.surf; } } // a drawn map's shortcut is road too
     this.onRoad = onRoad;
-    let sf = onRoad ? SURF[SURF_IDX[st.surf[p.i]]] : st.biome.off;
+    let sf = onRoad ? SURF[SURF_IDX[si]] : st.biome.off;
     this.surface = onRoad ? sf.name : 'off';
     let mu = sf.mu * (CARP.grip || 1) * TV.gripMul * (sf.loose || !onRoad ? (CARP.looseGrip || 1) * TV.looseMul : 1) * (onRoad ? 1 : TV.offMul);
     if (env.weather !== 'clear') mu *= 1 - (1 - (WET_MUL[env.weather][sf.name] || 1)) * TV.wetMul;
@@ -388,6 +389,7 @@ class Car {
     for (const off of [1.35, 0, -1.35]) {
       const cx = this.x + sn * off, cz = this.z + cs * off, rc = 0.95;
       for (const c of near) {
+        if (c.y0 !== undefined && (this.y + 1.2 < c.y0 || this.y > c.y1)) continue; // a collider for another level only
         let nx, nz, pen;
         if (c.t === 'c') {
           const dx = cx - c.x, dz = cz - c.z, d = Math.hypot(dx, dz);
