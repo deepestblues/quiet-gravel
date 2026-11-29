@@ -225,13 +225,25 @@ function buildWorld(st, weather) {
   }
   // water areas (st.water: { y, polys: [[[x, z], ...], ...], bed }): inside a polygon the ground drops to a bed below
   // the surface, except along a road
+  // Also, by distance along the road (bands [{ s0, s1, d, side }]: water beyond d metres from the road, on one side or
+  // both), everywhere the road grid never reached (far), except round dry islands (dry [[x, z, r]]); under an open
+  // stretch (open [[s0, s1]], a bridge) the water runs right under the road as well.
   if (st.water) {
     const Wt = st.water, bed = Wt.y - (Wt.bed || 5);
     const inPoly = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
+    const bands = Wt.bands || [], opens = Wt.open || [], drys = Wt.dry || [];
     for (let id = 0; id < NV; id++) {
-      if (Dd[id] < half + 1.5) continue;
+      const i = Ii[id], s = i * DS, open = i >= 0 && opens.some(o => s >= o[0] && s <= o[1]);
+      if (Dd[id] < half + 1.5 && !open) continue;
       const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS;
-      if (Wt.polys.some(pl => inPoly(vx, vz, pl))) Hh[id] = bed;
+      let wet = open || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));
+      if (!wet && i >= 0) for (const b of bands) {
+        if (s < b.s0 || s > b.s1) continue;
+        const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]);
+        if ((b.side ? lat * b.side : Math.abs(lat)) > b.d) { wet = true; break; }
+      }
+      if (!wet && Wt.far && Dd[id] > PAD - 8) wet = true;
+      if (wet && !drys.some(([x, z, r]) => (vx - x) * (vx - x) + (vz - z) * (vz - z) < r * r)) Hh[id] = bed;
     }
   }
   /* ---------- chunked batches ---------- */
@@ -373,8 +385,13 @@ function buildWorld(st, weather) {
   }
   // a drawn map's water areas: a flat surface over each polygon (the ground inside was cut below it)
   if (st.water) {
-    const wm = new THREE.MeshPhongMaterial({ color: '#3d6c7d', specular: '#d8ecf2', shininess: 45, flatShading: true });
-    for (const pl of st.water.polys) {
+    const wm = new THREE.MeshPhongMaterial({ color: st.water.color || '#3d6c7d', specular: st.water.spec || '#d8ecf2', shininess: 45, flatShading: true });
+    // one sheet at the water level under the whole map (st.water.sheet): the land stands above it, the cut ground below
+    if (st.water.sheet) {
+      const sw = (maxX - minX) + 1600, sh = (maxZ - minZ) + 1600, sg = new THREE.PlaneGeometry(sw, sh, 1, 1); sg.rotateX(-Math.PI / 2);
+      const sm = new THREE.Mesh(sg, wm); sm.position.set((minX + maxX) / 2, st.water.y, (minZ + maxZ) / 2); sm.receiveShadow = true; W.group.add(sm);
+    }
+    for (const pl of st.water.polys || []) {
       const sh = new THREE.Shape(pl.map(([x, z]) => new THREE.Vector2(x, -z))), wg = new THREE.ShapeGeometry(sh); wg.rotateX(-Math.PI / 2);
       const wmesh = new THREE.Mesh(wg, wm); wmesh.position.y = st.water.y; wmesh.receiveShadow = true; W.group.add(wmesh);
     }
@@ -440,9 +457,42 @@ function buildWorld(st, weather) {
     b.add(P.cone6, mkMat(x, y + 0.5 * s, z, R.f() * TAU, 0.78 * s, 6.6 * s, 0.78 * s), c, 0.05, R.f);
     addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 0.9 * s); W.stats.trees++;
   };
+  // a coconut palm: a leaning trunk in a few segments, fronds drooping from the top
+  const addPalm = (x, z, s) => {
+    const y = gy(x, z) - 0.1, b = getB(x, z), lean = R.range(0.05, 0.32), dir = R.f() * TAU, segs = 4, segL = R.range(1.6, 2.1) * s;
+    let px = x, py = y, pz = z;
+    for (let k = 0; k < segs; k++) {
+      const a = lean * (k + 1) / segs; b.add(P.cyl5, mkMat(px, py, pz, dir, 0.19 * s * (1 - k * 0.1), segL * 1.04, 0.19 * s * (1 - k * 0.1), a), col(B.trunk), 0.05, R.f);
+      px += Math.sin(dir) * Math.sin(a) * segL; pz += Math.cos(dir) * Math.sin(a) * segL; py += Math.cos(a) * segL;
+    }
+    const fc = col(R.pick(B.tree));
+    for (let f = 0; f < 7; f++) { const fa = f / 7 * TAU + R.range(-.2, .2); b.add(P.box, mkMat(px + Math.sin(fa) * 1.2 * s, py - 0.25 * s, pz + Math.cos(fa) * 1.2 * s, fa, 0.75 * s, 0.1 * s, 2.7 * s, R.range(0.25, 0.55)), fc, 0.08, R.f); }
+    b.add(P.ico, mkMat(px, py - 0.2 * s, pz, 0, 0.42 * s, 0.38 * s, 0.42 * s), col('#7a6a3a'));
+    addCircle(x, z, 0.3 * s, 'tree'); occAdd(x, z, 1.0 * s); W.stats.trees++;
+  };
+  // a red mangrove: a tangle of arching prop roots and a dense low crown
+  const addMangrove = (x, z, s) => {
+    const y = gy(x, z) - 0.2, b = getB(x, z), c = col(R.pick(B.bush)), rc = col('#6a5a48');
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + R.f() * 0.5; b.add(P.cyl5, mkMat(x + Math.sin(a) * 0.9 * s, y, z + Math.cos(a) * 0.9 * s, a, 0.07 * s, 1.5 * s, 0.07 * s, -0.5), rc); }
+    b.add(P.cyl5, mkMat(x, y + 0.6 * s, z, 0, 0.14 * s, 1.0 * s, 0.14 * s), rc);
+    b.add(P.ico, mkMat(x, y + 1.9 * s, z, R.f() * TAU, 1.9 * s, 1.1 * s, 1.9 * s), c, 0.08, R.f);
+    b.add(P.ico, mkMat(x + R.range(-.8, .8) * s, y + 2.3 * s, z + R.range(-.8, .8) * s, R.f() * TAU, 1.2 * s, 0.8 * s, 1.2 * s), c, 0.1, R.f);
+    addCircle(x, z, 0.5 * s, 'tree'); occAdd(x, z, 1.6 * s); W.stats.trees++;
+  };
+  // a bald cypress: a flared base, a tall straight trunk, flat tiers of feathery green and grey moss hanging from them
+  const addBaldCypress = (x, z, s) => {
+    const y = gy(x, z) - 0.3, b = getB(x, z), c = col(R.pick(B.cypress)), ht = R.range(6, 9) * s;
+    b.add(P.cone7c, mkMat(x, y, z, 0, 0.55 * s, 1.2 * s, 0.55 * s), col(B.trunk));
+    b.add(P.cyl5, mkMat(x, y, z, 0, 0.2 * s, ht, 0.2 * s), col(B.trunk));
+    for (let t = 0; t < 3; t++) { const ty = y + ht * (0.55 + t * 0.17), r = (1.9 - t * 0.45) * s; b.add(P.ico, mkMat(x + R.range(-.4, .4), ty, z + R.range(-.4, .4), R.f() * TAU, r, 0.55 * s, r), c, 0.08, R.f); if (R.chance(0.6)) b.add(P.cone5, mkMat(x + r * 0.6, ty - 1.3 * s, z, R.f() * 3, 0.3 * s, 1.3 * s, 0.3 * s), col('#a7aa98'), 0.05, R.f); }
+    addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 1.4 * s); W.stats.trees++;
+  };
   const addTree = (x, z, s, kind) => {
     kind = kind || B.treeKind;
-    if (kind === 'pine') addPine(x, z, s);
+    if (kind === 'palm') addPalm(x, z, s);
+    else if (kind === 'mangrove') addMangrove(x, z, s);
+    else if (kind === 'baldcypress') addBaldCypress(x, z, s);
+    else if (kind === 'pine') addPine(x, z, s);
     else if (kind === 'olive') addOlive(x, z, s);
     else if (kind === 'cypress') addCypress(x, z, s);
     else { if (R.chance(0.18)) addPine(x, z, s * 0.95); else addDecid(x, z, s); }
@@ -538,6 +588,7 @@ function buildWorld(st, weather) {
   /* spectators */
   const addSpect = (x, z) => {
     if (!roadOK(x, z, 2.2) || !occFree(x, z, 0.6)) return false;
+    if (st.water && gy(x, z) < st.water.y + 0.15) return false; // nobody stands in the water
     const p = st.project(x, z);
     const face = p ? Math.atan2(st.X[p.i] - x, st.Z[p.i] - z) : 0;
     W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 });

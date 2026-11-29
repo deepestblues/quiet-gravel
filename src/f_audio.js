@@ -294,6 +294,14 @@ const AU = {
     const ng = c.createGain(); this.env1(ng, t + 0.28, 0.004, 0.4, 0.9); n.connect(nl); nl.connect(ng); ng.connect(g0); n.start(t + 0.28, Math.random()); n.stop(t + 1.4);
     setTimeout(() => this.thump(9 * k), 280);
   },
+  // a naval gun: a deep boom with a sharp crack on top, then a long low roll (k 0..1: how close)
+  cannon(k) {
+    if (!this.ready || k < 0.03) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k; g0.connect(this.sfx);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);
+    const og = c.createGain(); this.env1(og, t, 0.004, 0.55, 0.8); o.connect(og); og.connect(g0); o.start(t); o.stop(t + 0.9);
+    const n = this.noise(false), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.4);
+    const ng = c.createGain(); this.env1(ng, t, 0.002, 0.5, 1.5); n.connect(lp); lp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 1.7);
+  },
   // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
   carHit(k) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, s = clamp(k / 12, 0.15, 1);
