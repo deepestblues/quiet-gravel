@@ -366,13 +366,18 @@ body.touch .choice{padding:9px 0 8px}
 @media (orientation:portrait){ body.touch.playing #rotate{display:flex} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
-   tyre marks it leaves become the ring of the logo (the inline script after #intro draws it) ---------- */
+   tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
 #intro{position:fixed;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
 #intro.out{opacity:0;pointer-events:none}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
 #intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
 .ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);opacity:0}
 #intro.play .ic-skip{opacity:1;transition:opacity 1s ease 1s}
+.ic-title{position:absolute;left:0;right:0;text-align:center;font:200 clamp(40px,6.2vw,76px)/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.6em;text-indent:.6em;opacity:0;filter:blur(8px);white-space:nowrap;
+  transition:opacity .9s ease,letter-spacing 1.4s cubic-bezier(.2,.7,.2,1),text-indent 1.4s cubic-bezier(.2,.7,.2,1),filter .9s ease}
+.ic-title::after{content:"";display:block;width:0;height:1px;margin:22px auto 0;background:#e07a3c;transition:width 1s cubic-bezier(.6,0,.2,1) .5s}
+#intro.s-title .ic-title{opacity:1;letter-spacing:.02em;text-indent:.02em;filter:blur(0)}
+#intro.s-title .ic-title::after{width:min(220px,40vw)}
 .ic-gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .ic-gate span{font:300 15px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:#d8d2c4;padding:16px 0;border-top:1px solid rgba(224,122,60,.6);border-bottom:1px solid rgba(224,122,60,.6);animation:icPulse 2.4s ease-in-out infinite}
 @keyframes icPulse{0%,100%{opacity:.35}50%{opacity:1}}
@@ -382,13 +387,14 @@ body.touch .choice{padding:9px 0 8px}
 <div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
+  <div class="ic-title" id="icTitle">Quiet Gravel</div>
   <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
 <script>
 /* The studio ident, drawn here so it starts while the game is still loading. A rally car seen from above enters from
    the left in its own headlights, throws itself into two donuts round the middle of the screen (countersteering,
    smoke off the rear tyres), and blasts off to the right; the marks its four wheels left behind are the ring the
-   intro then traces over. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
+   game's name sits under. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
 (() => {
   const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
@@ -397,7 +403,8 @@ body.touch .choice{padding:9px 0 8px}
   cv.width = W * dpr; cv.height = H * dpr; cx.scale(dpr, dpr);
   const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mx = mk.getContext('2d'); mx.scale(dpr, dpr);
   const R = Math.min(W, H) * 0.2, C = { x: W / 2, y: H * 0.42 }, L = R * 0.62, BW = L * 0.46;
-  // timeline (s): in, two laps of donut, out; then the ring traces over the marks
+  document.getElementById('icTitle').style.top = (C.y + R + Math.max(40, R * 0.36)) + 'px';
+  // timeline (s): in, two laps of donut, out; then the game's name under the marks
   const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, LAPS = 2;
   const vIn = (C.x + L * 2) / (T1 - T0), w = LAPS * 2 * Math.PI / (T2 - T1), vOrb = R * w;
   const pose = (t) => {
@@ -440,7 +447,7 @@ body.touch .choice{padding:9px 0 8px}
   const go = () => {
     if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Intro');
     sound();
-    if (reduce) { cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1400); } else raf = requestAnimationFrame(frame);
+    if (reduce) { el.classList.add('s-title'); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
   };
   const key = (e) => { e.preventDefault(); e.stopImmediatePropagation(); go(); }; // the key does nothing else (Enter would start a stage)
   window.addEventListener('keydown', key, true); el.addEventListener('pointerdown', (e) => { e.stopPropagation(); go(); });
@@ -506,16 +513,10 @@ body.touch .choice{padding:9px 0 8px}
       const dec = (u) => fetch(u).then(x => x.arrayBuffer()).then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no)));
       Promise.all([dec(SF.engine), dec(SF.squeal)]).then(([E, Q]) => { if (!done) realCar(E, Q); }).catch(() => { if (!done) synthCar(); });
     } else synthCar();
-    // whoosh for the monogram, then the thud for the name
+    // a whoosh as the name comes in, then the thud as it lands
     const w = noise(t0 + T3, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
     env(wg, t0 + T3, 0.22, 0.4, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
-    thud(t0 + T3 + 0.7); // as the ring closes
-  };
-  const ring = (k) => { // the logo's ring over the marks: cream outside, a thin orange line inside
-    cx.save(); cx.lineCap = 'round';
-    cx.strokeStyle = '#f1ede4'; cx.lineWidth = Math.max(2, R * 0.016); cx.beginPath(); cx.arc(C.x, C.y, R, Math.PI / 2, Math.PI / 2 + k * 2 * Math.PI); cx.stroke();
-    cx.strokeStyle = '#e07a3c'; cx.lineWidth = Math.max(1, R * 0.008); cx.beginPath(); cx.arc(C.x, C.y, R * 0.9, Math.PI / 2, Math.PI / 2 - k * 2 * Math.PI, true); cx.stroke();
-    cx.restore();
+    thud(t0 + T3 + 0.45); // as the name lands
   };
   const frame = (now) => {
     if (start == null) start = now; const t = (now - start) / 1000;
@@ -530,13 +531,13 @@ body.touch .choice{padding:9px 0 8px}
       if (q.d > 0.3 && Math.random() < 0.3) for (const k of [2, 3]) smoke.push({ x: ws[k].x, y: ws[k].y, vx: (Math.random() - 0.5) * 40 + (ws[k].x - C.x) * 0.25, vy: (Math.random() - 0.5) * 40 + (ws[k].y - C.y) * 0.25, r: L * 0.1, a: 0.3, t: 0 });
     }
     lastT = t;
-    const fadeMarks = t > T3 ? Math.max(0.3, 1 - (t - T3) / 0.8 * 0.7) : 1;
+    const fadeMarks = t > T3 ? Math.max(0.55, 1 - (t - T3) / 0.8 * 0.45) : 1;
     cx.globalAlpha = fadeMarks; cx.drawImage(mk, 0, 0, W, H); cx.globalAlpha = 1;
     const fdt = Math.min(0.1, t - (lastF || t)); lastF = t; for (let i = smoke.length - 1; i >= 0; i--) { const s = smoke[i]; s.t += fdt; s.x += s.vx * fdt; s.y += s.vy * fdt; s.r += L * 0.7 * fdt; s.a *= Math.pow(0.15, fdt); if (s.a < 0.01) { smoke.splice(i, 1); continue; }
       const g = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r); g.addColorStop(0, `rgba(215,208,194,${s.a})`); g.addColorStop(1, 'rgba(215,208,194,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
     if (p.on) drawCar(p);
-    if (t > T3) ring(Math.min(1, (t - T3) / 0.7) ** 0.8);
-    if (t > T3 + 1.7 && !hold) end(); // the ring closes at T3 + 0.7; a moment on it, then the title
+    if (t > T3 + 0.3 && !el.classList.contains('s-title')) el.classList.add('s-title');
+    if (t > T3 + 2.1 && !hold) end(); // the name is in by T3 + 1.7; a moment on it, then the menu
     if (!done || el.isConnected) raf = requestAnimationFrame(frame);
   };
 })();
