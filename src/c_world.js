@@ -141,7 +141,7 @@ function buildWorld(st, weather) {
   // logs across the track: a round bump the wheels climb over
   // the wheels ride a gentle 2.6 m hump rather than the log's own steep profile, so a log jolts the car without launching it
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
-  st.heightAt = (x, z, hint) => {
+  const roadHeightAt = (x, z, hint) => {
     const p = st.project(x, z, hint);
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
     if (p) {
@@ -154,6 +154,20 @@ function buildWorld(st, weather) {
     }
     return terrainAt(x, z);
   };
+  // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
+  // top you are over. A stage without them keeps the plain road model.
+  if (st.pads && st.pads.length) {
+    const _pq = [];
+    st.heightAt = (x, z, hint) => {
+      let y = roadHeightAt(x, z, hint);
+      const a = st.padHash.query(x, z, 0, _pq);
+      for (let q = 0; q < a.length; q++) {
+        const pd = a[q], dx = x - pd.x, dz = z - pd.z;
+        if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
+      }
+      return y;
+    };
+  } else st.heightAt = roadHeightAt;
 
   // a drawn map takes its land heights from the nearest stretch of road, which steps where the nearest stretch changes:
   // smooth the open ground (never the strip beside the road) so infields and hillsides roll instead
@@ -170,6 +184,20 @@ function buildWorld(st, weather) {
         if (n) tmp[id] = lerp(h0, s / n, smoothstep(half + 9, half + 24, Dd[id]));
       }
       Hh.set(tmp);
+    }
+  }
+  // a harbour (st.sea): beyond the apron on the water side of its stretch of road, the ground drops to a deep basin.
+  // A point belongs to the basin when its nearest road sample is on that stretch and it lies on the water side; far
+  // points the road grid never reached find their nearest sample the slow way (only on a stage with a harbour).
+  if (st.sea) {
+    const S = st.sea, bed = S.y - 5;
+    for (let id = 0; id < NV; id++) {
+      const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS;
+      let i = Ii[id];
+      if (i < 0) { let bd = 1e18; for (let k = 0; k < N; k += 2) { const d = (X[k] - vx) ** 2 + (Z[k] - vz) ** 2; if (d < bd) { bd = d; i = k; } } }
+      if (i < S.a || i > S.b) continue;
+      const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]);
+      if (lat * S.side > half + 1) Hh[id] = bed;
     }
   }
   /* ---------- chunked batches ---------- */
@@ -228,6 +256,9 @@ function buildWorld(st, weather) {
     const wetDark = weather === 'rain' ? 0.86 : 1;
     const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
     const ring = [];
+    // a drawn map's decks (roofs, a flyover) stand clear of the ground: the ribbon's outer edge stays just under the
+    // road there instead of reaching down to the ground (it would hang like a curtain over the tracks below)
+    const decks = !!(st.P && st.P.at);
     for (let i = 0; i < N; i++) {
       const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]);
       // blended surface colour across transitions
@@ -240,7 +271,7 @@ function buildWorld(st, weather) {
         const d = offs[o];
         const px = X[i] + Lx * d, pz = Z[i] + Lz * d;
         let py;
-        if (o === 0 || o === NO - 1) py = terrainAt(px, pz) + 0.02;
+        if (o === 0 || o === NO - 1) py = decks ? Math.max(terrainAt(px, pz) + 0.02, st.Y[i] - 0.6) : terrainAt(px, pz) + 0.02;
         else py = st.Y[i] + 0.03 + 0.02 * (1 - Math.abs(d) / half);
         const cc = c.clone().multiplyScalar(nv);
         if (o === 0 || o === NO - 1) cc.lerp(ground, 0.65);
@@ -696,6 +727,7 @@ function buildWorld(st, weather) {
         if (part.length < 2) continue;
         const bed = new THREE.Mesh(strip(rv.w / 2 + 1.6, 3, -0.42, part), bedMat); bed.receiveShadow = true; W.group.add(bed);
       }
+      if (rv.dry) continue; // a dry trench (a drawn map's pipeline cut): no water, no reeds
       const wg = strip(rv.canyon ? rv.w / 2 - 2 : rv.w / 2, 4, rv.canyon ? -0.3 : 0), water = new THREE.Mesh(wg, wm); W.group.add(water);
       // no ripples over the road: a flat surface meets the road in one clean line
       const base = wg.attributes.position.array.slice(), amp = new Float32Array(base.length / 3);
