@@ -118,6 +118,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .setbody{flex:1;overflow-y:auto;min-height:0;padding:6px 14px 18px 0;scrollbar-width:thin}
 .setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 max(16px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
 .setfoot .danger{color:#a8442c}
+.setfoot{flex-wrap:wrap}.setfoot .credits{flex-basis:100%;margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.4}
 .setgrp{margin-top:18px}
 .setgrp>.kicker{margin-bottom:6px}
 .trow{display:grid;grid-template-columns:minmax(0,1fr) auto 1.6em;gap:2px 10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--hair)}
@@ -460,26 +461,51 @@ body.touch .choice{padding:9px 0 8px}
       const r = a.createOscillator(), rg = a.createGain(); r.frequency.value = 41; env(rg, at + 0.05, 0.28, 0.2, 2.6); r.connect(rg); rg.connect(out); r.start(at); r.stop(at + 3);
     };
     if (reduce) { thud(t0 + 0.25); return; }
-    // engine: two detuned saws through a lowpass, the pitch following the timeline
-    const lp = a.createBiquadFilter(), eg = a.createGain(); lp.type = 'lowpass'; lp.Q.value = 3; lp.connect(eg); eg.connect(out);
-    for (const det of [0, 12]) {
-      const o = a.createOscillator(), f = o.frequency; o.type = 'sawtooth'; o.detune.value = det;
-      f.setValueAtTime(60, t0); f.setValueAtTime(60, t0 + T0); f.exponentialRampToValueAtTime(185, t0 + T1);
-      for (let k = 0, tt = t0 + T1 + 0.1; tt < t0 + T2; k++, tt += 0.12) f.linearRampToValueAtTime(k % 2 ? 196 : 228, tt);
-      f.exponentialRampToValueAtTime(310, t0 + T2 + 0.35); f.exponentialRampToValueAtTime(140, t0 + T3 + 0.45);
-      o.connect(lp); o.start(t0); o.stop(t0 + T3 + 0.7);
-    }
-    lp.frequency.setValueAtTime(500, t0); lp.frequency.linearRampToValueAtTime(1500, t0 + T1); lp.frequency.linearRampToValueAtTime(1900, t0 + T2 + 0.3); lp.frequency.linearRampToValueAtTime(450, t0 + T3 + 0.5);
-    eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.16, t0 + T0 + 0.3); eg.gain.setValueAtTime(0.16, t0 + T2); eg.gain.exponentialRampToValueAtTime(0.28, t0 + T2 + 0.22); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
-    // squeal: noise through three narrow, warbling bands and a rubbery grind under them, for the whole spin
-    const sg = a.createGain(); sg.gain.setValueAtTime(0.0001, t0); sg.gain.setValueAtTime(0.0001, t0 + T1 - 0.05); sg.gain.exponentialRampToValueAtTime(0.32, t0 + T1 + 0.2);
-    sg.gain.setValueAtTime(0.32, t0 + T2 - 0.25); sg.gain.exponentialRampToValueAtTime(0.0001, t0 + T2 + 0.2); sg.connect(out);
-    const n = noise(t0, T3);
-    for (const [fq, q, gn] of [[1250, 18, 0.9], [2500, 14, 0.5], [3650, 10, 0.25]]) {
-      const bp = a.createBiquadFilter(), lfo = a.createOscillator(), lg = a.createGain(), bg = a.createGain(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q;
-      lfo.frequency.value = 6 + Math.random() * 3; lg.gain.value = fq * 0.05; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(t0); lfo.stop(t0 + T3); bg.gain.value = gn; n.connect(bp); bp.connect(bg); bg.connect(sg);
-    }
-    const gr = a.createBiquadFilter(), gg = a.createGain(); gr.type = 'lowpass'; gr.frequency.value = 650; gg.gain.value = 0.3; n.connect(gr); gr.connect(gg); gg.connect(sg);
+    // the car: the real recordings (sfx/, built into the page as SFX) once they decode, the synthesised ones otherwise
+    const synthCar = () => {
+      // engine: two detuned saws through a lowpass, the pitch following the timeline
+      const lp = a.createBiquadFilter(), eg = a.createGain(); lp.type = 'lowpass'; lp.Q.value = 3; lp.connect(eg); eg.connect(out);
+      for (const det of [0, 12]) {
+        const o = a.createOscillator(), f = o.frequency; o.type = 'sawtooth'; o.detune.value = det;
+        f.setValueAtTime(60, t0); f.setValueAtTime(60, t0 + T0); f.exponentialRampToValueAtTime(185, t0 + T1);
+        for (let k = 0, tt = t0 + T1 + 0.1; tt < t0 + T2; k++, tt += 0.12) f.linearRampToValueAtTime(k % 2 ? 196 : 228, tt);
+        f.exponentialRampToValueAtTime(310, t0 + T2 + 0.35); f.exponentialRampToValueAtTime(140, t0 + T3 + 0.45);
+        o.connect(lp); o.start(t0); o.stop(t0 + T3 + 0.7);
+      }
+      lp.frequency.setValueAtTime(500, t0); lp.frequency.linearRampToValueAtTime(1500, t0 + T1); lp.frequency.linearRampToValueAtTime(1900, t0 + T2 + 0.3); lp.frequency.linearRampToValueAtTime(450, t0 + T3 + 0.5);
+      eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.16, t0 + T0 + 0.3); eg.gain.setValueAtTime(0.16, t0 + T2); eg.gain.exponentialRampToValueAtTime(0.28, t0 + T2 + 0.22); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
+      // squeal: noise through three narrow, warbling bands and a rubbery grind under them, for the whole spin
+      const sg = a.createGain(); sg.gain.setValueAtTime(0.0001, t0); sg.gain.setValueAtTime(0.0001, t0 + T1 - 0.05); sg.gain.exponentialRampToValueAtTime(0.32, t0 + T1 + 0.2);
+      sg.gain.setValueAtTime(0.32, t0 + T2 - 0.25); sg.gain.exponentialRampToValueAtTime(0.0001, t0 + T2 + 0.2); sg.connect(out);
+      const n = noise(t0, T3);
+      for (const [fq, q, gn] of [[1250, 18, 0.9], [2500, 14, 0.5], [3650, 10, 0.25]]) {
+        const bp = a.createBiquadFilter(), lfo = a.createOscillator(), lg = a.createGain(), bg = a.createGain(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q;
+        lfo.frequency.value = 6 + Math.random() * 3; lg.gain.value = fq * 0.05; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(t0); lfo.stop(t0 + T3); bg.gain.value = gn; n.connect(bp); bp.connect(bg); bg.connect(sg);
+      }
+      const gr = a.createBiquadFilter(), gg = a.createGain(); gr.type = 'lowpass'; gr.frequency.value = 650; gg.gain.value = 0.3; n.connect(gr); gr.connect(gg); gg.connect(sg);
+    };
+    const realCar = (E, Q) => {
+      const at = Math.max(t0, a.currentTime + 0.01);
+      // engine: the 4 s loop pitched along the timeline: low coming in, bouncing on the limiter through the donuts, screaming off
+      const e = a.createBufferSource(), eg = a.createGain(), r = e.playbackRate; e.buffer = E; e.loop = true; e.loopStart = 0.05; e.loopEnd = E.duration - 0.05;
+      r.setValueAtTime(0.55, t0); r.setValueAtTime(0.55, t0 + T0); r.exponentialRampToValueAtTime(1.15, t0 + T1);
+      for (let k = 0, tt = t0 + T1 + 0.1; tt < t0 + T2; k++, tt += 0.14) r.linearRampToValueAtTime(k % 2 ? 1.2 : 1.42, tt);
+      r.exponentialRampToValueAtTime(1.9, t0 + T2 + 0.35); r.exponentialRampToValueAtTime(0.9, t0 + T3 + 0.45);
+      eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.5, t0 + T0 + 0.3); eg.gain.setValueAtTime(0.5, t0 + T2);
+      eg.gain.exponentialRampToValueAtTime(0.8, t0 + T2 + 0.25); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
+      e.connect(eg); eg.connect(out); e.start(at, (at - t0) % E.duration); e.stop(t0 + T3 + 0.7);
+      // squeal: the loop under the whole spin, its pitch wavering a little
+      const sq = a.createBufferSource(), sg = a.createGain(), q = sq.playbackRate; sq.buffer = Q; sq.loop = true; sq.loopStart = 0.05; sq.loopEnd = Q.duration - 0.05;
+      q.setValueAtTime(1, t0); for (let tt = t0 + T1; tt < t0 + T2; tt += 0.18) q.linearRampToValueAtTime(0.93 + Math.random() * 0.14, tt);
+      sg.gain.setValueAtTime(0.0001, t0); sg.gain.setValueAtTime(0.0001, t0 + T1 - 0.05); sg.gain.exponentialRampToValueAtTime(0.7, t0 + T1 + 0.15);
+      sg.gain.setValueAtTime(0.7, t0 + T2 - 0.25); sg.gain.exponentialRampToValueAtTime(0.0001, t0 + T2 + 0.2);
+      sq.connect(sg); sg.connect(out); sq.start(Math.max(at, t0 + T1 - 0.1)); sq.stop(t0 + T2 + 0.3);
+    };
+    const SF = window.SFX;
+    if (SF && SF.engine && SF.squeal && a.decodeAudioData) {
+      const dec = (u) => fetch(u).then(x => x.arrayBuffer()).then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no)));
+      Promise.all([dec(SF.engine), dec(SF.squeal)]).then(([E, Q]) => { if (!done) realCar(E, Q); }).catch(() => { if (!done) synthCar(); });
+    } else synthCar();
     // whoosh for the monogram, then the thud for the name
     const w = noise(t0 + T3, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
     env(wg, t0 + T3, 0.22, 0.4, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
@@ -578,6 +604,7 @@ body.touch .choice{padding:9px 0 8px}
     <footer class="setfoot">
       <button class="primary" id="setResume" hidden>Keep driving</button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
+      <p class="credits">Intro sounds: tyre squeal by audible-edge (Tom Haigh), engine loop by qubodup; both CC-BY 3.0, via OpenGameArt.</p>
     </footer>
   </aside>
 
