@@ -554,4 +554,38 @@ LANDMARKS.industrial = (c) => {
     for (const [x, z] of [[ax, az], [bx, bz]]) { box(x, gy(x, z) - 0.3, z, H[k], 1.2, 4.2, 1.2, '#8c5a44'); solid(x, z, H[k], 1.2, 1.2, 'wall'); }
     const [hx, hz] = st.posAt(k + 4, -1, half + 6), hy = gy(hx, hz) - 0.2; box(hx, hy, hz, H[k], 3.2, 2.8, 4, IW.white); box(hx, hy + 1.3, hz, H[k], 3.3, 0.9, 4.1, IW.win); box(hx, hy + 2.8, hz, H[k], 3.8, 0.3, 4.6, '#5d6266'); solid(hx, hz, H[k], 3.2, 4, 'house');
     const [px, pz] = st.posAt(k, -1, half + 1.6); c.getB(px, pz).add(P.box, mkMat(px, gy(px, pz) + 1.2, pz, H[k], 0.18, 6.5, 0.18, 0, 0.15), col(IW.red)); }
+  /* the opening used to be bare ground: a loading yard on both sides of the works road up to the ramp, then yard
+     clutter in every free spot the camera sees along the whole stage (flTools/flFill in c3_florida) */
+  const T = flTools(c);
+  const lorry = (x, z, yaw) => {
+    const y = gy(x, z) - 0.05, cab = R.pick([IW.red, '#2f5f8a', IW.yellow, IW.white, '#3d6b52']), P2 = (u, v) => [x + Math.sin(yaw) * u + Math.cos(yaw) * v, z + Math.cos(yaw) * u - Math.sin(yaw) * v];
+    const [cx, cz] = P2(5.6, 0); box(cx, y + 0.9, cz, yaw, 2.4, 2.4, 2.2, cab); box(cx, y + 2.2, cz, yaw, 2.42, 0.8, 1.2, IW.win);
+    box(x, y + 1.1, z, yaw, 2.5, 3.0, 10.5, R.pick([IW.white, '#d4d0c6', '#2f5f8a', IW.rust]), 0.03); box(x, y + 0.6, z, yaw, 2.2, 0.5, 12.5, IW.dark);
+    for (const u of [-4, -2.8, 5.4]) for (const v of [-1.1, 1.1]) { const [wx, wz] = P2(u, v); c.getB(wx, wz).add(P.cyl8, mkMat(wx, y + 0.5, wz, yaw + Math.PI / 2, 0.5, 0.36, 0.5, 0, Math.PI / 2), col('#222')); }
+    solid(x, z, yaw, 2.6, 13); c.occAdd(x, z, 7);
+  };
+  const forklift = (x, z, yaw) => { const y = gy(x, z); box(x, y + 0.3, z, yaw, 1.3, 1.1, 2.2, IW.yellow); box(x, y + 1.4, z, yaw, 1.2, 1.0, 1.0, '#2a2928'); const [fx, fz] = [x + Math.sin(yaw) * 1.4, z + Math.cos(yaw) * 1.4]; box(fx, y, fz, yaw, 1.0, 2.6, 0.12, IW.dark); for (let q = 0; q < 3; q++) box(fx + Math.sin(yaw) * 0.8, y + 0.15 + q * 0.16, fz + Math.cos(yaw) * 0.8, yaw, 1.2, 0.14, 1.0, '#b08a5a'); c.occAdd(x, z, 2.2); };
+  const yardEnd = sIdx(st, 262);
+  for (let i = st.startIdx - 8; i < yardEnd; i += 5) for (const side of [1, -1]) {
+    // asphalt aprons right up to the kerb, loading bays facing the road behind them
+    const [ax, az] = st.posAt(i, side, half + 9); if (dry(ax, az)) box(ax, gy(ax, az) - 0.25, az, H[i], 14, 0.3, DS * 5.1, i % 2 ? '#8f8b80' : '#96928a', 0.02);
+    const r = R.f(), d = half + R.range(6.5, 10), [x, z] = st.posAt(i, side, d); if (!free(x, z, 3)) continue;
+    if (r < 0.32) lorry(x, z, H[i] + side * Math.PI / 2 + R.range(-.1, .1));
+    else if (r < 0.55) stack(x, z, H[i] + (R.chance(0.5) ? Math.PI / 2 : 0));
+    else if (r < 0.72) forklift(x, z, R.f() * TAU);
+    else if (r < 0.86) { const nn = R.int(2, 6); for (let q = 0; q < nn; q++) box(x + R.range(-1.5, 1.5), gy(x, z) + R.int(0, 2) * 0.16, z + R.range(-1.5, 1.5), H[i] + R.range(-.2, .2), 1.2, 0.14, 1.0, '#b08a5a', 0.06); c.occAdd(x, z, 2.4); }
+    else { for (let q = 0; q < 6; q++) c.getB(x, z).add(P.cyl8, mkMat(x + (q % 3) * 0.7 - 0.7, gy(x, z), z + (q > 2 ? 0.7 : 0), 0, 0.32, 0.9, 0.32), col(R.pick([IW.red, '#2f5f8a', IW.yellow, '#3d6b52'])), 0.05, R.f); c.occAdd(x, z, 2); }
+  }
+  for (let i = st.startIdx - 8; i < yardEnd; i += 6) for (const side of [1, -1]) { const w = R.range(18, 30), dd = R.range(12, 18), [bx, bz] = st.posAt(i, side, half + 16 + dd / 2 + R.range(0, 6)); if (free(bx, bz, Math.hypot(w, dd) / 2 + 1)) shed(bx, bz, H[i], w, dd, R.range(7, 12)); }
+  for (const k of [st.startIdx + 30, st.startIdx + 70, yardEnd - 20]) for (const sv of [1, -1]) crowd(k, sv, half + 3, half + 6, 4, 8);
+  flFill(c, T, 2, N - 2, 42, 3.2, (x, z, w, d, i) => {
+    if (!dry(x, z)) { c.occAdd(x, z, 1); return; }
+    const r = R.f(), y = gy(x, z);
+    if (r < 0.3) { const nn = R.int(1, 4); for (let q = 0; q < nn; q++) box(x, y + q * 0.16, z, H[i | 0] + R.range(-.3, .3), 1.2, 0.14, 1.0, '#b08a5a', 0.06); c.occAdd(x, z, 1.2); }
+    else if (r < 0.48) { c.getB(x, z).add(P.cyl8, mkMat(x, y, z, 0, 0.32, 0.9, 0.32), col(R.pick([IW.red, '#2f5f8a', IW.yellow, '#3d6b52', IW.rust])), 0.05, R.f); c.occAdd(x, z, 0.8); }
+    else if (r < 0.6) { box(x, y - 0.1, z, R.f() * 3, R.range(1, 2.2), R.range(0.6, 1.2), R.range(1, 2.2), R.pick(['#8f8a7e', '#a49f94', '#9a8a6a']), 0.05); c.occAdd(x, z, 1.6); }
+    else if (r < 0.75) { T.sawgrass(x, z, R.range(0.6, 0.9)); c.occAdd(x, z, 1); }
+    else if (r < 0.85) { box(x, y - 0.27, z, R.f() * 3, R.range(1.5, 3.5), 0.3, R.range(1.5, 3.5), '#6f6d68', 0.03); c.occAdd(x, z, 1.5); }
+    else if (r < 0.9) c.addTree(x, z, R.range(0.6, 0.95), 'decid'); else c.occAdd(x, z, 1.2);
+  });
 };
