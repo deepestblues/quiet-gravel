@@ -23,6 +23,11 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
+// the campaign started everyone from scratch: every saved best time, last time, split and ghost goes, once
+if (store.get('qg:campaign', 0) < 1) {
+  try { for (const k of Object.keys(localStorage)) if (/^qg:(best|last|ghost):/.test(k)) localStorage.removeItem(k); } catch (e) { }
+  store.set('qg:campaign', 1);
+}
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
 const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2 }; // harbour: the container jump changed its layout
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
@@ -473,6 +478,12 @@ function showResults() {
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
+  // the campaign: what this run unlocked, and Next only when the next stage is open
+  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, unl = camp ? CAMP.afterRun(G.st.def.id, prev, total) : null;
+  if (unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = unl; $('resBest').appendChild(u); AU.beep && AU.beep(1175, 0.25, 0.1); }
+  const nx = camp ? CAMP.next(G.st.def.id) : null;
+  $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
+  if (camp && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (isBest) ghostLoad();
   setState('results');
   setTimeout(() => $('resNext').focus(), 50);
@@ -725,6 +736,7 @@ function lapDone() {
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
   if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
+    const unl = G.sel.tab !== 'multi' && G.st.def ? CAMP.afterRun(G.st.def.id, G.bestLap, t) : null; if (unl) setTimeout(() => popup(unl), 1800);
     G.bestLap = t; store.set(bestKey(), t);
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
@@ -1031,8 +1043,9 @@ function renderKeyHints() {
 }
 function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
-  if (G.sel.stageId !== 'random') { const list = STAGES.filter(d => d.mode === G.opts.mode), i = list.findIndex(d => d.id === G.sel.stageId); G.sel.stageId = list[(i + 1) % list.length].id; saveSel(); newStage(); }
-  else newStage(randomSeed());
+  if (G.sel.stageId === 'random') newStage(randomSeed());
+  else if (G.sel.tab !== 'multi') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
+  else { const i = CAMPAIGN.indexOf(G.sel.stageId); G.sel.stageId = CAMPAIGN[(i + 1) % CAMPAIGN.length]; saveSel(); newStage(); }
   startCountdown();
 }
 
@@ -1058,10 +1071,14 @@ function renderTitle() {
   const tab = G.sel.tab;
   const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
-  $('tabRally').setAttribute('aria-selected', 'true');
-  // stage list
-  const box = $('stageList'); box.innerHTML = '';
-  const rows = STAGES.filter(d => d.mode === 'rally').concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
+  const camp = tab !== 'multi';
+  $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(!camp));
+  if (typeof MP !== 'undefined' && $('mpBox')) $('mpBox').style.display = camp ? 'none' : ''; // online races live in their own tab
+  const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : 'Every stage is open online';
+  // the campaign map, or (multiplayer) the plain list of every stage
+  const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
+  if (camp) { CAMP.renderMap(box); } else {
+  const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
     const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = medalFor(best, MEDALS[d.id]);
@@ -1073,6 +1090,7 @@ function renderTitle() {
     b.onclick = () => { if (G.sel.stageId === d.id) return; G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); };
     box.appendChild(b);
   });
+  }
   // detail
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
   $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
@@ -1093,7 +1111,8 @@ function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
-  $('tabRally').onclick = () => { G.sel.tab = 'rally'; saveSel(); renderTitle(); };
+  const setTab = (t) => { if (G.sel.tab === t) return; G.sel.tab = t; saveSel(); CAMP.scrolled = false; if (CAMP.ensure()) newStage(); renderTitle(); };
+  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
@@ -1125,7 +1144,8 @@ async function boot() {
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set) }); }
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
-  G.sel.tab = 'rally'; delete G.sel.cars.offroad;
+  if (G.sel.tab !== 'multi') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
+  CAMP.ensure();
   if (!BIOMES[G.sel.randBiome]) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
   G.musicMode = store.get('qg:musicMode', AU.musicOn ? 'rotate' : 'off'); if (!MUSIC_MODES.includes(G.musicMode)) G.musicMode = 'rotate'; AU.musicOn = G.musicMode !== 'off';

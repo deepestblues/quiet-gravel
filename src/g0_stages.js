@@ -145,3 +145,13 @@ const MEDALS = {
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
+// the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
+// the random stage opens when all are beaten (g9_campaign)
+const SEASONS = [
+  { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
+  { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
+  { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel'] },
+  { key: 'spring', name: 'Spring', stages: ['quiet-park', 'iron-works'] },
+  { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
+];
+const CAMPAIGN = SEASONS.flatMap(s => s.stages);
