@@ -2,7 +2,7 @@
 
 A stylised low-poly, top-down rally game in a single HTML file, built with three.js r128.
 
-**Live website:** https://rally.fstudents.workers.dev (Cloudflare Worker `rally` on Hanno's account; deploy with `cd server && npm run deploy` after a merge to `main`).
+**Live website:** https://rally.fstudents.workers.dev (Cloudflare Worker `rally` on Hanno's account). Every merge to `main` deploys it automatically (`.github/workflows/deploy.yml`, secrets set 2026-11-29); `cd server && npm run deploy` by hand only if that run fails.
 
 **Live page (Claude artifact, older home):** https://claude.ai/artifact/GczuXQxx66s46p7BPUM9dn
 
@@ -14,7 +14,7 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 
 Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collaborators propose changes, Hanno approves them.
 
-- **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` and run `cd server && npm run deploy`, without asking again (Hanno's standing instruction). Collaborators' pull requests still wait for Hanno.
+- **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` without asking again (Hanno's standing instruction); the deploy workflow ships it, so check that its run passed. Collaborators' pull requests still wait for Hanno.
 - **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`. `main` is protected: a pull request needs Hanno's approval and passing tests before it can merge.
 - Before opening a pull request: `sh build.sh`, `node tools/cuneo_identity.js`, `node tools/physics_test.js`, and play what you changed in the browser preview. Fill in the pull request template.
 - **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
@@ -23,7 +23,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 
 ## Website (`server/`)
 
-A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durable Objects) and the leaderboards (`/api/lb`, D1). See `server/README.md`. Local: `cd server && npm run dev` (or the `site` config in `.claude/launch.json`), then http://127.0.0.1:8787. Every merge to `main` deploys it once the Cloudflare secrets are set. The artifact keeps working alongside it.
+A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durable Objects) and the leaderboards (`/api/lb`, D1). See `server/README.md`. Local: `cd server && npm run dev` (or the `site` config in `.claude/launch.json`), then http://127.0.0.1:8787. Every merge to `main` deploys it (GitHub Actions, `deploy.yml`). The artifact keeps working alongside it.
 
 ## Build and run
 
