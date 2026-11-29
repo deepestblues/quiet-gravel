@@ -1017,7 +1017,19 @@ const TOUCH = {
   },
 };
 function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted); syncAudioLabels(); }
-function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; }
+/* the keys, bottom right of the title screen: built from the current bindings, so a rebound key shows as it is */
+function renderKeyHints() {
+  const box = $('titleKeys'); if (!box) return;
+  const k = (a) => (TUNE.binds[a] || [])[0], nm = (c) => c ? keyName(c).replace('↑ ', '') : '–';
+  const rows = [['Enter', 'Start'], ['C', 'Garage'], ['O', 'Settings'],
+    [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'],
+    ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
+  if (typeof MP !== 'undefined' && MP.r) rows.push(['Ctrl P', 'Strike (online race)']);
+  const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
+  box.textContent = '';
+  for (const [kk, label] of rows) { const b = document.createElement('b'); b.textContent = kk; const t = document.createElement('span'); t.textContent = label; box.append(b, t); }
+}
+function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (G.sel.stageId !== 'random') { const list = STAGES.filter(d => d.mode === G.opts.mode), i = list.findIndex(d => d.id === G.sel.stageId); G.sel.stageId = list[(i + 1) % list.length].id; saveSel(); newStage(); }
   else newStage(randomSeed());
@@ -1042,6 +1054,7 @@ function medalSVG(key) {
 }
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
+  renderKeyHints();
   const tab = G.sel.tab;
   const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
   $('tKicker').textContent = `A slow rally · ${nw} stages`;

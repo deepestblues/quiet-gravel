@@ -179,6 +179,10 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 .gear{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);margin-top:8px}
 .hud-br{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:max(28px,env(safe-area-inset-bottom,0px));display:flex;gap:18px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
 .hud-br b{font-family:var(--f-mono);font-weight:400;color:var(--ink-2);margin-right:5px}
+.tkeys{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:max(26px,env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto auto;gap:5px 12px;align-items:baseline;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-2);pointer-events:none;z-index:2;background:var(--paper);border:1px solid var(--hair);padding:14px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tkeys:empty{display:none}
+.tkeys b{font-family:var(--f-mono);font-weight:400;letter-spacing:.06em;color:var(--ink);text-align:right;white-space:nowrap}
+@media (max-width:1120px),(max-height:620px){.tkeys{display:none}}
 .progress{position:absolute;left:50%;transform:translateX(-50%);bottom:max(30px,env(safe-area-inset-bottom,0px));width:min(34vw,420px);display:flex;align-items:center;gap:12px}
 .track{flex:1;height:1px;background:var(--hair);position:relative}
 .fill{position:absolute;left:0;top:0;height:1px;background:var(--ink);width:0}
@@ -330,6 +334,7 @@ body.touch .choice{padding:9px 0 8px}
     <div class="tpad" id="tGas">Gas</div>
   </section>
   <section id="title" class="screen">
+    <div class="tkeys konly" id="titleKeys" aria-label="Keys"></div>
     <div class="tpanel">
       <header class="thead">
         <div><div class="kicker" id="tKicker">A slow rally</div><h1>Quiet Gravel</h1></div>
