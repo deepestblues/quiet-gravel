@@ -119,6 +119,7 @@ const MP = {
   },
   begin(race, mine) {
     this.race = race; this.myFin = null; this.clearWrecks();
+    G.sel.tab = 'multi'; // online races ignore the campaign: they live in the Multiplayer tab
     if (!mine) this.useHost(race.phys);
     if (G.sel.stageId !== race.stage) { G.sel.stageId = race.stage; saveSel(); }
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
