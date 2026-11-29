@@ -364,55 +364,120 @@ body.touch .choice{padding:9px 0 8px}
 @keyframes tilt{0%,30%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){ body.touch.playing #rotate{display:flex} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-/* ---------- the studio ident: black, a rally car drifts in, the name tightens, a sheen, then the title ---------- */
-#intro{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
+/* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
+   tyre marks it leaves become the ring of the logo (the inline script after #intro draws it) ---------- */
+#intro{position:fixed;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
 #intro.out{opacity:0;pointer-events:none}
-#intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75) 100%);pointer-events:none}
-.ic-stage{position:relative;width:min(560px,80vw)}
-.ic-car{width:100%;display:block;overflow:visible;animation:icDrive 1.5s cubic-bezier(.16,.84,.24,1) .35s both}
-@keyframes icDrive{0%{transform:translateX(-95vw) skewX(-16deg);opacity:0}12%{opacity:1}58%{transform:translateX(5%) skewX(-5deg) rotate(-2deg)}78%{transform:translateX(-1.5%) skewX(2deg) rotate(.9deg)}100%{transform:none}}
-.ic-wheel{transform-box:fill-box;transform-origin:center;animation:icSpin 1.6s cubic-bezier(.3,.6,.4,1) .35s both}
-@keyframes icSpin{from{transform:rotate(-1440deg)}to{transform:rotate(0)}}
-.ic-dust{position:absolute;left:12%;bottom:6%;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,rgba(216,200,170,.55),rgba(216,200,170,0) 70%);opacity:0;animation:icDust 1.3s ease-out both}
-@keyframes icDust{0%{opacity:0;transform:translate(0,0) scale(.4)}20%{opacity:1}100%{opacity:0;transform:translate(-160px,-34px) scale(3.4)}}
-.ic-glow{position:absolute;right:-9%;top:30%;width:44%;height:42%;background:radial-gradient(ellipse at 18% 50%,rgba(255,236,190,.95),rgba(255,214,140,.35) 35%,rgba(255,214,140,0) 70%);opacity:0;mix-blend-mode:screen;animation:icFlash .9s ease-out 1.85s both}
-@keyframes icFlash{0%,100%{opacity:0}15%{opacity:1}30%{opacity:.1}48%{opacity:.9}70%{opacity:.25}}
-.ic-ground{position:absolute;left:4%;right:4%;bottom:2%;height:1px;background:linear-gradient(90deg,transparent,rgba(240,234,220,.45),transparent);opacity:0;animation:icFade .8s ease 1.2s both}
-.ic-line{width:0;height:1px;background:#e07a3c;animation:icLine .9s cubic-bezier(.6,0,.2,1) 2.05s both}
-@keyframes icLine{to{width:min(360px,56vw)}}
-.ic-t1{font:300 clamp(26px,4.2vw,46px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.42em;text-indent:.42em;white-space:nowrap;
-  background:linear-gradient(100deg,#bdb6a8 0%,#bdb6a8 42%,#fffaf0 50%,#bdb6a8 58%,#bdb6a8 100%);background-size:300% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;
-  animation:icTrack 1.3s cubic-bezier(.2,.7,.2,1) 2.1s both,icShine 1.3s ease-in-out 3.25s both}
-@keyframes icTrack{from{opacity:0;letter-spacing:1.3em;text-indent:1.3em;filter:blur(6px)}to{opacity:1;letter-spacing:.42em;text-indent:.42em;filter:blur(0)}}
-@keyframes icShine{from{background-position:100% 0}to{background-position:0 0}}
-.ic-t2{font:400 clamp(11px,1.5vw,16px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.9em;text-indent:.9em;color:#e07a3c;animation:icFade 1s ease 2.65s both}
-@keyframes icFade{from{opacity:0}to{opacity:1}}
-.ic-skip{position:absolute;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);animation:icFade 1s ease 1.4s both}
+#intro canvas{position:absolute;inset:0;width:100%;height:100%}
+#intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
+.ic-mono{position:absolute;transform:translate(-50%,-50%) scale(.6);font:200 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.04em;opacity:0;transition:opacity .6s ease,transform .9s cubic-bezier(.2,.9,.25,1.25);white-space:nowrap}
+.ic-mono b{font-weight:400;color:#e07a3c}
+.ic-text{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none}
+.ic-t1{font:300 clamp(24px,4vw,44px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:1.3em;text-indent:1.3em;white-space:nowrap;opacity:0;filter:blur(6px);
+  background:linear-gradient(100deg,#c8c1b3 0%,#c8c1b3 42%,#fffaf0 50%,#c8c1b3 58%,#c8c1b3 100%);background-size:300% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;
+  transition:opacity 1s ease,letter-spacing 1.3s cubic-bezier(.2,.7,.2,1),text-indent 1.3s cubic-bezier(.2,.7,.2,1),filter 1s ease,background-position 1.3s ease-in-out}
+.ic-t2{font:400 clamp(11px,1.4vw,15px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.9em;text-indent:.9em;color:#e07a3c;opacity:0;transition:opacity 1s ease}
+#intro.s-mono .ic-mono{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#intro.s-name .ic-t1{opacity:1;letter-spacing:.42em;text-indent:.42em;filter:blur(0)}
+#intro.s-sub .ic-t2{opacity:1}
+#intro.s-shine .ic-t1{background-position:0 0}
+.ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28)}
 </style>
 
 <div id="intro" role="img" aria-label="Hanno &amp; Amin Game Studios">
-  <div class="ic-stage">
-    <i class="ic-dust" style="animation-delay:.55s"></i><i class="ic-dust" style="animation-delay:.75s;left:16%"></i><i class="ic-dust" style="animation-delay:.95s;left:10%"></i><i class="ic-dust" style="animation-delay:1.15s;left:14%"></i><i class="ic-dust" style="animation-delay:1.35s;left:12%"></i>
-    <svg class="ic-car" viewBox="0 0 240 92" aria-hidden="true">
-      <path d="M52 22h30v3H54z" fill="#e9e4d8"/><path d="M60 25h3v5h-3z" fill="#8a8478"/>
-      <path d="M60 46 77 27h50l23 19z" fill="#e9e4d8"/>
-      <path d="M69 44 81 31h20v13zM105 44V31h21l15 13z" fill="#1d2126"/>
-      <path d="M12 70V53l50-6h88l62 7 10 7v9z" fill="#f2eee4"/>
-      <path d="M12 58h210v4H12z" fill="#e07a3c"/><path d="M150 47l62 7 1 2-63-6z" fill="#e07a3c"/>
-      <path d="M172 44h32v5h-32z" fill="#1d2126"/><g fill="#ffe7a8"><circle cx="177" cy="46.5" r="1.8"/><circle cx="185" cy="46.5" r="1.8"/><circle cx="193" cy="46.5" r="1.8"/><circle cx="201" cy="46.5" r="1.8"/></g>
-      <path d="M216 56h7v5h-7z" fill="#fff3cf"/><path d="M12 55h4v6h-4z" fill="#c0392b"/>
-      <circle cx="106" cy="54" r="6.5" fill="#fff" stroke="#1d2126" stroke-width="1.2"/><text x="106" y="57" font-family="Jost,Futura,sans-serif" font-weight="600" font-size="8" text-anchor="middle" fill="#1d2126">7</text>
-      <path d="M24 70h8v10h-8zM160 70h8v10h-8z" fill="#2a2928"/>
-      <g class="ic-wheel"><circle cx="50" cy="72" r="15" fill="#151719"/><circle cx="50" cy="72" r="6.5" fill="#d8d2c4"/><path d="M50 57v30M35 72h30" stroke="#2c2f33" stroke-width="2"/><circle cx="50" cy="72" r="2.2" fill="#151719"/></g>
-      <g class="ic-wheel"><circle cx="186" cy="72" r="15" fill="#151719"/><circle cx="186" cy="72" r="6.5" fill="#d8d2c4"/><path d="M186 57v30M171 72h30" stroke="#2c2f33" stroke-width="2"/><circle cx="186" cy="72" r="2.2" fill="#151719"/></g>
-    </svg>
-    <i class="ic-glow"></i><i class="ic-ground"></i>
-  </div>
-  <div class="ic-line"></div>
-  <div class="ic-t1">HANNO &amp; AMIN</div>
-  <div class="ic-t2">GAME STUDIOS</div>
-  <div class="ic-skip">Press any key to skip</div>
+  <canvas id="icCv"></canvas>
+  <div class="ic-mono" id="icMono">H<b>&amp;</b>A</div>
+  <div class="ic-text" id="icText"><div class="ic-t1">HANNO &amp; AMIN</div><div class="ic-t2">GAME STUDIOS</div></div>
+  <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
+<script>
+/* The studio ident, drawn here so it starts while the game is still loading. A rally car seen from above enters from
+   the left in its own headlights, throws itself into two donuts round the middle of the screen (countersteering,
+   smoke off the rear tyres), and blasts off to the right; the marks its four wheels left behind are the ring the
+   logo then traces over. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
+(() => {
+  const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.getElementById('icSkip').textContent = 'Tap to skip';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cx.scale(dpr, dpr);
+  const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mx = mk.getContext('2d'); mx.scale(dpr, dpr);
+  const R = Math.min(W, H) * 0.2, C = { x: W / 2, y: H * 0.42 }, L = R * 0.62, BW = L * 0.46;
+  // the logo below the ring
+  const mono = document.getElementById('icMono'), txt = document.getElementById('icText');
+  mono.style.left = C.x + 'px'; mono.style.top = C.y + 'px'; mono.style.fontSize = Math.round(R * 0.62) + 'px';
+  txt.style.top = (C.y + R + Math.max(34, R * 0.32)) + 'px';
+  // timeline (s): in, two laps of donut, out; then the ring, the monogram, the name
+  const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, LAPS = 2;
+  const vIn = (C.x + L * 2) / (T1 - T0), w = LAPS * 2 * Math.PI / (T2 - T1), vOrb = R * w;
+  const pose = (t) => {
+    if (t < T1) { const u = (t - T0) * vIn; return { x: -L * 2 + u, y: C.y + R, h: 0, d: 0, on: t >= T0 }; }
+    if (t < T2) { const u = t - T1, th = Math.PI / 2 - w * u, ramp = Math.min(1, u / 0.25, (T2 - t) / 0.3); return { x: C.x + R * Math.cos(th), y: C.y + R * Math.sin(th), h: -w * u - 1.0 * ramp, d: ramp, on: true }; }
+    const u = t - T2; return { x: C.x + vOrb * u + 1.6 * vOrb * u * u, y: C.y + R, h: 0, d: 0, on: t < T3 + 0.3 };
+  };
+  const wheels = (p) => [[0.31, 0.27], [0.31, -0.27], [-0.32, 0.27], [-0.32, -0.27]].map(([a, b]) => ({ x: p.x + Math.cos(p.h) * a * L - Math.sin(p.h) * b * L, y: p.y + Math.sin(p.h) * a * L + Math.cos(p.h) * b * L }));
+  const smoke = []; let prevW = null;
+  const rr = (x, y, w2, h2, r) => { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w2, y, x + w2, y + h2, r); cx.arcTo(x + w2, y + h2, x, y + h2, r); cx.arcTo(x, y + h2, x, y, r); cx.arcTo(x, y, x + w2, y, r); cx.closePath(); };
+  const drawCar = (p) => {
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.h);
+    // headlight beams first, under the car
+    for (const s of [-1, 1]) { const g = cx.createRadialGradient(L * 0.5, s * BW * 0.3, 2, L * 0.5, s * BW * 0.3, L * 2.2); g.addColorStop(0, 'rgba(255,236,190,.5)'); g.addColorStop(1, 'rgba(255,236,190,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.moveTo(L * 0.5, s * BW * 0.3); cx.lineTo(L * 2.7, s * BW * 0.3 - L * 0.75); cx.lineTo(L * 2.7, s * BW * 0.3 + L * 0.75); cx.closePath(); cx.fill(); }
+    const steer = -p.d * 0.45; // countersteer through the donut
+    cx.fillStyle = '#161718';
+    for (const [a, b, st] of [[0.31, 0.27, 1], [0.31, -0.27, 1], [-0.32, 0.27, 0], [-0.32, -0.27, 0]]) { cx.save(); cx.translate(a * L, b * L); if (st) cx.rotate(steer); cx.fillRect(-L * 0.09, -L * 0.05, L * 0.18, L * 0.1); cx.restore(); }
+    cx.fillStyle = '#f2eee4'; rr(-L / 2, -BW / 2, L, BW, L * 0.07); cx.fill();
+    cx.fillStyle = '#e07a3c'; cx.fillRect(-L / 2, -BW * 0.13, L, BW * 0.08); cx.fillRect(-L / 2, BW * 0.05, L, BW * 0.08);
+    cx.fillStyle = '#1d2126'; cx.beginPath(); cx.moveTo(L * 0.08, -BW * 0.38); cx.lineTo(L * 0.2, -BW * 0.3); cx.lineTo(L * 0.2, BW * 0.3); cx.lineTo(L * 0.08, BW * 0.38); cx.closePath(); cx.fill();
+    cx.beginPath(); cx.moveTo(-L * 0.24, -BW * 0.34); cx.lineTo(-L * 0.3, -BW * 0.3); cx.lineTo(-L * 0.3, BW * 0.3); cx.lineTo(-L * 0.24, BW * 0.34); cx.closePath(); cx.fill();
+    cx.fillStyle = '#e8e2d4'; cx.fillRect(-L * 0.24, -BW * 0.36, L * 0.32, BW * 0.72);
+    cx.fillStyle = '#e07a3c'; cx.fillRect(-L * 0.24, -BW * 0.13, L * 0.32, BW * 0.08); cx.fillRect(-L * 0.24, BW * 0.05, L * 0.32, BW * 0.08);
+    cx.fillStyle = '#1d2126'; cx.fillRect(-L * 0.52, -BW * 0.55, L * 0.08, BW * 1.1); cx.fillRect(L * 0.36, -BW * 0.3, L * 0.05, BW * 0.6);
+    cx.fillStyle = '#ffe7a8'; for (const q of [-0.22, -0.07, 0.07, 0.22]) { cx.beginPath(); cx.arc(L * 0.385, q * BW, L * 0.017, 0, 7); cx.fill(); }
+    cx.fillStyle = '#fff3cf'; cx.fillRect(L * 0.47, -BW * 0.42, L * 0.03, BW * 0.16); cx.fillRect(L * 0.47, BW * 0.26, L * 0.03, BW * 0.16);
+    cx.fillStyle = '#c0392b'; cx.fillRect(-L * 0.5, -BW * 0.42, L * 0.025, BW * 0.14); cx.fillRect(-L * 0.5, BW * 0.28, L * 0.025, BW * 0.14);
+    cx.restore();
+  };
+  let start = null, done = false, stage = 0, raf = 0, lastT = 0, lastF = 0;
+  const end = () => { if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', skip, true); setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 800); };
+  const skip = (e) => { e.preventDefault(); e.stopImmediatePropagation(); end(); };
+  window.addEventListener('keydown', skip, true); el.addEventListener('pointerdown', end);
+  const ring = (k) => { // the logo's ring over the marks: cream outside, a thin orange line inside
+    cx.save(); cx.lineCap = 'round';
+    cx.strokeStyle = '#f1ede4'; cx.lineWidth = Math.max(2, R * 0.016); cx.beginPath(); cx.arc(C.x, C.y, R, Math.PI / 2, Math.PI / 2 + k * 2 * Math.PI); cx.stroke();
+    cx.strokeStyle = '#e07a3c'; cx.lineWidth = Math.max(1, R * 0.008); cx.beginPath(); cx.arc(C.x, C.y, R * 0.9, Math.PI / 2, Math.PI / 2 - k * 2 * Math.PI, true); cx.stroke();
+    cx.restore();
+  };
+  const frame = (now) => {
+    if (start == null) start = now; const t = (now - start) / 1000;
+    cx.clearRect(0, 0, W, H);
+    const p = pose(t);
+    // tyre marks: every wheel draws a line from where it was, hardest from the rear while sliding. Stepped at 240 Hz
+    // between frames, so the ring is round even when the frames are few (a slow phone, a background tab)
+    for (let tt = Math.max(lastT, T1 - 0.05); tt < Math.min(t, T2 + 0.1); tt += 1 / 240) {
+      const q = pose(tt), ws = wheels(q);
+      if (prevW) ws.forEach((w2, k) => { const a = k < 2 ? 0.22 : 0.55; mx.strokeStyle = `rgba(150,142,128,${(a * (0.4 + 0.6 * q.d)).toFixed(3)})`; mx.lineWidth = L * 0.08; mx.lineCap = 'round'; mx.beginPath(); mx.moveTo(prevW[k].x, prevW[k].y); mx.lineTo(w2.x, w2.y); mx.stroke(); });
+      prevW = ws;
+      if (q.d > 0.3 && Math.random() < 0.3) for (const k of [2, 3]) smoke.push({ x: ws[k].x, y: ws[k].y, vx: (Math.random() - 0.5) * 40 + (ws[k].x - C.x) * 0.25, vy: (Math.random() - 0.5) * 40 + (ws[k].y - C.y) * 0.25, r: L * 0.1, a: 0.3, t: 0 });
+    }
+    lastT = t;
+    const fadeMarks = t > T3 ? Math.max(0.3, 1 - (t - T3) / 0.8 * 0.7) : 1;
+    cx.globalAlpha = fadeMarks; cx.drawImage(mk, 0, 0, W, H); cx.globalAlpha = 1;
+    const fdt = Math.min(0.1, t - (lastF || t)); lastF = t; for (let i = smoke.length - 1; i >= 0; i--) { const s = smoke[i]; s.t += fdt; s.x += s.vx * fdt; s.y += s.vy * fdt; s.r += L * 0.7 * fdt; s.a *= Math.pow(0.15, fdt); if (s.a < 0.01) { smoke.splice(i, 1); continue; }
+      const g = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r); g.addColorStop(0, `rgba(215,208,194,${s.a})`); g.addColorStop(1, 'rgba(215,208,194,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
+    if (p.on) drawCar(p);
+    if (t > T3) ring(Math.min(1, (t - T3) / 0.7) ** 0.8);
+    if (stage < 1 && t > T3 + 0.25) { stage = 1; el.classList.add('s-mono'); }
+    if (stage < 2 && t > T3 + 0.5) { stage = 2; el.classList.add('s-name'); }
+    if (stage < 3 && t > T3 + 1.0) { stage = 3; el.classList.add('s-sub'); }
+    if (stage < 4 && t > T3 + 1.5) { stage = 4; el.classList.add('s-shine'); }
+    if (t > T3 + 2.9 && !hold) end();
+    if (!done || el.isConnected) raf = requestAnimationFrame(frame);
+  };
+  if (reduce) { el.classList.add('s-mono', 's-name', 's-sub'); cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1400); }
+  else raf = requestAnimationFrame(frame);
+})();
+</script>
 <canvas id="gl" tabindex="0" aria-label="Rally stage"></canvas>
 <div id="ui">
   <section id="touch" class="screen" aria-hidden="true">
