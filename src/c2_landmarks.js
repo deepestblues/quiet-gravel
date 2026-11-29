@@ -709,30 +709,57 @@ SETPIECES.carrier = (c) => {
     box(x, dY - 0.05, z, H[k], 1.8, Y[k] - 0.02 - dY + 0.05, DS * 1.06, '#5d6266', 0.02);
   }
   const land = st.gaps.find(g => g.a === bow); if (land) iwSideWalls(c, land.b, land.b + 60, {});
-  // the jets: one on each catapult line, waiting at the aft end; each launches as a silver-pace driver comes aboard
-  // (the north one first) and takes off past the bow; then away until the next launch 30 s later
+  // flight ops, never-ending: each catapult line launches a jet every CR_AIR.per seconds. The port line (beside the
+  // island) gets its next jet up from the hangar on a deck-edge lift; the starboard line's next jet lands on the
+  // arrestor wires at the stern and rolls to a stop at the catapult. A silver-pace driver sees a landing beside the
+  // jetty, a launch as they come aboard and the second one past them on the deck (movers: touching one is a crash)
   W.movers = W.movers || [];
-  const mkJet = () => {
-    const b = new Batch(), g2 = col('#7d868c'), d2 = col('#4a4e52');
-    b.add(P.box, mkMat(0, 0.7, 0, 0, 1.5, 1.4, 14), g2); b.add(P.box, mkMat(0, 1.6, 4, 0, 1.1, 0.7, 3), col('#2f3a44'));
-    b.add(P.box, mkMat(0, 0.9, -1.5, 0, 9, 0.22, 4.5), g2); b.add(P.box, mkMat(0, 1.0, -6, 0, 4.2, 0.2, 2), g2);
-    for (const sx of [-0.8, 0.8]) b.add(P.box, mkMat(sx, 1.6, -5.7, 0, 0.16, 2.4, 2.2), d2);
-    b.add(P.box, mkMat(0, 0.9, -7.2, 0, 1.1, 0.8, 0.5), col('#f2a03a'));
-    for (const [sx, sz] of [[0, 4.5], [-1.6, -1], [1.6, -1]]) b.add(P.box, mkMat(sx, 0, sz, 0, 0.3, 0.7, 0.3), d2);
-    const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; W.group.add(mesh); return mesh;
-  };
-  const xs = CR.x1 - 50, ACC = 24, PER = 30;
+  const A = CR_AIR, xs = CR.x1 - 50, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
+  const lift = new Batch(); lift.add(P.box, mkMat(0, -0.25, 0, 0, 12, 0.26, 15.8), col('#5a5f63'));
+  for (const sz of [-7.7, 7.7]) lift.add(P.box, mkMat(0, 0.02, sz, 0, 12, 0.02, 0.4), col(IW.yellow));
+  const liftMesh = new THREE.Mesh(lift.geometry(), MAT.vc); W.group.add(liftMesh);
+  for (const dx of [6, 12, 18]) box(xt - dx, dY - 0.03, CR.jets[1], PI2, 12, 0.05, 0.12, '#2a2928'); // the arrestor wires
   CR.jets.forEach((jz, n) => {
-    const mesh = mkJet();
-    W.movers.push({ mesh, box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet',
-      pose: (t) => {
-        const t0 = paceTime(CR.s0 + 25) + n * 3.5, ph = (((t - t0) % PER) + PER) % PER, run = ph > PER - 6 ? 0 : 0.5 * ACC * ph * ph; // waits at the aft end in the last 6 s of a cycle
-        const x = xs - run, over = Math.max(0, CR.x0 - x);
+    const lands = n === 1, line = { z: jz, lands, t0: () => paceTime(CR.s0 + 25) + (lands ? A.landOff : 0) };
+    const pose = (t) => {
+      const ph = (((t - line.t0()) % A.per) + A.per) % A.per;
+      if (ph < A.tGone) { // the catapult run: off the bow, then a climb
+        const x = xs - 0.5 * A.acc * ph * ph, over = Math.max(0, CR.x0 - x);
         if (over > 600) return null;
-        return { x, y: dY + over * 0.22, z: jz, ry: -PI2 };
-      } });
+        return { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) };
+      }
+      if (!lands) { // up on the lift, then ready on the catapult
+        if (ph < A.tLift) return null;
+        return { x: xs, y: dY - 6 * (1 - smoothstep(A.tLift, A.tLift + 3, ph)), z: jz, ry: -PI2 };
+      }
+      if (ph < A.tDown - A.tApp) return null;
+      if (ph < A.tDown) { const d = A.vLand * (A.tDown - ph); return { x: xt + d, y: dY + d * A.glide, z: jz, ry: -PI2, rx: -0.1 }; } // on the glide path
+      if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2 }; } // trapped by the wires
+      return { x: xs, y: dY, z: jz, ry: -PI2 };
+    };
+    W.movers.push({ mesh: airJet(c), box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet', pose, line });
+    if (!lands) W.movers.push({ mesh: liftMesh, pose: (t) => { // the lift: down empty after a launch, up again with the next jet
+      const ph = (((t - line.t0()) % A.per) + A.per) % A.per, down = ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
+      return { x: xs, y: dY - 6 * down, z: jz - 1, ry: -PI2 };
+    } });
   });
+  // more jets that the runtime flies (airStep in g4_extras): two over the grid at the start, two over the car near the carrier
+  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: [0, 1, 2, 3].map(() => { const m = airJet(c); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
 };
+// a carrier jet (grey, its nose along +z), with its own mesh so it can move
+function airJet(c) {
+  const b = new Batch(), g2 = col('#7d868c'), d2 = col('#4a4e52');
+  b.add(P.box, mkMat(0, 0.7, 0, 0, 1.5, 1.4, 14), g2); b.add(P.box, mkMat(0, 1.6, 4, 0, 1.1, 0.7, 3), col('#2f3a44'));
+  b.add(P.box, mkMat(0, 0.9, -1.5, 0, 9, 0.22, 4.5), g2); b.add(P.box, mkMat(0, 1.0, -6, 0, 4.2, 0.2, 2), g2);
+  for (const sx of [-0.8, 0.8]) b.add(P.box, mkMat(sx, 1.6, -5.7, 0, 0.16, 2.4, 2.2), d2);
+  b.add(P.box, mkMat(0, 0.9, -7.2, 0, 1.1, 0.8, 0.5), col('#f2a03a'));
+  for (const [sx, sz] of [[0, 4.5], [-1.6, -1], [1.6, -1]]) b.add(P.box, mkMat(sx, 0, sz, 0, 0.3, 0.7, 0.3), d2);
+  const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; c.W.group.add(mesh); return mesh;
+}
+// carrier flight ops timing (seconds; speeds m/s): a launch per line every per s, the catapult's acceleration, gone tGone
+// s into a launch, the port lift brings the next jet up from tLift; the starboard jet is on the glide path (slope glide)
+// for tApp s before it touches down at tDown, landOff s after the port line's cycle
+const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 16, landOff: 3 };
 SETPIECES.carrier.reserve = (c) => {
   const { st, half, occAdd } = c, CR = st.P.at.carrier; if (!CR) return;
   for (let x = CR.x0 - 30; x <= CR.x1 + 30; x += 8) for (let z = CR.z - 30; z <= CR.z + 30; z += 8) occAdd(x, z, 6);
