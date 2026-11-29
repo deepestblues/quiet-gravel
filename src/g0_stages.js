@@ -84,6 +84,41 @@ const STAGES = [
           { track: 3, dir: 1, v: 18, cars: ['tank', 'tank', 'tank', 'tank', 'tank', 'tank', 'box', 'box', 'box', 'box'], meetS: 1315, lead: 10, period: 110, seed: 11 }] },
         ship: 1850,
       } } },
+  // two drawn maps of South Florida (c3_florida.js dresses them). x east, z south; the road sits 0.9 m above the water
+  { id: 'everglades', name: 'Everglades', mode: 'rally', biome: 'glades', seed: 3030, tod: 1, weather: 'clear',
+    blurb: 'Out of the gator park on a limestone causeway with canals either side and alligators on every bank, race the airboats down the channel, jump the cut, then through the mangroves to the fish camp.',
+    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      path: [[0, 40, 0.9], [0, -90, 0.9], [8, -150, 0.9], [40, -190, 0.9], [95, -205, 0.9], [160, -200, 0.9], [215, -225, 0.9], [245, -275, 0.9], [250, -340, 0.9],
+        [232, -395, 0.9], [240, -455, 0.9], [280, -495, 0.9], [335, -505, 0.9], [380, -540, 0.9], [385, -600, 0.9], [360, -645, 0.9], [370, -700, 0.9],
+        [415, -735, 0.9], [480, -745, 0.9], [560, -745, 0.9], [650, -742, 0.9], [740, -746, 0.9], [830, -744, 0.9], [900, -735, 0.9], [945, -705, 0.9],
+        [960, -650, 0.9], [962, -590, 0.9], [940, -540, 0.9], [955, -485, 0.9], [1000, -455, 0.9], [1060, -460, 0.9], [1110, -490, 0.9], [1150, -540, 0.9],
+        [1210, -560, 0.9], [1280, -550, 0.9], [1330, -520, 0.9], [1360, -470, 0.9], [1400, -440, 0.9], [1470, -440, 0.9]],
+      at: {
+        surf: [[0, 'tarmac'], [300, 'gravel']],
+        // the jump over the cross canal at the end of the airboat channel
+        kick: [{ s: GL_JUMP, h: 1.4, L: 24 }],
+        gap: [{ s: GL_JUMP, len: 13 }],
+        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp',
+          bands: [{ s0: 60, s1: 300, d: 30, side: -1 }, { s0: 300, s1: 1000, d: 8 }, { s0: 1000, s1: 1380, d: 9, side: 1 }, { s0: 1000, s1: 1380, d: 20, side: -1 },
+            { s0: GL_JUMP - 8, s1: GL_JUMP + 21, d: 0 }, { s0: 1380, s1: 1960, d: 7.5 }, { s0: 1960, s1: 3000, d: 11, side: -1 }],
+          open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+      } } },
+  { id: 'florida-keys', name: 'Florida Keys', mode: 'rally', biome: 'keys', seed: 5150, tod: 0, weather: 'clear',
+    blurb: 'Through Key Largo, then out along the Overseas Highway with a sea battle on both sides, shells screaming over the bridge, and on into Key West to Mile 0.',
+    gen: { landmarks: 'keys', setpieces: ['keyLargo', 'seaBattle', 'keyWest'], half: 4.4, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      path: [[0, 40, 0.9], [0, -80, 0.9], [10, -135, 0.9], [50, -160, 0.9], [110, -160, 0.9], [150, -185, 0.9], [160, -240, 0.9], [150, -300, 0.9], [175, -345, 0.9],
+        [230, -360, 0.9], [300, -365, 0.9], [380, -372, 0.9], [480, -385, 0.9], [600, -400, 0.9], [720, -400, 0.9], [840, -390, 0.9], [960, -372, 0.9],
+        [1080, -360, 0.9], [1200, -362, 0.9], [1310, -375, 0.9], [1360, -400, 0.9], [1385, -445, 0.9], [1380, -500, 0.9], [1410, -540, 0.9], [1470, -550, 0.9],
+        [1520, -580, 0.9], [1530, -640, 0.9], [1500, -690, 0.9], [1530, -735, 0.9], [1600, -745, 0.9], [1680, -745, 0.9]],
+      at: {
+        surf: [[0, 'tarmac']],
+        // the Overseas Highway: a bridge 3.2 m over open water from one key to the next
+        lift: [{ s0: KY_BRIDGE[0] - 45, s1: KY_BRIDGE[1] + 45, h: 3.2, rin: 45, rout: 45 }],
+        water: { y: 0, bed: 3, color: '#3aa9ad', spec: '#4f7f82', sheet: true, far: true, msg: 'Into the sea',
+          bands: [{ s0: 300, s1: 470, d: 30, side: -1 }, { s0: 560, s1: KY_BRIDGE[0], d: 9 }, { s0: KY_BRIDGE[0], s1: KY_BRIDGE[1], d: 0 }, { s0: KY_BRIDGE[1], s1: KY_KEY[1], d: 10, side: -1 },
+            { s0: 2050, s1: 3000, d: 34, side: 1 }],
+          open: [KY_BRIDGE] },
+      } } },
 ];
 // medal times (seconds): [gold, silver, bronze]. From a scripted test driver's run on each stage:
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
@@ -106,5 +141,7 @@ const MEDALS = {
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [64, 71, 85],
   'iron-works': [62, 69, 83], // autodrive Cuneo 82.7 s, scaled like the others
+  'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
+  'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));

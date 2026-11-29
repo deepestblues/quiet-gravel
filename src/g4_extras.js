@@ -192,6 +192,7 @@ function setpieceStep(dt) {
   } else { GFX.dark = 1; }
   worksStep(); // Iron Works: the yard's freight trains
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
+  floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
   // the train
   if (W.train) {
     if (G.trainDue == null) G.trainDue = trainDue();
@@ -265,6 +266,7 @@ function worksCheck() {
   const p = c.prog;
   if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10)); showMsg('Short of the landing', 2.5); return; }
   if (W.movers) for (const m of W.movers) {
+    if (!m.box) continue; // scenery that moves (an airboat on the marsh) never touches the road
     const q = m.pose(G.runTime); if (!q) continue;
     const cs = Math.cos(q.ry || 0), sn = Math.sin(q.ry || 0), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     for (const o of [1.6, 0, -1.6]) {
@@ -275,7 +277,7 @@ function worksCheck() {
   const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && st.terrainAt(c.x, c.z) < S.y - 0.3) {
     splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
-    c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg('Into the harbour', 2.5);
+    c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg(S.msg || 'Into the harbour', 2.5);
   }
 }
 
