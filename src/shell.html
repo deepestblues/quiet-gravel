@@ -46,6 +46,18 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 .slist{overflow-y:auto;min-height:0;display:flex;flex-direction:column;scrollbar-width:thin}
 .srow{display:grid;grid-template-columns:2.1em 1fr auto auto;align-items:baseline;gap:10px;text-align:left;padding:6px 6px 5px 0;border-bottom:1px solid transparent;color:var(--ink-2);font-size:14.5px}
 .srow:hover{color:var(--ink)}
+.cmap{padding-right:4px}.cmapsvg{display:block;flex:none;width:100%;height:auto}
+.tcols:has(.cmap){grid-template-columns:minmax(280px,360px) minmax(0,1fr)}
+.cmapsvg .cnode{cursor:pointer;outline:none}.cmapsvg .cnode.locked{cursor:default}
+.cmapsvg .cnode:hover .clabel,.cmapsvg .cnode:focus .clabel{fill:var(--ink)}
+.cmapsvg .cnum{font:500 10.5px var(--f-mono);fill:#2a2824;text-anchor:middle}
+.cmapsvg .clabel{font:400 11.5px Jost,Futura,"Helvetica Neue",sans-serif;fill:#3a3833}.cmapsvg .clabel.off{fill:#8a857a}
+.cmapsvg .cseason{font:300 18px Jost,Futura,"Helvetica Neue",sans-serif;fill:#2a2824;fill-opacity:.55;letter-spacing:.06em}
+.cmapsvg .cpulse{animation:cpulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes cpulse{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:1;transform:scale(1.18)}}
+.res .unlock{margin-top:6px;font-size:13px;color:var(--accent);letter-spacing:.02em}.res .unlock.need{color:var(--ink-2)}
+.campsum{font-size:12px;color:var(--ink-2);margin:-4px 0 6px}.campnote{font-size:12px;color:var(--accent);min-height:0}
+@media (max-width:760px){.cmap{max-height:62vh;overflow-y:auto}}
 .srow[aria-pressed="true"]{color:var(--ink);border-color:var(--ink)}
 .srow .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3)}
 .srow .bt{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
@@ -342,7 +354,8 @@ body.touch .choice{padding:9px 0 8px}
       </header>
       <div class="tcols">
         <div class="tlist">
-          <div class="tabs" role="tablist"><button class="tab" id="tabRally" role="tab">Rally</button></div>
+          <div class="tabs" role="tablist"><button class="tab" id="tabCamp" role="tab">Campaign</button><button class="tab" id="tabMulti" role="tab">Multiplayer</button></div>
+          <div class="campsum" id="campSum"></div><div class="campnote" id="campNote"></div>
           <div id="stageList" class="slist"></div>
         </div>
         <div class="tdetail">
