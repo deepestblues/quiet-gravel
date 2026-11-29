@@ -89,9 +89,10 @@ Prove changes before publishing.
 - **Shortcuts** (`gen.at.shortcuts: [{ from, to, via, half, surf, kick, gap, lift }]`): short roads of their own between two points of the main line. On one, progress runs along the main line between its ends (no corner-cut penalty, splits and ghost unchanged), it counts as road for grip, and a crash puts you back on the main line. Rivals keep to the main line.
 - **Alpine plumbing** (drawn maps, `c4_alpine`):
   - **Ice** is a surface (`SURF.ice`, `muIce`), appended to `SURF_IDX` so the others keep their indices.
-  - **Width:** `gen.at.wide: [{ s0, s1, half }]` widens the road (that half-width at s0, easing to normal by s1, either way along the road). `st.halfW`, `st.edge(i)`, and `st.roadDist` keeps scenery off it.
+  - **Width:** `gen.at.wide: [{ s0, s1, half }]` widens the road (that half-width at s0, easing to normal by s1, either way along the road; with `rin`/`rout`, the half-width from s0 to s1, easing in and out: a ski run). `st.halfW`, `st.edge(i)`, and `st.roadDist` keeps scenery off it.
   - **Helicopter start:** `gen.at.heliStart: { s }` plus the stage's `maxPlayers: 5` (the online start button stops at more; rivals at most 4).
   - **Two pieces and a flight:** `gen.path2` is a second piece; its samples follow the first's last one (`st.flyIdx`, a `fly` gap with no road that `project` and `posAt` never land on, each piece smoothed on its own). `gen.at` metres count along both. `gen.at.flight: { T, lanes, gap, cage, drop, via: [[x, z, y], ...] }`. No crane (T) while flying.
+  - **Steep slopes:** the ground carries a grounded car down at most 14 m/s; a stage with ski-steep, fast slopes sets `gen.gvyMin` (e.g. -40), or the car lifts off them and lands hard.
   - **Mountains:** `gen.at.mountains: { rise, amp }` lifts the ground far from the road into peaks instead of the flat fill.
 - **Water areas** (`gen.at.water: { y, polys: [[[x, z], ...]], bed }`) cut the ground below the surface inside each polygon, except along the road; falling in is a crash. **Movers** (`W.movers`): a set piece's timed obstacle (`pose(t)`, `box`, `msg`), timed with `paceTime(s)` like the trains; touching one is a crash.
 
