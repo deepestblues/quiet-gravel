@@ -8,6 +8,16 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 - The page is the built file `quiet-gravel.html`.
 - Never edit the built file by hand: edit `src/`, run `./build.sh`, then publish.
 
+## Working together (GitHub)
+
+Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collaborators propose changes, Hanno approves them.
+
+- **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`. `main` is protected: a pull request needs Hanno's approval and passing tests before it can merge.
+- Before opening a pull request: `sh build.sh`, `node tools/cuneo_identity.js`, `node tools/physics_test.js`, and play what you changed in the browser preview. Fill in the pull request template.
+- **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
+- Keep pull requests to one feature each so they are easy to review and to revert.
+- Reviewing (Hanno's Claude): `gh pr checkout <n>`, build, run the tests, read the diff against the rules below, play it, then report. Approve or merge only when Hanno says so.
+
 ## Build and run
 
 - **Build:** `./build.sh` concatenates `src/shell.html`, the three.js tag, `voice/clips.js` and the `src/*.js` files in a fixed order into `quiet-gravel.html`. It also writes `test.html`. The concatenation order is in `build.sh`.
