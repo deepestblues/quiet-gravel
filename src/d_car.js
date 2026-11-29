@@ -358,7 +358,7 @@ class Car {
     this.vy -= GR * dt; this.y += this.vy * dt;
     // ground vertical speed from the local slope (a finite difference across a kerb would launch the car)
     let gvy = this.grounded ? this.gradX * this.vx + this.gradZ * this.vz : Math.abs(gy - this.lastGy) > 0.8 ? 0 : (gy - this.lastGy) / dt; // flying over an edge: the ground's jump is no ground speed
-    gvy = clamp(gvy, -14, 10);
+    gvy = clamp(gvy, (st.P && st.P.gvyMin) || -14, 10); // a stage with ski-steep slopes lets the ground carry a car down faster (gen.gvyMin)
     if (this.y <= gy) {
       if (!this.grounded) {
         const impact = gvy - this.vy; this.landed = impact;
