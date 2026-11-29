@@ -76,7 +76,9 @@ const MP = {
     this.nick = String(store.get('qg:nick', '') || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
     this.buildUI(); this.status = 'checking'; this.renderUI();
-    if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); return; }
+    const inv = new URLSearchParams(location.search).get('room');
+    if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
+    if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); if (inv) this.join(this.code); return; }
     await this.connect();
   },
   // get the room; when this view can't have it, say why and offer the one thing that can help
@@ -413,10 +415,20 @@ const MP = {
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
   buildUI() {
     const css = document.createElement('style');
-    css.textContent = `.mpbox{border-top:1px solid var(--hair);padding-top:12px;display:flex;flex-direction:column;gap:8px}
-.mprow{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
-.mpbox input{font:inherit;font-family:var(--f-mono);font-size:13px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);padding:3px 0;width:9.5em}
-.mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.6}.mppeers b{font-weight:400;color:var(--ink)}
+    css.textContent = `.mpbox{border:1px solid var(--hair);background:var(--paper);padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:9px}
+.mphead{display:flex;align-items:center;gap:8px}.mpstat{font-family:var(--f-mono);font-size:12px;color:var(--ink-2);margin-left:auto}
+.mpdot{width:9px;height:9px;border-radius:50%;background:#b8b3a8;display:inline-block}.mpdot.on{background:#3aa36b;box-shadow:0 0 0 3px rgba(58,163,107,.18)}.mpdot.wait{background:#e3b23c}
+.mprow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.mpfield{display:flex;gap:10px;align-items:baseline}.mpfield .hint{width:5.6em;flex:none}
+.mpbox input{font:inherit;font-family:var(--f-mono);font-size:13px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);padding:3px 0;flex:1;min-width:0}
+.mpbox input:disabled{color:var(--ink-2);border-color:transparent}
+.mpjoin{padding:7px 14px;font-size:11px}
+.mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.5;display:flex;flex-direction:column;gap:4px}
+.mpcount{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
+.mpp{display:grid;grid-template-columns:12px auto 1fr;gap:0 8px;align-items:baseline}.mpp b{font-weight:400;color:var(--ink)}.mpp.me b{color:var(--accent)}
+.mpp .mpc{width:9px;height:9px;border-radius:50%;align-self:center}.mpp .mpcar{color:var(--ink-3);font-size:11.5px;text-align:right}.mpp .mpdo{grid-column:2/4;font-size:11.5px;color:var(--ink-2)}
+.mprace{border-top:1px solid var(--hair);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.mprace .choices{display:flex;gap:4px 14px;align-items:baseline}
 .mpnote{font-size:12px;color:var(--accent);min-height:1em}
 .mptag{position:absolute;left:0;top:0;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:var(--paper);padding:1px 6px;white-space:nowrap;pointer-events:none;z-index:3}
 #mpDots{position:absolute;left:0;right:0;top:0;height:0}
@@ -428,44 +440,70 @@ const MP = {
 .res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}`;
     document.head.appendChild(css);
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
-    box.innerHTML = `<div class="kicker">Race online <span class="hint">experimental</span></div>
-<div class="mprow"><span class="hint">Name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpJoin"></button></div>
-<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mprow"><button class="linkbtn" id="mpStart">Start race for everyone</button><button class="linkbtn" id="mpCol" title="Whether cars in the race bump into each other. The player who starts the race decides."></button></div><div class="mpnote" id="mpNote"></div>`;
-    const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(box, anchor);
+    // the lobby: its own card at the top of the Multiplayer tab's left column; the race box beside the stage details
+    box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Room</span><span class="mpstat" id="mpStat"></span></div>
+<label class="mpfield"><span class="hint">Your name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"></label>
+<div class="mpfield"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpNew" title="A fresh room name">New</button></div>
+<div class="mprow"><button class="primary mpjoin" id="mpJoin"></button><button class="linkbtn" id="mpInvite" title="Copy a link that opens this game straight into the room">Copy invite link</button></div>
+<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mpnote" id="mpNote"></div>`;
+    const tl = document.querySelector('.tlist'); tl.insertBefore(box, $('stageList'));
+    const race = document.createElement('div'); race.className = 'mprace'; race.id = 'mpRace';
+    race.innerHTML = `<div class="kicker">Race for everyone in the room</div>
+<div class="choices" id="mpColGrp" role="group" aria-label="Collisions"><span class="hint">Cars collide</span><button class="choice" id="mpColOn">On</button><button class="choice" id="mpColOff">Off</button><button class="linkbtn" id="mpCol" hidden></button></div>
+<div class="mprow"><button class="primary" id="mpStart">Start race for everyone</button><span class="hint" id="mpStartHint"></span></div>`;
+    const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(race, anchor);
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
-    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(true); };
+    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(true); this.renderUI(); };
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
     $('mpCol').onclick = () => { store.set('qg:mpCol', !this.colPref()); this.renderUI(); };
+    $('mpColOn').onclick = () => { store.set('qg:mpCol', true); this.renderUI(); }; $('mpColOff').onclick = () => { store.set('qg:mpCol', false); this.renderUI(); };
+    $('mpNew').onclick = () => { if (this.r) return; this.code = 'rally-' + Math.random().toString(36).slice(2, 6); $('mpCode').value = this.code; store.set('qg:roomCode', this.code); };
+    $('mpInvite').onclick = async () => {
+      const code = String($('mpCode').value || this.code).toLowerCase().replace(/[^a-z0-9_.-]/g, ''), url = location.origin + location.pathname + '?room=' + encodeURIComponent(code);
+      try { await navigator.clipboard.writeText(url); this.note('Invite link copied: send it to your friends.'); } catch (e) { this.note(url); }
+    };
     $('mpFix').onclick = () => this.fixPermission();
   },
   note(t) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, 5000); },
   renderUI() {
     if (!$('mpBox')) return;
-    const blocked = this.status === 'blocked' || this.status === 'checking';
-    $('mpNick').parentNode.hidden = blocked; $('mpStart').parentNode.hidden = blocked; $('mpFix').hidden = true;
+    const tab = G.sel.tab === 'multi', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
+    $('mpBox').style.display = tab ? '' : 'none'; $('mpRace').style.display = tab && inRoom ? '' : 'none';
+    if (tab) $('startBtn').textContent = inRoom ? 'Practice alone' : 'Start stage';
+    for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked;
+    $('mpJoin').parentNode.hidden = blocked; $('mpFix').hidden = true;
+    const dot = $('mpDot'), stat = $('mpStat');
     if (blocked) {
-      const why = { checking: 'Checking whether online races work here…', prompt: 'Online races need your permission on this page.', denied: 'Online races are switched off for this page in your permissions.', unavailable: 'Online races aren’t available in this view (room: unavailable). This depends on the account and app opening the page, not on the game.' };
+      const why = { checking: 'Checking whether online races work here…', prompt: 'Online races need your permission on this page.', denied: 'Online races are switched off for this page in your permissions.', unavailable: 'Online races aren’t available in this view.' };
+      dot.className = 'mpdot'; stat.textContent = '';
       $('mpPeers').textContent = why[this.status === 'checking' ? 'checking' : this.permState] || why.unavailable;
       if (this.status === 'blocked' && (this.permState === 'prompt' || this.permState === 'denied')) { $('mpFix').hidden = false; $('mpFix').textContent = this.permState === 'prompt' ? 'Enable online races' : 'Open permissions'; }
       return;
     }
-    $('mpJoin').textContent = this.r ? 'Leave' : this.status === 'joining' ? 'Joining…' : 'Join';
-    $('mpStart').hidden = !this.r; $('mpCol').hidden = !this.r; $('mpCode').disabled = !!this.r;
-    $('mpCol').textContent = 'Collisions: ' + (this.colPref() ? 'on' : 'off');
+    const joining = this.status === 'joining', live = inRoom && this.connected !== false;
+    dot.className = 'mpdot' + (live ? ' on' : inRoom || joining ? ' wait' : '');
+    stat.textContent = inRoom ? (this.connected === false ? 'reconnecting…' : this.code) : joining ? 'joining…' : 'not in a room';
+    $('mpJoin').textContent = inRoom ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = joining;
+    $('mpCode').disabled = inRoom; $('mpNew').hidden = inRoom;
+    $('mpColOn').setAttribute('aria-pressed', String(this.colPref())); $('mpColOff').setAttribute('aria-pressed', String(!this.colPref()));
     const pe = $('mpPeers'); pe.textContent = '';
-    if (!this.r) { pe.textContent = 'Share a room name with friends who can open this page, join it, then one of you starts the race.'; return; }
-    const others = this.r.peers().filter(p => !p.sameTab);
-    const head = document.createElement('div'); head.textContent = `In ${this.code}${this.connected === false ? ' · reconnecting…' : ''} · ${others.length ? others.length + ' other' + (others.length > 1 ? 's' : '') : 'nobody else yet'}`; pe.appendChild(head);
-    for (const p of others) {
-      const ps = p.presence || {}, d = document.createElement('div'), b = document.createElement('b');
-      b.textContent = String(ps.nick || 'Driver').slice(0, 18); d.appendChild(b);
-      const stg = ps.race && STAGE_BY_ID[ps.race.stage] ? STAGE_BY_ID[ps.race.stage].name : '', car = CARS[ps.car] ? CARS[ps.car].name : '';
-      d.appendChild(document.createTextNode(` · ${car}${ps.s && ps.s !== 'title' ? ' · racing ' + stg : ' · in the menu'}${p.guest ? ' · guest' : ''}`)); pe.appendChild(d);
+    if (!inRoom) { pe.textContent = 'Pick a room name (or keep this one), join it, and send your friends the invite link. Anyone in the room can start a race on the stage they have selected; everyone races it together.'; return; }
+    const peers = this.r.peers().slice().sort((a, b) => (b.sameTab - a.sameTab) || String(a.peer).localeCompare(String(b.peer)));
+    pe.appendChild(el('div', 'mpcount', `${peers.length} in the room`));
+    for (const p of peers) {
+      const me = p.sameTab, ps = me ? { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
+      const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
+      const car = CARS[ps.car] ? CARS[ps.car].name : '—', paint = ps.skin && ps.skin !== 'factory' && SKINS[ps.skin] ? ' · ' + SKINS[ps.skin].name : '';
+      const stg = ps.race && STAGE_BY_ID[ps.race.stage] ? STAGE_BY_ID[ps.race.stage].name : '';
+      const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${fmtTime(ps.fin)}` : stg ? `racing ${stg}` : 'driving') : 'in the menu';
+      row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
+      pe.appendChild(row);
     }
+    const def = stageDef(); $('mpStartHint').textContent = def ? `on ${def.name}` : 'on this random stage';
   },
   renderBoard(rows) {
     const b = $('mpBoard'), res = $('mpRes'); if (!b) return;
