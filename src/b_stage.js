@@ -187,6 +187,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   // over a canyon the road line runs straight from lip to deck (the camera and progress use it; there is no road there)
   const gaps = feats.filter(f => f.type === 'canyon').map(f => ({ a: f.i0, b: f.i0 + f.gap })).concat(atGaps);
   for (const g of gaps) for (let k = g.a + 1; k < g.b; k++) Y[k] = lerp(Y[g.a], Y[g.b], (k - g.a) / (g.b - g.a));
+  // a drawn map whose road passes over and under itself (P.at.layers): which samples are decks over another stretch
+  const over = P.path && P.at && P.at.layers ? pathLayers(P, X, Z, Y, yb, N) : null;
 
   /* ---- surfaces ---- */
   const surf = new Uint8Array(N);
@@ -370,7 +372,10 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       }
     };
     if (hint != null && hint >= 0) scan(hint - 12, hint + 12);
-    if (bi < 0 || best > 100) {
+    // on a road that crosses itself, stay on your own stretch: look further along it before taking the nearest road
+    let stay = false;
+    if (over && hint != null && hint >= 0 && (bi < 0 || best > 100)) { const pb = best, pi = bi, pt = bt; scan(hint - 60, hint + 60); if (best <= 900) stay = true; else { best = pb; bi = pi; bt = pt; } }
+    if (!stay && (bi < 0 || best > 100)) {
       const q = st.nearestIdx(px, pz, 4);
       if (q >= 0) { const pb = best; scan(q - 4, q + 4); if (best > pb && bi >= 0) { /* keep */ } }
     }
@@ -391,6 +396,10 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     return [lerp(X[i0], X[i1], t) + Lx * side * d, lerp(Z[i0], Z[i1], t) + Lz * side * d];
   };
   st.pads = P.path && P.at ? pathPads(P.at, st) : [];
+  if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); }
+  st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
+  if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
+  if (P.path && P.at && P.at.water) st.water = P.at.water;
   return st;
 }
 
@@ -480,4 +489,81 @@ function pathPads(at, st) {
   st.padHash = new Hash2(8);
   for (const p of pads) st.padHash.insert(p.x, p.z, Math.hypot(p.hx, p.hz), p);
   return pads;
+}
+
+/* A drawn map that passes over and under itself (P.at.layers). A sample 6 m or more above another stretch of the road,
+   close enough that the two roads overlap, is a deck: over[i] is the stretch below it (or -1). The ground under a deck
+   stays at the lower road's level and eases back up to the deck's own over 20 m at each end, so a bridge stands on an
+   embankment and the road below runs through at its own height. Returns over (also used by st.project). */
+function pathLayers(P, X, Z, Y, yb, N) {
+  const half = P.half || 3.6, reach = 2 * half + 6, CELL = 16, grid = new Map(), key = (a, b) => (a + 4096) * 8192 + (b + 4096);
+  for (let i = 0; i < N; i++) { const k = key(Math.floor(X[i] / CELL), Math.floor(Z[i] / CELL)); let a = grid.get(k); if (!a) { a = []; grid.set(k, a); } a.push(i); }
+  const over = new Int32Array(N).fill(-1);
+  for (let i = 0; i < N; i++) {
+    const cx = Math.floor(X[i] / CELL), cz = Math.floor(Z[i] / CELL); let best = reach;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const j of grid.get(key(cx + dx, cz + dz)) || []) {
+      if (Math.abs(i - j) < 30 || Y[i] - Y[j] < 6) continue;
+      const d = Math.hypot(X[i] - X[j], Z[i] - Z[j]); if (d < best) { best = d; over[i] = j; }
+    }
+  }
+  // the ground under each deck: the lower road's own ground, blending back over EASE samples beyond each end
+  const EASE = 10, low = new Float32Array(N).fill(NaN);
+  for (let i = 0; i < N; i++) if (over[i] >= 0) low[i] = Math.min(yb[i], yb[over[i]]);
+  const out = Float32Array.from(yb);
+  for (let i = 0; i < N; i++) {
+    if (low[i] === low[i]) { out[i] = low[i]; continue; }
+    let w = 0, v = 0;
+    for (let k = 1; k <= EASE; k++) { for (const j of [i - k, i + k]) if (j >= 0 && j < N && low[j] === low[j]) { const ww = 1 - k / (EASE + 1); if (ww > w) { w = ww; v = low[j]; } } if (w) break; }
+    if (w) out[i] = lerp(yb[i], Math.min(yb[i], v), w * w * (3 - 2 * w));
+  }
+  yb.set(out);
+  return over;
+}
+// the decks as spans of consecutive samples, each with the range of the road it passes over (gaps are not decks:
+// nothing is built over a jump)
+function pathDecks(over, N, gaps) {
+  const decks = [], inGap = (i) => gaps.some(g => i >= g.a && i < g.b);
+  for (let i = 0; i < N;) {
+    if (over[i] < 0 || inGap(i)) { i++; continue; }
+    let j = i, u0 = 1e9, u1 = -1; while (j < N && over[j] >= 0 && !inGap(j)) { u0 = Math.min(u0, over[j]); u1 = Math.max(u1, over[j]); j++; }
+    decks.push({ a: i, b: j - 1, u0, u1 }); i = j;
+  }
+  return decks;
+}
+/* A shortcut (P.at.shortcuts): a short road of its own between two points of the main line.
+   { from, to: metres on the main line, via: [[x, z, y], ...] control points between, half: half-width (default 3),
+     surf: surface name (default the main line's at from), kick / gap / lift: shapes in metres along the shortcut }
+   Driving it counts as progress along the main line between from and to (sideRoadAt), with no corner-cut penalty. */
+function pathShortcut(sc, st) {
+  const i0 = Math.round(sc.from / DS), i1 = Math.round(sc.to / DS), [ax, az] = st.posAt(i0, 1, 0), [bx, bz] = st.posAt(i1, 1, 0);
+  const [px, pz] = st.posAt(i0 - 4, 1, 0), [qx, qz] = st.posAt(i1 + 4, 1, 0);
+  const P = { path: [[px, pz, st.Y[i0 - 4]], [ax, az, st.Y[i0]], ...(sc.via || []), [bx, bz, st.Y[i1]], [qx, qz, st.Y[i1 + 4]]], runout: 1e-9 };
+  const X = [], Z = [], H = [], K = [];
+  pathCenterline(P, X, Z, H, K);
+  // keep only the part between the two junctions
+  const near = (x, z) => { let b = 1e18, bi = 0; for (let k = 0; k < X.length; k++) { const d = (X[k] - x) ** 2 + (Z[k] - z) ** 2; if (d < b) { b = d; bi = k; } } return bi; };
+  const k0 = near(ax, az), k1 = near(bx, bz), sl = (a) => a.slice(k0, k1 + 1);
+  const o = { X: sl(X), Z: sl(Z), H: sl(H), Y: Float32Array.from(sl(P.pathY)), i0, i1, half: sc.half || 3, surf: SURF_IDX.indexOf(sc.surf || SURF_IDX[st.surf[i0]]) };
+  o.N = o.X.length; o.gaps = pathShapes(sc, o.Y, o.N);
+  o.x0 = Math.min(...o.X) - 12; o.x1 = Math.max(...o.X) + 12; o.z0 = Math.min(...o.Z) - 12; o.z1 = Math.max(...o.Z) + 12;
+  o.posAt = (i, side, d) => { i = clamp(i, 0, o.N - 1.001); const a = Math.floor(i), t = i - a, b = Math.min(o.N - 1, a + 1), h = o.H[a] + wrapA(o.H[b] - o.H[a]) * t; return [lerp(o.X[a], o.X[b], t) + Math.cos(h) * side * d, lerp(o.Z[a], o.Z[b], t) - Math.sin(h) * side * d]; };
+  return o;
+}
+// the shortcut under (x, z), if any: which one, where along it, how far off its middle, its height there, the main-line
+// sample it stands for, and whether that spot is in one of its gaps. margin: how far beyond its edge still counts
+function sideRoadAt(st, x, z, margin) {
+  for (let n = 0; n < st.shortcuts.length; n++) {
+    const o = st.shortcuts[n]; if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+    let best = 1e18, bi = -1, bt = 0;
+    for (let i = 0; i < o.N - 1; i++) {
+      const dx = o.X[i + 1] - o.X[i], dz = o.Z[i + 1] - o.Z[i]; let t = ((x - o.X[i]) * dx + (z - o.Z[i]) * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = o.X[i] + dx * t - x, ez = o.Z[i] + dz * t - z, d = ex * ex + ez * ez; if (d < best) { best = d; bi = i; bt = t; }
+    }
+    if (bi < 0) continue;
+    const h = o.H[bi] + wrapA(o.H[bi + 1] - o.H[bi]) * bt, lat = (x - lerp(o.X[bi], o.X[bi + 1], bt)) * Math.cos(h) - (z - lerp(o.Z[bi], o.Z[bi + 1], bt)) * Math.sin(h);
+    if (Math.abs(lat) > o.half + margin) continue;
+    const f = (bi + bt) / (o.N - 1);
+    return { n, i: bi, t: bt, lat, y: lerp(o.Y[bi], o.Y[bi + 1], bt), main: Math.round(lerp(o.i0, o.i1, f)), surf: o.surf, gap: o.gaps.some(g => bi >= g.a && bi < g.b), o };
+  }
+  return null;
 }
