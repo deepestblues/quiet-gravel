@@ -191,6 +191,7 @@ function setpieceStep(dt) {
     AU.setEcho && AU.setEcho(G.tunK);
   } else { GFX.dark = 1; }
   worksStep(); // Iron Works: the yard's freight trains
+  moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   // the train
   if (W.train) {
     if (G.trainDue == null) G.trainDue = trainDue();
@@ -263,7 +264,15 @@ function worksCheck() {
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
   if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10)); showMsg('Short of the landing', 2.5); return; }
-  const S = st.sea;
+  if (W.movers) for (const m of W.movers) {
+    const q = m.pose(G.runTime); if (!q) continue;
+    const cs = Math.cos(q.ry || 0), sn = Math.sin(q.ry || 0), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    for (const o of [1.6, 0, -1.6]) {
+      const dx = c.x + fx * o - q.x, dz = c.z + fz * o - q.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9 && c.y + 1.3 > q.y && c.y < q.y + 2 * m.box.hy) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg(m.msg || 'Crashed', 2.5); return; }
+    }
+  }
+  const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && st.terrainAt(c.x, c.z) < S.y - 0.3) {
     splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
     c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg('Into the harbour', 2.5);
@@ -355,3 +364,28 @@ const CRANE = {
   drop(C) { GFX.scene.remove(C.g); C.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
 };
 const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();
+
+/* ---------- drawn maps: timed movers, and decks that fade over the car ---------- */
+// when a silver-pace driver reaches s metres along the stage: set pieces time their movers against it
+function paceTime(s) { const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 25; return (s / DS - st.startIdx) * DS / vAvg; }
+// moving obstacles a set piece adds (W.movers): { mesh, pose(t) -> { x, y, z, ry } or null (away), box: { hx, hy, hz }
+// half sizes around the pose (y is the box's bottom), msg }. Posed by the run clock, replays too; touching one is a
+// crash (worksCheck)
+function moversStep() {
+  const W = G.W; if (!W || !W.movers) return;
+  const t = worksTime();
+  for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; } }
+}
+// a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
+// camera above still sees the car
+function layersStep(dt) {
+  const W = G.W, st = G.st; if (!W || !W.decks || !W.decks.length) return;
+  const c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? G.carMesh.root.position : c;
+  const i = rp ? (st.project(pos.x, pos.z, c.hint) || { i: -1 }).i : c.hint;
+  for (const d of W.decks) {
+    if (d.ymin == null) { d.ymin = 1e9; for (let k = d.a; k <= d.b; k++) d.ymin = Math.min(d.ymin, st.Y[k]); }
+    const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5;
+    d.k = damp(d.k, under ? 0.2 : 1, under ? 6 : 3, dt);
+    for (const m of d.mats) { m.opacity = d.k; m.depthWrite = d.k > 0.97; }
+  }
+}
