@@ -364,8 +364,55 @@ body.touch .choice{padding:9px 0 8px}
 @keyframes tilt{0%,30%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait){ body.touch.playing #rotate{display:flex} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* ---------- the studio ident: black, a rally car drifts in, the name tightens, a sheen, then the title ---------- */
+#intro{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
+#intro.out{opacity:0;pointer-events:none}
+#intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75) 100%);pointer-events:none}
+.ic-stage{position:relative;width:min(560px,80vw)}
+.ic-car{width:100%;display:block;overflow:visible;animation:icDrive 1.5s cubic-bezier(.16,.84,.24,1) .35s both}
+@keyframes icDrive{0%{transform:translateX(-95vw) skewX(-16deg);opacity:0}12%{opacity:1}58%{transform:translateX(5%) skewX(-5deg) rotate(-2deg)}78%{transform:translateX(-1.5%) skewX(2deg) rotate(.9deg)}100%{transform:none}}
+.ic-wheel{transform-box:fill-box;transform-origin:center;animation:icSpin 1.6s cubic-bezier(.3,.6,.4,1) .35s both}
+@keyframes icSpin{from{transform:rotate(-1440deg)}to{transform:rotate(0)}}
+.ic-dust{position:absolute;left:12%;bottom:6%;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,rgba(216,200,170,.55),rgba(216,200,170,0) 70%);opacity:0;animation:icDust 1.3s ease-out both}
+@keyframes icDust{0%{opacity:0;transform:translate(0,0) scale(.4)}20%{opacity:1}100%{opacity:0;transform:translate(-160px,-34px) scale(3.4)}}
+.ic-glow{position:absolute;right:-9%;top:30%;width:44%;height:42%;background:radial-gradient(ellipse at 18% 50%,rgba(255,236,190,.95),rgba(255,214,140,.35) 35%,rgba(255,214,140,0) 70%);opacity:0;mix-blend-mode:screen;animation:icFlash .9s ease-out 1.85s both}
+@keyframes icFlash{0%,100%{opacity:0}15%{opacity:1}30%{opacity:.1}48%{opacity:.9}70%{opacity:.25}}
+.ic-ground{position:absolute;left:4%;right:4%;bottom:2%;height:1px;background:linear-gradient(90deg,transparent,rgba(240,234,220,.45),transparent);opacity:0;animation:icFade .8s ease 1.2s both}
+.ic-line{width:0;height:1px;background:#e07a3c;animation:icLine .9s cubic-bezier(.6,0,.2,1) 2.05s both}
+@keyframes icLine{to{width:min(360px,56vw)}}
+.ic-t1{font:300 clamp(26px,4.2vw,46px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.42em;text-indent:.42em;white-space:nowrap;
+  background:linear-gradient(100deg,#bdb6a8 0%,#bdb6a8 42%,#fffaf0 50%,#bdb6a8 58%,#bdb6a8 100%);background-size:300% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:icTrack 1.3s cubic-bezier(.2,.7,.2,1) 2.1s both,icShine 1.3s ease-in-out 3.25s both}
+@keyframes icTrack{from{opacity:0;letter-spacing:1.3em;text-indent:1.3em;filter:blur(6px)}to{opacity:1;letter-spacing:.42em;text-indent:.42em;filter:blur(0)}}
+@keyframes icShine{from{background-position:100% 0}to{background-position:0 0}}
+.ic-t2{font:400 clamp(11px,1.5vw,16px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.9em;text-indent:.9em;color:#e07a3c;animation:icFade 1s ease 2.65s both}
+@keyframes icFade{from{opacity:0}to{opacity:1}}
+.ic-skip{position:absolute;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);animation:icFade 1s ease 1.4s both}
 </style>
 
+<div id="intro" role="img" aria-label="Hanno &amp; Amin Game Studios">
+  <div class="ic-stage">
+    <i class="ic-dust" style="animation-delay:.55s"></i><i class="ic-dust" style="animation-delay:.75s;left:16%"></i><i class="ic-dust" style="animation-delay:.95s;left:10%"></i><i class="ic-dust" style="animation-delay:1.15s;left:14%"></i><i class="ic-dust" style="animation-delay:1.35s;left:12%"></i>
+    <svg class="ic-car" viewBox="0 0 240 92" aria-hidden="true">
+      <path d="M52 22h30v3H54z" fill="#e9e4d8"/><path d="M60 25h3v5h-3z" fill="#8a8478"/>
+      <path d="M60 46 77 27h50l23 19z" fill="#e9e4d8"/>
+      <path d="M69 44 81 31h20v13zM105 44V31h21l15 13z" fill="#1d2126"/>
+      <path d="M12 70V53l50-6h88l62 7 10 7v9z" fill="#f2eee4"/>
+      <path d="M12 58h210v4H12z" fill="#e07a3c"/><path d="M150 47l62 7 1 2-63-6z" fill="#e07a3c"/>
+      <path d="M172 44h32v5h-32z" fill="#1d2126"/><g fill="#ffe7a8"><circle cx="177" cy="46.5" r="1.8"/><circle cx="185" cy="46.5" r="1.8"/><circle cx="193" cy="46.5" r="1.8"/><circle cx="201" cy="46.5" r="1.8"/></g>
+      <path d="M216 56h7v5h-7z" fill="#fff3cf"/><path d="M12 55h4v6h-4z" fill="#c0392b"/>
+      <circle cx="106" cy="54" r="6.5" fill="#fff" stroke="#1d2126" stroke-width="1.2"/><text x="106" y="57" font-family="Jost,Futura,sans-serif" font-weight="600" font-size="8" text-anchor="middle" fill="#1d2126">7</text>
+      <path d="M24 70h8v10h-8zM160 70h8v10h-8z" fill="#2a2928"/>
+      <g class="ic-wheel"><circle cx="50" cy="72" r="15" fill="#151719"/><circle cx="50" cy="72" r="6.5" fill="#d8d2c4"/><path d="M50 57v30M35 72h30" stroke="#2c2f33" stroke-width="2"/><circle cx="50" cy="72" r="2.2" fill="#151719"/></g>
+      <g class="ic-wheel"><circle cx="186" cy="72" r="15" fill="#151719"/><circle cx="186" cy="72" r="6.5" fill="#d8d2c4"/><path d="M186 57v30M171 72h30" stroke="#2c2f33" stroke-width="2"/><circle cx="186" cy="72" r="2.2" fill="#151719"/></g>
+    </svg>
+    <i class="ic-glow"></i><i class="ic-ground"></i>
+  </div>
+  <div class="ic-line"></div>
+  <div class="ic-t1">HANNO &amp; AMIN</div>
+  <div class="ic-t2">GAME STUDIOS</div>
+  <div class="ic-skip">Press any key to skip</div>
+</div>
 <canvas id="gl" tabindex="0" aria-label="Rally stage"></canvas>
 <div id="ui">
   <section id="touch" class="screen" aria-hidden="true">
