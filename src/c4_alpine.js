@@ -75,20 +75,21 @@ function heliStartStep(dt) {
    The first piece ends at a pickup: `lanes` cages side by side across the (widened) road, gap metres apart, cage
    metres before its end, each under a hovering helicopter. Drive into one and its helicopter lifts it, flies the via
    points (over the road you have driven) and sets it down at the same place across the start of the second piece,
-   T seconds later on the clock (the same for everyone). The camera takes three shots meanwhile. */
-const FLIGHT = { T: 15, lanes: 5, gap: 7, cage: 12, drop: 8, lift: 0.16, land: 0.84, alt: 24, cable: 5, cageH: 2.6, away: 6 };
+   T seconds later on the clock (the same for everyone). The camera takes three shots meanwhile and cuts between them:
+   lifting off, chasing it along the first v * (land - lift) * T metres of the via points, setting down at the top. */
+const FLIGHT = { T: 10, v: 90, lanes: 5, gap: 7, cage: 12, drop: 8, lift: 0.2, land: 0.8, alt: 24, cable: 5, cageH: 2.6, away: 6 };
 function flightOf(st) { return st && st.flyIdx >= 0 && st.P.at && st.P.at.flight; }
 function flightLat(F, lane) { return (lane - ((F.lanes || FLIGHT.lanes) - 1) / 2) * (F.gap || FLIGHT.gap); }
 function cageSpot(st, lane) { const F = flightOf(st), i = st.flyIdx - Math.round((F.cage || FLIGHT.cage) / DS), [x, z] = st.posAt(i, 1, flightLat(F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
 function dropSpot(st, lane) { const F = flightOf(st), i = st.flyIdx + 1 + Math.round((F.drop || FLIGHT.drop) / DS), [x, z] = st.posAt(i, 1, flightLat(F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
-// where the cage of a lane is t seconds into its flight: straight up, along the via points (eased), straight down
+// where the cage of a lane is t seconds into its flight: straight up, along the start of the via points, straight down
 function flightPose(st, lane, t) {
   const F = flightOf(st), T = F.T || FLIGHT.T, a = cageSpot(st, lane), b = dropSpot(st, lane), u = clamp(t / T, 0, 1), A = FLIGHT.alt;
   if (u <= FLIGHT.lift) return { x: a.x, y: a.y + A * smoothstep(0, FLIGHT.lift, u), z: a.z, yaw: a.yaw, dir: a.yaw };
   if (u >= FLIGHT.land) return { x: b.x, y: b.y + A * smoothstep(1, FLIGHT.land, u), z: b.z, yaw: b.yaw, dir: b.yaw };
   const pts = [[a.x, a.y + A, a.z]].concat((F.via || []).map(p => [p[0], p[2], p[1]])).concat([[b.x, b.y + A, b.z]]);
   const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]));
-  const v = smoothstep(FLIGHT.lift, FLIGHT.land, u), d = v * cum[cum.length - 1];
+  const d = Math.min(cum[cum.length - 1], (u - FLIGHT.lift) * T * (F.v || FLIGHT.v)); // the rest is cut
   let k = 1; while (k < pts.length - 1 && cum[k] < d) k++;
   const f = (d - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]), p = pts[k - 1], q = pts[k], dir = Math.atan2(q[0] - p[0], q[2] - p[2]);
   const turn = Math.min(smoothstep(FLIGHT.lift, FLIGHT.lift + 0.08, u), smoothstep(FLIGHT.land, FLIGHT.land - 0.08, u)); // swing round to the road's heading at either end
@@ -161,8 +162,8 @@ function flightStep(dt) {
 function flightCam() {
   if (!G.fly || G.state !== 'run') return false;
   const st = G.st, F = flightOf(st), T = F.T || FLIGHT.T, t = G.runTime - G.fly.t0, u = t / T, q = flightPose(st, G.fly.lane, t), cam = GFX.cam;
-  if (u < 0.22) { const a = cageSpot(st, G.fly.lane), [x, z] = st.posAt(a.i - 14, 1, 24); cam.position.set(x, a.y + 6, z); cam.fov = 40; }
-  else if (u < 0.8) { const fx = Math.sin(q.dir), fz = Math.cos(q.dir); cam.position.set(q.x - fx * 40 + fz * 12, q.y + 16, q.z - fz * 40 - fx * 12); cam.fov = 48; cam.updateProjectionMatrix(); cam.lookAt(q.x + fx * 30, q.y - 14, q.z + fz * 30); G.camT.set(G.car.x, G.car.y, G.car.z); return true; }
+  if (u < FLIGHT.lift) { const a = cageSpot(st, G.fly.lane), [x, z] = st.posAt(a.i - 14, 1, 24); cam.position.set(x, a.y + 6, z); cam.fov = 40; }
+  else if (u < FLIGHT.land) { const fx = Math.sin(q.dir), fz = Math.cos(q.dir); cam.position.set(q.x - fx * 40 + fz * 12, q.y + 16, q.z - fz * 40 - fx * 12); cam.fov = 48; cam.updateProjectionMatrix(); cam.lookAt(q.x + fx * 30, q.y - 14, q.z + fz * 30); G.camT.set(G.car.x, G.car.y, G.car.z); return true; }
   else { const b = dropSpot(st, G.fly.lane), [x, z] = st.posAt(b.i + 12, -1, 20); cam.position.set(x, b.y + 5, z); cam.fov = 40; }
   cam.updateProjectionMatrix(); cam.lookAt(q.x, q.y + 1.5, q.z); G.camT.set(G.car.x, G.car.y, G.car.z); G.camYaw = G.car.yaw; G.camDist = null;
   return true;

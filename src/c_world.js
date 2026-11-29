@@ -58,10 +58,6 @@ function buildWorld(st, weather) {
     const PP = st.P || {};
     hgt = Math.min(hgt, ry + Math.max(0, d - (hw + 2.5)) * 0.2);
     hgt = Math.max(hgt, ry - Math.max(0, d - (hw + 2.0)) * 0.45);
-    if (st.pipeR && st.pipeR[i]) { // a halfpipe: dug into the slope, the ground beside it level with its walls' top
-      const r = st.pipeR[i], top = ry + st.pipeH[i];
-      hgt = d < hw + r ? ry + st.wallY(i, d) - 0.35 : lerp(top, hgt, smoothstep(hw + r + 3, hw + r + 16, d));
-    }
     if (PP.cliff) {
       // a shelf road: on the side facing down the mountain the ground drops away, on the other it rises as a rock face
       const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]), side = Math.sign((vx - X[i]) * Lx + (vz - Z[i]) * Lz) || 1;
@@ -132,9 +128,8 @@ function buildWorld(st, weather) {
     let moved = 0;
     for (let i = 0; i < N; i++) {
       if (st.gaps && st.gaps.some(g => !g.fly && i >= g.a && i <= g.b)) continue;
-      const ew = (st.edge ? st.edge(i) : half) + 0.4;
+      const lim = st.Y[i] - 0.1, ew = (st.edge ? st.edge(i) : half) + 0.4;
       for (let lat = -ew; lat <= ew; lat += 0.8) {
-        const lim = st.Y[i] - 0.1 + (st.wallY ? st.wallY(i, Math.abs(lat)) : 0);
         const [x, z] = st.posAt(i, 1, lat), fx = (x - minX) / CS, fz = (z - minZ) / CS, a = Math.floor(fx), b = Math.floor(fz);
         if (a < 0 || b < 0 || a >= nx || b >= nz || terrainAt(x, z) <= lim) continue;
         const iA = b * VW + a, ids = fz - b > fx - a ? [iA, iA + VW, iA + VW + 1] : [iA, iA + VW + 1, iA + 1];
@@ -167,7 +162,6 @@ function buildWorld(st, weather) {
     if (p) {
       const a = Math.abs(p.lat), hw = st.halfW ? st.halfW[p.i] : half;
       if (a <= hw) { let y = p.y + 0.03 + 0.02 * (1 - a / hw); if (st.logs.length) y += logBump(p.s); return y; }
-      if (st.pipeR && st.pipeR[p.i] && a <= hw + st.pipeR[p.i] + 1.5) return p.y + 0.03 + st.wallY(p.i, a); // up a halfpipe's wall, then its flat top
       if (a < hw + 1.7) {
         const sg = p.lat > 0 ? 1 : -1, Lx = Math.cos(p.heading), Lz = -Math.sin(p.heading), k = sg * (hw + 1.7) - p.lat;
         return lerp(p.y + 0.03, terrainAt(x + Lx * k, z + Lz * k) + 0.02, (a - hw) / 1.7);
@@ -341,8 +335,7 @@ function buildWorld(st, weather) {
         const d = offs[o];
         const px = X[i] + Lx * d, pz = Z[i] + Lz * d;
         let py;
-        if ((o === 0 || o === NO - 1) && st.pipeR && st.pipeR[i]) py = st.Y[i] + 0.03 + st.wallY(i, Math.abs(d)); // into a halfpipe's wall
-        else if (o === 0 || o === NO - 1) py = decks ? Math.max(terrainAt(px, pz) + 0.02, st.Y[i] - 0.6) : terrainAt(px, pz) + 0.02;
+        if (o === 0 || o === NO - 1) py = decks ? Math.max(terrainAt(px, pz) + 0.02, st.Y[i] - 0.6) : terrainAt(px, pz) + 0.02;
         else py = st.Y[i] + 0.03 + 0.02 * (1 - Math.abs(d) / hw);
         const cc = c.clone().multiplyScalar(nv);
         if (o === 0 || o === NO - 1) cc.lerp(ground, 0.65);
@@ -407,28 +400,6 @@ function buildWorld(st, weather) {
       W.group.add(group);
       W.decks.push(Object.assign({ group, mats: [mat, smat], k: 1 }, dk));
     });
-  }
-  // a halfpipe's walls (st.pipeR): from the road's edge strip up the parabola to a flat top, in the road's material
-  if (st.pipeR) {
-    const pos = [], cols = [], ice = col(B.surf.ice || '#cfe1ea'), top = col(B.surf.snow || '#eeeeea');
-    for (const sv of [1, -1]) {
-      let prev = null;
-      for (let i = 0; i < N; i++) {
-        const r = st.pipeR[i]; if (!r) { prev = null; continue; }
-        const hw = st.halfW[i], ring = [];
-        for (const d of [hw + 1.7, hw + r * 0.55, hw + r * 0.75, hw + r * 0.9, hw + r, hw + r + 1.5]) { const [x, z] = st.posAt(i, sv, d); ring.push([x, st.Y[i] + 0.03 + st.wallY(i, d), z, d >= hw + r ? top : ice]); }
-        if (prev) for (let o = 0; o < ring.length - 1; o++) for (const t of [[prev[o], prev[o + 1], ring[o + 1]], [prev[o], ring[o + 1], ring[o]]]) {
-          const [a, b, c] = t, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-          const tri = uz * vx - ux * vz > 0 ? [a, b, c] : [a, c, b]; // keep every face turned up
-          for (const v of tri) { pos.push(v[0], v[1], v[2]); cols.push(v[3].r, v[3].g, v[3].b); }
-        }
-        prev = ring;
-      }
-    }
-    if (pos.length) {
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, MAT.road); m.receiveShadow = true; W.group.add(m);
-    }
   }
   // a drawn map's water areas: a flat surface over each polygon (the ground inside was cut below it)
   if (st.water) {
