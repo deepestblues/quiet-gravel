@@ -603,8 +603,6 @@ LANDMARKS.industrial = (c) => {
    Where things go comes from the stage's gen.at (canyon, crane, carrier, carpark, hall, drop).
    ============================================================ */
 // a shortcut's raised stretches (where it runs above the ground): fn(i, x, z, ground, top) every `step` samples
-const crUnder = (c, o, step, fn) => { for (let i = 0; i < o.N; i += step) { const [x, z] = o.posAt(i, 1, 0), g = c.gy(x, z), top = o.Y[i] - 0.03; if (top - g > 0.8) fn(i, x, z, g, top); } };
-
 // every deck: a striped parapet each side, its colliders only at the deck's own height (the road below runs on under
 // it), in the deck's group so it fades with the deck
 SETPIECES.bridges = (c) => {
@@ -632,24 +630,19 @@ SETPIECES.bridges = (c) => {
   }
 };
 
-// the container canyon: stacks two to four high along both sides; the first shortcut runs over a row of containers
+// the container canyon: stacks two to four high along both sides
 SETPIECES.containerYard = (c) => {
   const { st, half, gy, R } = c, { box, solid } = lmTools(c), at = st.P.at, H = st.H;
   if (at.canyon) {
     const [a, b] = at.canyon.map(s => sIdx(st, s));
     for (let k = a; k < b; k += 6) for (const sv of [1, -1]) for (const d of [half + 3.3, half + 6.2]) {
       const [x, z] = st.posAt(k, sv, d);
-      if ((st.sideRoadAt && st.sideRoadAt(x, z, 5)) || !c.roadOK(x, z, d - half - 1.5) || !c.occFree(x, z, 1)) continue;
+      if (!c.roadOK(x, z, d - half - 1.5) || !c.occFree(x, z, 1)) continue;
       const n = d < half + 4 ? R.int(2, 4) : R.int(3, 5), yy = gy(x, z) - 0.05;
       for (let q = 0; q < n; q++) box(x, yy + q * 2.6, z, H[k] + R.range(-0.03, 0.03), 2.45, 2.6, 12, R.pick(CONTAINER_COLS), 0.03);
       solid(x, z, H[k], 2.45, 12, 'container'); c.occAdd(x, z, 6);
     }
   }
-  const o = st.shortcuts[0];
-  if (o) crUnder(c, o, 3, (i, x, z, g, top) => {
-    const n = Math.max(1, Math.round((top - g) / 2.6)), hh = (top - g + 0.3) / n;
-    for (const lv of [-1.25, 1.25]) { const [cx, cz] = o.posAt(i + 1, 1, lv); for (let q = 0; q < n; q++) box(cx, g - 0.3 + q * hh, cz, o.H[i], 2.45, hh, 6.2, R.pick(CONTAINER_COLS), 0.03); }
-  });
 };
 SETPIECES.containerYard.reserve = (c) => {
   const { st, half, occAdd } = c, at = st.P.at; if (!at.canyon) return;
@@ -657,10 +650,10 @@ SETPIECES.containerYard.reserve = (c) => {
   for (let k = a; k < b; k += 2) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 8); occAdd(x, z, 5); }
 };
 
-// the crane over the pit: a gantry straddling the road, and three containers on cables across the flight path. Each
-// comes down in turn (every 6 s, one at a time), so two of the three lanes are always open; touching one is a crash
+// the crane over the pit: a gantry straddling the road, three containers hanging still on its cables high above the
+// flight path (scenery only: nothing moves into the road)
 SETPIECES.craneLift = (c) => {
-  const { st, half, gy, W } = c, { box, solid } = lmTools(c), at = st.P.at, H = st.H, Y = st.Y;
+  const { st, half, gy } = c, { box, solid } = lmTools(c), at = st.P.at, H = st.H, Y = st.Y;
   const g = st.gaps.find(q => q.trench && Math.abs(q.a * DS - at.crane) < 4); if (!g) return;
   const m = (g.a + g.b) / 2, h = H[Math.round(m)], [cx, cz] = st.posAt(m, 1, 0), base = Y[g.a], beamY = base + 18;
   for (const du of [-10, 10]) for (const sv of [1, -1]) { const [x, z] = st.posAt(m + du / DS, sv, half + 5), yy = gy(x, z) - 0.3; box(x, yy, z, h, 1.4, beamY - yy, 1.4, IW.yellow); solid(x, z, h, 1.4, 1.4, 'pole'); }
@@ -668,21 +661,13 @@ SETPIECES.craneLift = (c) => {
   for (const du of [-10, 0, 10]) { const [x, z] = st.posAt(m + du / DS, 1, 0); box(x, beamY + (du ? 0 : 1.8), z, h + Math.PI / 2, 2 * half + 11.4, du ? 1.8 : 0.9, du ? 1.5 : 3, du ? IW.yellow : '#5d6266'); }
   for (const sv of [1, -1]) for (let k = 0; k < 4; k++) { const [x, z] = st.posAt(g.a - 6 - k * 6, sv, half + 1.6); box(x, gy(x, z) - 0.2, z, 0, 0.12, 1.6, 0.12, IW.dark); box(x, gy(x, z) + 1.3, z, H[g.a], 1.2, 0.45, 0.06, k % 2 ? IW.dark : IW.yellow); }
   iwSideWalls(c, g.a - 11, g.a, {}); iwSideWalls(c, g.b, g.b + 33, {});
-  W.movers = W.movers || [];
-  const CYC = 6, low = base - 1.2, high = base + 7.5;
-  const up = (t, n) => { const ph = (((t - n * 2) % CYC) + CYC) % CYC; return ph < 0.6 ? 1 - smoothstep(0, 0.6, ph) : ph < 1.4 ? 0 : ph < 2 ? smoothstep(1.4, 2, ph) : 1; };
+  const hang = base + 7.5;
   [-3.3, 0, 3.3].forEach((lat, n) => {
-    const b = new Batch(), cc = col(CONTAINER_COLS[(n * 2) % CONTAINER_COLS.length]);
-    b.add(P.box, mkMat(0, 0, 0, 0, 2.45, 2.6, 6.1), cc);
-    for (let q = -2; q <= 2; q++) for (const sx of [-1.24, 1.24]) b.add(P.box, mkMat(sx, 0.25, q * 1.2, 0, 0.06, 2.1, 0.12), col('#2b2c2d'));
-    b.add(P.box, mkMat(0, 2.6, 0, 0, 2.2, 0.3, 5.6), col(IW.dark));
-    const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; W.group.add(mesh);
-    const cb = new Batch(); for (const sz of [-2, 2]) cb.add(P.box, mkMat(0, 0, sz, 0, 0.09, 1, 0.09), col('#2a2928'));
-    const cable = new THREE.Mesh(cb.geometry(), MAT.vc); W.group.add(cable);
-    const [px, pz] = st.posAt(m, 1, lat);
-    W.movers.push({ mesh, box: { hx: 1.25, hy: 1.3, hz: 3.05 }, msg: 'Hit a container',
-      pose: (t) => ({ x: px, y: lerp(low, high, up(t, n)), z: pz, ry: h }),
-      step: (q) => { cable.position.set(q.x, q.y + 2.9, q.z); cable.rotation.y = h; cable.scale.y = Math.max(0.1, beamY - q.y - 2.9); } });
+    const [px, pz] = st.posAt(m, 1, lat), cs = Math.cos(h), sn = Math.sin(h), loc = (lx, lz) => [px + lx * cs + lz * sn, pz - lx * sn + lz * cs];
+    box(px, hang, pz, h, 2.45, 2.6, 6.1, CONTAINER_COLS[(n * 2) % CONTAINER_COLS.length], 0.03);
+    for (let q = -2; q <= 2; q++) for (const sx of [-1.24, 1.24]) { const [x, z] = loc(sx, q * 1.2); box(x, hang + 0.25, z, h, 0.06, 2.1, 0.12, '#2b2c2d'); }
+    box(px, hang + 2.6, pz, h, 2.2, 0.3, 5.6, IW.dark);
+    for (const sz of [-2, 2]) { const [x, z] = loc(0, sz); box(x, hang + 2.9, z, h, 0.09, beamY - hang - 2.9, 0.09, '#2a2928'); }
   });
 };
 SETPIECES.craneLift.reserve = (c) => {
@@ -823,27 +808,18 @@ SETPIECES.harbourEdge = (c) => {
   }
 };
 
-// the smaller things: the scrap heap under the second shortcut's kicker, the low shed the third runs over, rock under
-// the drop's lip
+// the drop's lip: low walls on its run-up and rock under its edge
 SETPIECES.sideDress = (c) => {
-  const { st, half, gy, R } = c, { box, solid } = lmTools(c), at = st.P.at, sc = at.shortcuts || [];
-  const o2 = st.shortcuts[1];
-  if (o2 && sc[1].kick) for (const q of sc[1].kick) {
-    const k1 = Math.round(q.s / DS), k0 = Math.round((q.s - q.L) / DS);
-    for (let i = k0; i <= k1 + 1; i++) for (const sv of [1, -1]) for (let n = 0; n < 2; n++) {
-      const [x, z] = o2.posAt(i, sv, o2.half + 0.6 + n * 1.5), y = o2.Y[Math.min(o2.N - 1, i)] - 0.4 - n * 0.6;
-      c.getB(x, z).add(P.dodec, mkMat(x, y - 0.6, z, R.f() * 6, R.range(0.9, 1.6), R.range(0.6, 1.2), R.range(0.9, 1.6), R.f(), R.f()), col(R.pick([IW.rust, '#6b4a3a', '#7d8285'])), 0.06, R.f);
-    }
-    const [hx, hz] = o2.posAt(k1 + 2, 1, 0); c.occAdd(hx, hz, 6);
-  }
-  const o3 = st.shortcuts[2];
-  if (o3) crUnder(c, o3, 2, (i, x, z, g, top) => {
-    box(x, g - 0.3, z, o3.H[i], 2 * o3.half + 3.2, top - g + 0.25, DS * 2.1, '#9aa3a6', 0.02);
-    if (i % 4 === 0) for (const sv of [1, -1]) { const [rx, rz] = o3.posAt(i, sv, o3.half + 1.62); box(rx, g - 0.3, rz, o3.H[i], 0.1, top - g + 0.2, 0.3, IW.rib); }
-  });
+  const { st, half, R } = c, at = st.P.at;
   if (at.drop) {
     const k = sIdx(st, at.drop);
     iwSideWalls(c, k - 20, k, { color: '#a49f94' });
     for (let n = 0; n < 14; n++) { const [x, z] = st.posAt(k + R.range(0, 4), R.chance(0.5) ? 1 : -1, R.range(0, half + 6)), y = st.Y[k] - R.range(1.5, 4.5); c.getB(x, z).add(P.dodec, mkMat(x, y, z, R.f() * 6, R.range(1.5, 3), R.range(1.2, 2.4), R.range(1.5, 3)), col(R.pick(['#a49f94', '#96918a'])), 0.05, R.f); }
   }
+};
+// run-off the stage keeps clear of trees and props on the outside of a fast exit (gen.at.runoff: [[s0, s1, side, d]],
+// side as posAt's, d metres past the road edge)
+SETPIECES.sideDress.reserve = (c) => {
+  const { st, half, occAdd } = c;
+  for (const [s0, s1, sv, d] of st.P.at.runoff || []) for (let k = sIdx(st, s0); k <= sIdx(st, s1); k += 2) for (let e = 1.5; e <= d; e += 2) { const [x, z] = st.posAt(k, sv, half + e); occAdd(x, z, 1.5); }
 };
