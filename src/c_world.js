@@ -422,6 +422,8 @@ function buildWorld(st, weather) {
   const gy = (x, z) => terrainAt(x, z);
   // set pieces claim their ground before any scenery is placed
   for (const sp of (st.P && st.P.setpieces) || []) if (SETPIECES[sp] && SETPIECES[sp].reserve) SETPIECES[sp].reserve({ st, half, occAdd, R });
+  // and a drawn map's shortcuts keep their corridor clear of scenery
+  for (const o of st.shortcuts || []) for (let i = 0; i < o.N; i += 2) occAdd(o.X[i], o.Z[i], o.half + 3);
   // keep scenery out of river channels
   for (const rv of st.rivers) for (let t = Math.ceil(rv.tlo); t <= rv.thi; t += 4) { const o = st.riverOff(rv, t); occAdd(rv.x + rv.lx * t + rv.ax * o, rv.z + rv.lz * t + rv.az * o, rv.w / 2 + 1.6); }
   const snowy = B.key === 'taiga';

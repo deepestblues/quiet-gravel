@@ -458,12 +458,17 @@ function pathCenterline(P, X, Z, H, K) {
 /* A drawn map's own road shapes, by distance along the path in metres (P.at):
    lift [{ s0, s1, h, rin, rout }]  the road raised h metres on a deck (a roof, a bridge) while the ground stays where
                                     it is; it rises over rin metres and comes down over rout (cosine ramps; 0 = a sheer edge)
+   level [{ s0, s1, y, rin, rout }] the road at height y (a ship's deck, a jetty), blending in over rin and out over rout
    kick [{ s, h, L }]               a kicker whose lip is at s: h metres high, built up over its last L metres
    gap  [{ s, len, trench }]        no road from s for len metres. With trench, a dry cut that deep runs under it (falling
                                     in is a crash); without, the ground below stays where it is (the alley between two roofs)
    Returns the gaps as index ranges for st.gaps. */
 function pathShapes(at, Y, N) {
   const ramp = (u, L) => L > 0 ? 0.5 - 0.5 * Math.cos(Math.PI * clamp(u / L, 0, 1)) : (u >= 0 ? 1 : 0);
+  for (const l of at.level || []) for (let k = 0; k < N; k++) {
+    const s = k * DS; if (s < l.s0 || s > l.s1) continue;
+    Y[k] = lerp(Y[k], l.y, Math.min(ramp(s - l.s0, l.rin || 0), ramp(l.s1 - s, l.rout || 0)));
+  }
   for (const l of at.lift || []) for (let k = 0; k < N; k++) {
     const s = k * DS; if (s < l.s0 || s > l.s1) continue;
     Y[k] += l.h * Math.min(ramp(s - l.s0, l.rin || 0), ramp(l.s1 - s, l.rout || 0));
@@ -475,12 +480,17 @@ function pathShapes(at, Y, N) {
 }
 /* Flat tops you can drive on beside the road (the stage's heightAt takes the highest of the road and any top under you):
    pads [{ s0, s1, w }]            a roof: w metres either side of the road from s0 to s1, level with the road's middle
+                                   or a deck placed by itself: { x, z, yaw, w, len, y } (w is its half-width)
    quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
                                    wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
 function pathPads(at, st) {
   const pads = [], { X, Z, H, Y, N, half } = st;
   const pad = (i, lat, hx, hz, y, kind) => { const [x, z] = st.posAt(i, 1, lat), h = H[Math.round(clamp(i, 0, N - 1))]; pads.push({ x, z, h, c: Math.cos(h), s: Math.sin(h), hx, hz, y, kind, i }); };
-  for (const r of at.pads || []) { const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof'); }
+  for (const r of at.pads || []) {
+    // a deck placed by itself (a ship's flight deck: { x, z, yaw, w, len, y }), or a roof along the road
+    if (r.x != null) { pads.push({ x: r.x, z: r.z, h: r.yaw, c: Math.cos(r.yaw), s: Math.sin(r.yaw), hx: r.w, hz: r.len / 2, y: r.y, kind: r.kind || 'deck', i: -1 }); continue; }
+    const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof');
+  }
   if (at.quay) {
     const q = at.quay, a = Math.round(q.s0 / DS), b = Math.min(N - 1, Math.round(q.s1 / DS));
     for (let k = a; k <= b; k++) pad(k, q.side * (half + q.apron / 2), q.apron / 2, DS * 0.62, Y[k] - 0.02, 'quay');
