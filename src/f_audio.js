@@ -313,6 +313,14 @@ const AU = {
     setTimeout(() => this.thump(9 * k), 280);
   },
   // a naval gun: a deep boom with a sharp crack on top, then a long low roll (k 0..1: how close)
+  // lake ice cracking: a sharp crack and the descending 'zing' that long cracks sing across frozen lakes (k 0..1: how close)
+  iceCrack(k) {
+    if (!this.ready || k < 0.05) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k * 0.9; g0.connect(this.sfx);
+    const n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800; const ng = c.createGain(); this.env1(ng, t, 0.001, 0.5, 0.08); n.connect(hp); hp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 0.15);
+    const o = c.createOscillator(), f0 = 2400 + Math.random() * 1600; o.type = 'sine'; o.frequency.setValueAtTime(f0, t + 0.01); o.frequency.exponentialRampToValueAtTime(f0 * 0.12, t + 0.45);
+    const og = c.createGain(); this.env1(og, t + 0.01, 0.004, 0.16, 0.45); o.connect(og); og.connect(g0); o.start(t); o.stop(t + 0.55);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; const n2 = this.noise(false), g2 = c.createGain(); this.env1(g2, t, 0.003, 0.35, 0.5); n2.connect(lp); lp.connect(g2); g2.connect(g0); n2.start(t, Math.random()); n2.stop(t + 0.6);
+  },
   cannon(k) {
     if (!this.ready || k < 0.03) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k; g0.connect(this.sfx);
     const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);

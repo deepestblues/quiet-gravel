@@ -111,6 +111,7 @@ const SKINS = {
   miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
   flightdeck: { name: 'Flight Deck', body: '#4a535c', stripe: '#e3b23c', hub: '#e3b23c', rough: 0.7 },
   sakura: { name: 'Sakura', body: '#f4cfd9', stripe: '#d4462a', hub: '#2a2624' },
+  aurora: { name: 'Aurora', body: '#163a4a', stripe: '#6fe3b8', hub: '#9fd8f0' },
   gold: { name: 'Solid Gold', body: '#f0c64e', stripe: '#d8a93a', hub: '#fbe39a', metal: 0.35, rough: 0.28 },
 };
 // a decal's canvas: lettering (ETH: a bold ETH and a light zürich) or a chequer
