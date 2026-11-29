@@ -1,0 +1,12 @@
+// Quiet Gravel on the web: one Worker serves the game (public/index.html, built from ../src), the online race rooms
+// (one Durable Object per room, WebSockets) and the leaderboards (D1). Deploy: npm run deploy (see README.md).
+{
+  "name": "rally", // the Worker's name on Cloudflare (renamed from quiet-gravel in the dashboard); it is the first part of the address
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // the leaderboard database (created with `npx wrangler d1 create quiet-gravel` on Hanno's account)
+  "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }]
+}

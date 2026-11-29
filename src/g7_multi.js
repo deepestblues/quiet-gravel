@@ -7,16 +7,73 @@
    nickname, car, stage, the race they are in, their pose, progress and finish time. Starting a race is just a new
    race id in your presence; the others see it change and start the same stage with you. Other players are drawn
    as cars without collisions (positions come late and can drop, so contact would not be fair).
+   On the hosted website (server/), the same presence model runs over a WebSocket to /ws/<room> instead.
    ============================================================ */
 const MP_ENABLED = true;
+// is this page served by the Quiet Gravel server? (answers false for the artifact, a file, or a plain static host)
+function mpHosted() {
+  if (!/^https?:$/.test(location.protocol)) return Promise.resolve(false);
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3000);
+  return fetch('/api/health', { cache: 'no-store', signal: ctl.signal }).then(r => r.ok ? r.json() : null).then(j => !!(j && j.ok)).catch(() => false);
+}
+// the website's rooms: the same calls as the artifact's named rooms (presence, peers, onPeers, onConnection, leave),
+// over a WebSocket to the server's Room object. Presence goes out at most ~30 times a second; reconnects by itself.
+function wsLobby() {
+  return {
+    join(name) {
+      return new Promise((resolve, reject) => {
+        let me = null, ws = null, ok = false, left = false, pend = null, tries = 0;
+        const peers = new Map(), subs = [], conn = [], mine = {};
+        const self = () => ({ peer: me || 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: Object.freeze(Object.assign({}, mine)), updatedAt: Date.now() });
+        const mk = (peer, presence) => ({ peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: Object.freeze(presence || {}), updatedAt: Date.now() });
+        const all = () => [self(), ...peers.values()];
+        const fire = (joined, gone, updated) => { const ch = { peers: all(), joined, left: gone, updated }; subs.slice().forEach(f => f(ch)); };
+        const setConn = (v) => { ok = v; conn.slice().forEach(f => f(v)); };
+        const flush = () => { pend = null; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'p', p: mine })); };
+        const api = {
+          name,
+          presence(patch) { for (const k in patch) { if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; } if (!pend) pend = setTimeout(flush, 33); return Promise.resolve(); },
+          peers: all,
+          onPeers(f) { subs.push(f); setTimeout(() => f({ peers: all(), joined: all(), left: [], updated: [] }), 0); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
+          onConnection(f) { conn.push(f); return () => { const i = conn.indexOf(f); if (i >= 0) conn.splice(i, 1); }; },
+          connected: () => ok,
+          leave() { left = true; try { ws && ws.close(1000); } catch (e) { } return Promise.resolve(); },
+        };
+        const open = () => {
+          ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name));
+          ws.onmessage = (e) => {
+            let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+            if (m.t === 'hello') {
+              me = m.you; const gone = [...peers.values()]; peers.clear();
+              for (const p of m.peers || []) peers.set(p.peer, mk(p.peer, p.presence));
+              tries = 0; setConn(true); flush(); fire([...peers.values()], gone, []);
+              if (resolve) { resolve(api); resolve = null; }
+            } else if (m.t === 'p') { const was = peers.has(m.peer), p = mk(m.peer, m.presence); peers.set(m.peer, p); fire(was ? [] : [p], [], was ? [p] : []); }
+            else if (m.t === 'left') { const p = peers.get(m.peer); if (p) { peers.delete(m.peer); fire([], [p], []); } }
+          };
+          ws.onclose = () => {
+            setConn(false); if (left) return;
+            if (resolve) { reject({ code: 'upstream_error' }); resolve = null; return; } // never got in
+            tries++; setTimeout(() => { if (!left) open(); }, Math.min(8000, 500 * 2 ** tries));
+          };
+        };
+        open();
+      });
+    },
+  };
+}
 const MP_LAPS = 3; // a race on a circuit is this many laps
 const MP = {
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
-    if (!MP_ENABLED || !(window.claude && window.claude.use)) return;
+    if (!MP_ENABLED) return;
+    // two homes: inside the Claude artifact (its `room` capability) or on the hosted website (our own server)
+    const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
+    if (!artifact && !site) return;
     this.nick = String(store.get('qg:nick', '') || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
     this.buildUI(); this.status = 'checking'; this.renderUI();
+    if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); return; }
     await this.connect();
   },
   // get the room; when this view can't have it, say why and offer the one thing that can help
@@ -44,7 +101,7 @@ const MP = {
     this.code = code; store.set('qg:roomCode', code); this.status = 'in'; this.seen.clear();
     this.offPeers = this.r.onPeers((ch) => this.onPeers(ch), () => { this.status = 'ready'; this.r = null; this.clearRemote(); this.note('The room connection ended.'); this.renderUI(); });
     this.offConn = this.r.onConnection((ok) => { this.connected = ok; this.renderUI(); });
-    this.send(); this.renderUI();
+    this.send(true); this.renderUI();
   },
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.clearRemote();
@@ -62,7 +119,7 @@ const MP = {
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     newStage(); renderTitle(); startCountdown();
-    this.send();
+    this.send(true);
     if (!mine) showMsg('Race started by ' + this.nickOf(race.by), 2);
   },
   onPeers(ch) {
@@ -79,7 +136,10 @@ const MP = {
   },
   nickOf(peer) { const p = this.r && this.r.peers().find(q => q.peer === peer); return p && p.presence && p.presence.nick ? String(p.presence.nick).slice(0, 18) : 'another driver'; },
   /* ---------- every frame ---------- */
-  send() {
+  // presence: every frame while racing (the room sends ~30 a second). Outside a race (menus, results, replays) at
+  // most twice a second and only when something changed: the server's free quota counts incoming messages.
+  // force: send now (race start, joining, a new name).
+  send(force) {
     if (!this.r) return;
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
@@ -87,6 +147,13 @@ const MP = {
     const P = { nick: this.nick, car: G.carKey, s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay' };
     if (live && root && this.race) { const q = (v) => Math.round(v * 100) / 100; P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); }
     else P.pose = null;
+    const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
+    if (!racing && !force) {
+      const key = JSON.stringify(P), now = performance.now();
+      if (key === this.idleKey || now - (this.idleAt || 0) < 500) return;
+      this.idleKey = key; this.idleAt = now;
+    } else this.idleKey = null;
+    this.sent = (this.sent || 0) + 1;
     this.r.presence(P).catch(() => { });
   },
   frame(dt) {
@@ -173,7 +240,7 @@ const MP = {
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
-    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(); };
+    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(true); };
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
