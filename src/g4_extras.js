@@ -192,6 +192,7 @@ function setpieceStep(dt) {
   } else { GFX.dark = 1; }
   worksStep(); // Iron Works: the yard's freight trains
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
+  airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
   // the train
   if (W.train) {
@@ -370,13 +371,66 @@ const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();
 /* ---------- drawn maps: timed movers, and decks that fade over the car ---------- */
 // when a silver-pace driver reaches s metres along the stage: set pieces time their movers against it
 function paceTime(s) { const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 25; return (s / DS - st.startIdx) * DS / vAvg; }
-// moving obstacles a set piece adds (W.movers): { mesh, pose(t) -> { x, y, z, ry } or null (away), box: { hx, hy, hz }
+// moving obstacles a set piece adds (W.movers): { mesh, pose(t) -> { x, y, z, ry, rx (pitch, optional) } or null (away), box: { hx, hy, hz }
 // half sizes around the pose (y is the box's bottom), msg }. Posed by the run clock, replays too; touching one is a
 // crash (worksCheck)
 function moversStep() {
   const W = G.W; if (!W || !W.movers) return;
   const t = worksTime();
-  for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; } }
+  for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; if (q.rx != null) m.mesh.rotation.x = q.rx; } }
+}
+/* ---------- Carrier Run: jets in the air (W.air, built by SETPIECES.carrier) ----------
+   Two jets fly over the grid side by side, overhead startPass s before GO. Within near m of the carrier a pair passes
+   over the car every `every` s: lead s after it is planned, over the road lag m behind where the car will be then (the
+   camera looks down from behind, so that is where a low pass shows), along the road or across it, passH m up (passHigh within clear m of a building or a container stack, higher still near the carrier's
+   island). Scenery only (they never touch anything). A roar plays as a launch, a landing or a pass goes by within
+   hear m of the car. */
+const AIR = { startPass: -0.6, startH: 18, startV: 75, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320 }, _airQ = [];
+function airStep() {
+  const A = G.W && G.W.air; if (!A) return;
+  const st = G.st, c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? G.carMesh.root.position : c, CR = A.CR;
+  const t = G.state === 'countdown' ? -G.cd : worksTime();
+  if (t < A.lastT - 0.5) { A.ev = null; A.heard.clear(); } // a restart or a replay: the clock went back
+  A.lastT = t;
+  for (const m of A.jets) m.visible = false;
+  if (!rp && !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return;
+  const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.jet) AU.jet(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
+  const put = (m, x, y, z, ry, rx) => { m.visible = true; m.position.set(x, y, z); m.rotation.set(rx, ry, 0); };
+  // over the grid: along the road's first heading, side by side, then a climb
+  const i0 = st.startIdx, u0 = t - AIR.startPass;
+  if (u0 > -3 && u0 < 3.5) {
+    const h = st.H[i0];
+    [7, -7].forEach((lat, n) => { const [x, z] = st.posAt(i0, 1, lat), d = AIR.startV * u0 - n * 4; put(A.jets[n], x + Math.sin(h) * d, st.Y[i0] + AIR.startH + Math.max(0, d) * 0.12, z + Math.cos(h) * d, h, d > 0 ? -0.12 : 0); });
+    if (u0 > -1.4) roar('start', pos.x, pos.z);
+  }
+  // near the carrier: a pass over the car, planned at the start of each `every` s
+  const k = Math.floor(t / AIR.every);
+  if (!A.ev || A.ev.k !== k) {
+    A.ev = { k, none: true };
+    if (t > 0 && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) {
+      const i = rp ? (st.project(pos.x, pos.z) || { i: 0 }).i : c.hint, sp = rp ? 25 : c.speed(), j = clamp(Math.round(i + (sp * AIR.lead - AIR.lag) / DS), 0, st.N - 2), [x, z] = st.posAt(j, 1, 0);
+      const ry = st.H[j] + (k % 2 ? 1 : 0), I = A.island, fx = Math.sin(ry), fz = Math.cos(ry);
+      let y = st.Y[j] + AIR.passH; // higher over buildings and stacks near the line, and over the island's tower and mast
+      for (let d = -AIR.clear; d <= AIR.clear; d += 6) { const q = G.W.colliders.query(x + fx * d, z + fz * d, 8, _airQ); if (q.some(o => o.kind === 'house' || o.kind === 'container')) { y = st.Y[j] + AIR.passHigh; break; } }
+      for (let d = -200; d <= 200; d += 4) if (Math.abs(x + fx * d - I.x) < I.hx && Math.abs(z + fz * d - I.z) < I.hz) { y = Math.max(y, I.top); break; }
+      A.ev = { k, x, z, y, ry };
+    }
+  }
+  const e = A.ev;
+  if (!e.none) {
+    const u = t - (e.k * AIR.every + AIR.lead), fx = Math.sin(e.ry), fz = Math.cos(e.ry);
+    if (u > -AIR.lead && u < 4) for (const n of [0, 1]) { // the wingman 16 m back and 12 m out
+      const d = AIR.passV * u - n * 16, side = n * 12;
+      put(A.jets[2 + n], e.x + fx * d + fz * side, e.y + Math.max(0, d) * 0.15, e.z + fz * d - fx * side, e.ry, d > 0 ? -0.15 : 0);
+    }
+    if (u > -1.3) roar('pass' + e.k, e.x, e.z);
+  }
+  // the deck: a roar for each launch and each landing
+  for (const m of G.W.movers || []) if (m.line) {
+    const L = m.line, P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
+    if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - 50, L.z);
+    if (L.lands && ph > CR_AIR.tDown - 1.6 && ph < CR_AIR.tDown) roar('land' + L.z + ':' + cyc, CR.x1, L.z);
+  }
 }
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car
