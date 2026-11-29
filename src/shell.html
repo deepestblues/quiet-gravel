@@ -389,11 +389,11 @@ body.touch .choice{padding:9px 0 8px}
 #intro.play .ic-gate{display:none}
 </style>
 
-<div id="intro" role="button" aria-label="Marty Supreme Game Studios: click to start">
+<div id="intro" role="button" aria-label="Hanno &amp; Amin Game Studios: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
-  <div class="ic-mono" id="icMono">M<b>S</b></div>
-  <div class="ic-text" id="icText"><div class="ic-t1">MARTY SUPREME</div><div class="ic-t2">GAME STUDIOS</div></div>
+  <div class="ic-mono" id="icMono">H<b>&amp;</b>A</div>
+  <div class="ic-text" id="icText"><div class="ic-t1">HANNO &amp; AMIN</div><div class="ic-t2">GAME STUDIOS</div></div>
   <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
 <script>
@@ -454,7 +454,7 @@ body.touch .choice{padding:9px 0 8px}
   };
   // the first click, tap or key starts it (browsers only allow sound after one); the next one skips it
   const go = () => {
-    if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Marty Supreme Game Studios');
+    if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Hanno & Amin Game Studios');
     sound();
     if (reduce) { el.classList.add('s-mono', 's-name', 's-sub'); cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
   };
