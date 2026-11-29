@@ -39,8 +39,8 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 |---|---|
 | `a_core` | Constants (DT 1/120, DS 2 m per road sample), maths, biomes |
 | `a2_tune` | `TUNE_DEFS`: every adjustable number (tab, label, unit, min, max, default). Live values in `TUNE.v`, key bindings in `TUNE.binds` |
-| `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes |
-| `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits) and the set-piece builders (`SETPIECES`). An ETH Zentrum city map was removed at the user's request |
+| `b_stage` | Seeded stage generator: centreline, elevation, `feats` (jump, crest, canyon), `launch()` ramp profiles, rivers, gates, pace notes. Drawn maps can shape their road by metres along it (`gen.at`: `pathShapes` for decks, kickers and gaps, `pathPads` for drivable roofs and a quay) |
+| `c2_landmarks` | `LANDMARKS.circuit` (kerbs, gravel traps, barriers, grandstand, pits), `LANDMARKS.industrial` (Iron Works' sheds, tanks, silos, containers) and the set-piece builders (`SETPIECES`). An ETH Zentrum city map was removed at the user's request |
 | `c_world` | Terrain (6 m grid), road ribbon, scenery, guardrails, rivers and canyon cuts, water, `heightAt` |
 | `d_car` | Rally car physics, HANDLING presets (drift, carry and others) |
 | `d2_damage` | Crash deformation |
@@ -49,9 +49,9 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 | `e_render` | Renderer and tilt-shift post-processing |
 | `f_audio` | Engine and effect sounds |
 | `f2_music` | Music styles |
-| `g0_stages` | The 16 `STAGES` (seed, biome, `gen` params) and `MEDALS`. One is a drawn map: `quiet-park` (a closed circuit, `loop: true`) |
+| `g0_stages` | The 17 `STAGES` (seed, biome, `gen` params) and `MEDALS`. Two are drawn maps: `quiet-park` (a closed circuit, `loop: true`) and `iron-works` (point to point, with `gen.at` shapes) |
 | `g2_rivals` | Race-mode AI rivals |
-| `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals. `CRANE`: T (back on the road) is a 5 s crane lift (`CRANE_T`, a fixed number because it counts on the clock); it uses `MAT.vc` so it compiles no new shader |
+| `g4_extras` | Penalties, own-best ghost, gates, water, cliff and canyon checks, medals; Iron Works' freight trains and hazards (`worksStep`, `worksCheck`). `CRANE`: T (back on the road) is a 5 s crane lift (`CRANE_T`, a fixed number because it counts on the clock); it uses `MAT.vc` so it compiles no new shader |
 | `g5_settings` | The settings panel (O key): tabs of sliders, key rebinding, named presets (localStorage + the page's shared `db` collection `presets`), JSON export/import |
 | `g6_carsel` | The garage (C on the title): turntable render, car list, stat bars from `measureCar` with a Cuneo tick |
 | `g7_multi.js` | **Online races**: on the website over the server's rooms, in the artifact over its `room` capability. Lobby by room name, race start, live standings. Player collisions are per race (the starter's "Collisions" switch): each game moves only its own car, using the other car's predicted position; contact bumps but never crashes. ~50 presence updates a second carry pose, velocity and yaw rate (receivers predict forward); a crash travels as its damage info + seed, so every screen shows the same dents and flying parts. Other players appear as coloured dots on the progress bar. A race carries the host's Physics and Car settings (only those off their defaults); everyone else races on them and gets their own back in the menu (`useHost`/`restoreOwn`). Developer cheat: Ctrl+P in an online race calls an orbital strike on the nearest opponent (beam on every screen, no light so no shader recompile, the target's game crashes its car). Online races start on a grid, two abreast (`gridPlace`); a crash pops a notice for everyone and its parts stay on the road until the race ends (`respawn`, `wrecks`). A crane lift travels in presence too (`lift`: base, height, time), so everyone sees the crane. Self-contained; see its header for how to remove it |
@@ -94,6 +94,7 @@ Prove changes before publishing.
 - **Col du Ciel:** a rock gallery (`gen.tunnel`, `SETPIECES.tunnel`): window arches to the valley, darker inside, engine echo, the roof fades so the camera sees the car. Road unchanged.
 - **Harbour Gymkhana:** a container ramp over the harbour basin (`longStraight`, `canyonGap: 10`, `canyonDepth: 4.5`, `SETPIECES.containerJump`). Clears from ~65 km/h; soft landings 70-160 km/h. Layout changed in version 30 (`RECORD_VERSIONS` 2).
 - **Coastal Tarmac:** a level crossing (`gen.crossing`, `SETPIECES.crossing`) with a scripted train: same timetable every run, due at the crossing 1.5 s after a silver-pace driver (`trainDue` in `g4_extras`). Barriers, lamps, bell, horn; touching it is a crash. Road unchanged.
+- **Iron Works:** an industrial drawn map (biome `industrial`). Up a loading ramp onto a factory roof, a jump over the alley to the next roof, a drop onto steel plates, a pipeline jump over a trench, four freight tracks with trains on a timetable (they never touch the road; the flyover crosses them), and a harbour whose quay has no barrier: water on the right from the coast to the finish, a pier with a hairpin round a crane's foot. Its shapes are all in `gen.at` (`lift` decks, `kick`, `gap`, `pads` roofs, `quay`, `yard`); roofs and the quay apron are `st.pads`, which `heightAt` takes the highest of. Short of a gap's far side is a crash (`Short of the landing`), so is the harbour, the pipeline and a train.
 - Builders live in `c2_landmarks.js` (`SETPIECES[name]` builds, `.reserve` claims the ground before scenery); runtime in `g4_extras.js` (`setpieceStep`, `trainCheck`).
 
 ## Backlog
