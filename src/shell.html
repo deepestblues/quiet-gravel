@@ -370,17 +370,6 @@ body.touch .choice{padding:9px 0 8px}
 #intro.out{opacity:0;pointer-events:none}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
 #intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
-.ic-mono{position:absolute;transform:translate(-50%,-50%) scale(.6);font:200 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.04em;opacity:0;transition:opacity .6s ease,transform .9s cubic-bezier(.2,.9,.25,1.25);white-space:nowrap}
-.ic-mono b{font-weight:400;color:#e07a3c}
-.ic-text{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:14px;pointer-events:none}
-.ic-t1{font:300 clamp(24px,4vw,44px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:1.3em;text-indent:1.3em;white-space:nowrap;opacity:0;filter:blur(6px);
-  background:linear-gradient(100deg,#c8c1b3 0%,#c8c1b3 42%,#fffaf0 50%,#c8c1b3 58%,#c8c1b3 100%);background-size:300% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;
-  transition:opacity 1s ease,letter-spacing 1.3s cubic-bezier(.2,.7,.2,1),text-indent 1.3s cubic-bezier(.2,.7,.2,1),filter 1s ease,background-position 1.3s ease-in-out}
-.ic-t2{font:400 clamp(11px,1.4vw,15px)/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.9em;text-indent:.9em;color:#e07a3c;opacity:0;transition:opacity 1s ease}
-#intro.s-mono .ic-mono{opacity:1;transform:translate(-50%,-50%) scale(1)}
-#intro.s-name .ic-t1{opacity:1;letter-spacing:.42em;text-indent:.42em;filter:blur(0)}
-#intro.s-sub .ic-t2{opacity:1}
-#intro.s-shine .ic-t1{background-position:0 0}
 .ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);opacity:0}
 #intro.play .ic-skip{opacity:1;transition:opacity 1s ease 1s}
 .ic-gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
@@ -389,18 +378,16 @@ body.touch .choice{padding:9px 0 8px}
 #intro.play .ic-gate{display:none}
 </style>
 
-<div id="intro" role="button" aria-label="Hanno &amp; Amin Game Studios: click to start">
+<div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
-  <div class="ic-mono" id="icMono">H<b>&amp;</b>A</div>
-  <div class="ic-text" id="icText"><div class="ic-t1">HANNO &amp; AMIN</div><div class="ic-t2">GAME STUDIOS</div></div>
   <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
 <script>
 /* The studio ident, drawn here so it starts while the game is still loading. A rally car seen from above enters from
    the left in its own headlights, throws itself into two donuts round the middle of the screen (countersteering,
    smoke off the rear tyres), and blasts off to the right; the marks its four wheels left behind are the ring the
-   logo then traces over. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
+   intro then traces over. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
 (() => {
   const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
@@ -409,11 +396,7 @@ body.touch .choice{padding:9px 0 8px}
   cv.width = W * dpr; cv.height = H * dpr; cx.scale(dpr, dpr);
   const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mx = mk.getContext('2d'); mx.scale(dpr, dpr);
   const R = Math.min(W, H) * 0.2, C = { x: W / 2, y: H * 0.42 }, L = R * 0.62, BW = L * 0.46;
-  // the logo below the ring
-  const mono = document.getElementById('icMono'), txt = document.getElementById('icText');
-  mono.style.left = C.x + 'px'; mono.style.top = C.y + 'px'; mono.style.fontSize = Math.round(R * 0.62) + 'px';
-  txt.style.top = (C.y + R + Math.max(34, R * 0.32)) + 'px';
-  // timeline (s): in, two laps of donut, out; then the ring, the monogram, the name
+  // timeline (s): in, two laps of donut, out; then the ring traces over the marks
   const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, LAPS = 2;
   const vIn = (C.x + L * 2) / (T1 - T0), w = LAPS * 2 * Math.PI / (T2 - T1), vOrb = R * w;
   const pose = (t) => {
@@ -444,7 +427,7 @@ body.touch .choice{padding:9px 0 8px}
     cx.fillStyle = '#c0392b'; cx.fillRect(-L * 0.5, -BW * 0.42, L * 0.025, BW * 0.14); cx.fillRect(-L * 0.5, BW * 0.28, L * 0.025, BW * 0.14);
     cx.restore();
   };
-  let start = null, done = false, stage = 0, raf = 0, lastT = 0, lastF = 0, playing = false, actx = null, master = null;
+  let start = null, done = false, raf = 0, lastT = 0, lastF = 0, playing = false, actx = null, master = null;
   const end = () => {
     if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', key, true);
     // the game's own sound (and its music) start now, after the intro: the page has had its gesture by then
@@ -454,9 +437,9 @@ body.touch .choice{padding:9px 0 8px}
   };
   // the first click, tap or key starts it (browsers only allow sound after one); the next one skips it
   const go = () => {
-    if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Hanno & Amin Game Studios');
+    if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Intro');
     sound();
-    if (reduce) { el.classList.add('s-mono', 's-name', 's-sub'); cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
+    if (reduce) { cx.clearRect(0, 0, W, H); ring(1); setTimeout(end, 1400); } else raf = requestAnimationFrame(frame);
   };
   const key = (e) => { e.preventDefault(); e.stopImmediatePropagation(); go(); }; // the key does nothing else (Enter would start a stage)
   window.addEventListener('keydown', key, true); el.addEventListener('pointerdown', (e) => { e.stopPropagation(); go(); });
@@ -498,9 +481,9 @@ body.touch .choice{padding:9px 0 8px}
     }
     const gr = a.createBiquadFilter(), gg = a.createGain(); gr.type = 'lowpass'; gr.frequency.value = 650; gg.gain.value = 0.3; n.connect(gr); gr.connect(gg); gg.connect(sg);
     // whoosh for the monogram, then the thud for the name
-    const w = noise(t0 + T3 + 0.15, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3 + 0.15); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
-    env(wg, t0 + T3 + 0.15, 0.22, 0.25, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
-    thud(t0 + T3 + 0.5);
+    const w = noise(t0 + T3, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
+    env(wg, t0 + T3, 0.22, 0.4, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
+    thud(t0 + T3 + 0.7); // as the ring closes
   };
   const ring = (k) => { // the logo's ring over the marks: cream outside, a thin orange line inside
     cx.save(); cx.lineCap = 'round';
@@ -527,11 +510,7 @@ body.touch .choice{padding:9px 0 8px}
       const g = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r); g.addColorStop(0, `rgba(215,208,194,${s.a})`); g.addColorStop(1, 'rgba(215,208,194,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
     if (p.on) drawCar(p);
     if (t > T3) ring(Math.min(1, (t - T3) / 0.7) ** 0.8);
-    if (stage < 1 && t > T3 + 0.25) { stage = 1; el.classList.add('s-mono'); }
-    if (stage < 2 && t > T3 + 0.5) { stage = 2; el.classList.add('s-name'); }
-    if (stage < 3 && t > T3 + 1.0) { stage = 3; el.classList.add('s-sub'); }
-    if (stage < 4 && t > T3 + 1.5) { stage = 4; el.classList.add('s-shine'); }
-    if (t > T3 + 2.9 && !hold) end();
+    if (t > T3 + 1.7 && !hold) end(); // the ring closes at T3 + 0.7; a moment on it, then the title
     if (!done || el.isConnected) raf = requestAnimationFrame(frame);
   };
 })();
