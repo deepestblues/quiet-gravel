@@ -70,7 +70,7 @@ SETPIECES.thinIce = (c) => {
   // lumps of ploughed snow riding on the shards along the road's edges (they tip and sink with them)
   const lgeo = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(); lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
   const S = { n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n),
-    key: new Float32Array(n), axis: new Float32Array(n), tilt: new Float32Array(n), float: new Uint8Array(n), sink: new Float32Array(n), tb: new Float32Array(n).fill(NaN), tri: shards };
+    key: new Float32Array(n), axis: new Float32Array(n), tilt: new Float32Array(n), float: new Uint8Array(n), sink: new Float32Array(n), tb: new Float32Array(n).fill(NaN), shr: new Float32Array(n), tri: shards };
   const lumpOf = new Int32Array(n).fill(-1), lumpSc = [];
   const roadC = col((c.B.surf && c.B.surf.ice) || '#86a8b8'), iceC = col(ti.color || '#a6c3cf'), bankC = col('#b9cfd8'), cc = new THREE.Color(), lumpCols = [];
   for (let k = 0; k < n; k++) {
@@ -91,10 +91,10 @@ SETPIECES.thinIce = (c) => {
     S.key[k] = breaks ? sMax - Math.max(0, lMin - half - 3) * 1.5 + R.range(0, 2.5) : Infinity;
     // how it goes: about a horizontal axis, small shards further; half float as floes, the rest slide under
     const area = Math.abs(S.ax[k] * S.bz[k] - S.bx[k] * S.az[k]) / 2;
-    S.axis[k] = R.f() * TAU; S.tilt[k] = clamp(R.range(0.25, 0.7) * Math.sqrt(4 / Math.max(1, area)), 0.18, 1.1); S.float[k] = R.chance(0.5) ? 1 : 0;
-    S.sink[k] = S.float[k] ? S.y[k] - (waterY + R.range(0.02, 0.12)) : S.y[k] - ICE.bed;
+    S.axis[k] = R.f() * TAU; S.tilt[k] = clamp(R.range(0.25, 0.7) * Math.sqrt(4 / Math.max(1, area)), 0.18, 1.1); S.float[k] = R.chance(0.4) ? 1 : 0; S.shr[k] = R.range(0.78, 0.9);
+    S.sink[k] = S.float[k] ? S.y[k] - (waterY + R.range(-0.08, 0.06)) : S.y[k] - ICE.bed;
     const bank = !road && a < half + 3;
-    cc.copy(road ? roadC : bank ? bankC : iceC).offsetHSL(0, 0, R.range(-0.018, 0.018)); mesh.setColorAt(k, cc);
+    cc.copy(road ? roadC : bank ? bankC : iceC).offsetHSL(0, 0, R.range(-0.008, 0.008)); mesh.setColorAt(k, cc);
     if (bank && area > 1.2) { lumpOf[k] = lumpSc.length; lumpSc.push([R.range(0.7, 1.1), R.range(0.3, 0.5), R.range(0.9, 1.4), R.range(-0.4, 0.4)]); lumpCols.push(R.pick(['#f1f4f5', '#e4ebee'])); }
   }
   const lumps = new THREE.InstancedMesh(lgeo, MAT.inst, Math.max(1, lumpSc.length)); lumps.castShadow = true; lumps.receiveShadow = true; lumps.frustumCulled = false; lumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -107,8 +107,8 @@ SETPIECES.thinIce = (c) => {
     const f = Math.min(1, age / 0.12);
     if (age < 0.12) { o.drop = 0.05 * f; o.th = 0.04 * f; o.sh = 1 - 0.05 * f; return o; }
     const a = age - 0.12, D = S.sink[k];
-    o.sh = 0.95;
-    if (S.float[k]) { o.drop = 0.05 + (D - 0.05) * (1 - Math.exp(-a * 3.2)); o.th = 0.04 + (S.tilt[k] * 0.35 - 0.04) * (1 - Math.exp(-a * 2)) + S.tilt[k] * 0.5 * Math.exp(-a * 1.6) * Math.sin(a * 5); }
+    o.sh = lerp(0.95, S.shr[k], 1 - Math.exp(-a * 1.5)); // the floes drift apart: open water between them
+    if (S.float[k]) { o.drop = 0.05 + (D - 0.05) * (1 - Math.exp(-a * 3.2)); o.th = 0.04 + (S.tilt[k] * 0.3 - 0.04) * (1 - Math.exp(-a * 2)) + S.tilt[k] * 0.9 * Math.exp(-a * 1.4) * Math.sin(a * 4.5); }
     else { o.drop = Math.min(D, 0.05 + 0.45 * a + 0.9 * a * a); o.th = 0.04 + S.tilt[k] * (1 - Math.exp(-a * 2.4)); }
     return o;
   };
