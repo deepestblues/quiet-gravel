@@ -357,10 +357,13 @@ function updateHud(dt) {
   if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
 
+// the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null);
-  if (G.st && G.st.loop) { $('titleBest').textContent = b ? `Best lap ${fmtTime(b)} · last lap ${fmtTime(l)}` : 'No lap yet on this circuit'; return; }
-  $('titleBest').textContent = b ? `Best ${fmtTime(b)} · last ${fmtTime(l)}${store.get(ghostKey(), null) ? ' · ghost saved' : ''}` : 'No time yet on this stage';
+  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest');
+  const md = b != null ? medalFor(b, medalTimes()) : null;
+  el.className = 'best' + (b == null ? ' none' : '') + (md ? ' ' + md : '');
+  el.innerHTML = b == null ? `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`
+    : `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt mono">${md ? `<i class="mdot ${md}"></i>` : ''}${fmtTime(b)}</span><span class="bl">last ${fmtTime(l)}${!lap && store.get(ghostKey(), null) ? ' · ghost saved' : ''}</span>`;
 }
 
 /* ---------- checkpoints: splits against your best run on this seed ---------- */
@@ -1122,7 +1125,9 @@ function renderTitle() {
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
   const camp = tab === 'campaign', daily = tab === 'daily';
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily));
-  const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
+  const cs = CAMP.counts();
+  $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
+    : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
   // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
   if (daily) DAILY.renderList(box);
@@ -1148,9 +1153,20 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
-  { const rw = def && CAMPAIGN.includes(def.id) ? CAMP.rewardsOf(def.id) : []; $('sdRewards').textContent = rw.join(' · '); $('sdRewards').hidden = !rw.length; }
+  // what this stage opens in the campaign: the next stage and a car with bronze, a paint with gold; won ones lit
+  { const rb = $('sdRewards'); rb.innerHTML = ''; const id = def && CAMPAIGN.includes(def.id) ? def.id : null, med = id ? CAMP.medal(id) : null;
+    const rw = !id || G.sel.tab !== 'campaign' ? [] : [
+      ...(() => { const nx = CAMP.next(id); return nx ? [{ ic: 'flag', t: nx === 'random' ? 'Random stages' : STAGE_BY_ID[nx].name, need: 'bronze', won: !!med }] : []; })(),
+      ...Object.keys(CAR_UNLOCKS).filter(k => CAR_UNLOCKS[k] === id).map(k => ({ ic: 'car', t: CARS[k].name, need: 'bronze', won: !!med })),
+      ...(SKIN_FOR_GOLD[id] ? [{ ic: 'paint', t: SKINS[SKIN_FOR_GOLD[id]].name + ' paint', need: 'gold', won: med === 'gold', sw: SKINS[SKIN_FOR_GOLD[id]] }] : []),
+    ];
+    if (rw.length) { const k = document.createElement('span'); k.className = 'kicker'; k.textContent = 'Unlocks'; rb.append(k); }
+    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here`;
+      const ic = r.ic === 'paint' ? `<i class="psw" style="background:linear-gradient(135deg,${r.sw.body} 55%,${r.sw.stripe} 55%)"></i>` : r.ic === 'car' ? '<svg viewBox="0 0 24 24"><path d="M4 15l2-5h12l2 5v4h-2v-2H6v2H4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H8v9z" fill="currentColor"/></svg>';
+      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need}</small>`; rb.append(c); }
+    rb.hidden = !rw.length; }
   // cars for this mode
   const mode = G.opts.mode;
   const ck = CARS[G.carKey]; $('carName').textContent = ck.name; $('carRole').textContent = ck.role;
