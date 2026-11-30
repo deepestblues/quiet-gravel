@@ -154,10 +154,10 @@ const AU = {
     const eg = s.active ? (0.026 + s.throttle * 0.04) * (s.shift ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
     e.out.gain.setTargetAtTime(eg, t, 0.03);
     // surface crunch
-    const loose = s.surface === 'gravel' || s.surface === 'snow' || s.surface === 'mud' || s.surface === 'off';
+    const loose = s.surface === 'gravel' || s.surface === 'snow' || s.surface === 'mud' || s.surface === 'sand' || s.surface === 'off';
     const sp = s.active && s.grounded ? s.speed : 0;
     let gg = 0, gf = 1600;
-    if (loose) { gg = clamp(sp / 30, 0, 1) * 0.22 * (0.75 + Math.random() * 0.5) + clamp(s.slip, 0, 1) * 0.18; gf = s.surface === 'snow' ? 850 : s.surface === 'mud' ? 420 : s.surface === 'off' ? 1100 : 1700; }
+    if (loose) { gg = clamp(sp / 30, 0, 1) * 0.22 * (0.75 + Math.random() * 0.5) + clamp(s.slip, 0, 1) * 0.18; gf = s.surface === 'snow' ? 850 : s.surface === 'mud' ? 420 : s.surface === 'sand' ? 1250 : s.surface === 'off' ? 1100 : 1700; }
     else gg = clamp(sp / 40, 0, 1) * 0.035;
     this.gravel.g.gain.setTargetAtTime(gg * TUNE.v.volSurface, t, 0.05); this.gravel.fl.frequency.setTargetAtTime(gf * (0.9 + Math.random() * 0.2), t, 0.05);
     // squeal on hard surfaces
@@ -165,9 +165,9 @@ const AU = {
     this.squeal.g.gain.setTargetAtTime(sq * 0.12 * TUNE.v.volSurface, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025 * TUNE.v.volSurface, t, 0.04);
     this.sqOsc.o.frequency.setTargetAtTime(880 + s.slip * 300 + Math.sin(t * 23) * 25, t, 0.03);
     // ambience
-    const en = this.env, windAmt = en.biome === 'taiga' ? 0.16 : 0.08;
+    const en = this.env, storm = GFX.storm || 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
     this.wind.g.gain.setTargetAtTime(windAmt * (0.6 + 0.4 * Math.sin(t * 0.13) * Math.sin(t * 0.07 + 1)), t, 0.5);
-    this.wind.fl.frequency.setTargetAtTime(en.biome === 'taiga' ? 750 : 450, t, 1);
+    this.wind.fl.frequency.setTargetAtTime((en.biome === 'taiga' ? 750 : 450) + storm * 1100, t, 1);
     this.rain.g.gain.setTargetAtTime(en.weather === 'rain' ? 0.16 : 0, t, 0.5);
   },
   /* one-shots */
