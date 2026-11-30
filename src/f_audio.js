@@ -316,6 +316,38 @@ const AU = {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(this.amb);
     for (const f of [311, 370, 466]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * k, t + 0.12); g.gain.setValueAtTime(0.06 * k, t + 1.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9); o.connect(g); g.connect(lp); o.start(t); o.stop(t + 2); }
   },
+  /* the recorded crowd as voices: one for each group of spectators near the car (g_game crowdVoicesStep), its level
+     following how close the group is: a muffled murmur from far off (heard before it is seen), the whole roar as you pass,
+     fading again behind you. Nothing starts or stops at once: a voice plays pieces of the cheers back to back, each from
+     anywhere in the three takes, the next crossfading in before the last one ends. list: [{ id, k: level 0..1, b:
+     brightness 0..1, pan }]; a voice not in it fades out and is let go */
+  crowdVoices(list) {
+    if (!this.ready || !this.crowdBuf) return false;
+    const c = this.ctx, t = c.currentTime, V = this.voices = this.voices || new Map(), seen = new Set(), XF = 0.7;
+    const seg = (v) => {
+      const [a, b] = CROWD_TAKES[Math.floor(Math.random() * CROWD_TAKES.length)], rate = 0.94 + Math.random() * 0.12;
+      const len = Math.min(b - a - 0.4, 3 + Math.random() * 3.5), off = a + 0.2 + Math.random() * Math.max(0, b - a - 0.4 - len), dur = len / rate;
+      const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.crowdBuf; s.playbackRate.value = rate;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + XF); g.gain.setValueAtTime(1, t + dur - XF); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      s.connect(g); g.connect(v.lp); s.start(t, off); s.stop(t + dur + 0.05); v.next = t + dur - XF; v.srcs.push(s); if (v.srcs.length > 3) v.srcs.shift();
+    };
+    for (const e of list) {
+      let v = V.get(e.id);
+      if (!v) { v = { srcs: [], next: 0, out: c.createGain(), lp: c.createBiquadFilter() }; v.out.gain.value = 0.0001; v.lp.type = 'lowpass'; v.lp.connect(v.out);
+        if (c.createStereoPanner) { v.pan = c.createStereoPanner(); v.out.connect(v.pan); v.pan.connect(this.amb); } else v.out.connect(this.amb); V.set(e.id, v); }
+      seen.add(e.id); v.idle = 0;
+      const target = Math.max(0.0001, clamp(e.k, 0, 1) * 0.6 * TUNE.v.volCrowd); // several groups sound together: each a little under the old single cheer
+      v.out.gain.setTargetAtTime(target, t, target > v.out.gain.value ? 0.45 : 0.9);
+      v.lp.frequency.setTargetAtTime(450 + 8500 * clamp(e.b, 0, 1) ** 1.5, t, 0.4); if (v.pan) v.pan.pan.setTargetAtTime(clamp(e.pan, -0.85, 0.85), t, 0.3);
+      if (t >= v.next) seg(v);
+    }
+    for (const [id, v] of V) if (!seen.has(id)) {
+      v.out.gain.setTargetAtTime(0.0001, t, 0.9);
+      if ((v.idle = (v.idle || 0) + 1) > 240) { for (const s of v.srcs) try { s.stop(); } catch (e) { } v.out.disconnect(); V.delete(id); } // gone quiet: let it go
+      else if (t >= v.next && v.out.gain.value > 0.002) seg(v); // still fading: keep it going
+    }
+    return true;
+  },
   // the crowd bed level, 0..1 (how many people are close and how excited they are); called every frame
   crowdLevel(k, pan) {
     if (!this.ready) return; const t = this.ctx.currentTime;
