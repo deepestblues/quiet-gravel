@@ -233,7 +233,7 @@ const MEDALS = {
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
-  'dakar-dunes': [130, 145, 174], // provisional
+  'dakar-dunes': [86, 96, 115], // autodrive Cuneo 113.8 s
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
   'alpine-lift': [168, 187, 224], // autodrive Cuneo 222.9 s incl. the 10 s helicopter flight, scaled like the others
 };
