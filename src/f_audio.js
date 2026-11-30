@@ -1,6 +1,8 @@
 /* ============================================================
    Procedural audio: engine, surfaces, impacts, co-driver, ambience, music
    ============================================================ */
+// sfx/crowd.mp3: where each recorded cheer sits (s), and the steady stretch the crowd bed loops
+const CROWD_TAKES = [[0, 9], [9.25, 15.25], [15.5, 29]], CROWD_BED = [17, 28.4];
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -126,6 +128,15 @@ const AU = {
     for (const b of [this.crowdA, this.crowdB, this.crowdL]) { b.g.gain.value = b === this.crowdL ? 0.6 : 1; b.g.connect(this.crowdOut); }
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.37; lg.gain.value = 260; lfo.connect(lg); lg.connect(this.crowdA.fl.frequency); lfo.start();
     this.crowdOut.connect(this.amb); this.crowdLvl = 0;
+    // the real crowd (sfx/crowd.mp3: three cheers back to back, CROWD_TAKES). Once it decodes, the bed loops the steady
+    // middle of the long one and cheer() plays a piece of one; until then, or if it fails, the synthesised crowd stands in
+    const SF = window.SFX;
+    if (SF && SF.crowd && c.decodeAudioData && typeof fetch === 'function') fetch(SF.crowd).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => {
+      const s = c.createBufferSource(), lp = c.createBiquadFilter(); s.buffer = buf; s.loop = true; s.loopStart = CROWD_BED[0]; s.loopEnd = CROWD_BED[1];
+      lp.type = 'lowpass'; lp.frequency.value = 1200; s.connect(lp); lp.connect(this.crowdOut); s.start(0, CROWD_BED[0]);
+      for (const n of [this.crowdA, this.crowdB, this.crowdL]) n.g.disconnect();
+      this.crowdBuf = buf; this.crowdBedLp = lp;
+    }).catch(() => { });
     // gallery echo: the engine and tyres also feed a short slapback with a darker, longer tail, faded in inside a tunnel
     this.echo = c.createGain(); this.echo.gain.value = 0;
     const ed = c.createDelay(0.5); ed.delayTime.value = 0.085; const efb = c.createGain(); efb.gain.value = 0.42; const elp = c.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 1900;
@@ -249,7 +260,8 @@ const AU = {
   /* crowd: a swell of voices on vowel formants rising in pitch, a hiss of chatter, claps and the odd whistle.
      k 0..1 = how many people and how excited; pan -1..1 = which side of the road. */
   cheer(k, pan) {
-    if (!this.ready) return; const c = this.ctx, t = c.currentTime, dur = 1.3 + 1.2 * k;
+    if (!this.ready) return; if (this.crowdBuf) return this.cheerReal(k, pan);
+    const c = this.ctx, t = c.currentTime, dur = 1.3 + 1.2 * k;
     const out = c.createGain(); out.gain.value = (0.7 + 0.9 * k) * TUNE.v.volCrowd;
     let tail = out; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); out.connect(p); tail = p; }
     tail.connect(this.amb); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out);
@@ -276,6 +288,18 @@ const AU = {
       const wg = c.createGain(); this.env1(wg, tt, 0.02, 0.025, 0.5); w.connect(wg); wg.connect(lp); w.start(tt); w.stop(tt + 0.6);
     }
   },
+  // the recorded crowd: a piece of one of the cheers, longer, louder and brighter the bigger and closer the crowd
+  cheerReal(k, pan) {
+    const c = this.ctx, t = c.currentTime, [a, b] = CROWD_TAKES[Math.floor(Math.random() * CROWD_TAKES.length)];
+    const s = c.createBufferSource(), rate = 0.94 + Math.random() * 0.12, dur = Math.min((b - a - 0.4) / rate, 1.8 + 2.4 * k);
+    s.buffer = this.crowdBuf; s.playbackRate.value = rate;
+    const off = a + 0.2 + Math.random() * Math.max(0, b - a - 0.4 - dur * rate), peak = (0.45 + 0.85 * k) * TUNE.v.volCrowd;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.1 + 0.25 * (1 - k));
+    g.gain.setValueAtTime(peak, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800 + 7000 * k;
+    let tail = g; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); g.connect(p); tail = p; }
+    s.connect(lp); lp.connect(g); tail.connect(this.amb); s.start(t, off); s.stop(t + dur + 0.05);
+  },
   setEcho(k) {
     if (!this.ready || !this.echo) return;
     if (!this.echoWired && this.eng) { this.eng.out.connect(this.echo); this.gravel.g.connect(this.echo); this.echoWired = true; }
@@ -296,6 +320,7 @@ const AU = {
     if (!this.ready) return; const t = this.ctx.currentTime;
     k = clamp(k, 0, 1); this.crowdLvl = k;
     this.crowdOut.gain.setTargetAtTime(k * k * 0.55 * TUNE.v.volCrowd, t, k > this.crowdLvlPrev ? 0.12 : 0.45);
+    if (this.crowdBedLp) this.crowdBedLp.frequency.setTargetAtTime(900 + k * 5000, t, 0.3); // a murmur far off, the whole roar up close
     this.crowdA.fl.frequency.setTargetAtTime(640 + k * 420, t, 0.3); this.crowdB.fl.frequency.setTargetAtTime(1500 + k * 700, t, 0.3);
     this.crowdLvlPrev = k;
   },

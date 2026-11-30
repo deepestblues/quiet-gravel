@@ -493,14 +493,12 @@ body.touch .choice{padding:9px 0 8px}
     };
     const realCar = (E, Q) => {
       const at = Math.max(t0, a.currentTime + 0.01);
-      // engine: the 4 s loop pitched along the timeline: low coming in, bouncing on the limiter through the donuts, screaming off
-      const e = a.createBufferSource(), eg = a.createGain(), r = e.playbackRate; e.buffer = E; e.loop = true; e.loopStart = 0.05; e.loopEnd = E.duration - 0.05;
-      r.setValueAtTime(0.55, t0); r.setValueAtTime(0.55, t0 + T0); r.exponentialRampToValueAtTime(1.15, t0 + T1);
-      for (let k = 0, tt = t0 + T1 + 0.1; tt < t0 + T2; k++, tt += 0.14) r.linearRampToValueAtTime(k % 2 ? 1.2 : 1.42, tt);
-      r.exponentialRampToValueAtTime(1.9, t0 + T2 + 0.35); r.exponentialRampToValueAtTime(0.9, t0 + T3 + 0.45);
-      eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.5, t0 + T0 + 0.3); eg.gain.setValueAtTime(0.5, t0 + T2);
-      eg.gain.exponentialRampToValueAtTime(0.8, t0 + T2 + 0.25); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
-      e.connect(eg); eg.connect(out); e.start(at, (at - t0) % E.duration); e.stop(t0 + T3 + 0.7);
+      // engine: a V8 recording cut to the timeline (sfx/engine.mp3): it burbles as the car comes in, revs hard through
+      // the donuts (T1 to T2) and drops off as it leaves; played once, as recorded
+      const e = a.createBufferSource(), eg = a.createGain(); e.buffer = E;
+      eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.55, t0 + T0 + 0.2); eg.gain.setValueAtTime(0.55, t0 + T2);
+      eg.gain.exponentialRampToValueAtTime(0.75, t0 + T2 + 0.2); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
+      e.connect(eg); eg.connect(out); e.start(at, at - t0); e.stop(t0 + T3 + 0.7);
       // squeal: the loop under the whole spin, its pitch wavering a little
       const sq = a.createBufferSource(), sg = a.createGain(), q = sq.playbackRate; sq.buffer = Q; sq.loop = true; sq.loopStart = 0.05; sq.loopEnd = Q.duration - 0.05;
       q.setValueAtTime(1, t0); for (let tt = t0 + T1; tt < t0 + T2; tt += 0.18) q.linearRampToValueAtTime(0.93 + Math.random() * 0.14, tt);
@@ -605,7 +603,7 @@ body.touch .choice{padding:9px 0 8px}
     <footer class="setfoot">
       <button class="primary" id="setResume" hidden>Keep driving</button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
-      <p class="credits">Intro sounds: tyre squeal by audible-edge (Tom Haigh), engine loop by qubodup; both CC-BY 3.0, via OpenGameArt.</p>
+      <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC-BY 3.0, via OpenGameArt; V8 engine by karlosdearma and crowd cheering by voicebosch, via Pixabay.</p>
       <p class="credits">Rämistrasse’s buildings, streets and tram tracks: map data © OpenStreetMap contributors (ODbL).</p>
     </footer>
   </aside>
