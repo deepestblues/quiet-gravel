@@ -149,12 +149,15 @@ const STAGES = [
   { id: 'dakar-dunes', name: 'Dakar Dunes', mode: 'rally', biome: 'desert', seed: 7070, tod: 0, weather: 'clear',
     blurb: 'Out of the bivouac and across the gravel plain past the old fort, then into the dunes and the sandstorm, past the oasis and the Bedouin camp, and over the airliner half buried in the sand.',
     gen: { landmarks: 'dakar', setpieces: ['wreckJump'], half: 4.4, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
-      path: [[0, 60, 5], [0, -40, 5], [4, -140, 5], [0, -230, 5.5], [20, -320, 6], [80, -400, 6], [160, -440, 6.5], [250, -450, 7], [330, -480, 7],
-        [380, -540, 7], [400, -620, 8], [410, -690, 15], [420, -760, 7], [460, -830, 8], [520, -870, 14], [590, -890, 8], [660, -900, 9],
-        [720, -930, 16], [734, -950, 15], [746, -970, 12], [756, -990, 8.5], [766, -1012, 6.5], [770, -1060, 7], [750, -1130, 15],
-        [738, -1145, 14], [724, -1158, 11.5], [710, -1170, 9], [696, -1183, 7.5], [640, -1220, 8], [560, -1250, 7], [480, -1280, 6],
-        [400, -1300, 6], [320, -1330, 6], [260, -1390, 6.5], [240, -1470, 7], [250, -1550, 10], [270, -1610, 15], [285, -1660, 11.5], [292, -1690, 9], [300, -1720, 7.5],
-        [340, -1800, 9], [400, -1850, 12], [470, -1880, 8], [540, -1900, 9], [620, -1940, 7], [700, -1990, 6], [760, -2050, 6]],
+      // anchors from the first layout, with S-bends between them in the open (the jump run-ups, landings and the pond kept as they were)
+      path: [[0, 60, 5], [0, -40, 5], [4, -140, 5], [9, -185, 5.3], [0, -230, 5.5], [1, -277, 5.8], [20, -320, 6], [61, -352, 6], [80, -400, 6],
+        [117, -426, 6.3], [160, -440, 6.5], [206, -436, 6.8], [250, -450, 7], [297, -446, 7], [330, -480, 7], [348, -516, 7], [380, -540, 7], [397, -578, 7.5],
+        [400, -620, 8], [410, -690, 15], [420, -760, 7], [432, -799, 7.5], [460, -830, 8], [520, -870, 14], [590, -890, 8], [626, -885, 8.5], [660, -900, 9],
+        [720, -930, 16], [734, -950, 15], [746, -970, 12], [756, -990, 8.5], [766, -1012, 6.5], [763, -1036, 6.8], [770, -1060, 7], [750, -1130, 15], [738, -1145, 14],
+        [724, -1158, 11.5], [710, -1170, 9], [696, -1183, 7.5], [640, -1220, 8], [604, -1246, 7.5], [560, -1250, 7], [514, -1248, 6.5], [480, -1280, 6], [400, -1300, 6],
+        [320, -1330, 6], [260, -1390, 6.5], [240, -1470, 7], [250, -1550, 10], [270, -1610, 15], [285, -1660, 11.5], [292, -1690, 9], [300, -1720, 7.5], [340, -1800, 9],
+        [400, -1850, 12], [470, -1880, 8], [503, -1898, 8.5], [540, -1900, 9], [585, -1909, 8], [620, -1940, 7], [652, -1978, 6.5], [700, -1990, 6], [736, -2014, 6],
+        [760, -2050, 6]],
       at: { surf: [[0, 'gravel'], [DK.dunes[0] - 20, 'sand']],
         // dunes rise away from the road, but not over the bivouac, the plain or the oasis (c_world)
         dunes: { amp: 12, wave: 70, flat: [[-200, DK.plain[1] - 30], [DK.oasis[0] - 20, DK.camp[1] + 20]] },
@@ -241,7 +244,7 @@ const MEDALS = {
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
   'raemistrasse': [52, 58, 70], // autodrive Cuneo 68.7 s with the trams out of the way; bronze a little easier for dodging them
-  'dakar-dunes': [86, 96, 115], // autodrive Cuneo 113.8 s
+  'dakar-dunes': [114, 127, 152], // autodrive Cuneo 151.2 s (S-bends, version 2)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
   'alpine-lift': [168, 187, 224], // autodrive Cuneo 222.9 s incl. the 10 s helicopter flight, scaled like the others
 };

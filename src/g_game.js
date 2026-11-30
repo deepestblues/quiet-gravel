@@ -29,7 +29,7 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went
+const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
