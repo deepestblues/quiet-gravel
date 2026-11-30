@@ -111,10 +111,10 @@ function cityMaterial() {
   m.customProgramCacheKey = () => 'zhcity' + (gl2 ? 2 : 1);
   return m;
 }
-// collects triangles (position, flat normal, uv in cell periods, the cell, a tint) in chunks of 160 m
+// collects triangles (position, flat normal, uv in cell periods, the cell, a tint) in chunks of 320 m (few draw calls; the culling still drops the far ones)
 class CityMesh {
   constructor() { this.ch = new Map(); this.tiles = {}; }
-  part(x, z) { const k = Math.floor(x / 160) * 1000 + Math.floor(z / 160); let b = this.ch.get(k); if (!b) this.ch.set(k, b = { p: [], n: [], uv: [], t: [], c: [] }); return b; }
+  part(x, z) { const k = Math.floor(x / 320) * 1000 + Math.floor(z / 320); let b = this.ch.get(k); if (!b) this.ch.set(k, b = { p: [], n: [], uv: [], t: [], c: [] }); return b; }
   tri(a, b, c, ua, ub, uc, cell, cl) {
     const B = this.part((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3), t = this.tiles[cell] || (this.tiles[cell] = cityTile(cell));
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
