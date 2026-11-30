@@ -457,8 +457,16 @@ class Car {
     this.grounded = false;
     this.roll = this.visRoll; this.pitch = this.visPitch;
   }
+  // into water (waterY, its surface): no bounce; the car ploughs in, noses down and sinks, slowed hard by the water
+  startSink(waterY, impact) {
+    const lat = this.vx * -Math.cos(this.yaw) + this.vz * Math.sin(this.yaw);
+    this.tumble = { t: 0, sink: waterY, rollV: (Math.sign(lat) || 1) * (0.6 + Math.min(impact || 0, 25) * 0.03), pitchV: 0.9 };
+    this.vy = Math.min(this.vy, -1); this.grounded = false;
+    this.roll = this.visRoll; this.pitch = this.visPitch;
+  }
   stepTumble(dt, st, ev) {
     const T = this.tumble; T.t += dt;
+    if (T.sink != null) return this.stepSink(dt, st);
     this.vy -= TUNE.v.gravity * dt;
     this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
     this.roll += T.rollV * dt; this.pitch += T.pitchV * dt; this.yaw += this.w * dt;
@@ -474,6 +482,16 @@ class Car {
     this.rpm = damp(this.rpm, 1800, 3, dt);
     const settled = T.t > 1.2 && Math.abs(T.rollV) < 1.2 && Math.hypot(this.vx, this.vz) < 2;
     return T.t > 2.4 || settled;
+  }
+  stepSink(dt, st) {
+    const T = this.tumble, under = clamp((T.sink - (this.y + 0.4)) / 0.8, 0, 1); // how far the body is in
+    this.vy -= TUNE.v.gravity * (1 - 0.86 * under) * dt; if (under > 0.5) this.vy = Math.max(this.vy, -1.6);
+    const k = 1.5 + 2.5 * under; this.vx *= Math.exp(-k * dt); this.vz *= Math.exp(-k * dt); this.w *= Math.exp(-2 * dt);
+    this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
+    T.rollV *= Math.exp(-1.2 * dt); this.roll += T.rollV * dt; this.pitch += (0.55 - this.pitch) * Math.min(1, dt * T.pitchV); this.yaw += this.w * dt;
+    const g = st.heightAt(this.x, this.z, this.hint); if (g < T.sink - 0.5 && this.y < g + 0.2 && this.y > g - 0.6) { this.y = g + 0.2; this.vy = 0; } // the bed (ice or a floe above it never pulls it back up)
+    this.wheelAng += 0.2; this.rpm = damp(this.rpm, 900, 2, dt);
+    return T.t > 3.2;
   }
 }
 Car._q = []; Car._q2 = [];

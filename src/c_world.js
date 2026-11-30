@@ -2,6 +2,11 @@
    World building: terrain, road, scenery, colliders, crowd
    ============================================================ */
 const MAT = {};
+// a drawn map's own look for its road ribbon (P.at.roadStyle names one): { on(st, i), offs(st, i, hw), paint(st, i, d, hw,
+// base, ground, out), face(st, i) }. Where on(), offs gives the columns across sample i's ring (ascending; the first and
+// last are the outer shoulder, on the ground), paint colours each, face colours a gap's faces. Rings of different column
+// counts are zipped together. Used by c4_alpine
+const ROAD_STYLES = {};
 function initMaterials() {
   // the land and all merged scenery: Lambert, not PBR. Every triangle has its own vertices (flat faces), so lighting per
   // vertex looks the same as the old rough (0.93) standard material and costs far less per pixel
@@ -10,6 +15,10 @@ function initMaterials() {
   MAT.glow = new THREE.MeshBasicMaterial({ color: 0x2c2f33 });
   MAT.wire = new THREE.LineBasicMaterial({ color: 0x3a3632, transparent: true, opacity: 0.5 });
   MAT.inst = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // instanced meshes with a colour per instance (the crowd, the ice's shards) need a material of their own: three.js
+  // r128 compiles a material once, and MAT.inst's first user (hay, fences, cones) has no instance colours, so the
+  // crowd drawn with it came out white
+  MAT.instC = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 
@@ -158,7 +167,7 @@ function buildWorld(st, weather) {
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
   const roadHeightAt = (x, z, hint) => {
     const p = st.project(x, z, hint);
-    if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p); if (h != null) return h; } // a broken slab, or flat ice beside the road
+    if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p, x, z); if (h != null) return h; } // a broken shard, or flat ice beside the road
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
     if (p) {
       const a = Math.abs(p.lat), hw = st.halfW ? st.halfW[p.i] : half;
@@ -288,7 +297,10 @@ function buildWorld(st, weather) {
   {
     const tb = new Map();
     // a ploughed road (P.clearRoad) has a gritty verge instead of a snowy one
-    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
+    // a drawn map can name its own verge colour (P.at.verge) and have its steep faces bare rock (P.at.rockFaces: { from,
+    // full, cols }: from that steepness (the face normal's y) on, all rock at full, in bands of cols across the face)
+    const PA = (st.P && st.P.at) || {}, rockF = PA.rockFaces, rockC = rockF ? (rockF.cols || B.rock).map(c => col(c)) : null;
+    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
     const c0 = new THREE.Color();
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     // colour is worked out per corner and blended across each triangle, so colour changes (ground shades, the pale
@@ -299,8 +311,9 @@ function buildWorld(st, weather) {
     };
     // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
-    const vtx = (b, x, y, z, dist, slope) => {
+    const vtx = (b, x, y, z, dist, slope, ny) => {
       groundAt(x, z, c0); c0.lerp(slopeC, slope);
+      if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, smoothstep(rockF.from, rockF.full, ny)); }
       if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
       const j = 1 + (hash2(Math.floor(x / 9), Math.floor(z / 9), sd) - 0.5) * 0.03;
       b.p.push(x, y, z); b.c.push(c0.r * j, c0.g * j, c0.b * j);
@@ -309,7 +322,7 @@ function buildWorld(st, weather) {
       pA.set(ax, ay, az); pB.set(bx, by, bz); pC.set(cx, cy, cz);
       e1.subVectors(pB, pA); e2.subVectors(pC, pA); e1.cross(e2).normalize();
       const slope = clamp((0.95 - Math.abs(e1.y)) * 2.2, 0, 0.6);
-      vtx(b, ax, ay, az, da, slope); vtx(b, bx, by, bz, db, slope); vtx(b, cx, cy, cz, dc, slope);
+      const ny = Math.abs(e1.y); vtx(b, ax, ay, az, da, slope, ny); vtx(b, bx, by, bz, db, slope, ny); vtx(b, cx, cy, cz, dc, slope, ny);
     };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const iA = j * VW + i, iB = iA + 1, iC = iA + VW + 1, iD = iA + VW;
@@ -338,6 +351,7 @@ function buildWorld(st, weather) {
     // a drawn map's decks (roofs, a flyover) stand clear of the ground: the ribbon's outer edge stays just under the
     // road there instead of reaching down to the ground (it would hang like a curtain over the tracks below)
     const decks = !!(st.P && st.P.at);
+    const RS = st.P && st.P.at && ROAD_STYLES[st.P.at.roadStyle];
     for (let i = 0; i < N; i++) {
       const Lx = Math.cos(H[i]), Lz = -Math.sin(H[i]), hw = st.halfW ? st.halfW[i] : half;
       const offs = hw === half ? offs0 : [-(hw + 1.7), -hw, -1.9, -0.9, 0.9, 1.9, hw, hw + 1.7];
@@ -347,6 +361,15 @@ function buildWorld(st, weather) {
       c.multiplyScalar(wetDark / wsum);
       const nv = 1 + fbm(i * 0.11, 0.3, sd + 3, 2) * 0.05;
       const verts = [];
+      if (RS && RS.on(st, i)) { // the map's own columns and colours
+        const so = RS.offs(st, i, hw), base = c.clone().multiplyScalar(nv);
+        for (let o = 0; o < so.length; o++) {
+          const d = so[o], px = X[i] + Lx * d, pz = Z[i] + Lz * d, out = o === 0 || o === so.length - 1;
+          const py = out ? (decks ? Math.max(terrainAt(px, pz) + 0.02, st.Y[i] - 0.6) : terrainAt(px, pz) + 0.02) : st.Y[i] + 0.03 + 0.02 * (1 - Math.min(1, Math.abs(d) / hw));
+          verts.push([px, py, pz, RS.paint(st, i, d, hw, base, ground, new THREE.Color())]);
+        }
+        ring.push(verts); continue;
+      }
       for (let o = 0; o < NO; o++) {
         const d = offs[o];
         const px = X[i] + Lx * d, pz = Z[i] + Lz * d;
@@ -366,9 +389,9 @@ function buildWorld(st, weather) {
     const inGap = (i) => st.gaps.some(g => i >= g.a && i < g.b);
     for (const g of st.gaps) for (const k of [g.a, g.b]) {
       const A = ring[k]; if (!A) continue;
-      for (let o = 0; o < NO - 1; o++) {
+      for (let o = 0; o < A.length - 1; o++) {
         const a = A[o], b = A[o + 1], lo = (v) => [v[0], Math.min(v[1], terrainAt(v[0], v[2])) - 2.5, v[2]];
-        const c = lo(b), d = lo(a), face = col(B.shoulder).multiplyScalar(0.7);
+        const c = lo(b), d = lo(a), face = RS && RS.on(st, k) && RS.face ? RS.face(st, k) : col(B.shoulder).multiplyScalar(0.7);
         const quad = [a, b, c, a, c, d, a, c, b, a, d, c]; // both windings: seen from the canyon whichever way the ribbon faces
         for (const v of quad) { pos.push(v[0], v[1], v[2]); cols.push(face.r, face.g, face.b); }
       }
@@ -376,11 +399,21 @@ function buildWorld(st, weather) {
     // a drawn map's decks (the road over another stretch of itself) get meshes of their own, so they can fade
     const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
     if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
-    const thin = st.thinIce; // thin ice: its slabs are the road there (c6_ice)
+    const thin = st.thinIce; // thin ice: its shards are the road there (c1_ice)
     for (let i = 0; i < N - 1; i++) {
       if (inGap(i) || (thin && i >= thin.a && i < thin.b)) continue;
       const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;
-      for (let o = 0; o < NO - 1; o++) {
+      if (A.length !== Bv.length) { // a styled ring next to one with another column count: zip them by place across the road
+        const u = (R_, o) => (R_[o][0] - R_[0][0]) * (R_[R_.length - 1][0] - R_[0][0]) + (R_[o][2] - R_[0][2]) * (R_[R_.length - 1][2] - R_[0][2]);
+        const uA = A.map((v, o) => u(A, o) / Math.max(1e-9, u(A, A.length - 1))), uB = Bv.map((v, o) => u(Bv, o) / Math.max(1e-9, u(Bv, Bv.length - 1)));
+        let p = 0, q = 0;
+        while (p < A.length - 1 || q < Bv.length - 1) {
+          const tri = q === Bv.length - 1 || (p < A.length - 1 && uA[p + 1] <= uB[q + 1]) ? [A[p], A[++p], Bv[q]] : [A[p], Bv[q + 1], Bv[q++]];
+          for (const v of tri) { P_.push(v[0], v[1], v[2]); C_.push(v[3].r, v[3].g, v[3].b); }
+        }
+        continue;
+      }
+      for (let o = 0; o < A.length - 1; o++) {
         const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o];
         // winding: forward = +i, offsets increase to the right? offs negative = right side (lat positive = left)
         P_.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -1108,7 +1141,7 @@ function buildWorld(st, weather) {
     bb.add(P.box, mkMat(0.33, 0.85, 0, 0, 0.12, 0.55, 0.14), col('#ffffff'));
     hb.add(P.ico, mkMat(0, 1.62, 0, 0, 0.19, 0.2, 0.19), col('#ffffff'));
     const n = W.spect.length;
-    const body = new THREE.InstancedMesh(bb.geometry(), MAT.inst, n), head = new THREE.InstancedMesh(hb.geometry(), MAT.inst, n);
+    const body = new THREE.InstancedMesh(bb.geometry(), MAT.instC, n), head = new THREE.InstancedMesh(hb.geometry(), MAT.instC, n);
     body.castShadow = head.castShadow = true; body.frustumCulled = head.frustumCulled = false;
     W.spect.forEach((s, i) => { body.setColorAt(i, col(s.col)); head.setColorAt(i, col(s.skin)); });
     body.instanceColor.needsUpdate = true; head.instanceColor.needsUpdate = true;

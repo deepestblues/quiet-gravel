@@ -29,7 +29,7 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste
+const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
@@ -94,7 +94,7 @@ function setCar(key, quiet) {
 function applyEnv(tod = G.opts.tod) {
   G.todCur = tod;
   const B = G.st.biome, wet = G.opts.weather !== 'clear';
-  applyLighting(B, tod, G.opts.weather);
+  applyLighting(B, tod, G.opts.weather, G.st.def && G.st.def.light); // the shared light, as this map's profile has it (e_render)
   setWeatherFx(G.opts.weather, tod);
   MAT.road.color.setScalar(G.opts.weather === 'rain' ? 0.9 : 1);
   MAT.road.emissive.copy(col(B.surf.gravel)).multiplyScalar(0.035 * GFX.nightF);
@@ -192,14 +192,14 @@ const EV = {
     AU.knock(k.kind);
   },
 };
-function crash(imp) {
+function crash(imp, o) {
   const c = G.car, h = c.lastHit && performance.now() - c.lastHit.t < 200 ? c.lastHit : null;
   // damage: impact direction in car space (+z nose, +x left) and a severity from impact and speed
   let dx = 0, dz = 1, vx = c.vx, vz = c.vz;
   if (h) { const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw); dx = -(h.nx * cy - h.nz * sy); dz = -(h.nx * sy + h.nz * cy); vx = h.vx; vz = h.vz; }
   CRANE.clear();
   setState('crash');
-  c.startTumble(imp);
+  if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
   G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0 };
   AU.crash(imp, dmg.sev);
