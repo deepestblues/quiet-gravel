@@ -146,6 +146,22 @@ const STAGES = [
         // the thin ice (c6_ice): its road is a field of slabs over a hole cut in the lake, and they break up behind you
         thinIce: { s0: FZ.thin[0], s1: FZ.thin[1] },
         water: { y: -0.5, bed: 3, sheet: true, strips: [{ s0: FZ.thin[0] + 6, s1: FZ.thin[1] - 6, w: ICE.nv * ICE.slab - 7 }], color: '#24414f', spec: '#4d6d7c', msg: 'Through the ice' } } } },
+  { id: 'dakar-dunes', name: 'Dakar Dunes', mode: 'rally', biome: 'desert', seed: 7070, tod: 0, weather: 'clear',
+    blurb: 'Out of the bivouac and across the gravel plain past the old fort, then into the dunes and the sandstorm, past the oasis and the Bedouin camp, and over the airliner half buried in the sand.',
+    gen: { landmarks: 'dakar', setpieces: ['wreckJump'], half: 4.4, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      path: [[0, 60, 5], [0, -40, 5], [4, -140, 5], [0, -230, 5.5], [20, -320, 6], [80, -400, 6], [160, -440, 6.5], [250, -450, 7], [330, -480, 7],
+        [380, -540, 7], [400, -620, 8], [410, -690, 15], [420, -760, 7], [460, -830, 8], [520, -870, 14], [590, -890, 8], [660, -900, 9],
+        [720, -930, 16], [734, -950, 15], [746, -970, 12], [756, -990, 8.5], [766, -1012, 6.5], [770, -1060, 7], [750, -1130, 15],
+        [738, -1145, 14], [724, -1158, 11.5], [710, -1170, 9], [696, -1183, 7.5], [640, -1220, 8], [560, -1250, 7], [480, -1280, 6],
+        [400, -1300, 6], [320, -1330, 6], [260, -1390, 6.5], [240, -1470, 7], [250, -1550, 10], [270, -1610, 15], [285, -1660, 11.5], [292, -1690, 9], [300, -1720, 7.5],
+        [340, -1800, 9], [400, -1850, 12], [470, -1880, 8], [540, -1900, 9], [620, -1940, 7], [700, -1990, 6], [760, -2050, 6]],
+      at: { surf: [[0, 'gravel'], [DK.dunes[0] - 20, 'sand']],
+        // dunes rise away from the road, but not over the bivouac, the plain or the oasis (c_world)
+        dunes: { amp: 12, wave: 70, flat: [[-200, DK.plain[1] - 30], [DK.oasis[0] - 20, DK.camp[1] + 20]] },
+        // jumps off the dune crests, and the big one over the airliner in its hollow (SETPIECES.wreckJump in c7_desert)
+        kick: DK.crests.map(([s, h]) => ({ s, h, L: 18 })).concat([{ s: DK.lip, h: 1.6, L: 24 }]),
+        gap: [{ s: DK.lip, len: DK.gap, trench: 6 }],
+        water: { y: 5.4, bed: 2.5, polys: [DKP.pond], color: '#3f8f8a', spec: '#2f5a58', msg: 'Into the oasis' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
     blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
@@ -197,6 +213,7 @@ const MEDALS = {
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
+  'dakar-dunes': [130, 145, 174], // provisional
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
@@ -208,5 +225,6 @@ const SEASONS = [
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel'] },
   { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
+  { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);

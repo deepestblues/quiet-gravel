@@ -27,4 +27,4 @@ jobs:
           node tools/physics_test.js | tee physics.txt
           grep -q "from ~35 deg: 0.68 s" physics.txt
       - name: Car bench runs
-        run: node tools/car_lab.js
+        run: node tools/car_lab.js cuneo
