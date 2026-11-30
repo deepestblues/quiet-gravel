@@ -2,8 +2,8 @@
    Rämistrasse: Zürich's own streets (LANDMARKS.zurich). The buildings are the city's own 3D model (c8_zurich_3d.js,
    made by tools/zurich_3d.js from Stadt Zürich's LoD2 buildings: real roofs, walls rebuilt under them) wherever it
    reaches, and OpenStreetMap's footprints (c8_zurich_data.js, tools/zurich_osm.js) beyond it, all dressed with the painted
-   facades of c8_city.js. From Central up the line of the Polybahn straight at the ETH main building's dome, a hard
-   right below its front, down Leonhardstrasse, through the university under its tower, then all of Rämistrasse with its
+   facades of c8_city.js. From Central up the line of the Polybahn at the ETH main building, a hard right below it and
+   along its front, down Leonhardstrasse, through the university under its tower, then all of Rämistrasse with its
    trams (SETPIECES.zhTrams: they run on a timetable, both ways, and touching one is a crash) past the Kantonsschule, the
    Kunsthaus and the Pfauen at Heimplatz, down to Bellevue with the opera on Sechseläutenplatz, and onto the Quaibrücke,
    where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Between the buildings: wide
@@ -11,8 +11,9 @@
    (tram bells, the co-driver's tram calls).
    ============================================================ */
 // where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1].
-// hg: the ETH main building's centre and yaw: its front square to the climb from Central, the dome at its end
-const ZH = { hg: { x: 158.4, z: -1108.6, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
+// hg: the ETH main building's centre and yaw: on its real line, its front along the road below the hard right, 5 m further
+// back from it than it was (its real place is another 7 m back, where the top-down camera would lose the dome)
+const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
   water: { y: -2.6, bed: 4, poly: [[-191, -347], [-180, -308], [-151, -203], [-115, -87], [-112, -65], [-118, -44], [-121, -11], [-101, -1], [-88, 27], [-56, 118], [-43, 158], [-26, 194], [-60, 280],
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
   // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
@@ -100,9 +101,9 @@ LANDMARKS.zurich = (c) => {
   // a flat roof's coping along its outer edge (a, b: [x, y, z]), just inside the wall
   const parapet = (a, b, nx, nz) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), x = (a[0] + b[0]) / 2 - nx * 0.15, z = (a[2] + b[2]) / 2 - nz * 0.15; T.add(P.box, x, (a[1] + b[1]) / 2 - 0.1, z, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.35, 0.65, L + 0.3, '#d6d2c8'); };
 
-  /* ---- the ETH main building (buildETH in c8_eth): its front square to the climb from Central, the dome at the end of
-     it, set back behind its forecourt; its wings are walls for a car that leaves the road. No camera turn: you see it
-     coming ---- */
+  /* ---- the ETH main building (buildETH in c8_eth): on its real line, its front (the rotunda, the dome) along the road
+     below the hard right, behind a paved forecourt; its wings are walls for a car that leaves the road. No camera turn:
+     the follow camera keeps its distance ---- */
   {
     const e = buildETH(), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => hgW(a * ETH.W / 2, b * ETH.L / 2));
     e.group.position.set(hg.x, Math.min(...corners.map(q => gy(q[0], q[1]))) - 0.3, hg.z); e.group.rotation.y = hg.ry; W.group.add(e.group);
@@ -293,7 +294,7 @@ LANDMARKS.zurich = (c) => {
   }
   // zebra crossings where streets meet the route
   for (const s of [60, ZH.apex + 30, ZH.conn - 10, ZH.join + 10, ZH.kanti, ZH.heim - 20, ZH.heim + 30, 1360, ZH.bell - 40]) {
-    const k = sI(s); for (let v = -half + 0.5; v < half; v += 1.0) { const [x, z] = st.posAt(k, 1, v); T.add(P.box, x, Y[k] + 0.035, z, H[k], 0.5, 0.02, 3.2, '#f2f2ee'); }
+    const k = sI(s); for (let v = -half + 0.5; v < half; v += 1.0) { const [x, z] = st.posAt(k, 1, v); T.add(P.box, x, st.heightAt(x, z, k) + 0.005, z, H[k], 0.5, 0.02, 3.2, '#f2f2ee'); } // on the road's crown
   }
 
   /* ---- the tram line along Rämistrasse: rails in the road, the overhead line on poles ---- */
@@ -351,7 +352,7 @@ LANDMARKS.zurich = (c) => {
   /* ---- the forecourts: setts from the pavement back to the fronts (out to ZH.court from the road's centre, less on
      the inside of a tight bend), not across a side street's mouth, the water or the park ---- */
   {
-    const A = paveAcc.cobble || (paveAcc.cobble = { pos: [], uv: [] }), seg = D.L.flatMap(([w, l]) => l.slice(1).map((q, k) => [l[k], q, w / 2]));
+    const A = paveAcc.cobble || (paveAcc.cobble = { pos: [], uv: [] }), seg = D.L.flatMap(([w, l]) => l.slice(1).map((q, k) => [l[k], q, w / 2])).filter(([a, b]) => rd((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) > half + 3); // not the route's own street
     const onStreet = (x, z) => seg.some(([a, b, hw]) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < hw + 0.5; });
     const d0 = half + 2.6, out = (i, side) => { let d = ZH.court; for (;;) { const [x, z] = st.posAt(i, side, d); if (rd(x, z) > d - 0.8 || d < d0 + 0.6) return d; d -= 0.5; } };
     const v = (x, y, z) => { A.pos.push(x, y, z); A.uv.push(x / 7, z / 7); };
@@ -361,7 +362,7 @@ LANDMARKS.zurich = (c) => {
         if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1) || d1 < d0 + 0.6 || dNext < d0 + 0.6) continue;
         const [ax, az] = st.posAt(i, side, d0), [bx, bz] = st.posAt(i + 1, side, d0), [cx2, cz2] = st.posAt(i + 1, side, dNext), [ex2, ez2] = st.posAt(i, side, d1), mx = (ax + cx2) / 2, mz = (az + cz2) / 2;
         if (T.wet(ex2, ez2) || T.wet(cx2, cz2) || inPark(mx, mz) || pbDist(mx, mz) < 2.5 || onStreet(mx, mz)) continue;
-        const P1 = [ax, Y[i] + 0.14, az], P2 = [bx, Y[i + 1] + 0.14, bz], P3 = [cx2, gy(cx2, cz2) + 0.1, cz2], P4 = [ex2, gy(ex2, ez2) + 0.1, ez2];
+        const P1 = [ax, Math.max(Y[i] + 0.14, gy(ax, az) + 0.1), az], P2 = [bx, Math.max(Y[i + 1] + 0.14, gy(bx, bz) + 0.1), bz], P3 = [cx2, gy(cx2, cz2) + 0.1, cz2], P4 = [ex2, gy(ex2, ez2) + 0.1, ez2];
         for (const q of side > 0 ? [P1, P2, P3, P1, P3, P4] : [P1, P4, P3, P1, P3, P2]) v(...q);
         c.occAdd(mx, mz, (d1 - d0) / 2 + 0.3);
       } }
