@@ -81,7 +81,9 @@ const FLIGHT = { T: 10, v: 90, lanes: 5, gap: 7, cage: 12, drop: 8, lift: 0.2, l
 function flightOf(st) { return st && st.flyIdx >= 0 && st.P.at && st.P.at.flight; }
 function flightLat(F, lane) { return (lane - ((F.lanes || FLIGHT.lanes) - 1) / 2) * (F.gap || FLIGHT.gap); }
 function cageSpot(st, lane) { const F = flightOf(st), i = st.flyIdx - Math.round((F.cage || FLIGHT.cage) / DS), [x, z] = st.posAt(i, 1, flightLat(F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
-function dropSpot(st, lane) { const F = flightOf(st), i = st.flyIdx + 1 + Math.round((F.drop || FLIGHT.drop) / DS), [x, z] = st.posAt(i, 1, flightLat(F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
+// set down dropGap metres apart (default: as the cages): on a narrow track (a ski jump's inrun) close to its middle, or a
+// car set down at the side slid off down the slope before it could get across
+function dropSpot(st, lane) { const F = flightOf(st), i = st.flyIdx + 1 + Math.round((F.drop || FLIGHT.drop) / DS), [x, z] = st.posAt(i, 1, flightLat(F.dropGap ? Object.assign({}, F, { gap: F.dropGap }) : F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
 // where the cage of a lane is t seconds into its flight: straight up, along the start of the via points, straight down
 function flightPose(st, lane, t) {
   const F = flightOf(st), T = F.T || FLIGHT.T, a = cageSpot(st, lane), b = dropSpot(st, lane), u = clamp(t / T, 0, 1), A = FLIGHT.alt;

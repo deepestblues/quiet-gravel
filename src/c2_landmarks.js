@@ -225,6 +225,19 @@ const sIdx = (st, s) => clamp(Math.round(s / DS), 0, st.N - 1);
 // concrete walls under both edges of a raised stretch of road (samples i0..i1): flush with the road, or a parapet above it
 function iwSideWalls(c, i0, i1, o = {}) {
   const { st, half, gy } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H;
+  // o.flare [len, out]: before i0 the wall runs in from `out` metres outside its line to it over `len` metres, like a
+  // crash barrier's flared end, so a car that runs wide meets its face and is steered back in instead of slipping
+  // behind it (a wall that begins in a bend)
+  if (o.flare) {
+    const n = Math.max(2, Math.round(o.flare[0] / DS)), a = Math.max(1, i0 - n), off = (k) => half + 0.9 + o.flare[1] * Math.pow(1 - (k - a) / (i0 - a), 1.6);
+    for (let k = a; k < i0; k++) for (const side of [1, -1]) {
+      const [x0, z0] = st.posAt(k, side, off(k)), [x1, z1] = st.posAt(k + 1, side, off(k + 1)), x = (x0 + x1) / 2, z = (z0 + z1) / 2, L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0);
+      const g = gy(x, z) - 0.3, top = Math.max(Y[k] + (o.parapet || 0.9), g + 0.9);
+      box(x, g, z, yaw, 1.8, top - g, L * 1.06, o.color || IW.concrete, 0.02);
+      if (st.over) { c.addBox(x, z, 0.9, L * 0.53, yaw, 'wall', [g, top + 0.4]); c.occAdd(x, z, Math.hypot(1.8, L * 1.06) / 2); } else solid(x, z, yaw, 1.8, L * 1.06, 'wall');
+      if (k % 2 === 0) box(x, top, z, yaw, 1.84, 0.07, L, (k >> 1) % 2 ? IW.yellow : IW.dark);
+    }
+  }
   for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
     const [x, z] = st.posAt(k, side, half + 0.9), g = gy(x, z) - 0.3, top = Y[k] + (o.parapet || -0.02);
     if (o.skip && o.skip(x, z)) continue;
@@ -620,7 +633,7 @@ SETPIECES.bridges = (c) => {
     const m = new THREE.Mesh(b.geometry(), mat); m.castShadow = true; d.group.add(m); d.mats.push(mat);
   }
   // stretches the stage asks to wall in (gen.at.walls: [[s0, s1], ...]): concrete with a striped parapet
-  for (const [s0, s1] of st.P.at.walls || []) iwSideWalls(c, sIdx(st, s0), sIdx(st, s1), { parapet: 0.9 });
+  for (const [s0, s1, flare] of st.P.at.walls || []) iwSideWalls(c, sIdx(st, s0), sIdx(st, s1), { parapet: 0.9, flare });
   // a jump over another stretch of the road: concrete abutments under its take-off and landing edges
   const { box } = lmTools(c);
   for (const g of st.gaps) {
