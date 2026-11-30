@@ -158,7 +158,7 @@ function buildWorld(st, weather) {
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
   const roadHeightAt = (x, z, hint) => {
     const p = st.project(x, z, hint);
-    if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p); if (h != null) return h; } // a broken slab, or flat ice beside the road
+    if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p, x, z); if (h != null) return h; } // a broken shard, or flat ice beside the road
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
     if (p) {
       const a = Math.abs(p.lat), hw = st.halfW ? st.halfW[p.i] : half;
@@ -376,7 +376,7 @@ function buildWorld(st, weather) {
     // a drawn map's decks (the road over another stretch of itself) get meshes of their own, so they can fade
     const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
     if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
-    const thin = st.thinIce; // thin ice: its slabs are the road there (c6_ice)
+    const thin = st.thinIce; // thin ice: its shards are the road there (c1_ice)
     for (let i = 0; i < N - 1; i++) {
       if (inGap(i) || (thin && i >= thin.a && i < thin.b)) continue;
       const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;

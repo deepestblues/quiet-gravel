@@ -480,7 +480,12 @@ function speedCamStep() {
 // the frozen lake: a sheet of ice under the road's stretch on the lake, wider than the camera sees
 SETPIECES.lake = (c) => {
   const { st, W } = c, a = alMark(st, 'lake'), b = alMark(st, 'runway') + 40, sb = new Batch();
-  for (let i = a; i < b; i += 4) { const [x, z] = st.posAt(i, 1, 0); sb.add(P.box, mkMat(x, Math.min(st.Y[i], 0.3) - 0.28, z, st.H[i], 150, 0.2, 9), col(AL.ice), 0.03, c.R.f); }
+  const ti = st.thinIce, w0 = ICE.w - 2; // over the thin ice's hole (c1_ice) the sheet leaves the shard field to itself
+  for (let i = a; i < b; i += 4) {
+    const y = Math.min(st.Y[i], 0.3) - 0.28;
+    if (ti && i * DS > ti.s0 - 8 && i * DS < ti.s1 + 8) { for (const sd of [1, -1]) { const [x, z] = st.posAt(i, sd, w0 + (75 - w0) / 2); sb.add(P.box, mkMat(x, y, z, st.H[i], 75 - w0, 0.2, 9), col(AL.ice), 0.03, c.R.f); } continue; }
+    const [x, z] = st.posAt(i, 1, 0); sb.add(P.box, mkMat(x, y, z, st.H[i], 150, 0.2, 9), col(AL.ice), 0.03, c.R.f);
+  }
   const m = new THREE.Mesh(sb.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
 };
 // the airfield on the lake: the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and

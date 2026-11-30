@@ -192,14 +192,14 @@ const EV = {
     AU.knock(k.kind);
   },
 };
-function crash(imp) {
+function crash(imp, o) {
   const c = G.car, h = c.lastHit && performance.now() - c.lastHit.t < 200 ? c.lastHit : null;
   // damage: impact direction in car space (+z nose, +x left) and a severity from impact and speed
   let dx = 0, dz = 1, vx = c.vx, vz = c.vz;
   if (h) { const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw); dx = -(h.nx * cy - h.nz * sy); dz = -(h.nx * sy + h.nz * cy); vx = h.vx; vz = h.vz; }
   CRANE.clear();
   setState('crash');
-  c.startTumble(imp);
+  if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
   G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0 };
   AU.crash(imp, dmg.sev);

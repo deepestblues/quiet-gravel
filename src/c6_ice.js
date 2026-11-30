@@ -1,18 +1,11 @@
 /* ============================================================
    Frozen Lake: a drawn map across a frozen lake in winter (LANDMARKS.frozen). From a lakeside village down the boat
    ramp onto a ploughed ice road (SURF.ice): fishing camps with huts, trucks and snowmobiles, a weave between islands,
-   a pressure ridge, a hockey rink, then the thin ice (SETPIECES.thinIce): once you are on it the ice breaks up behind
-   you slab by slab, and if the break catches you, you go through. Cracks run across the lake on a timetable, just
-   ahead of a silver-pace driver (SETPIECES.lakeCracks). Runtime: iceStep (from setpieceStep); a car put back on the
-   road (crash, crane) refreezes the ice ahead of the break (iceRefreeze, from placeCarAt and roadSpot in g_game).
+   a pressure ridge, a hockey rink, then the thin ice. The ice itself (the thin ice that breaks up behind you and can
+   take you through, the cracks that spread as you come near) is the shared ice module, c1_ice.js.
    ============================================================ */
 // where things are, in metres along the stage
 const FZ = { village: [0, 200], ramp: [200, 280], camp1: [330, 760], islands: [960, 1330], ridge: 1554, camp2: [1650, 2160], thin: [2330, 2770], shore: [2790, 3010] };
-// the ice: its level and the lake bed under the hole; the slabs of the breaking field (size, how many either side of the
-// road). The break follows the car tau seconds and d0 metres behind it, so it is always just behind you; under it runs
-// a floor that moves at vMin (m/s) from lag metres behind the entry. Average less than vMin across the thin ice and the
-// floor catches you. A car put back on the ice gets the floor relag metres behind it
-const ICE = { y: 0.3, bed: -3.5, slab: 3.2, nv: 8, tau: 0.22, d0: 2.5, vMin: 16, lag: 20, relag: 40 };
 const FZC = { red: '#a6574a', ochre: '#c98f3c', blue: '#3f6f9e', green: '#4c675d', wood: '#7a5a42', wood2: '#5a4434', snow: '#f1f4f5', snow2: '#e4ebee', ice: '#a6c3cf', ice2: '#98b8c6', road: '#86a8b8', dark: '#24414f', steel: '#5a6268' };
 
 // the props a frozen lake is made of; T is flTools(c)
@@ -86,7 +79,7 @@ function fzTools(c, T) {
 LANDMARKS.frozen = (c) => {
   const { st, R, N, H, half, gy } = c, T = flTools(c), K = fzTools(c, T), Y = st.Y;
   const sI = (s) => clamp(Math.round(s / DS), 0, N - 1), inR = (s, r) => s >= r[0] && s < r[1];
-  const thinLat = ICE.nv * ICE.slab + 2.5, inThin = (i, d) => inR(i * DS, [FZ.thin[0] - 6, FZ.thin[1] + 6]) && d < thinLat; // the breaking field
+  const thinLat = ICE.w + 2.5, inThin = (i, d) => inR(i * DS, [FZ.thin[0] - 6, FZ.thin[1] + 6]) && d < thinLat; // the breaking field
 
   /* ---- the village: cabins along the street, the church, the shop, lamps, woodpiles, snowmen ---- */
   for (const side of [1, -1]) for (let m = FZ.village[0] - 20; m < FZ.village[1] - 10;) {
@@ -175,141 +168,3 @@ LANDMARKS.frozen = (c) => {
     else c.occAdd(x, z, 1.4);
   });
 };
-
-/* ---------- cracks running across the lake on a timetable: one mesh, its draw range grows with the clock ---------- */
-SETPIECES.lakeCracks = (c) => {
-  const { st, R, half, gy, W } = c, def = st.def, m = def && MEDALS[def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 25;
-  const pace = (s) => (s - st.startIdx * DS) / vAvg, segs = [], thinLat = ICE.nv * ICE.slab + 3;
-  const ok = (x, z) => { if (gy(x, z) > 1) return false; const p = st.project(x, z); return !(p && p.s > FZ.thin[0] - 6 && p.s < FZ.thin[1] + 6 && Math.abs(p.lat) < thinLat); };
-  const yAt = (x, z) => Math.max(st.heightAt(x, z), ICE.y) + 0.05;
-  for (let q = 0; q < 70; q++) {
-    const s = R.range(FZ.ramp[1] + 40, FZ.shore[0] - 20), i = s / DS, cross = R.chance(0.45), side = R.chance(0.5) ? 1 : -1;
-    let [x, z] = st.posAt(i, side, cross ? R.range(14, 26) : R.range(half + 4, 14)), dir = st.H[Math.round(i)] + (cross ? -side : side) * Math.PI / 2 + R.range(-0.5, 0.5);
-    const t0 = pace(s) + (cross ? -R.range(1.5, 3.5) : -R.range(0, 4)), len = cross ? R.range(40, 60) : R.range(20, 45);
-    const grow = (x, z, dir, len, t0) => {
-      for (let L = 0; L < len; L += 1.6) {
-        dir += R.range(-0.35, 0.35); const nx = x + Math.sin(dir) * 1.6, nz = z + Math.cos(dir) * 1.6;
-        if (ok(x, z) && ok(nx, nz)) segs.push({ x0: x, z0: z, x1: nx, z1: nz, t: t0 + L / 22, w: 0.17 * (1 - L / len * 0.6) });
-        x = nx; z = nz;
-        if (L > 6 && R.chance(0.04)) grow(x, z, dir + R.pick([-0.9, 0.9]), (len - L) * 0.5, t0 + L / 22);
-      }
-    };
-    grow(x, z, dir, len, t0);
-  }
-  segs.sort((a, b) => a.t - b.t);
-  // each segment: a band of white shattered ice, a dark line of water down its middle
-  const pos = new Float32Array(segs.length * 36), cols = new Float32Array(segs.length * 36), core = col('#1f3642'), halo = col('#e8f1f4');
-  segs.forEach((g, k) => {
-    const dx = g.x1 - g.x0, dz = g.z1 - g.z0, L = Math.hypot(dx, dz) || 1, y0 = yAt(g.x0, g.z0), y1 = yAt(g.x1, g.z1);
-    [[g.w * 3.2, 0, halo], [g.w, 0.012, core]].forEach(([w, dy, cc], h) => {
-      const nx = -dz / L * w, nz = dx / L * w, v = [[g.x0 - nx, y0 + dy, g.z0 - nz], [g.x0 + nx, y0 + dy, g.z0 + nz], [g.x1 + nx, y1 + dy, g.z1 + nz], [g.x1 - nx, y1 + dy, g.z1 - nz]];
-      [0, 1, 2, 0, 2, 3].forEach((vi, q) => { const o = k * 36 + h * 18 + q * 3; pos.set(v[vi], o); cols.set([cc.r, cc.g, cc.b], o); });
-    });
-  });
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals(); geo.setDrawRange(0, 0);
-  const mesh = new THREE.Mesh(geo, MAT.vc); mesh.receiveShadow = true; mesh.frustumCulled = false; W.group.add(mesh);
-  W.fzCracks = { geo, t: Float32Array.from(segs.map(g => g.t)), x: Float32Array.from(segs.map(g => g.x0)), z: Float32Array.from(segs.map(g => g.z0)), n: 0 };
-};
-
-/* ---------- the thin ice: a field of slabs over a hole in the lake; a break chases the car across it ---------- */
-SETPIECES.thinIce = (c) => {
-  const { st, R, half, W } = c, ti = st.thinIce; if (!ti) return;
-  const SL = ICE.slab, nv = 2 * ICE.nv + 1, nu = Math.ceil((ti.s1 - ti.s0) / SL), n = nu * nv;
-  const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, -0.5, 0).toNonIndexed(), wc = new Float32Array(geo.attributes.position.count * 3).fill(1);
-  geo.setAttribute('color', new THREE.BufferAttribute(wc, 3));
-  const mesh = new THREE.InstancedMesh(geo, MAT.inst, n); mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  // lumps of ploughed snow riding on the slabs either side of the road (they sink with them)
-  const lgeo = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(); lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
-  const lumps = new THREE.InstancedMesh(lgeo, MAT.inst, 2 * nu * 2); lumps.castShadow = true; lumps.receiveShadow = true; lumps.frustumCulled = false; lumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const lumpOf = new Int32Array(n).fill(-1), lumpN = { n: 0 }, lsc = [];
-  const S = { n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), yaw: new Float32Array(n), h: new Float32Array(n), key: new Float32Array(n), ax: new Float32Array(n), tb: new Float32Array(n).fill(NaN) };
-  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), p3 = new THREE.Vector3(), s3 = new THREE.Vector3(), cc = new THREE.Color();
-  for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) {
-    const k = u * nv + v, lat = (v - ICE.nv) * SL, s = ti.s0 + (u + 0.5) * SL, i = s / DS, [x, z] = st.posAt(i, 1, lat), a = Math.abs(lat);
-    const road = a < half, bank = !road && a < half + SL, ia = Math.round(i);
-    // flush with the lake round it (the road slabs with the road ribbon), so the field only shows once it breaks
-    S.x[k] = x; S.z[k] = z; S.yaw[k] = st.H[ia]; S.h[k] = 0.45; S.y[k] = (road ? st.Y[ia] + 0.03 : ICE.y + 0.02) + (u % 2) * 0.006; // rows overlap a little (no seams on a curve's outside); odd rows a hair higher
-    // only slabs over the hole cut in the lake can break (gen.at.water.strips); the margin round it stays whole
-    // the break runs ahead along both sides (the further out, the earlier), so the ice goes beside you and the road behind
-    const breaks = Math.abs(v - ICE.nv) <= ICE.nv - 3 && s > ti.s0 + 12 && s < ti.s1 - 12;
-    S.key[k] = breaks ? s - Math.max(0, a - half - 3) * 1.5 + R.range(0, 3) : Infinity; S.ax[k] = R.f() * TAU;
-    cc.set(road ? FZC.road : bank ? '#b9cfd8' : FZC.ice); cc.offsetHSL(0, 0, R.range(-0.012, 0.012)); mesh.setColorAt(k, cc);
-    if (bank) { lumpOf[k] = lumpN.n; lsc.push([R.range(0.9, 1.3), R.range(0.35, 0.6), R.range(1.4, 1.7)]); lumps.setColorAt(lumpN.n++, cc.set(R.pick([FZC.snow, FZC.snow2]))); }
-  }
-  S.order = Uint32Array.from([...Array(n).keys()].sort((a, b) => S.key[a] - S.key[b]));
-  const eu = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3();
-  S.pose = (k, age) => {
-    const L = lumpOf[k];
-    if (age > 3.2) { m4.makeScale(0, 0, 0); m4.setPosition(S.x[k], ICE.bed, S.z[k]); mesh.setMatrixAt(k, m4); if (L >= 0) lumps.setMatrixAt(L, m4); return; }
-    const tilt = Math.min(0.75, age * 1.1), drop = Math.min(4, age * age * 0.9 + age * 0.4);
-    eu.set(Math.cos(S.ax[k]) * tilt, S.yaw[k], Math.sin(S.ax[k]) * tilt); q4.setFromEuler(eu);
-    p3.set(S.x[k], S.y[k] - drop, S.z[k]); s3.set(SL * (age > 0 ? 0.96 : 1.002), S.h[k], SL * (age > 0 ? 0.96 : 1.1)); m4.compose(p3, q4, s3); mesh.setMatrixAt(k, m4);
-    if (L >= 0) { up.set(0, 0.05, 0).applyQuaternion(q4); p3.add(up); s3.set(...lsc[L]); m4.compose(p3, q4, s3); lumps.setMatrixAt(L, m4); }
-  };
-  for (let k = 0; k < n; k++) S.pose(k, 0);
-  mesh.instanceColor.needsUpdate = true; W.group.add(mesh);
-  lumps.count = lumpN.n; lumps.instanceColor.needsUpdate = true; W.group.add(lumps); S.lumps = lumps;
-  Object.assign(ti, { mesh, lumps, S, ptr: 0, live: [], tEnter: null, floor0: 0, front: -1e9, hist: [], now: 0, lastT: 0, lastS: null, cue: 0 });
-  // the height model: a broken slab is a hole; intact slabs off the road are flat ice (the ground under them was cut)
-  ti.hole = (p) => {
-    if (!p || p.i < ti.a || p.i >= ti.b) return null;
-    const a = Math.abs(p.lat); if (a > (ICE.nv + 0.5) * SL) return null;
-    const u = Math.floor((p.s - ti.s0) / SL), v = Math.round(p.lat / SL) + ICE.nv; if (u < 0 || u >= nu) return null;
-    const tb = S.tb[u * nv + v]; if (tb === tb && ti.now - tb > 0.12) return ICE.bed;
-    return a > half ? ICE.y + 0.02 : null;
-  };
-};
-SETPIECES.thinIce.reserve = (c) => { const ti = c.st.thinIce; if (!ti) return; for (let s = ti.s0 - 4; s < ti.s1 + 4; s += 6) for (let lat = -ICE.nv * ICE.slab; lat <= ICE.nv * ICE.slab; lat += 6) { const [x, z] = c.st.posAt(s / DS, 1, lat); c.occAdd(x, z, 4); } };
-
-// the ice at the break and behind it whole again, and the break restarted for a car at s: the floor relag metres back
-function iceRestart(ti, s, t) {
-  const S = ti.S, f = s - ICE.relag;
-  let p = 0; while (p < S.n && S.key[S.order[p]] <= f) p++;
-  for (let q = p; q < S.n; q++) { const k = S.order[q]; if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.pose(k, 0); } }
-  ti.ptr = p; ti.live = ti.live.filter(k => S.tb[k] === S.tb[k]); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true;
-  ti.hist = []; ti.front = f; ti.lastS = s;
-  if (s < ti.s0) ti.tEnter = null; else { ti.tEnter = t; ti.floor0 = f; }
-}
-// a car put back on the road at s (a crash, the crane)
-function iceRefreeze(s) { const ti = G.st && G.st.thinIce; if (ti && ti.S && ti.tEnter != null) iceRestart(ti, s, ti.now); }
-// a replay starting: the ice whole again, the break replayed from the live run's entry time and floor
-function iceReplayStart(ti) {
-  const S = ti.S; for (let k = 0; k < S.n; k++) if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.pose(k, 0); }
-  Object.assign(ti, { ptr: 0, live: [], front: -1e9, hist: [], lastS: null, catchUp: true }); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true;
-}
-// a new run: all the ice is whole again
-function iceReset() {
-  const ti = G.st && G.st.thinIce; if (!ti || !ti.S) return;
-  const S = ti.S; for (let k = 0; k < S.n; k++) if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.pose(k, 0); }
-  Object.assign(ti, { ptr: 0, live: [], tEnter: null, front: -1e9, hist: [], lastS: null }); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true;
-  if (G.W && G.W.fzCracks) { G.W.fzCracks.n = 0; G.W.fzCracks.geo.setDrawRange(0, 0); }
-}
-function iceStep(dt) {
-  const W = G.W, st = G.st; if (!W || !st || (!st.thinIce && !W.fzCracks) || G.state === 'paused' || G.state === 'title') return;
-  if (!['run', 'countdown', 'finish', 'crash', 'replay'].includes(G.state)) return;
-  const t = worksTime(), car = flCarPos(), ti = st.thinIce;
-  // the clock went back: a new run (all whole again), or a replay, which rebuilds the break on the live run's own timeline
-  if (ti && ti.S && t < ti.lastT - 0.5) { if (G.state === 'replay') iceReplayStart(ti); else iceReset(); }
-  // the cracks: everything due by now is drawn; a crack that starts near the car rings out
-  const fc = W.fzCracks;
-  if (fc) { let n = fc.n; const quiet = n + 20 < fc.t.length && fc.t[n + 20] <= t; while (n < fc.t.length && fc.t[n] <= t) { if (!quiet && (n === fc.n || fc.t[n] - fc.t[n - 1] > 0.3)) { const d = Math.hypot(fc.x[n] - car.x, fc.z[n] - car.z); if (d < 80 && AU.iceCrack) AU.iceCrack(1 - d / 80); } n++; } if (n !== fc.n) { fc.n = n; fc.geo.setDrawRange(0, n * 12); } }
-  if (!ti || !ti.S) return;
-  ti.now = t; ti.lastT = t;
-  const S = ti.S, p = st.project(car.x, car.z, G.state === 'replay' ? -1 : G.car.hint), s = p ? p.s : null;
-  if (s == null || s < ti.s0 - 60 || s > ti.s1 + 60) return;
-  // a replay shows a car put back as a jump backwards: restart the break there as the live run did
-  if (G.state === 'replay' && ti.tEnter != null && ti.lastS != null && s < ti.lastS - 6) iceRestart(ti, s, t);
-  ti.lastS = s;
-  if (ti.tEnter == null) { if (s > ti.s0 + 1 && s < ti.s1) { ti.tEnter = t; ti.floor0 = ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = []; } else return; }
-  // the break: where the car was tau seconds ago (less d0), never behind the floor, never going back
-  ti.hist.push(t, s); while (ti.hist.length > 4 && ti.hist[2] < t - ICE.tau) ti.hist.splice(0, 2);
-  const follow = ti.hist[0] <= t - ICE.tau ? ti.hist[1] - ICE.d0 : -1e9, floor = ti.floor0 + ICE.vMin * (t - ti.tEnter);
-  ti.front = Math.max(ti.front, follow, floor);
-  let broke = 0;
-  // a replay's first frame: the ice the break had already taken is gone (sunk), not sinking
-  if (ti.catchUp) { while (ti.ptr < S.n && S.key[S.order[ti.ptr]] <= ti.front - 12) { const k = S.order[ti.ptr++]; S.tb[k] = -1e9; S.pose(k, 1e9); } ti.catchUp = false; ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true; }
-  while (ti.ptr < S.n && S.key[S.order[ti.ptr]] <= ti.front) { const k = S.order[ti.ptr++]; S.tb[k] = t; ti.live.push(k); broke++; if (R2.f() < 0.14) splash(S.x[k], ICE.y, S.z[k], 0, 0, 4, 0.7); }
-  if (ti.live.length) { ti.live = ti.live.filter(k => { const age = t - S.tb[k]; S.pose(k, age); return age <= 3.3; }); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true; }
-  if (broke && t > ti.cue) { ti.cue = t + 0.13; if (AU.iceCrack) AU.iceCrack(clamp(1 - (s - ti.front) / 60, 0.25, 1)); if (AU.splash && R2.f() < 0.25) AU.splash(0.25); }
-}
-const R2 = { f: Math.random }; // runtime randomness (splashes, sound); the ice itself is seeded
