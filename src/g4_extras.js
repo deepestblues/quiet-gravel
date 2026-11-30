@@ -207,7 +207,7 @@ function setpieceStep(dt) {
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
   zhStep(); // Rämistrasse: tram bells (c8_zurich)
   duneStep(dt); // Dakar Dunes: the sandstorm (c7_desert)
-  iceStep(dt); // Frozen Lake: cracks on a timetable, the thin ice breaking up behind the car (c6_ice)
+  iceStep(dt); // frozen lakes: cracks spreading as the car comes near, the thin ice breaking up behind it (c1_ice)
   sakuraStep(dt); // cherry petals drifting round the car on Sakura Pass (c5_japan)
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the train
@@ -295,7 +295,7 @@ function worksCheck() {
   const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
     splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
-    c.lastHit = null; crash(Math.max(14, c.speed() + 8)); showMsg(S.msg || 'Into the harbour', 2.5);
+    c.lastHit = null; crash(Math.max(14, c.speed() + 8), { sink: S.y }); showMsg(S.msg || 'Into the harbour', 2.5); // the car goes down, it doesn't bounce
   }
 }
 

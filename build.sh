@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
   echo '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
   echo '<script>'
   [ -f voice/clips.js ] && cat voice/clips.js
-  cat src/a_core.js src/a2_tune.js src/b_stage.js src/c_world.js src/c2_landmarks.js src/c3_florida.js src/c4_alpine.js src/c5_japan.js src/c6_ice.js src/c7_desert.js src/c8_zurich_data.js src/c8_eth.js src/c8_zurich.js src/d_car.js src/d2_damage.js src/d3_cars.js src/g3_carlab.js src/e_render.js src/f_audio.js src/f2_music.js src/g0_stages.js src/g2_rivals.js src/g4_extras.js src/g5_settings.js src/g6_carsel.js src/g7_multi.js src/g8_board.js src/g9_campaign.js src/g9w_worldmap.js src/g9d_daily.js src/g_game.js
+  cat src/a_core.js src/a2_tune.js src/b_stage.js src/c_world.js src/c2_landmarks.js src/c1_ice.js src/c3_florida.js src/c4_alpine.js src/c5_japan.js src/c6_ice.js src/c7_desert.js src/c8_zurich_data.js src/c8_eth.js src/c8_zurich.js src/d_car.js src/d2_damage.js src/d3_cars.js src/g3_carlab.js src/e_render.js src/f_audio.js src/f2_music.js src/g0_stages.js src/g2_rivals.js src/g4_extras.js src/g5_settings.js src/g6_carsel.js src/g7_multi.js src/g8_board.js src/g9_campaign.js src/g9w_worldmap.js src/g9d_daily.js src/g_game.js
   echo '</script>'
 } > quiet-gravel.html
 # local test page with a real document wrapper
