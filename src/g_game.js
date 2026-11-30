@@ -899,7 +899,7 @@ function loop(now) {
     worldKnockUpdate(G.W, dt);
     worldSpectUpdate(G.W, dt, s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false);
   }
-  { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); GFX.scene.fog.near = Math.max(1, cd + GFX.fogN * TUNE.v.fogMul - 30); GFX.scene.fog.far = cd + GFX.fogF * TUNE.v.fogMul - 30; const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
+  { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); const sk = GFX.storm || 0; GFX.scene.fog.near = Math.max(1, cd + lerp(GFX.fogN * TUNE.v.fogMul - 30, -35, sk)); GFX.scene.fog.far = cd + lerp(GFX.fogF * TUNE.v.fogMul - 30, 40, sk); /* a sandstorm (c7_desert) closes the fog in round the car */ const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
   updateWeather(s === 'photo' || s === 'paused' ? 0 : dt, G.camT);
   updateSun(G.camT);
   // audio

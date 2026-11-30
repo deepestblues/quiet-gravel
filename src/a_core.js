@@ -59,11 +59,12 @@ const SURF = {
   snow:   { name: 'snow',   mu: 0.76, B: 6.0, C: 1.36, roll: 62, loose: 1 },
   mud:    { name: 'mud',    mu: 0.84, B: 6.3, C: 1.38, roll: 105, loose: 1 },
   ice:    { name: 'ice',    mu: 0.45, B: 5.0, C: 1.30, roll: 30, loose: 0 }, // a frozen lake
+  sand:   { name: 'sand',   mu: 0.78, B: 5.6, C: 1.34, roll: 120, loose: 1 }, // a desert piste: soft, it drags
 };
-const SURF_IDX = ['tarmac', 'gravel', 'snow', 'mud', 'ice'];
+const SURF_IDX = ['tarmac', 'gravel', 'snow', 'mud', 'ice', 'sand'];
 const WET_MUL = {
-  rain: { tarmac: 0.80, gravel: 0.86, snow: 0.95, mud: 0.8, ice: 0.85, off: 0.84 },
-  snow: { tarmac: 0.84, gravel: 0.90, snow: 0.94, mud: 0.9, ice: 0.95, off: 0.92 },
+  rain: { tarmac: 0.80, gravel: 0.86, snow: 0.95, mud: 0.8, ice: 0.85, sand: 0.95, off: 0.84 },
+  snow: { tarmac: 0.84, gravel: 0.90, snow: 0.94, mud: 0.9, ice: 0.95, sand: 0.92, off: 0.92 },
 };
 
 /* ---------- biomes: one palette each ---------- */
@@ -204,6 +205,26 @@ const BIOMES = {
     surfaces: [['tarmac', 3], ['gravel', 1]], relief: 14,
     off: { name: 'off', mu: 0.72, B: 5.9, C: 1.33, roll: 165, loose: 1 },
     palette: ['#f4b6c8', '#93ad62', '#4a4e54', '#d8382c'],
+  },
+  // the desert: ochre sand in dunes, a gravel plain, palms round an oasis, mud-brick walls; soft sand off the piste
+  desert: {
+    key: 'desert', name: 'Desert', desc: 'Dunes, oases and the rally bivouac',
+    ground: ['#e2b77a', '#d9ab6c', '#e8c38a', '#d4a364', '#e0b475'],
+    slope: '#cf9c5e', shoulder: '#d8b07a',
+    surf: { tarmac: '#6e6a64', gravel: '#c4a274', snow: '#eeeeee', mud: '#8a6a4a', ice: '#cccccc', sand: '#d9ad72' },
+    tree: ['#6f8a3a', '#7f9a44', '#5f7a32'], cypress: ['#5a6e34'], trunk: '#8a6a44',
+    bush: ['#9a9a5a', '#8a8a4a', '#a8a066'],
+    rock: ['#b07a4a', '#c08a58', '#9a6a40'], wall: ['#c9a06a', '#b8905c'],
+    house: ['#d8b484', '#c9a070', '#e0c090'], roof: ['#c9a070', '#b89060'], door: '#6a4a30',
+    fence: '#8a6a44', hay: '#d8b070', cone: '#e07a3c', tuft: '#b8a060', snowcap: '#ffffff',
+    spect: ['#f1ede4', '#2f4a6f', '#c8382c', '#e3b23c', '#3a3836', '#6f4a2a'],
+    car: { body: '#e8742c', stripe: '#1f2a33' },
+    dust: '#e8c896', precip: 'rain', treeKind: 'palm',
+    sky: { day: '#f0dcbc', golden: '#f4c08a', night: '#161420' },
+    zones: [['field', 3], ['rocky', 1.2]], village: 0.3,
+    surfaces: [['sand', 3], ['gravel', 1]], relief: 6,
+    off: { name: 'off', mu: 0.6, B: 5.0, C: 1.3, roll: 260, loose: 1 },
+    palette: ['#e2b77a', '#cf9c5e', '#e8742c', '#f0dcbc'],
   },
   // the Keys: coral sand, palms and sea grape, pastel houses on stilts, turquoise shallows all round
   keys: {

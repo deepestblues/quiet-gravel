@@ -12,6 +12,7 @@ const WM_SEASON = {
   winter: { shield: '#2f86cf', ground: ['#f2f5f6', '#e9eef1', '#f7f8f8', '#e3eaee'], beach: '#d6e6ee', ped: '#dff2fb' },
   spring: { shield: '#4f9f52', ground: ['#9fc06e', '#93b765', '#a9c77a', '#8fae60'], beach: '#e3dbb0', ped: '#cfe3b0' },
   florida: { shield: '#159ca3', ground: ['#b8c77f', '#c7cd8c', '#a9bd75', '#d6cf9a'], beach: '#f0e3c0', ped: '#efe1bd' },
+  desert: { shield: '#c98f3c', ground: ['#e2b77a', '#d9ab6c', '#e8c38a', '#d4a364'], beach: '#f0d8a8', ped: '#f0dcbc' },
   random: { shield: '#7a6a9e', ground: ['#b9b2a2', '#aea796'], beach: '#d8d1c2', ped: '#c9c2b2' },
 };
 const WMAP = {
@@ -94,6 +95,7 @@ const WMAP = {
       else if (L.k === 'autumn') { if (r < 0.6) tree(x, z, R.range(0.6, 1), R.pick(['#c47b44', '#d2a04c', '#aa5b37', '#b98840'])); else if (r < 0.65) house(x, z, 4.5, 3.5, '#a6574a', '#5f5b58'); else if (r < 0.75) add(P.hay, x, hAt(x, z), z, R.f() * 3, 1, 1, 1, '#cfb070'); }
       else if (L.k === 'winter') { if (r < 0.62) pine(x, z, R.range(0.7, 1.1), true); else if (r < 0.66) house(x, z, 4, 3.5, '#a6574a', '#f2f4f4'); }
       else if (L.k === 'spring') { if (r < 0.35) tree(x, z, R.range(0.6, 0.9), R.pick(['#f2b8c8', '#f6d0dc', '#fff2f6'])); else if (r < 0.65) tree(x, z, R.range(0.6, 0.9), R.pick(['#7fa65e', '#8fb36a'])); }
+      else if (L.k === 'desert') { if (r < 0.08) palm(x, z, R.range(0.7, 1)); else if (r < 0.2) { const y = hAt(x, z); add(P.ico, x, y - 0.4, z, R.f() * 3, R.range(2, 4), R.range(0.8, 1.6), R.range(3, 6), R.pick(['#e8c38a', '#d9ab6c']), 0.04); } else if (r < 0.23) house(x, z, 3.5, 3.5, '#d8b484', '#c9a070'); }
       else if (L.k === 'florida') { if (r < 0.45) palm(x, z, R.range(0.7, 1)); else if (r < 0.55) house(x, z, 3.5, 3.5, R.pick(['#f0a98c', '#8fd3c6', '#f3d36b']), '#f4f1ea'); }
     }
     // a landmark at a few stops: the racetrack, the works chimney, a lighthouse, a ship
