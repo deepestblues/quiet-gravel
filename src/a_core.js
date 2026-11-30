@@ -206,6 +206,27 @@ const BIOMES = {
     off: { name: 'off', mu: 0.72, B: 5.9, C: 1.33, roll: 165, loose: 1 },
     palette: ['#f4b6c8', '#93ad62', '#4a4e54', '#d8382c'],
   },
+  // a city (the Rämistrasse map): paving and garden courtyards, cream and sandstone facades, tiled roofs. Not offered for
+  // random stages (noRandom): its scenery comes from a drawn map's own buildings
+  zurich: {
+    key: 'zurich', name: 'Zürich', desc: 'Sandstone, tiled roofs and trams', noRandom: true,
+    ground: ['#b9b3a5', '#c2bcae', '#aeb39a', '#a3ad8c', '#bdb6a6'],
+    slope: '#a39c8e', shoulder: '#bdb8ae',
+    surf: { tarmac: '#5d5e61', gravel: '#b8b2a6', snow: '#e8eaea', mud: '#8a7b6a', ice: '#cfe1ea', sand: '#d9ad72' },
+    tree: ['#5f8a4a', '#6a9452', '#557f42', '#78a05a'], cypress: ['#4f7046'], trunk: '#5f5246',
+    bush: ['#5f8a4a', '#6f9a56', '#557f42'],
+    rock: ['#a9a59c', '#9c988f'], wall: ['#d6cfc0', '#c9c2b2'],
+    house: ['#ece4d4', '#e2d8c4', '#efe8da', '#d9ccb2', '#cdc6b8', '#e6d9c2', '#dccaa8', '#cfd5cc', '#e9dcc4', '#f2ebdf'], roof: ['#9a5a44', '#a8644a', '#8a4e3c', '#7f5e52', '#5f6670'], door: '#4a3a30',
+    fence: '#4a4c4f', hay: '#cdb47a', cone: '#e07a3c', tuft: '#8fa070', snowcap: '#ffffff',
+    spect: ['#2f4a6f', '#f1ede4', '#3a3836', '#c8382c', '#6f6a62', '#d8c8a8', '#1f5aa6'],
+    car: { body: '#1f5aa6', stripe: '#f2f2ee' },
+    dust: '#c9c2b4', precip: 'rain', treeKind: 'tree',
+    sky: { day: '#dfe6ec', golden: '#f0c9a6', night: '#121826' },
+    zones: [['field', 1]], village: 0,
+    surfaces: [['tarmac', 1]], relief: 2,
+    off: { name: 'off', mu: 0.98, B: 8.0, C: 1.5, roll: 40, loose: 0 },
+    palette: ['#ece4d4', '#9a5a44', '#1f5aa6', '#dfe6ec'],
+  },
   // the desert: ochre sand in dunes, a gravel plain, palms round an oasis, mud-brick walls; soft sand off the piste
   desert: {
     key: 'desert', name: 'Desert', desc: 'Dunes, oases and the rally bivouac',
