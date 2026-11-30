@@ -99,7 +99,9 @@ function rivalsStep() {
     if (st.gaps.some(g => !g.fly && i > g.a - 70 && i <= g.a && (!st.P.rivalLipStraight || i >= lipRun(st, g)))) vmax = Math.max(vmax, 36);
     if (block && bAlong < 7 && Math.abs(bRight) < 1.8) vmax = Math.min(vmax, block.speed() + (bAlong - 3) * 0.8); // don't drive into the car in front
     const inp = r.finished ? {} : { steerAbs: clamp(Math.atan2(-rt, fw) * 2.2, -1, 1), up: sp < vmax, thrAbs: 1, down: sp > vmax + 1.5, brkAbs: 1 };
+    if (st.thinIce) st.thinIce.solid = true; // the thin ice breaks behind your own car only: rivals ride it whole (c1_ice)
     c.step(DT, inp, st, G.W, { weather: G.opts.weather, autoBrake: r.finished, vmax: skiGate(c, st) }, RIVAL_EV);
+    if (st.thinIce) st.thinIce.solid = false;
     if (c.prog) r.prog = Math.max(r.prog, c.prog.i);
     if (!r.finished && r.prog >= st.finishIdx) { r.finished = true; r.time = G.runTime; }
     // recover like a marshal would: back to the road where it left it

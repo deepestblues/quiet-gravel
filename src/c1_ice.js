@@ -4,7 +4,8 @@
      shards over a hole cut in the lake (gen.at.water.strips). Once you are on it the ice breaks up behind and beside
      you; a broken shard tips and slides under, and if the break catches you (you average under vMin across it, or you
      wander onto the ice beside the road, which goes first), the shard under the car tips it into the water and the
-     car goes through (Car.startSink, from the water check in g4_extras).
+     car goes through (Car.startSink, from the water check in g4_extras). The break follows your own car only:
+     rivals ride the ice whole (ti.solid while they step, g2_rivals).
    - Cracks (gen.at.cracks: { s0, s1, gap }, SETPIECES.iceCracks): fracture systems that start at a stress point as
      the car comes near and spread outward along branching lines, fast at first and slowing, with rings round the
      stress point; a crack opens up behind its tip.
@@ -18,7 +19,7 @@
 // edge, so a shard never breaks under a car that keeps ahead of it); under it runs a floor that moves at vMin (m/s)
 // from lag metres behind the entry. Average less than vMin across the thin ice and the floor catches you. A car put
 // back on the ice gets the floor relag metres behind it. gen.at.thinIce can set y and vMin for its own lake.
-const ICE = { y: 0.3, bed: -3.5, w: 25.6, wb: 17, cell: 3.4, tau: 0.22, d0: 2.5, vMin: 16, lag: 20, relag: 40 };
+const ICE = { y: 0.3, bed: -3.5, w: 25.6, wb: 17, cell: 3.4, tau: 0.1, d0: 2.2, vMin: 16, lag: 20, relag: 40 };
 // cracks: how fast a fracture runs (m/s at the stress point, slowing past Lc metres), how far ahead of the car a
 // stress point lets go (metres), how long a crack takes to open behind its tip (s)
 const CRACK = { v0: 42, Lc: 10, ahead: [26, 46], open: 0.4, step: 1.2 };
@@ -155,7 +156,7 @@ SETPIECES.thinIce = (c) => {
     if (!p || p.i < ti.a || p.i >= ti.b) return null;
     const a = Math.abs(p.lat); if (a > ICE.w) return null;
     const k = ti.shardAt(p.s, p.lat); if (k < 0) return a > half ? ti.iceY + 0.02 : null;
-    const tb = S.tb[k], age = ti.now - tb;
+    const tb = ti.solid ? NaN : S.tb[k], age = ti.now - tb;
     if (!(age > 0)) return a > half ? S.y[k] : null;
     // under a car's weight even a floe goes under: the shard sinks on, tipping, wherever the car is on it that side
     // going down, and the car with it until it is in the water. Never a sudden drop, so it is no hard landing
