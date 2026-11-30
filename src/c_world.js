@@ -226,6 +226,17 @@ function buildWorld(st, weather) {
       }
       Hh.set(tmp);
     }
+    // a desert map (gen.at.dunes: { amp, wave }): away from the road the sand rises into dune ridges across the wind, a long
+    // gentle windward slope and a steep lee face, their lines bent by noise
+    const DU = st.P.at && st.P.at.dunes;
+    if (DU) for (let id = 0; id < NV; id++) {
+      if (Hh[id] !== Hh[id] || Dd[id] < half + 4) continue;
+      const si = Ii[id] * DS, fl = (DU.flat || []).reduce((m, [a, b]) => Math.min(m, si < a ? smoothstep(a - 60, a, si) * -1 + 1 : si > b ? 1 - (1 - smoothstep(b, b + 60, si)) : 0), 1); // 0 on a flat stretch, 1 clear of them
+      if (fl <= 0) continue;
+      const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS, u = (vx * 0.83 + vz * 0.56) / (DU.wave || 70) + 1.6 * fbm(vx / 260, vz / 260, sd + 21, 2);
+      const f = u - Math.floor(u), prof = f < 0.72 ? Math.pow(f / 0.72, 1.6) : Math.pow(1 - (f - 0.72) / 0.28, 1.3);
+      Hh[id] += fl * (DU.amp || 12) * prof * (0.55 + 0.45 * (fbm(vx / 140, vz / 140, sd + 22, 2) * 0.5 + 0.5)) * smoothstep(half + 4, half + 30, Dd[id]);
+    }
   }
   // a harbour (st.sea): beyond the apron on the water side of its stretch of road, the ground drops to a deep basin.
   // A point belongs to the basin when its nearest road sample is on that stretch and it lies on the water side; far
