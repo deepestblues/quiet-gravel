@@ -61,6 +61,7 @@ const AU = {
   noteTokens(n) {
     const tk = [];
     if (n.kind === 'corner') { tk.push(n.hairpin ? (n.dir === 'L' ? 'HPL' : 'HPR') : n.dir + n.sev); for (const m of n.mods) tk.push(m === "don't cut" ? 'dontcut' : m); }
+    else if (n.kind === 'tram') tk.push(n.dir === 'L' ? 'TRL' : 'TRR');
     else tk.push(n.kind);
     if (n.link) tk.push(n.link === 'into' ? 'into' : 'd' + n.link);
     return tk;
@@ -432,6 +433,7 @@ const AU = {
     } else if (n.kind === 'crest') { this.click(t); t += 0.03; S(0.12, 165, 150, 'e'); }
     else if (n.kind === 'jump') { S(0.08, 150, 175, 'u'); S(0.1, 185, 205, 'u', 'a'); }
     else if (n.kind === 'finish') { S(0.09, 170, 175, 'i'); S(0.13, 180, 150, 'i'); }
+    else if (n.kind === 'tram') { S(0.1, 160, 150, 'a'); if (n.dir === 'L') S(0.11, 178, 148, 'e'); else S(0.13, 148, 182, 'a', 'i'); }
     if (n.link === 'into') S(0.07, 160, 150, 'i', 'u');
     else if (n.link) { S(0.07, 150, 145, 'a'); S(0.06, 140, 135, 'i'); }
     this.voiceBusy = t + 0.08;

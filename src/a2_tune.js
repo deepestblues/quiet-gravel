@@ -15,6 +15,8 @@ const TUNE_TABS = [
 const TUNE_DEFS = [
   // ---------- game: stage set pieces ----------
   { id: 'trainLead', tab: 'game', group: 'Set pieces', label: 'Train after gold pace', unit: 's', min: -3, max: 8, step: 0.1, def: 0, dp: 1, note: 'Coastal Tarmac: seconds after an even gold-medal pace that the train reaches the crossing' },
+  { id: 'respawnClear', tab: 'game', group: 'Set pieces', label: 'Respawn clear of movers', unit: 's', min: 0, max: 8, step: 0.1, def: 3, dp: 1, note: 'back on the road after a crash or the crane: a spot no tram or other mover reaches for this long, standing still' },
+  { id: 'respawnSafe', tab: 'game', group: 'Set pieces', label: 'Respawn protection', unit: 's', min: 0, max: 6, step: 0.1, def: 2, dp: 1, note: 'this long after a respawn, trams, jets and other movers can’t touch the car (it blinks)' },
   // ---------- physics: global forces and multipliers on every car's stats ----------
   { id: 'gravity', tab: 'physics', group: 'Forces', label: 'Gravity', unit: 'm/s²', min: 3, max: 20, step: 0.01, def: 9.81, dp: 2 },
   { id: 'massMul', tab: 'physics', group: 'Forces', label: 'Mass', unit: '×', min: 0.5, max: 2, step: 0.01, def: 1, dp: 2, note: 'multiplies each car’s mass and yaw inertia' },
