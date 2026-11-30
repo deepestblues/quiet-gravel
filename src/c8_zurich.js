@@ -18,7 +18,9 @@ const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -115
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
   // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
   // this many, this far apart (metres along the road)
-  court: 12, cafes: 11, cafeGap: 55 };
+  court: 12, cafes: 11, cafeGap: 55,
+  // a park smaller than this (m²) stays a park beside the road; bigger ones get street fronts before them
+  pocket: 2500 };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
 const ZHL = { opera: { x: -24, z: -27, w: 42, d: 28, yaw: 0.28 }, kol: { x: 250, z: -846 }, clear: [[-52, -52, 6, 6], [218, -860, 290, -836]] };
 const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: '#7a5a48', copper: '#6f9a86', win: '#3d4650', shop: '#56636e', pave: '#d2cbbd', pave2: '#c8c1b2', kerb: '#9a958a', asph: '#66676a', rail: '#8f9295', green: '#8fae6e', green2: '#83a463', blue: '#1f5aa6', white: '#f2f2ee', red: '#d8282a',
@@ -94,6 +96,9 @@ LANDMARKS.zurich = (c) => {
   const hg = ZH.hg, ex = [Math.cos(hg.ry), -Math.sin(hg.ry)], ez = [Math.sin(hg.ry), Math.cos(hg.ry)];
   const hgW = (u, v) => [hg.x + u * ex[0] + v * ez[0], hg.z + u * ex[1] + v * ez[1]], hgL = (x, z) => [(x - hg.x) * ex[0] + (z - hg.z) * ex[1], (x - hg.x) * ez[0] + (z - hg.z) * ez[1]];
   const HGP = [[-ETH.W / 2 - 4, -ETH.L / 2 - 3], [ETH.W / 2 + 3, -ETH.L / 2 - 3], [ETH.W / 2 + 3, ETH.L / 2 + 3], [-ETH.W / 2 - 4, ETH.L / 2 + 3]].map(([u, v]) => hgW(u, v));
+  // the follow camera turns a little toward the rotunda as you pass below it: an aim only (dist 0, pitch 0), no zoom-out.
+  // Aimed at the front's foot, a few metres below the road, so the view swings sideways rather than up
+  { const [fx, fz] = hgW(-ETH.W / 2, 0); (st.camLooks = st.camLooks || []).push({ s0: ZH.apex - 36, s1: ZH.dome + 88, x: fx, y: c.gy(fx, fz) - 5, z: fz, k: 0.45, dist: 0, pitch: 0 }); }
   // its forecourt (paved, people, flags) and the park on the hillside south of it (kept green: no houses)
   const inCourt = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 34 && u < -ETH.W / 2 + 1 && Math.abs(v) < ETH.L / 2 + 6; };
   const inPark = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 30 && u < ETH.W / 2 + 30 && v > ETH.L / 2 + 3 && v < ETH.L / 2 + 70; };
@@ -249,15 +254,28 @@ LANDMARKS.zurich = (c) => {
     if (r && /church/.test(kind) && Math.abs(zhArea(p)) > 300) { const q = p[0], gx = gy(q[0], q[1]); T.add(P.box, q[0], gx, q[1], r.ob.yaw, 6, ht + 14, 6, '#e6e0d4'); T.add(P.cone7c, q[0], gx + ht + 14, q[1], r.ob.yaw, 4.4, 9, 4.4, '#5f7f70'); c.addBox(q[0], q[1], 3, 3, r.ob.yaw, 'house'); }
   }
 
-  /* ---- street fronts where the route runs through blocks of its own (the climb from Central, the lane through the
-     university): houses wall to wall at the back of the pavement, where the city left room ---- */
-  const infill = (corners, near) => { const Rb = mulberry32(Math.round(corners[0][0] * 13 + corners[0][1] * 7) >>> 0), sty = zhStyle('BB01', 15, Rb() < 0.15 ? 1 : 0, Rb); if (!near) sty.shops = 0; house(corners, R.range(12, 18), sty); };
-  for (const [s0, s1] of [[0, ZH.apex - 20], [ZH.conn + 10, ZH.join - 10]]) for (const side of [1, -1]) for (let m = s0; m < s1;) {
-    const w = R.range(9, 14), d = R.range(11, 15), i = (m + w / 2) / DS, lat = half + 2.9 + d / 2, yaw = T.face(i, side), corners = [[-d / 2, -w / 2], [-d / 2, w / 2], [d / 2, w / 2], [d / 2, -w / 2]].map(([u, v]) => T.at(...st.posAt(i, side, lat), yaw, u, v));
-    m += w + R.range(0.4, 1.6);
-    if (side < 0 && s0 === 0) continue; // the Polybahn side of the climb
-    if (corners.some(([x, z]) => !c.occFree(x, z, 1.5) || rd(x, z) < half + 2.6 || inCourt(x, z)) || !c.occFree(...st.posAt(i, side, lat), 3)) continue;
-    infill(corners, true);
+  /* ---- street fronts all along the route: wherever the city leaves a gap at the back of the pavement, houses wall to
+     wall a few metres behind it (shop and café ground floors, shallower where a real building stands behind), so it
+     reads as a city street; never across a side street's mouth, on the ETH's forecourt, the Polyterrasse, the
+     Polybahn or a pocket park; the Kantonsschule's frontage stays half green ---- */
+  const infill = (corners, near, h) => { const Rb = mulberry32(Math.round(corners[0][0] * 13 + corners[0][1] * 7) >>> 0), sty = zhStyle('BB01', 15, Rb() < 0.15 ? 1 : 0, Rb); if (!near) sty.shops = 0; house(corners, h || R.range(12, 18), sty); };
+  // side streets: OpenStreetMap's street segments, less the route's own street (segments near it and running along it)
+  const seg = D.L.flatMap(([w, l]) => l.slice(1).map((q, k) => [l[k], q, w / 2])).filter(([a, b]) => {
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, k = st.nearestIdx(mx, mz, 2); if (k < 0 || rd(mx, mz) > ZH.court + 6) return true;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return Math.abs(((b[0] - a[0]) * Math.sin(H[k]) + (b[1] - a[1]) * Math.cos(H[k])) / L) < 0.8; });
+  const onStreet = (x, z, m = 0.5) => seg.some(([a, b, hw]) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < hw + m; });
+  const pockets = D.K.filter(pk => Math.abs(zhArea(pk)) < ZH.pocket), inPocket = (x, z) => pockets.some(pk => zhIn(x, z, pk));
+  for (const side of [1, -1]) for (let m = 6; m < ZH.br0 - 20;) {
+    if (Math.abs(m - ZH.apex) < 24) { m += 2; continue; } // the hard right below the ETH stays open
+    const w = R.range(9, 15), i = (m + w / 2) / DS, set = R.range(1.2, 3.2), yaw = T.face(i, side); let placed = false;
+    for (const d of [R.range(12, 15), 9.5, 7, 5.5]) {
+      const lat = half + 2.7 + set + d / 2, [cx, cz] = st.posAt(i, side, lat), Q = [[-d / 2, -w / 2], [-d / 2, w / 2], [d / 2, w / 2], [d / 2, -w / 2]], corners = Q.map(([u, v]) => T.at(cx, cz, yaw, u, v));
+      const probe = corners.concat([[cx, cz]], [[-d / 2, 0], [d / 2, 0], [0, -w / 2], [0, w / 2]].map(([u, v]) => T.at(cx, cz, yaw, u, v)));
+      if (probe.some(([x, z]) => !c.occFree(x, z, 1.2) || rd(x, z) < half + 3.6 || T.wet(x, z) || zhIn(x, z, HGP) || inCourt(x, z) || zhIn(x, z, D.MM) || pbDist(x, z) < 3.5 || inPocket(x, z) || onStreet(x, z, 0.8))) continue;
+      if (Math.abs(m - ZH.kanti) < 45 && R.chance(0.5)) break;
+      infill(corners, true, R.range(12, 17)); placed = true; break;
+    }
+    m += placed ? w + R.range(0.2, 1.0) : 2;
   }
   /* ---- side streets (parked cars along them), parks, tram tracks at the junctions ---- */
   const strip = (line, w, colr, y, skipNear) => { const C = cl(colr); for (let i = 0; i + 1 < line.length; i++) {
@@ -308,7 +326,7 @@ LANDMARKS.zurich = (c) => {
   for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 2) for (const lane of [1.6, -1.6]) { const [ax, az] = st.posAt(i, 1, lane), [bx, bz] = st.posAt(i + 2, 1, lane); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 2]) / 2 + 6.8, (az + bz) / 2, H[i], 0.03, 0.03, DS * 2.05, '#3a3836'); }
   // street lamps off the tram line; spectators along the pavements
   for (let i = sI(30); i < sI(ZH.join); i += 14) { const side = (i / 14) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + 2.2); if (c.occFree(x, z, 0.6)) T.lamp(x, z, 6.5); }
-  for (let i = sI(40); i < sI(ZH.br0); i += 18) if (R.chance(0.7)) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 0.8, half + 2.4, R.int(3, 7), 8);
+  for (let i = sI(20); i < sI(ZH.br0); i += 9) if (R.chance(0.85)) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 0.8, half + 2.4, R.int(2, 5), 6); // people out on the pavements
 
   /* ---- houses all the way round: wherever the city, the squares and the parks left an empty block within sight of the
      road, houses lined up along the street, their fronts to it (the hillside below the ETH stays a park) ---- */
@@ -327,8 +345,9 @@ LANDMARKS.zurich = (c) => {
     // room in front of it: out to the kerb
     let room = 0; while (room < 9 && rd(mx + f.nx * (room + 0.5), mz + f.nz * (room + 0.5)) > half + 1.4) room += 0.5;
     const cafe = cafes.length < ZH.cafes && room >= 3.2 && L >= 7 && (f.kind === 'cafe' || R.chance(0.35)) && cafes.every(q => Math.abs(q - k) * DS > ZH.cafeGap);
-    if (cafe || R.chance(0.4)) Zt.awning(f, cafe ? '#2f4a3a' : null);
+    if (cafe || R.chance(0.6)) Zt.awning(f, cafe ? '#2f4a3a' : null);
     if (cafe) { cafes.push(k); Zt.terrace(f, Math.min(room - 0.6, 6)); }
+    else if (room > 1.8 && R.chance(0.35)) { const dx = f.b[0] - f.a[0], dz = f.b[1] - f.a[1]; for (let q = 0, n = R.int(2, 4); q < n; q++) { const u = R.range(0.15, 0.85), x = f.a[0] + dx * u + f.nx * 0.7, z = f.a[1] + dz * u + f.nz * 0.7; if (c.occFree(x, z, 0.4)) zhBike(T, c, x, z, Math.atan2(dx, dz) + R.range(-0.2, 0.2)); } } // bicycles against the shop front
   }
 
   /* ---- street furniture along the pavements: street trees in grates, benches, bins, bike racks, advertising columns,
@@ -352,8 +371,7 @@ LANDMARKS.zurich = (c) => {
   /* ---- the forecourts: setts from the pavement back to the fronts (out to ZH.court from the road's centre, less on
      the inside of a tight bend), not across a side street's mouth, the water or the park ---- */
   {
-    const A = paveAcc.cobble || (paveAcc.cobble = { pos: [], uv: [] }), seg = D.L.flatMap(([w, l]) => l.slice(1).map((q, k) => [l[k], q, w / 2])).filter(([a, b]) => rd((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) > half + 3); // not the route's own street
-    const onStreet = (x, z) => seg.some(([a, b, hw]) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < hw + 0.5; });
+    const A = paveAcc.cobble || (paveAcc.cobble = { pos: [], uv: [] });
     const d0 = half + 2.6, out = (i, side) => { let d = ZH.court; for (;;) { const [x, z] = st.posAt(i, side, d); if (rd(x, z) > d - 0.8 || d < d0 + 0.6) return d; d -= 0.5; } };
     const v = (x, y, z) => { A.pos.push(x, y, z); A.uv.push(x / 7, z / 7); };
     for (const side of [1, -1]) { let dPrev = out(2, side);
