@@ -1119,12 +1119,13 @@ function renderTitle() {
   const tab = G.sel.tab;
   const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
-  const camp = tab !== 'multi';
-  $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(!camp));
-  const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : 'Every stage is open online';
-  // the campaign map, or (multiplayer) the plain list of every stage
+  const camp = tab === 'campaign', daily = tab === 'daily';
+  $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily));
+  const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
+  // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
-  if (camp) { CAMP.renderMap(box); } else {
+  if (daily) DAILY.renderList(box);
+  else if (camp) { CAMP.renderMap(box); } else {
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
@@ -1163,8 +1164,15 @@ function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
   $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
-  const setTab = (t) => { if (G.sel.tab === t) return; G.sel.tab = t; saveSel(); CAMP.scrolled = false; setCar(G.sel.cars.rally, true); if (CAMP.ensure()) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } renderTitle(); };
-  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi');
+  const setTab = (t) => {
+    if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; CAMP.scrolled = false; setCar(G.sel.cars.rally, true);
+    // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
+    if (t === 'daily') { if (!DAILY.is(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = DAILY.def().id; saveSel(); newStage(); }
+    else if (was === 'daily') { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !DAILY.is(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
+    else { saveSel(); if (CAMP.ensure()) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
+    renderTitle();
+  };
+  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
@@ -1195,8 +1203,9 @@ async function boot() {
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
+  if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
-  if (G.sel.tab !== 'multi') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
+  if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
   if (!BIOMES[G.sel.randBiome]) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
