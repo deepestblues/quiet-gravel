@@ -53,11 +53,33 @@ function ethTex(kind) {
   }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; _ethTex[op ? 'opera' : kind] = t; return t;
 }
-function buildETH() {
-  const g = new THREE.Group(), E = ETH, mats = {};
-  const mat = (kind, rep) => { const k = kind + (rep || ''); if (!mats[k]) { const t = ethTex(kind).clone(); t.needsUpdate = true; if (rep) t.repeat.set(rep[0], rep[1]); mats[k] = new THREE.MeshLambertMaterial({ map: t }); } return mats[k]; };
+// one material per texture (its repeats go into each piece's uvs) and per colour, so ethMerge makes one mesh of each
+function ethMats() {
+  const mats = {};
+  const mat = (kind, rep) => { if (!mats[kind]) { const t = ethTex(kind).clone(); t.needsUpdate = true; mats[kind] = new THREE.MeshLambertMaterial({ map: t }); } return { m: mats[kind], rep: rep || [1, 1] }; };
   const plain = (hex) => mats[hex] || (mats[hex] = new THREE.MeshLambertMaterial({ color: hex }));
-  const mesh = (geo, m, x = 0, y = 0, z = 0, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  return { mat, plain };
+}
+function ethMesh(g, geo, m, x, y, z, ry) {
+  if (m.rep) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * m.rep[0], uv.getY(i) * m.rep[1]); m = m.m; }
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o); return o;
+}
+// all of a group's pieces merged into one mesh per material (a hundred draw calls become a dozen)
+function ethMerge(g) {
+  g.updateMatrixWorld(true); const by = new Map(), out = new THREE.Group();
+  for (const o of g.children) { if (!o.isMesh) continue; const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix); if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(geo); o.geometry.dispose(); }
+  for (const [m, geos] of by) {
+    const mg = new THREE.BufferGeometry();
+    for (const [name, n] of [['position', 3], ['normal', 3], ['uv', 2]]) { // a piece without uvs (the pediment) gets zeros
+      let len = 0; for (const q of geos) len += q.attributes.position.count * n; const arr = new Float32Array(len); let off = 0;
+      for (const q of geos) { if (q.attributes[name]) arr.set(q.attributes[name].array, off); off += q.attributes.position.count * n; } mg.setAttribute(name, new THREE.BufferAttribute(arr, n)); }
+    mg.computeBoundingSphere(); const o = new THREE.Mesh(mg, m); o.castShadow = o.receiveShadow = true; out.add(o);
+  }
+  return out;
+}
+function buildETH() {
+  const g = new THREE.Group(), E = ETH, { mat, plain } = ethMats();
+  const mesh = (geo, m, x = 0, y = 0, z = 0, ry = 0) => ethMesh(g, geo, m, x, y, z, ry);
   const colliders = [];
   // a wall from a to b (x, z), facing out along (nx, nz), textured with whole bays
   const wall = (ax, az, bx, bz, kind, nx, nz, h = E.eave) => {
@@ -114,16 +136,15 @@ function buildETH() {
   { const cp = new THREE.SphereGeometry(3.0, 16, 6, 0, TAU, 0, Math.PI / 2); const o = mesh(cp, plain('#7f9486'), cx, ly + 6.1, 0); o.scale.y = 0.75; }
   mesh(new THREE.CylinderGeometry(0.5, 0.7, 1.0, 8), plain('#7f9486'), cx, ly + 8.6, 0); mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.6, 6), plain('#3a3836'), cx, ly + 10.2, 0);
   colliders.push({ x: cx - R.r / 2, z: 0, hx: R.r / 2, hz: R.r });
-  return { group: g, colliders };
+  return { group: ethMerge(g), colliders };
 }
 
 /* The opera house (Zürich's Opernhaus, on Sechseläutenplatz): a cream neo-baroque block with pilasters, a green copper
    mansard, the stage house rising behind, and the front: a podium of steps, a two-storey portico of paired columns,
    its pediment, a balustrade with statues. buildOpera() returns a group facing -x (the front), w across z, d along x. */
 function buildOpera(w = 44, d = 30) {
-  const g = new THREE.Group(), mats = {}, mat = (kind, rep) => { const k = kind + rep; if (!mats[k]) { const t = ethTex(kind).clone(); t.needsUpdate = true; t.repeat.set(rep, 1); mats[k] = new THREE.MeshLambertMaterial({ map: t }); } return mats[k]; };
-  const plain = (hex) => mats[hex] || (mats[hex] = new THREE.MeshLambertMaterial({ color: hex }));
-  const mesh = (geo, m, x = 0, y = 0, z = 0, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const g = new THREE.Group(), E = ethMats(), mat = (kind, rep) => E.mat(kind, [rep, 1]), plain = E.plain;
+  const mesh = (geo, m, x = 0, y = 0, z = 0, ry = 0) => ethMesh(g, geo, m, x, y, z, ry);
   const H = 19, wall = (x, z, L, nx, nz, h = H) => mesh(new THREE.PlaneGeometry(L, h), mat('opera', Math.max(1, Math.round(L / 5))), x, h / 2, z, Math.atan2(nx, nz));
   wall(-d / 2, 0, w, -1, 0); wall(d / 2, 0, w, 1, 0); wall(0, -w / 2, d, 0, -1); wall(0, w / 2, d, 0, 1);
   mesh(new THREE.BoxGeometry(d, 0.4, w), plain('#5f8a7c'), 0, H - 0.2, 0);
@@ -142,5 +163,5 @@ function buildOpera(w = 44, d = 30) {
   { const pg = new THREE.BufferGeometry(), W2 = w * 0.33, ph = 4.2, v = [0, 0, -W2, 0, 0, W2, 0, ph, 0]; const pos = []; for (const dx of [0, -2.6]) pos.push(...v.map((q, i) => i % 3 === 0 ? q + dx : q)); pg.setAttribute('position', new THREE.Float32BufferAttribute([...pos.slice(0, 9), ...pos.slice(9, 18), 0 - 2.6, 0, -W2, 0, 0, -W2, 0, ph, 0, 0 - 2.6, 0, -W2, 0, ph, 0, -2.6, ph, 0, 0, 0, W2, -2.6, 0, W2, -2.6, ph, 0, 0, 0, W2, -2.6, ph, 0, 0, ph, 0], 3)); pg.computeVertexNormals(); const o = mesh(pg, plain('#f7f2e8'), fx - 2.3, 17.1, 0); o.material.side = THREE.DoubleSide; }
   for (let k = -8; k <= 8; k++) mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), plain('#f7f2e8'), fx + 0.2, H + 0.5, k * w / 18);
   for (const z of [-w * 0.42, -w * 0.18, w * 0.18, w * 0.42]) { mesh(new THREE.CylinderGeometry(0.45, 0.5, 1.0, 8), plain('#e0d8c6'), fx + 0.2, H + 1.0, z); mesh(new THREE.CylinderGeometry(0.3, 0.4, 2.2, 8), plain('#d8d2c4'), fx + 0.2, H + 2.6, z); mesh(new THREE.SphereGeometry(0.4, 8, 6), plain('#d8d2c4'), fx + 0.2, H + 4.0, z); }
-  return { group: g, colliders: [{ x: 0, z: 0, hx: d / 2, hz: w / 2 }, { x: fx - 2.5, z: 0, hx: 3, hz: w * 0.32 }] };
+  return { group: ethMerge(g), colliders: [{ x: 0, z: 0, hx: d / 2, hz: w / 2 }, { x: fx - 2.5, z: 0, hx: 3, hz: w * 0.32 }] };
 }
