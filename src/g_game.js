@@ -735,7 +735,7 @@ function physicsStep() {
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? G.input : {};
-    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish' }, EV); // a helicopter start: hanging still until GO
+    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st) }, EV); // a helicopter start: hanging still until GO
     if (live) {
       G.runTime += DT;
       const p = c.prog;

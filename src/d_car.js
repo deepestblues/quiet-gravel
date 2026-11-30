@@ -191,6 +191,7 @@ class Car {
       else if (inp.down) { if (vf > 0.8 && !this.reverse) { this.brkRamp = Math.min(1, (this.brkRamp || 0) + dt * TV.brakeRamp); brk = inp.brkAbs != null ? inp.brkAbs : this.brkRamp; } else { this.reverse = true; thr = 1; } }
       if (!inp.down) this.brkRamp = 0;
       if (env.frozen) { thr = 0; brk = 1; }
+      if (env.vmax && vf > env.vmax) { thr = 0; brk = Math.max(brk, clamp((vf - env.vmax) * 0.5, 0, 1)); } // a ski jump's start gate (c4_alpine)
       this.throttle = thr; this.brake = brk;
       // engine + gearbox
       const wheelRad = Math.abs(vf) / CARP.rw;

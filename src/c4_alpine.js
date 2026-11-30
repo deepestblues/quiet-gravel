@@ -209,7 +209,7 @@ function folkStep() {
   }
 }
 
-/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw] }, the board facing yaw) ----------
+/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
 const SKIJUMP = { minAir: 0.4 };
@@ -232,6 +232,12 @@ function skiBoardDraw(B, rows) {
   if (!rows.length) { g.fillStyle = '#9fb3c8'; g.fillText('waiting for the first jump', 24, 130); }
   rows.slice(0, 5).forEach((r, k) => { g.fillStyle = r.me ? '#ffffff' : '#9fd3ff'; g.fillText(String(r.name).slice(0, 14), 24, 96 + k * 34); g.textAlign = 'right'; g.fillText(r.d.toFixed(1) + ' m', 488, 96 + k * 34); g.textAlign = 'left'; });
   B.tex.needsUpdate = true;
+}
+// a ski jump's start gate: on the inrun (inrun metres before the lip) no car goes faster than vmax m/s, so a faster car
+// than the hill is built for still lands on it. 0 (no limit) everywhere else
+function skiGate(c, st) {
+  const SJ = st.P.at && st.P.at.skiJump, p = c.prog;
+  return SJ && SJ.vmax && p && p.s > SJ.lip - (SJ.inrun || 0) && p.s <= SJ.lip ? SJ.vmax : 0;
 }
 // every physics step of a live run: off the lip, and where the car first touches down again
 function skiJumpMeasure(c) {
