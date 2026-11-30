@@ -158,11 +158,11 @@ SETPIECES.thinIce = (c) => {
     const k = ti.shardAt(p.s, p.lat); if (k < 0) return a > half ? ti.iceY + 0.02 : null;
     const tb = ti.solid ? NaN : S.tb[k], age = ti.now - tb;
     if (!(age > 0)) return a > half ? S.y[k] : null;
-    // under a car's weight even a floe goes under: the shard sinks on, tipping, wherever the car is on it that side
-    // going down, and the car with it until it is in the water. Never a sudden drop, so it is no hard landing
-    const e = Math.max(0, age - 0.12), drop = age < 0.12 ? 0.05 * age / 0.12 : 0.05 + 0.45 * e + 0.9 * e * e, th = 0.04 + S.tilt[k] * (1 - Math.exp(-e * 2.4));
-    const px = x != null ? x : S.x[k], pz = z != null ? z : S.z[k], d = Math.abs(Math.cos(S.axis[k]) * (pz - S.z[k]) - Math.sin(S.axis[k]) * (px - S.x[k]));
-    return Math.max(ICE.bed, S.y[k] - drop - d * Math.tan(Math.min(th, 0.3))); // the tip kept gentle: neighbouring floes differ, and a car shouldn't bounce between them
+    // under a car's weight even a floe goes under, and the car with it until it is in the water. Once the car is caught
+    // (on broken ice) all of it round the car goes down as one, timed from that moment: floes at different depths
+    // would bounce it between them, and a sudden drop would be a hard landing
+    const e0 = ti.tCaught != null ? ti.now - ti.tCaught : age, e = Math.max(0, e0 - 0.12), drop = e0 < 0.12 ? 0.05 * e0 / 0.12 : 0.05 + 0.45 * e + 0.9 * e * e;
+    return Math.max(ICE.bed, S.y[k] - drop);
   };
 };
 SETPIECES.thinIce.reserve = (c) => { const ti = c.st.thinIce; if (!ti) return; for (let s = ti.s0 - 4; s < ti.s1 + 4; s += 6) for (let lat = -ICE.w; lat <= ICE.w; lat += 6) { const [x, z] = c.st.posAt(s / DS, 1, lat); c.occAdd(x, z, 4); } };
@@ -250,12 +250,12 @@ function iceRestart(ti, s, t) {
   let p = 0; while (p < S.n && S.key[S.order[p]] <= f) p++;
   for (let q = p; q < S.n; q++) { const k = S.order[q]; if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.place(k, 0); } }
   ti.ptr = p; ti.live = ti.live.filter(k => S.tb[k] === S.tb[k]); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true;
-  ti.hist = []; ti.front = f; ti.lastS = s;
+  ti.hist = []; ti.front = f; ti.lastS = s; ti.tCaught = null;
   if (s < ti.s0) ti.tEnter = null; else { ti.tEnter = t; ti.floor0 = f; }
 }
 // a car put back on the road at s (a crash, the crane)
 function iceRefreeze(s) { const ti = G.st && G.st.thinIce; if (ti && ti.S && ti.tEnter != null) iceRestart(ti, s, ti.now); }
-function iceWhole(ti) { const S = ti.S; for (let k = 0; k < S.n; k++) if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.place(k, 0); } ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true; }
+function iceWhole(ti) { ti.tCaught = null; const S = ti.S; for (let k = 0; k < S.n; k++) if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.place(k, 0); } ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true; }
 // a replay starting: the ice whole again, the break replayed from the live run's entry time and floor; the cracks
 // redrawn from their own start times
 function iceReplayStart(ti) {
@@ -302,6 +302,8 @@ function iceStep(dt) {
   // the floor has caught the car (it is at its tail): the ice round it all goes at once, so it drops in instead of
   // climbing onto the floe ahead
   if (floor > s - 3 && G.state === 'run') ti.front = Math.max(ti.front, s + 6);
+  // the car on broken ice: caught (the ice round it goes too, and from now it all sinks as one under the car)
+  if (ti.tCaught == null && G.state === 'run' && p) { const k = ti.shardAt(s, p.lat); if (k >= 0 && S.tb[k] === S.tb[k] && t - S.tb[k] > 0) { ti.tCaught = t - Math.min(0.12, t - S.tb[k]); ti.front = Math.max(ti.front, s + 6); } }
   let broke = 0;
   // a replay's first frame: the ice the break had already taken is gone (sunk or floating), not still going
   if (ti.catchUp) { while (ti.ptr < S.n && S.key[S.order[ti.ptr]] <= ti.front - 12) { const k = S.order[ti.ptr++]; S.tb[k] = -1e9; S.place(k, 1e9); } ti.catchUp = false; ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true; }
