@@ -209,7 +209,7 @@ function folkStep() {
   }
 }
 
-/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax }, the board facing yaw) ----
+/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, k, hs }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
 const SKIJUMP = { minAir: 0.4 };
@@ -347,8 +347,9 @@ LANDMARKS.alpine = (c) => {
   // the frozen lake: snow drifts along the road, ice-fishing huts and skaters further out
   fill(m('lake'), m('runway'), 40, 5, (x, z, d, i, side) => { const r = R.f(); if (d < 3) { if (r < 0.5) A.drift(x, z, R.range(0.7, 1.2)); } else if (r < 0.06) A.hut(x, z, R.f() * 6); else if (r < 0.14) A.person(x, z, R.f() * 6); });
   // the finale: spectators packed along the ski jump's outrun, flags
-  fill(F0 + Math.round(120 / DS), st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d < 10 && R.chance(0.05)) A.flag(x, z); else if (d > 14) forest(x, z, d); });
-  fill(F0, F0 + Math.round(120 / DS), 40, 4.5, (x, z, d) => { if (d > 8) forest(x, z, d); });
+  const sj = st.P.at.skiJump ? Math.round((st.P.at.skiJump.lip - 35) / DS) : F0 + Math.round(120 / DS); // from just above the lip
+  fill(sj, st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d < 10 && R.chance(0.05)) A.flag(x, z); else if (d > 14) forest(x, z, d); });
+  fill(F0, sj, 40, 4.5, (x, z, d) => { if (d > 8) forest(x, z, d); });
 };
 
 /* ---------- Alpine Lift's set pieces ---------- */
@@ -522,12 +523,12 @@ function alPlane(c) {
   b.add(P.box, mkMat(0, 1.2, 4.6, 0, 0.12, 1.8, 0.08), col(AL.dark)); b.add(P.box, mkMat(0, 1.6, 2, 0, 1.3, 0.6, 1.6), col(AL.glass)); for (const v of [-1.3, 1.3]) b.add(P.box, mkMat(v, 0, 0.8, 0, 0.2, 0.9, 0.5), col(AL.dark));
   const m = new THREE.Mesh(b.geometry(), MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; c.W.group.add(m); return m;
 }
-// the ski-flying hill: the judges' tower beside the landing hill, distance lines across it every 10 m (the K-point red),
-// flags and banners, the finish line across the outrun
+// the ski-flying hill: the judges' tower beside the landing hill, distance lines across it every 10 m up to the hill
+// size (gen.at.skiJump.hs; the K-point, .k, red), rails along the whole inrun, flags along the landing hill and outrun
 SETPIECES.skiHill = (c) => {
-  const { st } = c, A = alTools(c), T = A.T, lip = Math.round(st.P.at.skiJump.lip / DS);
-  for (let d = 20; d <= 150; d += 10) { const i = lip + d / DS; if (i >= st.N - 2) break; T.add(P.box, ...st.posAt(i, 1, 0).flatMap((p, q) => q ? [st.Y[Math.round(i)] + 0.05, p] : [p]), st.H[Math.round(i)] + Math.PI / 2, 2 * st.edge(Math.round(i)), 0.02, 0.35, d === 100 ? AL.red : AL.blue); }
-  { const i = lip + 50, [x, z] = st.posAt(i, 1, st.edge(i) + 14), y = c.gy(x, z); T.add(P.box, x, y - 0.3, z, 0, 4, 16, 4, AL.plaster); T.add(P.box, x, y + 15, z, T.face(i, 1), 5, 3, 5, AL.glass); T.add(P.box, x, y + 18, z, 0, 5.6, 0.5, 5.6, AL.dark); T.solid(x, z, 0, 4, 4); c.occAdd(x, z, 5); }
-  for (let i = lip - 40; i < lip; i += 6) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 1); T.add(P.box, x, st.Y[i] - 0.6, z, st.H[i], 0.3, 1.4, DS * 6.1, AL.wood); } // the inrun's rails
+  const { st } = c, A = alTools(c), T = A.T, SJ = st.P.at.skiJump, lip = Math.round(SJ.lip / DS), K = SJ.k || 100;
+  for (let d = 20; d <= (SJ.hs || 150); d += 10) { const i = lip + d / DS; if (i >= st.N - 2) break; T.add(P.box, ...st.posAt(i, 1, 0).flatMap((p, q) => q ? [st.Y[Math.round(i)] + 0.05, p] : [p]), st.H[Math.round(i)] + Math.PI / 2, 2 * st.edge(Math.round(i)), 0.02, 0.35, d === K ? AL.red : AL.blue); }
+  { const i = lip + Math.round(K / 2 / DS), [x, z] = st.posAt(i, 1, st.edge(i) + 14), y = c.gy(x, z); T.add(P.box, x, y - 0.3, z, 0, 4, 16, 4, AL.plaster); T.add(P.box, x, y + 15, z, T.face(i, 1), 5, 3, 5, AL.glass); T.add(P.box, x, y + 18, z, 0, 5.6, 0.5, 5.6, AL.dark); T.solid(x, z, 0, 4, 4); c.occAdd(x, z, 5); }
+  for (let i = lip - Math.round((SJ.inrun || 80) / DS); i < lip; i += 6) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 1), rx = Math.atan2(st.Y[i - 3] - st.Y[Math.min(i + 3, lip)], (Math.min(i + 3, lip) - i + 3) * DS); T.add(P.box, x, st.Y[i] - 0.6, z, st.H[i], 0.3, 1.4, DS * 6.1, AL.wood, 0, rx); } // the inrun's rails, pitched with it
   for (let i = lip + 10; i < st.N - 10; i += 10) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 3); A.flag(x, z, s > 0 ? AL.red : '#f2f2f2'); }
 };
