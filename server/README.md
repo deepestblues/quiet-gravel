@@ -4,7 +4,7 @@ One Cloudflare Worker serves everything at one address:
 
 - the game (`public/index.html`, built from `../src` by `npm run site`; never edit it by hand),
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
-- leaderboards at `/api/lb` (a D1 database; the game's `src/g8_board.js`).
+- leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
 
 The same game file still works as the Claude artifact: there it uses the artifact's own rooms and shows no leaderboard.
 
