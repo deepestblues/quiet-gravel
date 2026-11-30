@@ -282,15 +282,7 @@ function worksCheck() {
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
   if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10)); showMsg('Short of the landing', 2.5); return; }
-  if (W.movers) for (const m of W.movers) {
-    if (!m.box) continue; // scenery that moves (an airboat on the marsh) never touches the road
-    const q = m.pose(G.runTime); if (!q) continue;
-    const cs = Math.cos(q.ry || 0), sn = Math.sin(q.ry || 0), fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    for (const o of [1.6, 0, -1.6]) {
-      const dx = c.x + fx * o - q.x, dz = c.z + fz * o - q.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
-      if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9 && c.y + 1.3 > q.y && c.y < q.y + 2 * m.box.hy) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg(m.msg || 'Crashed', 2.5); return; }
-    }
-  }
+  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, G.runTime); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
@@ -330,7 +322,7 @@ const CRANE = {
     let idx;
     if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
-    const to = roadSpot(idx), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
+    const sp = safeSpot(idx, G.runTime + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
     // the crane stands 8 m to one side of the lift's path (the side ahead, where the camera sees it); for a car
     // that is stuck on the road itself, beside the road
     const Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
@@ -340,7 +332,7 @@ const CRANE = {
     const base = { x: bx, y: st.terrainAt(bx, bz), z: bz, ry: Math.atan2(px, pz) };
     if (!this.mine) this.mine = this.build();
     this.place(this.mine, base);
-    G.lift = { t: 0, idx: to.i, from, to, top: Math.max(from.y, to.y) + 5.5, down: false, base };
+    G.lift = { t: 0, idx: to.i, lat: sp.lat, prot: sp.prot, from, to, top: Math.max(from.y, to.y) + 5.5, down: false, base };
     G.stuckT = 0; G.offT = 0; showMsg('');
     if (AU.beep) AU.beep(520, 0.12, 0.06);
   },
@@ -358,7 +350,7 @@ const CRANE = {
     c.rpm = Math.max(CARP.idle, c.rpm - 4000 * DT);
     G.runTime += DT; ghostRecStep(); rivalsStep(); // the ghost record and the rivals keep time with the clock
     if (t >= CRANE_T) {
-      this.clear(); placeCarAt(L.idx); G.rec = newRec();
+      this.clear(); placeCarAt(L.idx, L.lat); G.safeT = L.prot; G.rec = newRec();
       G.camYaw = G.car.yaw; showMsg('Back on the road', 1.2);
     }
   },
@@ -395,6 +387,48 @@ function moversStep() {
   const W = G.W; if (!W || !W.movers) return;
   const t = worksTime();
   for (const m of W.movers) { const q = m.pose(t); m.mesh.visible = !!q; if (q) { m.mesh.position.set(q.x, q.y, q.z); m.mesh.rotation.y = q.ry || 0; if (q.rx != null) m.mesh.rotation.x = q.rx; } }
+}
+// the mover a car at (x, y, z) facing yaw touches at clock t, or null: the car is three points along its length, each
+// with its half-width round it
+function moverAt(x, y, z, yaw, t) {
+  const W = G.W; if (!W || !W.movers) return null;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  for (const m of W.movers) {
+    if (!m.box) continue; // scenery that moves (an airboat on the marsh) never touches the road
+    const q = m.pose(t); if (!q) continue;
+    const cs = Math.cos(q.ry || 0), sn = Math.sin(q.ry || 0);
+    for (const o of [1.6, 0, -1.6]) {
+      const dx = x + fx * o - q.x, dz = z + fz * o - q.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9 && y + 1.3 > q.y && y < q.y + 2 * m.box.hy) return m;
+    }
+  }
+  return null;
+}
+/* Back on the road after a crash or the crane: a spot where no mover will touch the car standing there for
+   TUNE.v.respawnClear seconds from clock t: on the centre line at idx if it is clear, else beside it (a lane clear of the
+   trams), else a little further back. Whichever it is, for the first TUNE.v.respawnSafe seconds back on the road no mover
+   can touch the car, which blinks meanwhile: time to see what is coming. Not the trains (Coastal Tarmac's, Iron Works'):
+   they never come to the road behind the crossing, and crashing on purpose must not let a car through one.
+   Returns { i, lat, safe (false: no spot was clear), prot (the protection's seconds; none on a map without movers) } */
+function safeSpot(idx, t) {
+  const st = G.st, W = G.W; idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
+  if (!W || !W.movers || !W.movers.some(m => m.box)) return { i: idx, lat: 0, safe: true, prot: 0 };
+  const prot = TUNE.v.respawnSafe;
+  const clearFor = TUNE.v.respawnClear, free = (i, lat) => {
+    const [x, z] = st.posAt(i, 1, lat), yaw = st.H[i], y = st.heightAt(x, z, i), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const o of [1.6, 0, -1.6]) for (const c of W.colliders.query(x + fx * o, z + fz * o, 3, [])) { // nothing solid where the car would stand
+      if (c.y0 != null && (y + 1.3 < c.y0 || y > c.y1)) continue;
+      const px = x + fx * o - c.x, pz = z + fz * o - c.z;
+      if (c.t === 'c' ? Math.hypot(px, pz) < c.r + 1.1 : Math.abs(px * c.c - pz * c.s) < c.hx + 1.1 && Math.abs(px * c.s + pz * c.c) < c.hz + 1.1) return false;
+    }
+    for (let u = 0; u <= clearFor + 1e-6; u += 0.1) if (moverAt(x, y, z, yaw, t + u)) return false;
+    return true;
+  };
+  for (let back = 0; back <= 16; back += 2) {
+    const i = clamp(gapSafeIdx(st, idx - back), 2, st.N - 3), w = (st.edge ? st.edge(i) : st.half) - 1.3;
+    for (const lat of [0, -w, w]) if (free(i, lat)) return { i, lat, safe: true, prot };
+  }
+  return { i: idx, lat: 0, safe: false, prot };
 }
 /* ---------- Carrier Run: jets in the air (W.air, built by SETPIECES.carrier) ----------
    Two jets fly over the grid side by side, overhead startPass s before GO. Within near m of the carrier a pair passes

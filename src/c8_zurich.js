@@ -5,7 +5,7 @@
    Polyterrasse, down Leonhardstrasse, through the university under its tower, then all of Rämistrasse with its trams
    (SETPIECES.zhTrams: they run on a timetable, both ways, and touching one is a crash) past the Kantonsschule, the
    Kunsthaus and the Pfauen at Heimplatz, down to Bellevue with the opera on Sechseläutenplatz, and onto the Quaibrücke,
-   where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Runtime: zhStep (tram bells).
+   where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Runtime: zhStep (tram bells, the co-driver's tram calls).
    ============================================================ */
 // where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1]
 const ZH = { hg: { x: 162.5, z: -1064.5, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
@@ -334,25 +334,59 @@ SETPIECES.zhBridge = (c) => {
 };
 
 /* ---------- the trams: articulated, on a timetable both ways along Rämistrasse; the Polybahn up from Central ---------- */
-SETPIECES.zhTrams = (c) => {
-  const { st, W, gy } = c, def = st.def, m = def && MEDALS[def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 18, pace = (s) => (s - st.startIdx * DS) / vAvg;
-  W.movers = W.movers || []; W.zhTrams = [];
-  // one section of a tram: blue skirt, white body, the window band, roof gear; cab: a sloped nose with lamps
-  const section = (cab) => {
-    const b = new Batch(), add = (x, y, z, w, h, l, hex, rx = 0) => b.add(P.box, mkMat(x, y, z, 0, w, h, l, rx), col(hex));
-    add(0, 0.05, 0, 2.2, 0.3, 6.9, '#3a3c3f'); add(0, 0.35, 0, 2.4, 0.95, 7.0, ZHC.blue); add(0, 1.3, 0, 2.4, 1.55, 7.0, ZHC.white);
-    add(0, 1.55, 0, 2.42, 0.85, 6.2, '#2c3a44'); add(0, 2.85, 0, 2.2, 0.12, 6.9, '#d8d8d4'); add(0, 2.97, 0, 1.4, 0.34, 2.6, '#b8bab8');
-    if (cab) { add(0, 0.35, 3.75, 2.3, 2.45, 0.6, ZHC.white); add(0, 1.55, 4.0, 2.2, 1.0, 0.12, '#2c3a44', -0.35); add(0, 2.45, 3.95, 1.4, 0.25, 0.08, '#e8a23c'); for (const x of [-0.8, 0.8]) add(x, 0.6, 4.06, 0.3, 0.18, 0.06, '#fff1d0'); }
-    else { add(0, 3.3, 0, 0.05, 0.05, 1.8, '#3a3836', 0.6); add(0, 3.3, 0, 0.05, 0.05, 1.8, '#3a3836', -0.6); }
-    return b.geometry();
+// the timetable. A tram's lane is ±ZH_TRAM.lane (the rails'); dir +1 runs down the hill with the car (on its right),
+// -1 comes up it (on its left). Each meets a silver-pace driver at its metre mark: an oncoming one passes them there,
+// one going their way has its tail just ahead of them, to be overtaken. All the oncoming ones come first, all those to
+// overtake after Heimplatz: so every two trams pass each other well before even a driver 40% faster than the test
+// driver gets there (tools/tram_test.js, tramPlan), and nobody ever meets two trams side by side, whatever their pace.
+const ZH_TRAM = { v: 11, lane: 1.6, L: 7.4, n: 4, lead: 18, lines: [[-1, 700], [-1, 810], [-1, 920], [-1, 1030], [1, 1290], [1, 1400], [1, 1510]] };
+// one section of a Zürich tram (blue skirt, white body, windows between white pillars, a door each side, roof gear);
+// cab: a raked windscreen in a white frame, the route display above it, headlights low on a tapered nose
+function zhTramSection(cab) {
+  const b = new Batch(), add = (x, y, z, w, h, l, hex, rx = 0) => b.add(P.box, mkMat(x, y, z, 0, w, h, l, rx), col(hex));
+  // a flat face from raw corners, wound so it faces `out`
+  const face = (pts, hex, out) => {
+    const c = col(hex), [a, p, q] = pts, ux = p[0] - a[0], uy = p[1] - a[1], uz = p[2] - a[2], vx = q[0] - a[0], vy = q[1] - a[1], vz = q[2] - a[2];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], o = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? pts.slice().reverse() : pts;
+    for (let k = 1; k < o.length - 1; k++) for (const v of [o[0], o[k], o[k + 1]]) { b.p.push(v[0], v[1], v[2]); b.c.push(c.r, c.g, c.b); }
   };
-  const gCab = section(true), gMid = section(false), L = 7.4, n = 4;
-  // a tram: dir +1 runs down the hill with the car (on its right), -1 up (on its left); it meets a silver-pace driver at
-  // sMeet (an oncoming one passes them there; one going the same way has its tail just ahead of them, to be overtaken)
-  const lines = [[-1, 760], [1, 900], [-1, 1010], [-1, 1200], [1, 1290], [-1, 1420], [1, 1500]];
-  for (const [dir, sMeet] of lines) {
-    const v = 11, tm = pace(sMeet), sAt = (t) => dir > 0 ? sMeet + 18 + v * (t - tm) : sMeet - v * (t - tm), lane = dir > 0 ? -1.6 : 1.6;
-    const tram = { dir, sAt, rang: false }; W.zhTrams.push(tram);
+  const W = 2.4, z0 = -3.5, z1 = cab ? 3.15 : 3.5, BL = ZHC.blue, WH = ZHC.white, GL = '#22303a';
+  add(0, 0.05, (z0 + z1) / 2, 2.2, 0.3, z1 - z0 - 0.1, '#3a3c3f'); // underframe and bogies
+  add(0, 0.35, (z0 + z1) / 2, W, 0.95, z1 - z0, BL); add(0, 1.3, (z0 + z1) / 2, W, 1.55, z1 - z0, WH);
+  add(0, 1.55, (z0 + z1) / 2, W + 0.02, 0.85, z1 - z0 - 0.3, GL); // the window band, cut into panes by pillars
+  for (let z = z0 + 0.35; z < z1 - 0.2; z += 1.25) add(0, 1.5, z, W + 0.04, 0.95, 0.14, WH);
+  for (const sx of [1, -1]) { add(sx * (W / 2 + 0.01), 0.45, cab ? -1.6 : 0.6, 0.04, 1.95, 1.3, '#3c4a54'); add(sx * (W / 2 + 0.03), 0.45, cab ? -1.6 : 0.6, 0.02, 1.95, 0.05, WH); } // a door each side
+  add(0, 2.85, (z0 + z1) / 2, 2.2, 0.12, z1 - z0 - 0.1, '#d8d8d4'); add(0, 2.97, cab ? -1.2 : 0, 1.4, 0.34, 2.6, '#b8bab8'); // roof, the cooling unit
+  add(0, 0.5, z0 - 0.2, 2.1, 2.3, 0.4, '#4a4d50'); // the bellows to the next section
+  if (cab) {
+    // the nose: a tapered loft from the body (half-width 1.2 at z1) to the front (0.92 at zf); blue below, white above
+    const zf = 4.3, wf = 0.92, yb = 0.35, ym = 1.3, yw = 1.42, yt = 2.85;
+    const ring = (z, w, y) => [[-w, y, z], [w, y, z]];
+    for (const [ya, yb2, hex] of [[yb, ym, BL], [ym, yw, WH]]) {
+      face([[-W / 2, ya, z1], [-wf, ya, zf], [-wf, yb2, zf], [-W / 2, yb2, z1]], hex, [-1, 0, 0.4]);
+      face([[W / 2, ya, z1], [wf, ya, zf], [wf, yb2, zf], [W / 2, yb2, z1]], hex, [1, 0, 0.4]);
+      face([[-wf, ya, zf], [wf, ya, zf], [wf, yb2, zf], [-wf, yb2, zf]], hex, [0, 0, 1]);
+    }
+    // the windscreen, raked back from the nose to the roof: a white frame, the glass inset in it, the route display on top
+    const gB = ring(zf - 0.02, wf, yw), gT = ring(z1 + 0.05, W / 2 - 0.05, yt), nrm = [0, 0.75, 0.66];
+    face([gB[0], gB[1], gT[1], gT[0]], WH, nrm);
+    face([[-W / 2, yw, z1], [-wf, yw, zf], [-W / 2 + 0.05, yt, z1 + 0.05]], WH, [-1, 0, 0]); face([[W / 2, yw, z1], [wf, yw, zf], [W / 2 - 0.05, yt, z1 + 0.05]], WH, [1, 0, 0]); // the side cheeks
+    const lerp3 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u], off = (p) => [p[0], p[1] + 0.016, p[2] + 0.016];
+    const glass = (u0, u1, inset, hex) => { const l0 = lerp3(gB[0], gT[0], u0), r0 = lerp3(gB[1], gT[1], u0), l1 = lerp3(gB[0], gT[0], u1), r1 = lerp3(gB[1], gT[1], u1); face([[l0[0] + inset, l0[1], l0[2]], [r0[0] - inset, r0[1], r0[2]], [r1[0] - inset, r1[1], r1[2]], [l1[0] + inset, l1[1], l1[2]]].map(off), hex, nrm); };
+    glass(0.08, 0.74, 0.12, GL); glass(0.8, 0.95, 0.22, '#141414'); glass(0.84, 0.91, 0.36, '#f0a830'); // glass; the display, its amber line
+    add(0, yt, z1 - 0.05, W - 0.1, 0.06, 0.3, WH); // the roof's front edge over it
+    for (const x of [-0.62, 0.62]) add(x, 0.78, zf - 0.01, 0.34, 0.16, 0.04, '#fff6dc'); // headlights
+    add(0, 0.5, zf - 0.01, 1.3, 0.05, 0.04, '#e8e8e2'); // the coupler cover's white line
+  } else { add(0, 3.3, 2.1, 0.05, 0.05, 1.8, '#3a3836', 0.6); add(0, 3.3, 2.1, 0.05, 0.05, 1.8, '#3a3836', -0.6); } // pantograph
+  return b.geometry();
+}
+SETPIECES.zhTrams = (c) => {
+  const { st, W } = c, def = st.def, m = def && MEDALS[def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 18, pace = (s) => (s - st.startIdx * DS) / vAvg;
+  W.movers = W.movers || []; W.zhTrams = [];
+  const gCab = zhTramSection(true), gMid = zhTramSection(false), { v, L, n } = ZH_TRAM;
+  for (const [dir, sMeet] of ZH_TRAM.lines) {
+    const tm = pace(sMeet), sAt = (t) => dir > 0 ? sMeet + ZH_TRAM.lead + v * (t - tm) : sMeet - v * (t - tm), lane = dir > 0 ? -ZH_TRAM.lane : ZH_TRAM.lane;
+    const tram = { dir, lane, sAt, rang: false, called: false }; W.zhTrams.push(tram);
     for (let k = 0; k < n; k++) {
       const cab = k === 0 || k === n - 1, mesh = new THREE.Mesh(cab ? gCab : gMid, MAT.vc); mesh.castShadow = true; mesh.visible = false; W.group.add(mesh);
       const back = k * L, flip = (k === n - 1) ? Math.PI : 0;
@@ -379,9 +413,25 @@ SETPIECES.zhTrams = (c) => {
     } });
   }
 };
-// tram bells: an oncoming tram rings as it closes on the car
+// tram bells: an oncoming tram rings as it closes on the car. And the co-driver calls each tram ("Tram left", "Tram
+// right") as the car comes within note range (the lead the pace notes use) of where it will meet it: predicted from the
+// timetable and the car's speed now. Called once a run, again after a respawn if it is still ahead
 function zhStep() {
   const W = G.W; if (!W || !W.zhTrams || !['run', 'countdown', 'finish', 'crash', 'replay'].includes(G.state)) return;
   const t = worksTime(), car = flCarPos(), p = G.st.project(car.x, car.z, G.state === 'replay' ? -1 : G.car.hint); if (!p) return;
   for (const tr of W.zhTrams) { const d = tr.sAt(t) - p.s; if (!tr.rang && d > 0 && d < (tr.dir < 0 ? 70 : 25)) { tr.rang = true; if (AU.bell) AU.bell(0.6); } if (t < 0.5) tr.rang = false; }
+  if (G.state !== 'run') return;
+  if (t < (W.zhT || 0) || W.zhRec !== G.pen.rec) { W.zhRec = G.pen.rec; for (const tr of W.zhTrams) tr.called = false; } // a new run, a respawn
+  W.zhT = t;
+  const v = Math.max(G.car.speed(), 8), lead = clamp(v * 2.6 + 38, 48, 140), { v: vt, L, n } = ZH_TRAM, len = L * n - 0.4;
+  for (const tr of W.zhTrams) {
+    if (tr.called) continue;
+    const f = tr.sAt(t); let sMeet;
+    if (f < p.s) { tr.called = true; continue; } // behind the car already
+    if (tr.dir < 0) sMeet = p.s + v * (f - p.s) / (v + vt); // oncoming: where the noses meet
+    else { const tail = f - len; if (tail > p.s && v < vt + 1) continue; sMeet = tail > p.s ? p.s + v * (tail - p.s) / (v - vt) : p.s; } // going our way: where the car reaches its tail
+    if (sMeet < ZH.tram[0] + 15 || sMeet > ZH.tram[1] - 15 || sMeet - p.s > lead) continue; // not at the line's ends, where trams come and go
+    tr.called = true;
+    callNote({ kind: 'tram', dir: tr.lane > 0 ? 'L' : 'R', s: sMeet, len, i0: Math.round(sMeet / DS), mods: [tr.dir < 0 ? 'oncoming' : 'ahead'] });
+  }
 }
