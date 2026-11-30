@@ -162,6 +162,13 @@ const STAGES = [
         kick: DK.crests.map(([s, h]) => ({ s, h, L: 18 })).concat([{ s: DK.lip, h: 1.6, L: 24 }]),
         gap: [{ s: DK.lip, len: DK.gap, trench: 6 }],
         water: { y: 5.4, bed: 2.5, polys: [DKP.pond], color: '#3f8f8a', spec: '#2f5a58', msg: 'Into the oasis' } } } },
+  { id: 'raemistrasse', name: 'Rämistrasse', mode: 'rally', biome: 'zurich', seed: 8092, tod: 0, weather: 'clear',
+    blurb: 'Up from Central at the ETH\u2019s dome and hard right below it, down past the university, then all of Rämistrasse with the trams: the Kunsthaus, the Pfauen, the opera at Bellevue, and a jump over the Limmat from the Quaibrücke.',
+    gen: { landmarks: 'zurich', setpieces: ['zhTrams', 'zhBridge'], half: 5.5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70, path: ZH_DATA.ROUTE,
+      at: { surf: [[0, 'tarmac']],
+        // the Quaibrücke with a span missing: a jump over the Limmat into the finish (SETPIECES.zhBridge in c8_zurich)
+        kick: [{ s: ZH.lip, h: 1.6, L: 22 }], gap: [{ s: ZH.lip, len: ZH.gap }],
+        water: { y: ZH.water.y, bed: ZH.water.bed, polys: [ZH.water.poly], open: [[ZH.br0 - 2, ZH.br1 + 2]], color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
     blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
@@ -233,6 +240,7 @@ const MEDALS = {
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
   'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
+  'raemistrasse': [52, 58, 70], // autodrive Cuneo 68.7 s with the trams out of the way; bronze a little easier for dodging them
   'dakar-dunes': [86, 96, 115], // autodrive Cuneo 113.8 s
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
   'alpine-lift': [168, 187, 224], // autodrive Cuneo 222.9 s incl. the 10 s helicopter flight, scaled like the others
@@ -244,7 +252,7 @@ const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
-  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
+  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'raemistrasse', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];

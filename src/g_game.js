@@ -145,7 +145,7 @@ function resetRun() {
   G.runTime = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
-  G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z);
+  G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
   $('hudPen').textContent = '';
 }
@@ -614,8 +614,14 @@ function updateGameCam(dt, pose) {
   const lead = clamp(sp * TV.camLead, 0, TV.camLeadMax);
   const hx = sp > 1 ? c.vx / sp : Math.sin(pose.yaw), hz = sp > 1 ? c.vz / sp : Math.cos(pose.yaw);
   _v.set(pose.x + hx * lead, pose.y + TV.camLift, pose.z + hz * lead);
+  // a landmark a stage wants seen (st.camLooks: { s0, s1, x, y, z, k, dist, pitch }): over that stretch of road the
+  // camera aims part way at it, pulls back and drops lower, easing in and out over 30 m
+  let lw = 0, look = null; const pr = c.prog;
+  if (G.st.camLooks && pr) for (const L of G.st.camLooks) { const w = smoothstep(L.s0, L.s0 + 30, pr.s) * (1 - smoothstep(L.s1 - 30, L.s1, pr.s)); if (w > lw) { lw = w; look = L; } }
+  G.camLook = damp(G.camLook || 0, lw, 1.6, dt); if (look) G.camLookL = look; const lk = G.camLookL, lkw = lk ? G.camLook * lk.k : 0;
+  if (lkw > 0.001) _v.set(lerp(_v.x, lk.x, lkw), lerp(_v.y, lk.y, lkw), lerp(_v.z, lk.z, lkw));
   G.camT.x = damp(G.camT.x, _v.x, TV.camSmooth, dt); G.camT.z = damp(G.camT.z, _v.z, TV.camSmooth, dt); G.camT.y = damp(G.camT.y, _v.y, TV.camSmoothY, dt);
-  const dist = TV.camDist + clamp(sp, 0, 45) * TV.camZoom, pitch = TV.camPitch;
+  const dist = TV.camDist + clamp(sp, 0, 45) * TV.camZoom + (lk ? G.camLook * lk.dist : 0), pitch = TV.camPitch + (lk ? G.camLook * lk.pitch : 0);
   G.camDist = damp(G.camDist || dist, dist, TV.camDistSmooth, dt);
   const cam = GFX.cam, cp = Math.cos(pitch) * G.camDist;
   cam.position.set(G.camT.x - Math.sin(G.camYaw) * cp, G.camT.y + Math.sin(pitch) * G.camDist, G.camT.z - Math.cos(G.camYaw) * cp);
@@ -1145,7 +1151,7 @@ function renderTitle() {
   $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = 'Start stage';
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
-  if (!def) choiceGroup('optBiome', Object.values(BIOMES).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
+  if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
   if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
@@ -1207,7 +1213,7 @@ async function boot() {
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
   if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
-  if (!BIOMES[G.sel.randBiome]) G.sel.randBiome = 'sierra';
+  if (!BIOMES[G.sel.randBiome] || BIOMES[G.sel.randBiome].noRandom) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
   G.musicMode = store.get('qg:musicMode', AU.musicOn ? 'rotate' : 'off'); if (!MUSIC_MODES.includes(G.musicMode)) G.musicMode = 'rotate'; AU.musicOn = G.musicMode !== 'off';
   G.opts.seed = randomSeed();
