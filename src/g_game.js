@@ -77,6 +77,7 @@ function newStage(seed) {
   ghostLoad();
   rockfallClear();
   resetRun();
+  precompile();
   $('seedIn').value = String(seed);
   updateTitleBest();
   $('hudStage').textContent = def ? def.name : `${G.st.biome.name} · ${seed}`;
@@ -91,6 +92,10 @@ function setCar(key, quiet) {
   GFX.scene.add(G.carMesh.root);
   if (!quiet) { applyEnv(); rivalsBuild(); resetRun(); }
 }
+// compile every material's shader now, while the stage loads, not the first time it comes into view mid-race (the
+// rock gallery, a ford, the puddles, a crossing's barrier: each cost a visible stutter). three.js compiles what is in
+// the scene, hidden objects included, for the lights as they are now, so it follows any change of light (applyEnv)
+function precompile() { if (GFX.r && GFX.r.compile && G.W) GFX.r.compile(GFX.scene, GFX.cam); }
 function applyEnv(tod = G.opts.tod) {
   G.todCur = tod;
   const B = G.st.biome, wet = G.opts.weather !== 'clear';
@@ -107,6 +112,7 @@ function applyEnv(tod = G.opts.tod) {
   if (G.W && G.W.seaMat) G.W.seaMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF));
   // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
   if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
+  precompile(); // the lights changed: their shaders now, not mid-race
 }
 function addCarLights(cm) {
   cm.lights = [];

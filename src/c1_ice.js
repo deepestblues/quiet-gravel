@@ -18,8 +18,9 @@
 // cells about `cell` metres. The break follows the car tau seconds and d0 metres behind it (by each shard's front
 // edge, so a shard never breaks under a car that keeps ahead of it); under it runs a floor that moves at vMin (m/s)
 // from lag metres behind the entry. Average less than vMin across the thin ice and the floor catches you. A car put
-// back on the ice gets the floor relag metres behind it. gen.at.thinIce can set y and vMin for its own lake.
-const ICE = { y: 0.3, bed: -3.5, w: 25.6, wb: 17, cell: 3.4, tau: 0.1, d0: 2.2, vMin: 16, lag: 20, relag: 40 };
+// back on the ice gets the floor relag metres behind it, still for grace seconds: it starts from rest, and on ice it
+// could not outrun a floor already at vMin (it went through again and again). gen.at.thinIce can set y and vMin.
+const ICE = { y: 0.3, bed: -3.5, w: 25.6, wb: 17, cell: 3.4, tau: 0.1, d0: 2.2, vMin: 16, lag: 20, relag: 40, grace: 3 };
 // cracks: how fast a fracture runs (m/s at the stress point, slowing past Lc metres), how far ahead of the car a
 // stress point lets go (metres), how long a crack takes to open behind its tip (s)
 const CRACK = { v0: 42, Lc: 10, ahead: [26, 46], open: 0.4, step: 1.2 };
@@ -69,7 +70,7 @@ SETPIECES.thinIce = (c) => {
   geo.setAttribute('color', new THREE.BufferAttribute(gc, 3));
   const mesh = new THREE.InstancedMesh(geo, MAT.instC, n); mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // lumps of ploughed snow riding on the shards along the road's edges (they tip and sink with them)
-  const lgeo = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(); lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
+  const lgeo = new THREE.IcosahedronGeometry(1, 0); // already non-indexed in r128 lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
   const S = { n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n),
     key: new Float32Array(n), axis: new Float32Array(n), tilt: new Float32Array(n), float: new Uint8Array(n), sink: new Float32Array(n), tb: new Float32Array(n).fill(NaN), shr: new Float32Array(n), tri: shards };
   const lumpOf = new Int32Array(n).fill(-1), lumpSc = [];
@@ -251,7 +252,7 @@ function iceRestart(ti, s, t) {
   for (let q = p; q < S.n; q++) { const k = S.order[q]; if (S.tb[k] === S.tb[k]) { S.tb[k] = NaN; S.place(k, 0); } }
   ti.ptr = p; ti.live = ti.live.filter(k => S.tb[k] === S.tb[k]); ti.mesh.instanceMatrix.needsUpdate = true; ti.lumps.instanceMatrix.needsUpdate = true;
   ti.hist = []; ti.front = f; ti.lastS = s; ti.tCaught = null;
-  if (s < ti.s0) ti.tEnter = null; else { ti.tEnter = t; ti.floor0 = f; }
+  if (s < ti.s0) ti.tEnter = null; else { ti.tEnter = t + ICE.grace; ti.floor0 = f; } // the floor waits while the car gets going
 }
 // a car put back on the road at s (a crash, the crane)
 function iceRefreeze(s) { const ti = G.st && G.st.thinIce; if (ti && ti.S && ti.tEnter != null) iceRestart(ti, s, ti.now); }
@@ -297,7 +298,7 @@ function iceStep(dt) {
   if (ti.tEnter == null) { if (s > ti.s0 + 1 && s < ti.s1) { ti.tEnter = t; ti.floor0 = ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = []; } else return; }
   // the break: where the car was tau seconds ago (less d0), never behind the floor, never going back
   ti.hist.push(t, s); while (ti.hist.length > 4 && ti.hist[2] < t - ICE.tau) ti.hist.splice(0, 2);
-  const follow = ti.hist[0] <= t - ICE.tau ? ti.hist[1] - ICE.d0 : -1e9, floor = ti.floor0 + (ti.vMin || ICE.vMin) * (t - ti.tEnter);
+  const follow = ti.hist[0] <= t - ICE.tau ? ti.hist[1] - ICE.d0 : -1e9, floor = ti.floor0 + (ti.vMin || ICE.vMin) * Math.max(0, t - ti.tEnter);
   ti.front = Math.max(ti.front, follow, floor);
   // the floor has caught the car (it is at its tail): the ice round it all goes at once, so it drops in instead of
   // climbing onto the floe ahead
