@@ -24,7 +24,7 @@ const RL = ROUTE.slice(); { const a = ROUTE[ROUTE.length - 2], b = ROUTE[ROUTE.l
 const dist = (x, z) => { let m = 1e9; for (let i = 0; i + 1 < RL.length; i++) m = Math.min(m, dseg(x, z, RL[i], RL[i + 1])); return m; };
 const dp = (p, eps) => { if (p.length < 3) return p; let dm = 0, ix = 0; const a = p[0], b = p[p.length - 1]; for (let i = 1; i < p.length - 1; i++) { const q = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dd = Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / L; if (dd > dm) { dm = dd; ix = i; } } if (dm > eps) return dp(p.slice(0, ix + 1), eps).slice(0, -1).concat(dp(p.slice(ix), eps)); return [a, b]; };
 const ring = (p, eps) => { p = p.slice(); if (p.length > 2 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p.pop(); if (p.length < 5) return p; const h = p.length >> 1; return dp(p.slice(0, h + 1), eps).slice(0, -1).concat(dp(p.slice(h).concat([p[0]]), eps).slice(0, -1)); };
-const HALF = 5.5, KEEP = HALF + 2.6, REACH = 78;
+const HALF = 5.5, KEEP = HALF + 2.6, REACH = 125;
 
 const out = { B: [], L: [], T: [], K: [] };
 for (const w of W.values()) {
@@ -41,11 +41,11 @@ for (const w of W.values()) {
 }
 for (const w of W.values()) {
   const t = w.tags || {}, p = pts(w); if (p.length < 2) continue;
-  const near = p.some(q => dist(q[0], q[1]) < 70); if (!near) continue;
+  const near = p.some(q => dist(q[0], q[1]) < 110); if (!near) continue;
   if (t.railway === 'tram') { const q = dp(p, 0.6).filter(q => dist(q[0], q[1]) < 70).map(rp); if (q.length > 1) out.T.push(q); continue; }
   if (t.highway && !/steps|corridor|elevator|proposed|construction|platform|footway|path|cycleway|track/.test(t.highway)) {
     const wd = /primary|secondary|tertiary/.test(t.highway) ? 9 : 6; let run = [];
-    for (const q of dp(p, 0.6)) { if (dist(q[0], q[1]) < 70) run.push(rp(q)); else { if (run.length > 1) out.L.push([wd, run]); run = []; } }
+    for (const q of dp(p, 0.6)) { if (dist(q[0], q[1]) < 110) run.push(rp(q)); else { if (run.length > 1) out.L.push([wd, run]); run = []; } }
     if (run.length > 1) out.L.push([wd, run]); continue;
   }
   if ((t.leisure && /park|garden|playground/.test(t.leisure)) || (t.landuse && /grass|recreation_ground|cemetery/.test(t.landuse))) out.K.push(ring(p, 0.8).map(rp));
