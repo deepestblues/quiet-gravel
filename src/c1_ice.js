@@ -67,7 +67,7 @@ SETPIECES.thinIce = (c) => {
   // the sides a little darker than the top (light passes into the ice)
   const gc = new Float32Array(gp.length).fill(1); for (let q = 6; q < gp.length / 3; q++) gc.set([0.72, 0.78, 0.82], q * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(gc, 3));
-  const mesh = new THREE.InstancedMesh(geo, MAT.inst, n); mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const mesh = new THREE.InstancedMesh(geo, MAT.instC, n); mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // lumps of ploughed snow riding on the shards along the road's edges (they tip and sink with them)
   const lgeo = new THREE.IcosahedronGeometry(1, 0).toNonIndexed(); lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
   const S = { n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n),
@@ -98,7 +98,7 @@ SETPIECES.thinIce = (c) => {
     cc.copy(road ? roadC : bank ? bankC : iceC).offsetHSL(0, 0, R.range(-0.008, 0.008)); mesh.setColorAt(k, cc);
     if (bank && area > 1.2) { lumpOf[k] = lumpSc.length; lumpSc.push([R.range(0.7, 1.1), R.range(0.3, 0.5), R.range(0.9, 1.4), R.range(-0.4, 0.4)]); lumpCols.push(R.pick(['#f1f4f5', '#e4ebee'])); }
   }
-  const lumps = new THREE.InstancedMesh(lgeo, MAT.inst, Math.max(1, lumpSc.length)); lumps.castShadow = true; lumps.receiveShadow = true; lumps.frustumCulled = false; lumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const lumps = new THREE.InstancedMesh(lgeo, MAT.instC, Math.max(1, lumpSc.length)); lumps.castShadow = true; lumps.receiveShadow = true; lumps.frustumCulled = false; lumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   lumpCols.forEach((h, q) => lumps.setColorAt(q, cc.set(h)));
   S.order = Uint32Array.from([...Array(n).keys()].sort((a, b) => S.key[a] - S.key[b]));
   // a broken shard's pose `age` seconds after it went: it cracks free (a few cm down, gaps open round it), then tips
