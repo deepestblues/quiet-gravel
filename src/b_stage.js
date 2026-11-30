@@ -429,6 +429,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
   if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
   if (P.path && P.at && P.at.water) st.water = P.at.water;
+  // thin ice (Frozen Lake): a stretch whose road is a field of slabs that can break (SETPIECES.thinIce in c6_ice)
+  if (P.path && P.at && P.at.thinIce) { const t = P.at.thinIce; st.thinIce = { s0: t.s0, s1: t.s1, a: Math.floor(t.s0 / DS), b: Math.ceil(t.s1 / DS) }; }
   return st;
 }
 // is ground at height g at (x, z) under water Wt (st.water or st.sea) by more than m metres? Under a sheet (or far

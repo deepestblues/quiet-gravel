@@ -189,7 +189,7 @@ LANDMARKS.glades = (c) => {
   {
     const i0 = st.startIdx;
     // left of the road: the lot, the gift shop and the pen
-    for (let i = i0 - 12; i < i0 + 120; i += 3) {
+    for (let i = Math.max(0, i0 - 12); i < i0 + 120; i += 3) { // (from sample 0: a sample before it has no heading)
       const [x, z] = st.posAt(i, 1, half + 11); T.add(P.box, x, gy(x, z) + 0.02, z, H[i], 14, 0.06, DS * 3.05, FL.asphalt, 0.02);
       for (const d of [half + 6.5, half + 15.5]) if ((i - i0) % 6 === 0 && R.chance(0.8)) { const [cx, cz] = st.posAt(i, 1, d); T.car(cx, cz, H[i] + Math.PI / 2 + R.range(-.06, .06)); }
       c.occAdd(x, z, 6);

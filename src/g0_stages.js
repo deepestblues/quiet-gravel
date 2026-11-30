@@ -134,6 +134,18 @@ const STAGES = [
         gap: [{ s: SK.jump, len: SK.jumpLen }],
         water: { y: 46, bed: 3.5, color: '#4f8088', spec: '#3c5a60', msg: 'Into the lake', open: [[SK.jump - 1, SK.jump + SK.jumpLen + 1]],
           polys: [[[395, -835], [425, -830], [448, -858], [434, -890], [392, -898], [389, -940], [366, -980], [326, -1004], [286, -1008], [272, -962], [292, -905], [326, -858], [352, -828], [376, -826]]] } } } },
+  { id: 'frozen-lake', name: 'Frozen Lake', mode: 'rally', biome: 'taiga', seed: 6262, tod: 1, weather: 'clear',
+    blurb: 'Down the boat ramp onto the ice road: past the fishing camps, between the islands and over a pressure ridge, then out across the thin ice to the far shore while the lake breaks up behind you.',
+    gen: { landmarks: 'frozen', setpieces: ['lakeCracks', 'thinIce'], half: 4.6, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      path: [[0, 70, 4], [0, -20, 4], [4, -80, 3.6], [6, -120, 2.6], [8, -160, 0.9], [10, -200, 0.3], [30, -280, 0.3], [90, -340, 0.3], [170, -370, 0.3],
+        [260, -380, 0.3], [340, -420, 0.3], [380, -500, 0.3], [370, -590, 0.3], [310, -660, 0.3], [240, -720, 0.3], [210, -800, 0.3], [230, -880, 0.3],
+        [300, -930, 0.3], [390, -950, 0.3], [470, -935, 0.3], [500, -942, 0.3], [516, -949, 1.2], [532, -957, 0.3], [560, -985, 0.3], [600, -1050, 0.3],
+        [610, -1140, 0.3], [580, -1220, 0.3], [520, -1290, 0.3], [480, -1370, 0.3], [490, -1460, 0.3], [540, -1540, 0.3], [600, -1610, 0.3], [645, -1700, 0.3],
+        [665, -1800, 0.3], [668, -1900, 0.3], [660, -2000, 0.3], [662, -2070, 0.6], [665, -2110, 2.2], [668, -2150, 3.4], [670, -2200, 3.6]],
+      at: { surf: [[0, 'gravel'], [FZ.ramp[1] - 20, 'ice'], [FZ.shore[0] + 30, 'gravel']], ice: { below: 1.2, a: '#6f9db3', b: '#9cc0cf' },
+        // the thin ice (c6_ice): its road is a field of slabs over a hole cut in the lake, and they break up behind you
+        thinIce: { s0: FZ.thin[0], s1: FZ.thin[1] },
+        water: { y: -0.5, bed: 3, sheet: true, strips: [{ s0: FZ.thin[0] + 6, s1: FZ.thin[1] - 6, w: ICE.nv * ICE.slab - 7 }], color: '#24414f', spec: '#4d6d7c', msg: 'Through the ice' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
     blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
@@ -204,6 +216,7 @@ const MEDALS = {
   'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
+  'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
   'alpine-lift': [168, 187, 224], // autodrive Cuneo 222.9 s incl. the 10 s helicopter flight, scaled like the others
 };
@@ -213,7 +226,7 @@ const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
-  { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'col-du-ciel', 'alpine-lift'] },
+  { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
   { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
 ];
