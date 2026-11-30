@@ -130,7 +130,9 @@ function flTools(c) {
     for (const v of [-0.06, 0.06]) { const [lx, lz] = at(x, z, yaw, 0, v * s); add(P.box, lx, y, lz, 0, 0.03, 0.56 * s, 0.03, '#2a2928'); }
   };
   // sawgrass in the shallows, a lily pad, a cluster of cattails
-  T.sawgrass = (x, z, s = 1) => { const y = Math.max(gy(x, z), wy - 0.1); for (let k = 0; k < 5; k++) add(P.cone5, x + R.range(-.8, .8) * s, y - 0.1, z + R.range(-.8, .8) * s, R.f() * 3, 0.22 * s, R.range(0.9, 1.5) * s, 0.22 * s, c.B.tuft, 0.12); };
+  // reeds stand in the water where it is water (up to just under its surface), on their own ground everywhere else: a
+  // lake given as polygons (Sakura Pass's, high on the mountain) is no level for the town below it
+  T.sawgrass = (x, z, s = 1) => { const y = wet(x, z) ? Math.max(gy(x, z), wy - 0.1) : gy(x, z); for (let k = 0; k < 5; k++) add(P.cone5, x + R.range(-.8, .8) * s, y - 0.1, z + R.range(-.8, .8) * s, R.f() * 3, 0.22 * s, R.range(0.9, 1.5) * s, 0.22 * s, c.B.tuft, 0.12); };
   T.lily = (x, z) => { add(P.cyl8, x, wy + 0.01, z, R.f() * 3, R.range(0.35, 0.7), 0.03, R.range(0.35, 0.7), R.pick(['#5f8a45', '#6f9a4f', '#4f7a3f'])); if (R.chance(0.15)) add(P.ico, x + 0.2, wy + 0.08, z, 0, 0.1, 0.07, 0.1, R.pick(['#f1ede4', '#f2c9d4'])); };
   // a palmetto: a fan of stiff fronds low to the ground
   T.palmetto = (x, z, s = 1) => { const y = gy(x, z), cl = R.pick(c.B.bush); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + R.f() * 0.3; add(P.box, x + Math.sin(a) * 0.5 * s, y + 0.35 * s, z + Math.cos(a) * 0.5 * s, a, 0.55 * s, 0.05, 1.3 * s, cl, 0.08, 0.6); } c.occAdd(x, z, 1.1 * s); };
