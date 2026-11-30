@@ -1,35 +1,43 @@
 /* ============================================================
-   Rämistrasse: Zürich's own streets (LANDMARKS.zurich), built from OpenStreetMap (c8_zurich_data.js, made by
-   tools/zurich_osm.js; data © OpenStreetMap contributors). Every building along the route stands on its real footprint.
-   From Central up the line of the Polybahn straight at the ETH main building's dome, a hard right below it along the
-   Polyterrasse, down Leonhardstrasse, through the university under its tower, then all of Rämistrasse with its trams
-   (SETPIECES.zhTrams: they run on a timetable, both ways, and touching one is a crash) past the Kantonsschule, the
+   Rämistrasse: Zürich's own streets (LANDMARKS.zurich). The buildings are the city's own 3D model (c8_zurich_3d.js,
+   made by tools/zurich_3d.js from Stadt Zürich's LoD2 buildings: real roofs, walls rebuilt under them) wherever it
+   reaches, and OpenStreetMap's footprints (c8_zurich_data.js, tools/zurich_osm.js) beyond it, all dressed with the painted
+   facades of c8_city.js. From Central up the line of the Polybahn straight at the ETH main building's dome, a hard
+   right below its front, down Leonhardstrasse, through the university under its tower, then all of Rämistrasse with its
+   trams (SETPIECES.zhTrams: they run on a timetable, both ways, and touching one is a crash) past the Kantonsschule, the
    Kunsthaus and the Pfauen at Heimplatz, down to Bellevue with the opera on Sechseläutenplatz, and onto the Quaibrücke,
-   where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Runtime: zhStep (tram bells).
+   where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Between the buildings: wide
+   pavements, café terraces, street furniture, and gardens, trees and hedges wherever nothing is built. Runtime: zhStep
+   (tram bells).
    ============================================================ */
-// where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1]
-const ZH = { hg: { x: 162.5, z: -1064.5, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
+// where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1].
+// hg: the ETH main building's centre and yaw: its front square to the climb from Central, the dome at its end
+const ZH = { hg: { x: 158.4, z: -1108.6, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
   water: { y: -2.6, bed: 4, poly: [[-191, -347], [-180, -308], [-151, -203], [-115, -87], [-112, -65], [-118, -44], [-121, -11], [-101, -1], [-88, 27], [-56, 118], [-43, 158], [-26, 194], [-60, 280],
-    [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] } };
+    [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
+  // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
+  // this many, this far apart (metres along the road)
+  court: 12, cafes: 11, cafeGap: 55 };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
 const ZHL = { opera: { x: -24, z: -27, w: 42, d: 28, yaw: 0.28 }, kol: { x: 250, z: -846 }, clear: [[-52, -52, 6, 6], [218, -860, 290, -836]] };
-const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: '#7a5a48', copper: '#6f9a86', win: '#3d4650', shop: '#56636e', pave: '#c9c2b4', pave2: '#bfb8a9', kerb: '#9a958a', asph: '#66676a', rail: '#8f9295', green: '#8fae6e', green2: '#83a463', blue: '#1f5aa6', white: '#f2f2ee', red: '#d8282a' };
+const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: '#7a5a48', copper: '#6f9a86', win: '#3d4650', shop: '#56636e', pave: '#d2cbbd', pave2: '#c8c1b2', kerb: '#9a958a', asph: '#66676a', rail: '#8f9295', green: '#8fae6e', green2: '#83a463', blue: '#1f5aa6', white: '#f2f2ee', red: '#d8282a',
+  skin: ['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8a5a3c'], cloth: ['#2f4a6f', '#f1ede4', '#3a3836', '#c8382c', '#6f6a62', '#d8c8a8', '#1f5aa6', '#3d6b52', '#e3b23c', '#8a4a6a'],
+  umbrella: ['#f2ead8', '#c8382c', '#2f4a3a', '#e8e2d4', '#1f3f6f', '#d8b04a'], flowers: ['#d8382c', '#e88aa8', '#f2f2ee', '#e3b23c', '#9a5ab8', '#f07a3c'] };
 
-// a ground surface's material: 'paving' (stone slabs with joints, a little light and shade) or 'grass'
+// a ground surface's material: 'paving' (stone slabs with joints), 'cobble' (small setts), 'grass' or 'gravel'
 const _zhMat = {};
 function zhGroundMat(kind) {
-  if (_zhMat[kind]) return _zhMat[kind];
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(kind === 'grass' ? 7 : 3);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(kind.length * 7 + 3);
   if (kind === 'grass') { x.fillStyle = '#8eab6c'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) { x.fillStyle = R() < 0.5 ? 'rgba(60,90,40,0.18)' : 'rgba(200,220,150,0.14)'; x.fillRect(R() * 256, R() * 256, 2 + R() * 5, 2 + R() * 5); } }
-  else { x.fillStyle = '#cbc3b2'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { const o = r % 2 ? 32 : 0; x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,110,95'},${0.04 + R() * 0.07})`; x.fillRect(k * 64 + o, r * 64, 64, 64); }
-    x.fillStyle = '#a99f8c'; for (let r = 0; r <= 4; r++) x.fillRect(0, r * 64 - 1, 256, 2); for (let r = 0; r < 4; r++) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 + (r % 2 ? 32 : 0) - 1, r * 64, 2, 64); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (_zhMat[kind] = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); // drawn over the ground it lies on
+  else if (kind === 'gravel') { x.fillStyle = '#d4c8ae'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 3000; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '90,80,60' : '255,250,235'},${0.1 + R() * 0.15})`; x.fillRect(R() * 256, R() * 256, 1 + R() * 2, 1 + R() * 2); } }
+  else if (kind === 'cobble') { x.fillStyle = '#b9b3a8'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const o = r % 2 ? 8 : 0, g = 150 + Math.floor(R() * 50); x.fillStyle = `rgb(${g + 18},${g + 12},${g})`; x.fillRect(k * 16 + o + 1, r * 16 + 1, 14, 14); } }
+  else { x.fillStyle = '#d4ccbb'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { const o = r % 2 ? 32 : 0; x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,110,95'},${0.04 + R() * 0.07})`; x.fillRect(k * 64 + o, r * 64, 64, 64); }
+    x.fillStyle = '#ada390'; for (let r = 0; r <= 4; r++) x.fillRect(0, r * 64 - 1, 256, 2); for (let r = 0; r < 4; r++) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 + (r % 2 ? 32 : 0) - 1, r * 64, 2, 64); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // drawn over the ground it lies on
 }
 // raw triangles into a scenery batch: tri(batch, a, b, c, colour), each point [x, y, z]
 function zhTri(B, a, b, c, cl) { B.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let k = 0; k < 3; k++) B.c.push(cl.r, cl.g, cl.b); }
 function zhQuad(B, a, b, c, d, cl) { zhTri(B, a, b, c, cl); zhTri(B, a, c, d, cl); }
-// a triangle that faces up whichever way its corners come (roofs from a triangulated footprint)
-function zhUp(B, a, b, d, cl) { if ((b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) < 0) zhTri(B, a, d, b, cl); else zhTri(B, a, b, d, cl); }
 const zhArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2; };
 const zhIn = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
 // the tightest box round a footprint (its yaw, size and centre), tried along each edge
@@ -42,184 +50,83 @@ function zhOBB(p) {
   }
   return best;
 }
+// a building's look from what it is: Stadt Zürich's kind, how tall, how much of its roof is flat; R its own random
+function zhStyle(art, hMax, flat, R) {
+  const pick = (a) => a[Math.floor(R() * a.length)];
+  if (/BB07|EO13|EO08|EO03/.test(art) && hMax < 7.5) return { wall: R() < 0.6 ? 'blank' : 'plank', gf: null, tint: pick(CITY.plaster), roof: flat > 0.5 ? 'flat' : 'tile', roofTint: pick(flat > 0.5 ? CITY.flat : CITY.tile), shops: 0 };
+  const shops = /BB04|BB06/.test(art) ? 0.9 : art === 'BB01' ? 0.6 : 0.2;
+  if (flat > 0.6) { const wall = hMax > 14 && R() < 0.35 ? 'glass' : pick(['post', 'ribbon', 'post', 'ribbon', 'old_b']); const green = R() < 0.15;
+    return { wall, plinth: wall === 'glass' || wall === 'ribbon' ? 'lobby' : 'plinth', gf: 'auto', tint: pick(wall === 'old_b' ? CITY.plaster : CITY.modern), roof: green ? 'green' : 'flat', roofTint: green ? '#ffffff' : pick(CITY.flat), shops }; }
+  if (art === 'BB00') { const cu = R() < 0.25; return { wall: 'sand', plinth: 'plinth', gf: 'auto', tint: pick(CITY.sandstone), roof: cu ? 'copper' : 'tile', roofTint: pick(cu ? CITY.copper : CITY.tile), shops }; }
+  const wall = pick(['old_a', 'old_a', 'old_b', 'old_b', 'sand', 'post']);
+  return { wall, plinth: 'plinth', gf: 'auto', tint: pick(wall === 'sand' ? CITY.sandstone : CITY.plaster), roof: 'tile', roofTint: pick(CITY.tile), shops };
+}
 
 LANDMARKS.zurich = (c) => {
-  const { st, R, N, H, half, gy, getB, W } = c, T = flTools(c), Y = st.Y, D = ZH_DATA;
+  const { st, R, N, H, half, gy, getB, W } = c, T = flTools(c), Y = st.Y, D = ZH_DATA, M = new CityMesh();
   const sI = (s) => clamp(Math.round(s / DS), 0, N - 1), cl = (h) => col(h), rd = (x, z) => st.roadDist(x, z);
   const blocked = (x, z) => ZHL.clear.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   const gyMin = (p) => Math.min(...p.map(q => gy(q[0], q[1])));
-  // a flat tile on the ground, each corner on the ground under it (no flicker on a slope)
-  // one paved (or grass) surface over the cells where inside(x, z) holds: a grid following the ground at every vertex,
-  // one texture (stone slabs and their joints, or grass), so a square reads as a square and never flickers on a slope
-  const pave = (inside, x0, z0, x1, z1, kind, lift = 0.1, cell = 2) => {
-    const pos = [], uv = [], v = (x, z) => { pos.push(x, gy(x, z) + lift, z); uv.push(x / 7, z / 7); };
+  /* one paved (or grass) surface over the cells where inside(x, z) holds: a grid following the ground at every vertex,
+     one texture per kind, all of a kind in one mesh (paveFlush), so a square reads as a square and never flickers */
+  const paveAcc = {};
+  const pave = (inside, x0, z0, x1, z1, kind, lift = 0.1, cell = 2, reach = 0) => {
+    const A = paveAcc[kind] || (paveAcc[kind] = { pos: [], uv: [] }), pos = A.pos, uv = A.uv, v = (x, z) => { pos.push(x, gy(x, z) + lift, z); uv.push(x / 7, z / 7); };
     // a cell's corners decide which of its triangles go in, so an edge runs diagonally across a cell instead of in steps
     const ok = (x, z) => inside(x, z) && rd(x, z) >= half + 2.8, occ = []; // claimed after the loop: inside() may ask occFree
     for (let x = x0; x < x1; x += cell) for (let z = z0; z < z1; z += cell) {
+      if (reach && rd(x + cell / 2, z + cell / 2) > reach + cell) continue; // a band along the road: skip the cells far from it
       const x2 = x + cell, z2 = z + cell, a = ok(x, z), b = ok(x, z2), cc = ok(x2, z2), d = ok(x2, z);
       if (!(a || b || cc || d)) continue;
-      const A = (a && b && cc) + (a && cc && d), Bn = (a && b && d) + (b && cc && d);
-      if (A >= Bn) { if (a && b && cc) { v(x, z); v(x, z2); v(x2, z2); } if (a && cc && d) { v(x, z); v(x2, z2); v(x2, z); } }
+      const An = (a && b && cc) + (a && cc && d), Bn = (a && b && d) + (b && cc && d);
+      if (An >= Bn) { if (a && b && cc) { v(x, z); v(x, z2); v(x2, z2); } if (a && cc && d) { v(x, z); v(x2, z2); v(x2, z); } }
       else { if (a && b && d) { v(x, z); v(x, z2); v(x2, z); } if (b && cc && d) { v(x, z2); v(x2, z2); v(x2, z); } }
-      if (A || Bn) occ.push(x + cell / 2, z + cell / 2);
+      if (An || Bn) occ.push(x + cell / 2, z + cell / 2);
     }
     for (let i = 0; i < occ.length; i += 2) c.occAdd(occ[i], occ[i + 1], cell * 0.6);
-    if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, zhGroundMat(kind)); m.receiveShadow = true; W.group.add(m);
   };
+  const paveFlush = () => { for (const [kind, A] of Object.entries(paveAcc)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, zhGroundMat(kind)); m.receiveShadow = true; W.group.add(m); } };
   // the Polybahn: a straight, steep line from its station at Central up to the Polyterrasse, over the road on a truss
   const PB = ZH.polybahn, pbAt = (t) => [lerp(PB.a[0], PB.b[0], t), lerp(PB.a[1], PB.b[1], t), lerp(PB.a[2], PB.b[2], t)];
   const pbDist = (x, z) => { const dx = PB.b[0] - PB.a[0], dz = PB.b[1] - PB.a[1], L2 = dx * dx + dz * dz, t = clamp(((x - PB.a[0]) * dx + (z - PB.a[1]) * dz) / L2, 0, 1); return Math.hypot(x - PB.a[0] - t * dx, z - PB.a[1] - t * dz); };
-  // the ETH main building's place (its tight box from OpenStreetMap, 12 m nearer the road), as a footprint to keep clear
-  const HGP = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const ry = ZH.hg.ry; return [ZH.hg.x + a * (ETH.W / 2 + 4) * Math.cos(ry) + b * ETH.L / 2 * Math.sin(ry), ZH.hg.z - a * (ETH.W / 2 + 4) * Math.sin(ry) + b * ETH.L / 2 * Math.cos(ry)]; });
+  // the ETH main building's frame: u across it (its front at -u), v along it
+  const hg = ZH.hg, ex = [Math.cos(hg.ry), -Math.sin(hg.ry)], ez = [Math.sin(hg.ry), Math.cos(hg.ry)];
+  const hgW = (u, v) => [hg.x + u * ex[0] + v * ez[0], hg.z + u * ex[1] + v * ez[1]], hgL = (x, z) => [(x - hg.x) * ex[0] + (z - hg.z) * ex[1], (x - hg.x) * ez[0] + (z - hg.z) * ez[1]];
+  const HGP = [[-ETH.W / 2 - 4, -ETH.L / 2 - 3], [ETH.W / 2 + 3, -ETH.L / 2 - 3], [ETH.W / 2 + 3, ETH.L / 2 + 3], [-ETH.W / 2 - 4, ETH.L / 2 + 3]].map(([u, v]) => hgW(u, v));
+  // its forecourt (paved, people, flags) and the park on the hillside south of it (kept green: no houses)
+  const inCourt = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 34 && u < -ETH.W / 2 + 1 && Math.abs(v) < ETH.L / 2 + 6; };
+  const inPark = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 30 && u < ETH.W / 2 + 30 && v > ETH.L / 2 + 3 && v < ETH.L / 2 + 70; };
+  const fronts = []; // shop and café fronts facing the road: awnings, café terraces
+  // a flat roof's coping along its outer edge (a, b: [x, y, z]), just inside the wall
+  const parapet = (a, b, nx, nz) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), x = (a[0] + b[0]) / 2 - nx * 0.15, z = (a[2] + b[2]) / 2 - nz * 0.15; T.add(P.box, x, (a[1] + b[1]) / 2 - 0.1, z, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.35, 0.65, L + 0.3, '#d6d2c8'); };
 
-  // ---- a building: walls up from the lowest ground under it, a hip roof over a compact footprint, else a flat one;
-  // windows on the walls that face the road; a collider along each wall near the road
-  const building = (p, h, wall, roof, pitched, o = {}) => {
-    if (p.length < 3) return;
-    const B = getB(p[0][0], p[0][1]), y0 = (o.y0 != null ? o.y0 : gyMin(p)) - 0.6, gTop = Math.max(...p.map(q => gy(q[0], q[1]))), y1 = Math.max(y0 + 3, gTop + h);
-    const ccw = zhArea(p) > 0, wc = cl(wall), wc2 = cl(wall).multiplyScalar(0.92), winC = cl(o.win || ZHC.win), shopC = cl(ZHC.shop);
-    for (let i = 0; i < p.length; i++) {
-      const a = p[i], b = p[(i + 1) % p.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
-      const A0 = [a[0], y0, a[1]], B0 = [b[0], y0, b[1]], B1 = [b[0], y1, b[1]], A1 = [a[0], y1, a[1]], wcol = i % 2 ? wc : wc2;
-      if (ccw) zhQuad(B, A0, A1, B1, B0, wcol); else zhQuad(B, A0, B0, B1, A1, wcol);
-      // the wall's outward normal, and whether it looks at the road
-      const nx = (ccw ? dz : -dz) / L, nz = (ccw ? -dx : dx) / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, dR = rd(mx, mz);
-      if (dR < 26 && rd(mx + nx * 2, mz + nz * 2) < dR - 0.8 && L > 3 && !o.noWin) {
-        const floors = Math.max(1, Math.floor((y1 - y0 - 2) / 3.3)), gx = gy(mx, mz), n = Math.floor((L - 1) / 2.6), off = 0.06;
-        for (let f = 0; f < floors; f++) {
-          const shop = f === 0 && o.shops, wy0 = Math.max(gx, y0 + 0.6) + (shop ? 0.4 : 1.1 + f * 3.3), wh = shop ? 2.3 : 1.45; if (wy0 + wh > y1 - 0.6) break;
-          for (let k = 0; k < n; k++) {
-            if (shop && k % 2) continue;
-            const t0 = (k + 0.5) / n - (shop ? 1.0 : 0.55) / 2 / L * 2.6 * 0, u = (k + 0.5) * L / n, hw = shop ? 1.05 : 0.55, ua = (u - hw) / L, ub = (u + hw) / L;
-            const P1 = [a[0] + dx * ua + nx * off, wy0, a[1] + dz * ua + nz * off], P2 = [a[0] + dx * ub + nx * off, wy0, a[1] + dz * ub + nz * off];
-            const q = [P1, P2, [P2[0], wy0 + wh, P2[2]], [P1[0], wy0 + wh, P1[2]]];
-            if (ccw) zhQuad(B, q[0], q[3], q[2], q[1], shop ? shopC : winC); else zhQuad(B, q[0], q[1], q[2], q[3], shop ? shopC : winC);
-          }
-        }
-        if (o.shops && R.chance(0.35)) { // an awning over the shop fronts
-          const ac = cl(R.pick(['#2f4a6f', '#8a3b3b', '#3d6b52', '#e8e2d6', '#c98f3c'])), ay = Math.max(gx, y0 + 0.6) + 3.0;
-          const Q = [[a[0] + nx * 0.05, ay, a[1] + nz * 0.05], [b[0] + nx * 0.05, ay, b[1] + nz * 0.05], [b[0] + nx * 1.6, ay - 0.6, b[1] + nz * 1.6], [a[0] + nx * 1.6, ay - 0.6, a[1] + nz * 1.6]];
-          if (ccw) zhQuad(B, Q[0], Q[3], Q[2], Q[1], ac); else zhQuad(B, Q[0], Q[1], Q[2], Q[3], ac);
-        }
-      }
-      if (dR < 30) c.addBox(mx, mz, 0.35, L / 2, Math.atan2(dx, dz), 'house');
-    }
-    // the roof
-    const ob = zhOBB(p), fill = Math.abs(zhArea(p)) / ob.A, rc = cl(roof);
-    if (pitched && fill > 0.78) {
-      const along = ob.len >= ob.wid, w = along ? ob.wid : ob.len, l = along ? ob.len : ob.wid, pitch = Math.min(7, w * 0.36);
-      getB(ob.x, ob.z).add(P.roof, mkMat(ob.x, y1, ob.z, ob.yaw + (along ? Math.PI / 2 : 0), w + 0.6, pitch, l + 0.6), rc, 0.04, R.f);
-      // the roof's rim: a flat course under the eaves
-      const tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []);
-      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; zhUp(B, a, b, d, rc); }
-    } else {
-      const tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []), rf = pitched ? rc : cl(o.flat || R.pick(['#8f8b84', '#9c978e', '#85827c']));
-      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; zhUp(B, a, b, d, rf); }
-      if (!pitched && Math.abs(zhArea(p)) > 120) for (let q = 0; q < 2; q++) { const [x, z] = [ob.x + R.range(-0.25, 0.25) * ob.len * Math.sin(ob.yaw), ob.z + R.range(-0.25, 0.25) * ob.len * Math.cos(ob.yaw)]; if (zhIn(x, z, p)) T.add(P.box, x, y1, z, ob.yaw, R.range(1.5, 3), R.range(0.8, 1.6), R.range(1.5, 3), '#a9a59c'); } // plant on the roof
-    }
-    // keep the fill out of it
-    for (let gx = ob.x - ob.len; gx <= ob.x + ob.len; gx += 3) for (let gz = ob.z - ob.len; gz <= ob.z + ob.len; gz += 3) if (zhIn(gx, gz, p)) c.occAdd(gx, gz, 2.2);
-    for (const q of p) c.occAdd(q[0], q[1], 1.2);
-    return { y0, y1, ob };
-  };
-  const heightOf = (lv, h, kind) => h > 0 ? h : lv > 0 ? lv * 3.3 + 1 : ({ church: 16, university: 17, school: 14, apartments: 15, residentia: 14, commercial: 15, office: 16, retail: 6, kiosk: 3.5, service: 4, transporta: 5, shed: 3, parking: 9, museum: 15, civic: 14, dormitory: 14, detached: 10, house: 11, religious: 14 })[kind] || 13;
-
-  /* ---- the city from OpenStreetMap ---- */
-  for (const [lv, h, shape, kind, name, p] of D.B) {
-    const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-    if (blocked(cx, cz) || p.some(q => rd(q[0], q[1]) < half + 2.4 || zhIn(q[0], q[1], HGP) || pbDist(q[0], q[1]) < 5)) continue; // a hand-built landmark's place, or it would stand on the road
-    if (kind === 'roof') { // a canopy (Bellevue's tram shelter): a thin roof on posts
-      const y = gyMin(p) + 3.6, ob = zhOBB(p), tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []), B = getB(cx, cz), rc = cl('#e8e6e0');
-      for (const [i, j, k] of tri) { zhTri(B, [p[i][0], y, p[i][1]], [p[j][0], y, p[j][1]], [p[k][0], y, p[k][1]], rc); zhTri(B, [p[i][0], y + 0.25, p[i][1]], [p[k][0], y + 0.25, p[k][1]], [p[j][0], y + 0.25, p[j][1]], rc); }
-      for (const q of p) if (R.chance(0.5)) { T.add(P.cyl5, q[0], gy(q[0], q[1]), q[1], 0, 0.12, 3.6, 0.12, '#5a5c60'); c.addCircle(q[0], q[1], 0.2, 'pole'); }
-      continue;
-    }
-    const ht = heightOf(lv, h, kind), flat = shape === 'flat' || /office|retail|commercial|parking|industrial|sports/.test(kind) && shape !== 'hipped' && shape !== 'gabled';
-    const pitched = !flat && (!!shape || /yes|residentia|apartments|house|detached|church|school|university|civic|religious|dormitory|museum/.test(kind));
-    const shops = /Rämi|Bellev/.test(name) || (rd(cx, cz) < 22 && !/church|university|school/.test(kind) && R.chance(0.5));
-    let wall = R.pick(c.B.house), roof = R.pick(['#9a5a44', '#a8644a', '#8a4e3c', '#9e5e48', '#7f5e52']);
-    if (/church|religious/.test(kind)) { wall = '#e6e0d4'; roof = '#6f6a66'; }
-    if (/Kunsthaus/.test(name)) wall = '#d8cfbf';
-    const r = building(p, ht, wall, roof, pitched, { shops });
-    // a church tower, the Pfauen's and the Kunsthaus's names
-    if (r && /church/.test(kind) && Math.abs(zhArea(p)) > 300) { const q = p[0], gx = gy(q[0], q[1]); T.add(P.box, q[0], gx, q[1], r.ob.yaw, 6, ht + 14, 6, '#e6e0d4'); T.add(P.cone7c, q[0], gx + ht + 14, q[1], r.ob.yaw, 4.4, 9, 4.4, '#5f7f70'); c.addBox(q[0], q[1], 3, 3, r.ob.yaw, 'house'); }
-    if (r && /Pfauen|Kunsthaus Erw/.test(name)) {
-      const k = st.nearestIdx(cx, cz, 2), side = st.project(cx, cz) && st.project(cx, cz).lat > 0 ? 1 : -1, [sx, sz] = st.posAt(k, side, half + 3.2);
-      T.sign(sx, sz, T.face(k, side), /Pfauen/.test(name) ? 6.5 : 5.5, 1.0, /Pfauen/.test(name) ? 'SCHAUSPIELHAUS' : 'KUNSTHAUS', { bg: /Pfauen/.test(name) ? '#8a2a2a' : '#1f1f1f', fg: '#f6f2e8', lift: 3.2, weight: 600 });
-    }
-  }
-
-  /* ---- street fronts where the route runs through blocks of its own (the climb from Central, the lane through the
-     university): houses wall to wall at the back of the pavement, where OpenStreetMap's buildings left room ---- */
-  for (const [s0, s1] of [[0, ZH.apex - 20], [ZH.conn + 10, ZH.join - 10]]) for (const side of [1, -1]) for (let m = s0; m < s1;) {
-    const w = R.range(9, 14), d = R.range(11, 15), i = (m + w / 2) / DS, lat = half + 2.9 + d / 2, yaw = T.face(i, side), corners = [[-d / 2, -w / 2], [-d / 2, w / 2], [d / 2, w / 2], [d / 2, -w / 2]].map(([u, v]) => T.at(...st.posAt(i, side, lat), yaw, u, v));
-    m += w + R.range(0.4, 1.6);
-    if (side < 0 && s0 === 0) continue; // the Polybahn side of the climb
-    if (corners.some(([x, z]) => !c.occFree(x, z, 1.5) || rd(x, z) < half + 2.6) || !c.occFree(...st.posAt(i, side, lat), 3)) continue;
-    building(corners, R.range(12, 18), R.pick(c.B.house), R.pick(['#9a5a44', '#a8644a', '#8a4e3c']), true, { shops: R.chance(0.5) });
-  }
-
-  /* ---- side streets, parks, tram tracks at the junctions ---- */
-  const strip = (line, w, colr, y, skipNear) => { const C = cl(colr); for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / 4)), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, px = -uz * w / 2, pz = ux * w / 2;
-    for (let k = 0; k < n; k++) { const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
-      if (skipNear && rd((x0 + x1) / 2, (z0 + z1) / 2) < half + skipNear) continue;
-      const g0 = gy(x0, z0) + y, g1 = gy(x1, z1) + y; zhQuad(getB(x0, z0), [x0 - px, g0, z0 - pz], [x0 + px, g0, z0 + pz], [x1 + px, g1, z1 + pz], [x1 - px, g1, z1 - pz], C);
-      if (w > 2) c.occAdd((x0 + x1) / 2, (z0 + z1) / 2, w / 2); } } };
-  for (const [w, line] of D.L) strip(line, w, ZHC.asph, 0.04, 1.2);
-  for (const line of D.T) for (const o of [-0.72, 0.72]) { const L2 = line.map((q, i) => { const n = line[Math.min(i + 1, line.length - 1)], m = line[Math.max(i - 1, 0)], dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz) || 1; return [q[0] - dz / l * o, q[1] + dx / l * o]; }); strip(L2, 0.12, ZHC.rail, 0.07, 1); }
-  for (const pk of D.K) {
-    const xs = pk.map(q => q[0]), zs = pk.map(q => q[1]), ok = (x, z) => zhIn(x, z, pk) && c.occFree(x, z, 1.2) && !zhIn(x, z, HGP) && pbDist(x, z) > 3;
-    const trees = []; for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) { const tx = x + R.range(0, 7), tz = z + R.range(0, 7); if (ok(tx, tz) && rd(tx, tz) > half + 4 && R.chance(0.45)) trees.push([tx, tz]); }
-    pave(ok, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'grass', 0.1, 3);
-    for (const [tx, tz] of trees) c.addTree(tx, tz, R.range(0.9, 1.4), 'tree');
-  }
-
-  /* ---- along the route: pavements and kerbs, crossings, lamps, people ---- */
-  for (let i = 2; i < N - 2; i++) {
-    if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1)) continue;
-    for (const side of [1, -1]) {
-      const [ax, az] = st.posAt(i, side, half + 0.15), [bx, bz] = st.posAt(i + 1, side, half + 0.15), [cx2, cz2] = st.posAt(i + 1, side, half + 2.7), [dx2, dz2] = st.posAt(i, side, half + 2.7), ya = Y[i] + 0.16, yb = Y[i + 1] + 0.16, B = getB(ax, az);
-      const P1 = [ax, ya, az], P2 = [bx, yb, bz], P3 = [cx2, yb, cz2], P4 = [dx2, ya, dz2];
-      if (side > 0) zhQuad(B, P1, P2, P3, P4, cl(i % 2 ? ZHC.pave : ZHC.pave2)); else zhQuad(B, P1, P4, P3, P2, cl(i % 2 ? ZHC.pave : ZHC.pave2));
-      const K1 = [ax, Y[i] + 0.03, az], K2 = [bx, Y[i + 1] + 0.03, bz]; if (side > 0) zhQuad(B, K1, K2, P2, P1, cl(ZHC.kerb)); else zhQuad(B, K1, P1, P2, K2, cl(ZHC.kerb));
-      c.occAdd((ax + cx2) / 2, (az + cz2) / 2, 1.4);
-    }
-  }
-  // zebra crossings where streets meet the route
-  for (const s of [60, ZH.apex + 30, ZH.conn - 10, ZH.join + 10, ZH.kanti, ZH.heim - 20, ZH.heim + 30, 1360, ZH.bell - 40]) {
-    const k = sI(s); for (let v = -half + 0.5; v < half; v += 1.0) { const [x, z] = st.posAt(k, 1, v); T.add(P.box, x, Y[k] + 0.035, z, H[k], 0.5, 0.02, 3.2, '#f2f2ee'); }
-  }
-  // street lamps off the tram line; spectators along the pavements
-  for (let i = sI(30); i < sI(ZH.join); i += 14) { const side = (i / 14) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + 2.2); if (c.occFree(x, z, 0.6)) T.lamp(x, z, 6.5); }
-  for (let i = sI(40); i < sI(ZH.br0); i += 18) if (R.chance(0.7)) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 0.8, half + 2.4, R.int(3, 7), 8);
-  // bicycles racked at the Polyterrasse and the university
-  const bike = (x, z, yaw) => { const y = gy(x, z); for (const u of [-0.55, 0.55]) { const [wx, wz] = T.at(x, z, yaw, u, 0); T.add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.04, 0.34, '#2a2a2a', 0, 0, Math.PI / 2); } T.add(P.box, x, y + 0.55, z, yaw, 0.05, 0.05, 1.0, R.pick(['#c8382c', '#2f4a6f', '#3a3836', '#e8e2d6', '#3d6b52'])); };
-  for (const [s, side] of [[ZH.dome + 30, 1], [ZH.conn + 60, -1], [ZH.join - 30, 1]]) { const k = sI(s); for (let q = 0; q < 14; q++) { const [x, z] = st.posAt(k + q * 0.4, side, half + 3.4); bike(x, z, H[k] + Math.PI / 2); } }
-
-  /* ---- the ETH main building (buildETH in c8_eth): on its real footprint's centre and line, moved 12 m nearer the road
-     so the dome fills the corner; its wings are walls for a car that leaves the road ---- */
+  /* ---- the ETH main building (buildETH in c8_eth): its front square to the climb from Central, the dome at the end of
+     it, set back behind its forecourt; its wings are walls for a car that leaves the road. No camera turn: you see it
+     coming ---- */
   {
-    const ry = ZH.hg.ry, ex = [Math.cos(ry), -Math.sin(ry)], ez = [Math.sin(ry), Math.cos(ry)], cx = ZH.hg.x, cz = ZH.hg.z, e = buildETH();
-    const toW = (u, v) => [cx + u * ex[0] + v * ez[0], cz + u * ex[1] + v * ez[1]], corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => toW(a * ETH.W / 2, b * ETH.L / 2));
-    e.group.position.set(cx, Math.min(...corners.map(q => gy(q[0], q[1]))) - 0.3, cz); e.group.rotation.y = ry; W.group.add(e.group);
-    for (const b of e.colliders) { const [x, z] = toW(b.x, b.z); c.addBox(x, z, b.hx, b.hz, ry, 'house'); }
-    for (let u = -ETH.W / 2 - 4; u <= ETH.W / 2; u += 4) for (let v = -ETH.L / 2; v <= ETH.L / 2; v += 4) c.occAdd(...toW(u, v), 2.9);
-    // the camera turns to the dome as you come round below it
-    const [dx, dz] = toW(-ETH.W / 2 + ETH.recess, 0); st.camLooks = [{ s0: ZH.apex - 40, s1: ZH.dome + 60, x: dx, y: e.group.position.y + 30, z: dz, k: 0.42, dist: 30, pitch: -0.2 }];
+    const e = buildETH(), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => hgW(a * ETH.W / 2, b * ETH.L / 2));
+    e.group.position.set(hg.x, Math.min(...corners.map(q => gy(q[0], q[1]))) - 0.3, hg.z); e.group.rotation.y = hg.ry; W.group.add(e.group);
+    for (const b of e.colliders) { const [x, z] = hgW(b.x, b.z); c.addBox(x, z, b.hx, b.hz, hg.ry, 'house'); }
+    for (let u = -ETH.W / 2 - 4; u <= ETH.W / 2; u += 4) for (let v = -ETH.L / 2; v <= ETH.L / 2; v += 4) c.occAdd(...hgW(u, v), 2.9);
+    ZH.domeAt = hgW(-ETH.W / 2 + ETH.recess, 0);
   }
-  /* ---- the Polyterrasse: a paved terrace in front of the dome, a balustrade, lamps, people, the Polybahn ---- */
+  /* ---- the Polyterrasse: paved terraces either side of the road, a balustrade over the city, lamps, flags, people ---- */
   {
     const p = D.MM, xs = p.map(q => q[0]), zs = p.map(q => q[1]);
     pave((x, z) => zhIn(x, z, p) && !zhIn(x, z, HGP) && pbDist(x, z) > 3, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'paving', 0.12);
+    { const q = [[-ETH.W / 2 - 40, -ETH.L / 2 - 8], [-ETH.W / 2 + 2, ETH.L / 2 + 8]], cs = [hgW(q[0][0], q[0][1]), hgW(q[1][0], q[0][1]), hgW(q[1][0], q[1][1]), hgW(q[0][0], q[1][1])];
+      pave((x, z) => inCourt(x, z) && pbDist(x, z) > 3, Math.min(...cs.map(a => a[0])), Math.min(...cs.map(a => a[1])), Math.max(...cs.map(a => a[0])), Math.max(...cs.map(a => a[1])), 'paving', 0.12); }
     for (let i = sI(ZH.apex + 8); i < sI(ZH.dome + 50); i++) { if (i % 9 === 0) continue; const [x, z] = st.posAt(i, 1, half + 3); T.add(P.box, x, gy(x, z), z, H[i], 0.4, 1.0, DS * 1.02, '#ece6d8'); if (i % 4 === 0) T.add(P.box, x, gy(x, z), z, H[i], 0.55, 1.25, 0.55, '#e2d8c4'); }
     for (let q = 0; q < 5; q++) { const k = sI(ZH.apex + 10 + q * 12), [x, z] = st.posAt(k, 1, half + 5); T.lamp(x, z, 5); }
     c.crowd(sI(ZH.dome), 1, half + 4, half + 14, 16, 16);
-    // flags: the Swiss and Zürich's on the terrace
-    const flag = (x, z, kind) => { const y = gy(x, z); T.add(P.cyl5, x, y, z, 0, 0.07, 9, 0.07, '#d8d8d4'); if (kind === 'ch') { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, ZHC.red); T.add(P.box, x + 0.9, y + 8.1, z + 0.03, 0, 1.1, 0.35, 0.03, '#ffffff'); T.add(P.box, x + 0.9, y + 7.75, z + 0.03, 0, 0.35, 1.1, 0.03, '#ffffff'); } else { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, '#ffffff'); T.add(P.box, x + 0.9, y + 7.4, z + 0.03, 0, 1.8, 0.9, 0.03, '#1f6fc0', 0, 0, 0.78); } };
+    // flags: the Swiss and Zürich's on the terrace and before the dome
+    const flag = (x, z, kind) => { const y = gy(x, z); T.add(P.cyl5, x, y, z, 0, 0.07, 9, 0.07, '#d8d8d4'); if (kind === 'ch') { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, ZHC.red); T.add(P.box, x + 0.9, y + 8.1, z + 0.03, 0, 1.1, 0.35, 0.03, '#ffffff'); T.add(P.box, x + 0.9, y + 7.75, z + 0.03, 0, 0.35, 1.1, 0.03, '#ffffff'); } else { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, '#ffffff'); T.add(P.box, x + 0.9, y + 7.4, z + 0.03, 0, 1.8, 0.9, 0.03, '#1f6fc0', 0, 0, 0.78); } c.occAdd(x, z, 0.8); };
     for (const [s, kd] of [[ZH.dome - 6, 'ch'], [ZH.dome + 6, 'zh']]) { const [x, z] = st.posAt(sI(s), 1, half + 8); flag(x, z, kd); }
+    for (const [v, kd] of [[-14, 'ch'], [14, 'zh'], [-30, 'zh'], [30, 'ch']]) { const [x, z] = hgW(-ETH.W / 2 - 9, v); if (rd(x, z) > half + 4) flag(x, z, kd); }
     ZH.flag = flag;
+    // lamps and benches round the forecourt; people crossing it
+    for (let v = -ETH.L / 2; v <= ETH.L / 2; v += 15) { const [x, z] = hgW(-ETH.W / 2 - 8, v); if (c.occFree(x, z, 0.6) && rd(x, z) > half + 3) T.lamp(x, z, 5); }
+    for (let k = 0; k < 26; k++) { const [x, z] = hgW(R.range(-ETH.W / 2 - 30, -ETH.W / 2 - 4), R.range(-ETH.L / 2, ETH.L / 2)), p = st.project(x, z), d = rd(x, z); if (p && d > half + 3) c.crowd(p.i, p.lat > 0 ? 1 : -1, d - 0.5, d + 0.5, 1, 1); }
   }
   /* ---- the Polybahn: its viaduct of steel trusses on piers from Central up to the Polyterrasse, over the road; the
      stations at both ends (the red car runs on it: SETPIECES.zhTrams) ---- */
@@ -249,19 +156,9 @@ LANDMARKS.zurich = (c) => {
       c.addBox(hx, hz, 3.6, 4.2, yaw, 'house'); c.occAdd(hx, hz, 6);
     }
   }
-
-  /* ---- the university: its tower over the lane through it ---- */
+  /* ---- the opera on Sechseläutenplatz at Bellevue (buildOpera in c8_eth), its front to the square and the road ---- */
   {
-    const { x, z } = ZHL.kol, g = gy(x, z);
-    building([[x - 30, z - 10], [x + 32, z - 10], [x + 32, z + 8], [x - 30, z + 8]], 17, '#d9ccb0', '#8a4e3c', true, { shops: false });
-    T.add(P.box, x + 2, g - 0.5, z - 2, 0.1, 12, 58, 12, '#d6c8aa'); for (let f = 0; f < 12; f++) for (const u of [-3, 0, 3]) T.add(P.box, x + 2 + u, g + 18 + f * 3.3, z - 2 + 6.05, 0.1, 1.0, 1.6, 0.05, ZHC.win);
-    T.add(P.box, x + 2, g + 57.5, z - 2, 0.1, 13, 1.2, 13, '#e2d4b4'); T.add(P.cone7c, x + 2, g + 58.7, z - 2, 0.9, 9.6, 7, 9.6, ZHC.copper); c.addBox(x + 2, z - 2, 6, 6, 0.1, 'house');
-    const k = sI(ZH.conn + 90), [sx, sz] = st.posAt(k, 1, half + 3); T.sign(sx, sz, T.face(k, 1), 5, 0.9, 'UNIVERSITÄT ZÜRICH', { bg: '#1f3f6f', fg: '#ffffff', lift: 2.4, weight: 600 });
-  }
-  /* ---- the opera on Sechseläutenplatz at Bellevue: a portico of columns, its pediment, the stage house, the square ---- */
-  {
-    const o = ZHL.opera, at = (u, v) => [o.x + Math.sin(o.yaw) * u + Math.cos(o.yaw) * v, o.z + Math.cos(o.yaw) * u - Math.sin(o.yaw) * v], g = gy(o.x, o.z), cream = '#efe6d2';
-    // the building (buildOpera in c8_eth), its front to the square and the road
+    const o = ZHL.opera, at = (u, v) => [o.x + Math.sin(o.yaw) * u + Math.cos(o.yaw) * v, o.z + Math.cos(o.yaw) * u - Math.sin(o.yaw) * v], g = gy(o.x, o.z);
     const op = buildOpera(o.w, o.d); op.group.position.set(o.x, g - 0.2, o.z); op.group.rotation.y = o.yaw - Math.PI / 2; W.group.add(op.group);
     const fu = -o.d / 2 - 0.2, ry = o.yaw - Math.PI / 2;
     for (const b of op.colliders) c.addBox(o.x + b.x * Math.cos(ry) + b.z * Math.sin(ry), o.z - b.x * Math.sin(ry) + b.z * Math.cos(ry), b.hx, b.hz, ry, 'house');
@@ -274,44 +171,262 @@ LANDMARKS.zurich = (c) => {
     // the camera turns to it coming down into Bellevue
     (st.camLooks = st.camLooks || []).push({ s0: ZH.bell - 70, s1: ZH.bell + 50, x: o.x, y: g + 10, z: o.z, k: 0.4, dist: 18, pitch: -0.14 });
   }
-
-  /* ---- the tram line along Rämistrasse: rails in the road, the overhead line on poles, stops ---- */
-  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i++) for (const lane of [1.6, -1.6]) for (const o of [-0.72, 0.72]) {
-    const [ax, az] = st.posAt(i, 1, lane + o), [bx, bz] = st.posAt(i + 1, 1, lane + o); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 1]) / 2 + 0.05, (az + bz) / 2, H[i], 0.1, 0.04, DS * 1.03, ZHC.rail);
+  /* ---- the university: its tower over the lane through it ---- */
+  const house = (corners, h, st2, o = {}) => { // a block on a footprint: a hip roof over a compact one, else flat
+    const p = corners, ob = zhOBB(p), fill = Math.abs(zhArea(p)) / ob.A, base = o.base != null ? o.base : gyMin(p), y1 = base + h;
+    const faces = st2.roof !== 'flat' && st2.roof !== 'green' && fill > 0.78 ? (ob.len >= ob.wid ? cityHipRoof(ob.x, ob.z, ob.yaw, ob.len, ob.wid, y1, Math.min(7, ob.wid * 0.36)) : cityHipRoof(ob.x, ob.z, ob.yaw + Math.PI / 2, ob.wid, ob.len, y1, Math.min(7, ob.len * 0.36)))
+      : [[(zhArea(p) > 0 ? p : p.slice().reverse()).map(q => [q[0], y1, q[1]])]];
+    fronts.push(...cityBuilding(M, faces, Object.assign({ base, rd, R, c, parapet }, st2)));
+    for (let gx = ob.x - ob.len; gx <= ob.x + ob.len; gx += 3) for (let gz = ob.z - ob.len; gz <= ob.z + ob.len; gz += 3) if (zhIn(gx, gz, p)) c.occAdd(gx, gz, 2.2);
+    for (const q of p) c.occAdd(q[0], q[1], 1.2);
+    return { base, y1, ob };
+  };
+  {
+    const { x, z } = ZHL.kol, g = gy(x, z);
+    house([[x - 30, z - 10], [x + 32, z - 10], [x + 32, z + 8], [x - 30, z + 8]], 17, { wall: 'sand', plinth: 'plinth', gf: 'plinth', tint: '#e8dcc6', roof: 'tile', roofTint: '#8a4e3c', shops: 0 });
+    T.add(P.box, x + 2, g - 0.5, z - 2, 0.1, 12, 58, 12, '#d6c8aa'); for (let f = 0; f < 12; f++) for (const u of [-3, 0, 3]) T.add(P.box, x + 2 + u, g + 18 + f * 3.3, z - 2 + 6.05, 0.1, 1.0, 1.6, 0.05, ZHC.win);
+    T.add(P.box, x + 2, g + 57.5, z - 2, 0.1, 13, 1.2, 13, '#e2d4b4'); T.add(P.cone7c, x + 2, g + 58.7, z - 2, 0.9, 9.6, 7, 9.6, ZHC.copper); c.addBox(x + 2, z - 2, 6, 6, 0.1, 'house');
+    const k = sI(ZH.conn + 90), [sx, sz] = st.posAt(k, 1, half + 3); T.sign(sx, sz, T.face(k, 1), 5, 0.9, 'UNIVERSITÄT ZÜRICH', { bg: '#1f3f6f', fg: '#ffffff', lift: 2.4, weight: 600 });
   }
-  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 16) {
-    const y = Y[i]; for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 1.2); T.add(P.cyl5, x, gy(x, z) - 0.2, z, 0, 0.13, 8, 0.13, '#5a5c60'); c.addCircle(x, z, 0.2, 'pole'); }
-    const [mx, mz] = st.posAt(i, 1, 0); T.add(P.box, mx, y + 7.2, mz, H[i] + Math.PI / 2, 0.03, 0.03, 2 * half + 2.4, '#3a3836'); T.add(P.box, mx, y + 6.9, mz, H[i], 0.5, 0.25, 0.5, '#e8e4d8'); // span wire, a lamp on it
-  }
-  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 2) for (const lane of [1.6, -1.6]) { const [ax, az] = st.posAt(i, 1, lane), [bx, bz] = st.posAt(i + 2, 1, lane); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 2]) / 2 + 6.8, (az + bz) / 2, H[i], 0.03, 0.03, DS * 2.05, '#3a3836'); }
-  // tram stops: shelters at Kunsthaus and Neumarkt-side, the blue VBZ sign
+  /* ---- tram stops: shelters at Kunsthaus, the Kantonsschule and Bellevue, the blue VBZ sign ---- */
   for (const [s, name] of [[ZH.heim - 40, 'Kunsthaus'], [ZH.kanti + 30, 'Kantonsschule'], [ZH.bell - 70, 'Bellevue']]) for (const side of [1, -1]) {
     const k = sI(s + side * 6), [x, z] = st.posAt(k, side, half + 2.0), yaw = T.face(k, side), y = gy(x, z);
     T.add(P.box, x, y + 2.5, z, yaw, 7, 0.15, 1.8, '#d8dcdc'); for (const v of [-3.2, 3.2]) { const [px, pz] = T.at(x, z, yaw, -0.6, v); T.add(P.cyl5, px, y, pz, 0, 0.07, 2.5, 0.07, '#5a5c60'); }
     { const [bx, bz] = T.at(x, z, yaw, -0.85, 0); T.add(P.box, bx, y + 0.3, bz, yaw, 6.4, 1.9, 0.06, '#9fc4d0'); }
     if (side > 0) { const [sx, sz] = T.at(x, z, yaw, 0.5, 4.2); T.sign(sx, sz, yaw, 1.6, 0.5, name, { bg: ZHC.blue, fg: '#ffffff', lift: 2.6 }); }
+    { const [mx, mz] = T.at(x, z, yaw, -0.3, -4.6); T.add(P.box, mx, y, mz, yaw, 0.5, 1.6, 0.35, ZHC.blue); T.add(P.box, mx, y + 1.0, mz + 0.0, yaw, 0.52, 0.4, 0.36, '#e8eef2'); } // the ticket machine
+    c.crowd(k, side, half + 1.2, half + 2.6, 4, 4);
     c.occAdd(x, z, 3.6);
   }
 
-  /* ---- buildings all the way round: wherever OpenStreetMap, the squares and the parks left an empty block within sight
-     of the road, houses lined up along the street, their fronts to it ---- */
+  /* ---- the city from Stadt Zürich's 3D model: real roofs (hips, gables, dormers, towers), walls down to the ground
+     from their edges; never on the road, the ETH's place, the Polybahn or a hand-built landmark ---- */
+  const Z3 = ZH_3D;
+  for (const [ak, id, x0, z0, V, F] of Z3.B) {
+    const n = V.length / 3, px = (i) => x0 + V[i * 3] / 10, pz = (i) => z0 + V[i * 3 + 2] / 10;
+    let cx = 0, cz = 0, hMax = 0; for (let i = 0; i < n; i++) { cx += px(i); cz += pz(i); hMax = Math.max(hMax, V[i * 3 + 1] / 10); } cx /= n; cz /= n;
+    if (blocked(cx, cz)) continue;
+    let bad = false; for (let i = 0; i < n && !bad; i++) { const x = px(i), z = pz(i); if (rd(x, z) < half + 2.4 || zhIn(x, z, HGP) || pbDist(x, z) < 5 || inCourt(x, z)) bad = true; }
+    if (bad) continue;
+    // the ground: the lowest under it, unless that would bury its uphill side (the game's slopes aren't the city's)
+    let gLo = 1e9, gHi = -1e9; for (let i = 0; i < n; i++) { const g = gy(px(i), pz(i)); gLo = Math.min(gLo, g); gHi = Math.max(gHi, g); }
+    const rings = F.map(f => (Array.isArray(f[0]) ? f : [f])), eaveMin = Math.min(...rings.map(r => Math.min(...r[0].map(i => V[i * 3 + 1] / 10))));
+    const base = Math.max(gLo, gHi - Math.max(2.5, eaveMin * 0.45));
+    // flat share of the roof (by plan area)
+    let aF = 0, aA = 0; for (const r of rings) { const o = r[0], p2 = o.map(i => [px(i), pz(i)]), a = Math.abs(zhArea(p2)); let hy = 0; for (const i of o) hy = Math.max(hy, Math.abs(V[i * 3 + 1] - V[o[0] * 3 + 1])); aA += a; if (hy < 4) aF += a; }
+    const Rb = mulberry32(id % 2147483647), sty = zhStyle(Z3.ARTS[ak], hMax, aA ? aF / aA : 1, Rb);
+    const faces = rings.map(r => r.map(ring => ring.map(i => [px(i), base + V[i * 3 + 1] / 10, pz(i)])));
+    fronts.push(...cityBuilding(M, faces, Object.assign({ base, rd, R: { f: Rb }, c, parapet }, sty)));
+    // keep the scenery out of it
+    for (const r of rings) { const p2 = r[0].map(i => [px(i), pz(i)]), xs = p2.map(q => q[0]), zs = p2.map(q => q[1]);
+      for (let gx = Math.min(...xs); gx <= Math.max(...xs); gx += 2.5) for (let gz = Math.min(...zs); gz <= Math.max(...zs); gz += 2.5) if (zhIn(gx, gz, p2)) c.occAdd(gx, gz, 1.9);
+      for (const q of p2) c.occAdd(q[0], q[1], 1.0); }
+  }
+  /* ---- beyond the model (Heimplatz down to Bellevue and the Quai): OpenStreetMap's footprints, a hip roof over a compact
+     one, flat over the rest; Bellevue's tram shelter; a church tower; the Pfauen's and the Kunsthaus's names ---- */
+  const cover = Z3.COVER;
+  const heightOf = (lv, h, kind) => h > 0 ? h : lv > 0 ? lv * 3.3 + 1 : ({ church: 16, university: 17, school: 14, apartments: 15, residentia: 14, commercial: 15, office: 16, retail: 6, kiosk: 3.5, service: 4, transporta: 5, shed: 3, parking: 9, museum: 15, civic: 14, dormitory: 14, detached: 10, house: 11, religious: 14 })[kind] || 13;
+  for (const [lv, h, shape, kind, name, p] of D.B) {
+    const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
+    if (/Pfauen|Kunsthaus Erw/.test(name)) {
+      const k = st.nearestIdx(cx, cz, 2), side = st.project(cx, cz) && st.project(cx, cz).lat > 0 ? 1 : -1, [sx, sz] = st.posAt(k, side, half + 3.2);
+      T.sign(sx, sz, T.face(k, side), /Pfauen/.test(name) ? 6.5 : 5.5, 1.0, /Pfauen/.test(name) ? 'SCHAUSPIELHAUS' : 'KUNSTHAUS', { bg: /Pfauen/.test(name) ? '#8a2a2a' : '#1f1f1f', fg: '#f6f2e8', lift: 3.2, weight: 600 });
+    }
+    if (zhIn(cx, cz, cover) || !c.occFree(cx, cz, 1)) continue; // Stadt Zürich's model has it
+    if (blocked(cx, cz) || p.some(q => rd(q[0], q[1]) < half + 2.4 || zhIn(q[0], q[1], HGP) || pbDist(q[0], q[1]) < 5)) continue; // a hand-built landmark's place, or it would stand on the road
+    if (kind === 'roof') { // a canopy (Bellevue's tram shelter): a thin roof on posts
+      const y = gyMin(p) + 3.6, tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []), B = getB(cx, cz), rc = cl('#e8e6e0');
+      for (const [i, j, k] of tri) { zhTri(B, [p[i][0], y, p[i][1]], [p[j][0], y, p[j][1]], [p[k][0], y, p[k][1]], rc); zhTri(B, [p[i][0], y + 0.25, p[i][1]], [p[k][0], y + 0.25, p[k][1]], [p[j][0], y + 0.25, p[j][1]], rc); }
+      for (const q of p) if (R.chance(0.5)) { T.add(P.cyl5, q[0], gy(q[0], q[1]), q[1], 0, 0.12, 3.6, 0.12, '#5a5c60'); c.addCircle(q[0], q[1], 0.2, 'pole'); }
+      continue;
+    }
+    const ht = heightOf(lv, h, kind), flat = shape === 'flat' || /office|retail|commercial|parking|industrial|sports/.test(kind) && shape !== 'hipped' && shape !== 'gabled';
+    const Rb = mulberry32(Math.round(cx * 31 + cz * 17) >>> 0), sty = zhStyle(/church|university|civic|museum|school/.test(kind) ? 'BB00' : /retail|commercial/.test(kind) ? 'BB04' : 'BB01', ht, flat ? 1 : 0, Rb);
+    if (/Rämi|Bellev/.test(name)) sty.shops = 0.9;
+    if (/church|religious/.test(kind)) Object.assign(sty, { wall: 'blank', plinth: 'blank', gf: 'blank', tint: '#ece6da', roofTint: '#6f6a66' });
+    const r = house(p, ht, sty);
+    if (r && /church/.test(kind) && Math.abs(zhArea(p)) > 300) { const q = p[0], gx = gy(q[0], q[1]); T.add(P.box, q[0], gx, q[1], r.ob.yaw, 6, ht + 14, 6, '#e6e0d4'); T.add(P.cone7c, q[0], gx + ht + 14, q[1], r.ob.yaw, 4.4, 9, 4.4, '#5f7f70'); c.addBox(q[0], q[1], 3, 3, r.ob.yaw, 'house'); }
+  }
+
+  /* ---- street fronts where the route runs through blocks of its own (the climb from Central, the lane through the
+     university): houses wall to wall at the back of the pavement, where the city left room ---- */
+  const infill = (corners, near) => { const Rb = mulberry32(Math.round(corners[0][0] * 13 + corners[0][1] * 7) >>> 0), sty = zhStyle('BB01', 15, Rb() < 0.15 ? 1 : 0, Rb); if (!near) sty.shops = 0; house(corners, R.range(12, 18), sty); };
+  for (const [s0, s1] of [[0, ZH.apex - 20], [ZH.conn + 10, ZH.join - 10]]) for (const side of [1, -1]) for (let m = s0; m < s1;) {
+    const w = R.range(9, 14), d = R.range(11, 15), i = (m + w / 2) / DS, lat = half + 2.9 + d / 2, yaw = T.face(i, side), corners = [[-d / 2, -w / 2], [-d / 2, w / 2], [d / 2, w / 2], [d / 2, -w / 2]].map(([u, v]) => T.at(...st.posAt(i, side, lat), yaw, u, v));
+    m += w + R.range(0.4, 1.6);
+    if (side < 0 && s0 === 0) continue; // the Polybahn side of the climb
+    if (corners.some(([x, z]) => !c.occFree(x, z, 1.5) || rd(x, z) < half + 2.6 || inCourt(x, z)) || !c.occFree(...st.posAt(i, side, lat), 3)) continue;
+    infill(corners, true);
+  }
+  /* ---- side streets (parked cars along them), parks, tram tracks at the junctions ---- */
+  const strip = (line, w, colr, y, skipNear) => { const C = cl(colr); for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / 4)), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, px = -uz * w / 2, pz = ux * w / 2;
+    for (let k = 0; k < n; k++) { const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
+      if (skipNear && rd((x0 + x1) / 2, (z0 + z1) / 2) < half + skipNear) continue;
+      const g0 = gy(x0, z0) + y, g1 = gy(x1, z1) + y; zhQuad(getB(x0, z0), [x0 - px, g0, z0 - pz], [x0 + px, g0, z0 + pz], [x1 + px, g1, z1 + pz], [x1 - px, g1, z1 - pz], C);
+      if (w > 2) c.occAdd((x0 + x1) / 2, (z0 + z1) / 2, w / 2); } } };
+  for (const [w, line] of D.L) {
+    strip(line, w, ZHC.asph, 0.04, 1.2);
+    // cars parked along both kerbs, a bicycle or a scooter between them
+    for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      for (let u = 3; u < L - 3; u += R.range(5.2, 7.5)) for (const sd of [1, -1]) { const x = a[0] + (b[0] - a[0]) * u / L + Math.cos(yaw) * sd * (w / 2 + 1.1), z = a[1] + (b[1] - a[1]) * u / L - Math.sin(yaw) * sd * (w / 2 + 1.1);
+        if (rd(x, z) < half + 9 || !c.occFree(x, z, 2.2) || T.wet(x, z) || R.chance(0.25)) continue; R.chance(0.85) ? T.car(x, z, yaw + (R.chance(0.5) ? Math.PI : 0)) : zhBike(T, c, x, z, yaw + Math.PI / 2); } }
+  }
+  for (const line of D.T) for (const o of [-0.72, 0.72]) { const L2 = line.map((q, i) => { const n = line[Math.min(i + 1, line.length - 1)], m = line[Math.max(i - 1, 0)], dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz) || 1; return [q[0] - dz / l * o, q[1] + dx / l * o]; }); strip(L2, 0.12, ZHC.rail, 0.07, 1); }
+  for (const pk of D.K) {
+    const xs = pk.map(q => q[0]), zs = pk.map(q => q[1]), ok = (x, z) => zhIn(x, z, pk) && c.occFree(x, z, 1.2) && !zhIn(x, z, HGP) && pbDist(x, z) > 3;
+    const trees = []; for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) { const tx = x + R.range(0, 7), tz = z + R.range(0, 7); if (ok(tx, tz) && rd(tx, tz) > half + 4 && R.chance(0.45)) trees.push([tx, tz]); }
+    pave(ok, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'grass', 0.1, 3);
+    for (const [tx, tz] of trees) c.addTree(tx, tz, R.range(0.9, 1.4), 'tree');
+  }
+
+  /* ---- along the route: pavements and kerbs, crossings ---- */
+  for (let i = 2; i < N - 2; i++) {
+    if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1)) continue;
+    for (const side of [1, -1]) {
+      const [ax, az] = st.posAt(i, side, half + 0.15), [bx, bz] = st.posAt(i + 1, side, half + 0.15), [cx2, cz2] = st.posAt(i + 1, side, half + 2.7), [dx2, dz2] = st.posAt(i, side, half + 2.7), ya = Y[i] + 0.16, yb = Y[i + 1] + 0.16, B = getB(ax, az);
+      const P1 = [ax, ya, az], P2 = [bx, yb, bz], P3 = [cx2, yb, cz2], P4 = [dx2, ya, dz2];
+      if (side > 0) zhQuad(B, P1, P2, P3, P4, cl(i % 2 ? ZHC.pave : ZHC.pave2)); else zhQuad(B, P1, P4, P3, P2, cl(i % 2 ? ZHC.pave : ZHC.pave2));
+      const K1 = [ax, Y[i] + 0.03, az], K2 = [bx, Y[i + 1] + 0.03, bz]; if (side > 0) zhQuad(B, K1, K2, P2, P1, cl(ZHC.kerb)); else zhQuad(B, K1, P1, P2, K2, cl(ZHC.kerb));
+      c.occAdd((ax + cx2) / 2, (az + cz2) / 2, 1.4);
+    }
+  }
+  // zebra crossings where streets meet the route
+  for (const s of [60, ZH.apex + 30, ZH.conn - 10, ZH.join + 10, ZH.kanti, ZH.heim - 20, ZH.heim + 30, 1360, ZH.bell - 40]) {
+    const k = sI(s); for (let v = -half + 0.5; v < half; v += 1.0) { const [x, z] = st.posAt(k, 1, v); T.add(P.box, x, Y[k] + 0.035, z, H[k], 0.5, 0.02, 3.2, '#f2f2ee'); }
+  }
+
+  /* ---- the tram line along Rämistrasse: rails in the road, the overhead line on poles ---- */
+  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i++) for (const lane of [1.6, -1.6]) for (const o of [-0.72, 0.72]) {
+    const [ax, az] = st.posAt(i, 1, lane + o), [bx, bz] = st.posAt(i + 1, 1, lane + o); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 1]) / 2 + 0.05, (az + bz) / 2, H[i], 0.1, 0.04, DS * 1.03, ZHC.rail);
+  }
+  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 16) {
+    const y = Y[i]; for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 1.2); T.add(P.cyl5, x, gy(x, z) - 0.2, z, 0, 0.13, 8, 0.13, '#5a5c60'); c.addCircle(x, z, 0.2, 'pole'); c.occAdd(x, z, 0.6); }
+    const [mx, mz] = st.posAt(i, 1, 0); T.add(P.box, mx, y + 7.2, mz, H[i] + Math.PI / 2, 0.03, 0.03, 2 * half + 2.4, '#3a3836'); T.add(P.box, mx, y + 6.9, mz, H[i], 0.5, 0.25, 0.5, '#e8e4d8'); // span wire, a lamp on it
+  }
+  for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 2) for (const lane of [1.6, -1.6]) { const [ax, az] = st.posAt(i, 1, lane), [bx, bz] = st.posAt(i + 2, 1, lane); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 2]) / 2 + 6.8, (az + bz) / 2, H[i], 0.03, 0.03, DS * 2.05, '#3a3836'); }
+  // street lamps off the tram line; spectators along the pavements
+  for (let i = sI(30); i < sI(ZH.join); i += 14) { const side = (i / 14) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + 2.2); if (c.occFree(x, z, 0.6)) T.lamp(x, z, 6.5); }
+  for (let i = sI(40); i < sI(ZH.br0); i += 18) if (R.chance(0.7)) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 0.8, half + 2.4, R.int(3, 7), 8);
+
+  /* ---- houses all the way round: wherever the city, the squares and the parks left an empty block within sight of the
+     road, houses lined up along the street, their fronts to it (the hillside below the ETH stays a park) ---- */
   for (let i = sI(10); i < N - 4; i += 4) for (const side of [1, -1]) for (let d = half + 9; d < 72; d += 15) {
     const w = R.range(10, 16), dp = R.range(10, 14), [x, z] = st.posAt(i + R.range(-1, 1), side, d + dp / 2), yaw = T.face(i, side) + R.range(-0.05, 0.05);
     const corners = [[-dp / 2, -w / 2], [-dp / 2, w / 2], [dp / 2, w / 2], [dp / 2, -w / 2]].map(([u, v]) => T.at(x, z, yaw, u, v));
-    if (corners.concat([[x, z]]).some(([px, pz]) => !c.occFree(px, pz, 1.4) || rd(px, pz) < half + 3 || T.wet(px, pz) || zhIn(px, pz, HGP) || pbDist(px, pz) < 4)) continue;
-    building(corners, R.range(12, 19), R.pick(c.B.house), R.pick(['#9a5a44', '#a8644a', '#8a4e3c', '#9e5e48']), true, { shops: d < half + 12 && R.chance(0.5) });
+    if (corners.concat([[x, z]]).some(([px, pz]) => !c.occFree(px, pz, 1.4) || rd(px, pz) < half + 3 || T.wet(px, pz) || zhIn(px, pz, HGP) || pbDist(px, pz) < 4 || inPark(px, pz) || inCourt(px, pz))) continue;
+    infill(corners, d < half + 12);
   }
 
-  /* ---- and the gaps: street trees, hedges, benches, parked cars in the side streets ---- */
-  jpFill(c, T, 40, 3.4, (x, z, w, d, i) => {
-    if (w) return; const r = R.f(), dRd = rd(x, z);
-    if (r < 0.22) c.addTree(x, z, R.range(0.8, 1.25), 'tree');
-    else if (r < 0.34) { T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3), 0.9, 0.7, '#5f7f48', 0.08); c.occAdd(x, z, 1.4); } // a hedge
-    else if (r < 0.4 && dRd > half + 6) T.car(x, z, R.f() * TAU, R.pick(['#e8e2d6', '#2f4a6f', '#3a3836', '#9a9a96', '#c8382c']));
-    else if (r < 0.46) { T.add(P.box, x, gy(x, z) + 0.4, z, R.f() * 3, 1.6, 0.08, 0.5, '#6a4a36'); c.occAdd(x, z, 1); }
+  /* ---- the shop fronts: awnings over some; café terraces (tables, umbrellas, people at them) on the widest ---- */
+  const Zt = zhTools(c, T), cafes = [];
+  fronts.sort((a, b) => (b.kind === 'cafe') - (a.kind === 'cafe'));
+  for (const f of fronts) {
+    const L = f.L, mx = (f.a[0] + f.b[0]) / 2, mz = (f.a[1] + f.b[1]) / 2, k = st.nearestIdx(mx, mz, 2); if (k < 0) continue;
+    // room in front of it: out to the kerb
+    let room = 0; while (room < 9 && rd(mx + f.nx * (room + 0.5), mz + f.nz * (room + 0.5)) > half + 1.4) room += 0.5;
+    const cafe = cafes.length < ZH.cafes && room >= 3.2 && L >= 7 && (f.kind === 'cafe' || R.chance(0.35)) && cafes.every(q => Math.abs(q - k) * DS > ZH.cafeGap);
+    if (cafe || R.chance(0.4)) Zt.awning(f, cafe ? '#2f4a3a' : null);
+    if (cafe) { cafes.push(k); Zt.terrace(f, Math.min(room - 0.6, 6)); }
+  }
+
+  /* ---- street furniture along the pavements: street trees in grates, benches, bins, bike racks, advertising columns,
+     Zürich's drinking fountains, flower tubs ---- */
+  for (let i = sI(12); i < N - 6; i += 3) for (const side of [1, -1]) {
+    if (st.gaps.some(g => i >= g.a - 8 && i < g.b + 8)) continue;
+    const r = R.f(), [x, z] = st.posAt(i + R.range(-0.5, 0.5), side, half + R.range(3.6, 5.2)), yaw = T.face(i, side);
+    if (T.wet(x, z) || !c.occFree(x, z, 1.1)) continue;
+    if (r < 0.16) Zt.streetTree(x, z);
+    else if (r < 0.24) Zt.bench(x, z, yaw);
+    else if (r < 0.3) Zt.bin(x, z);
+    else if (r < 0.35) Zt.rack(x, z, yaw);
+    else if (r < 0.37) Zt.column(x, z);
+    else if (r < 0.39) Zt.fountain(x, z, yaw);
+    else if (r < 0.45) Zt.tub(x, z);
+    else if (r < 0.49) Zt.bollards(x, z, yaw);
+  }
+  // bicycles racked at the Polyterrasse and the university
+  for (const [s, side] of [[ZH.dome + 30, 1], [ZH.conn + 60, -1], [ZH.join - 30, 1]]) { const k = sI(s); for (let q = 0; q < 14; q++) { const [x, z] = st.posAt(k + q * 0.4, side, half + 3.4); zhBike(T, c, x, z, H[k] + Math.PI / 2); } }
+
+  /* ---- the forecourts: setts from the pavement back to the fronts (out to ZH.court from the road's centre, less on
+     the inside of a tight bend), not across a side street's mouth, the water or the park ---- */
+  {
+    const A = paveAcc.cobble || (paveAcc.cobble = { pos: [], uv: [] }), seg = D.L.flatMap(([w, l]) => l.slice(1).map((q, k) => [l[k], q, w / 2]));
+    const onStreet = (x, z) => seg.some(([a, b, hw]) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < hw + 0.5; });
+    const d0 = half + 2.6, out = (i, side) => { let d = ZH.court; for (;;) { const [x, z] = st.posAt(i, side, d); if (rd(x, z) > d - 0.8 || d < d0 + 0.6) return d; d -= 0.5; } };
+    const v = (x, y, z) => { A.pos.push(x, y, z); A.uv.push(x / 7, z / 7); };
+    for (const side of [1, -1]) { let dPrev = out(2, side);
+      for (let i = 2; i < N - 3; i++) {
+        const dNext = out(i + 1, side), d1 = dPrev; dPrev = dNext;
+        if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1) || d1 < d0 + 0.6 || dNext < d0 + 0.6) continue;
+        const [ax, az] = st.posAt(i, side, d0), [bx, bz] = st.posAt(i + 1, side, d0), [cx2, cz2] = st.posAt(i + 1, side, dNext), [ex2, ez2] = st.posAt(i, side, d1), mx = (ax + cx2) / 2, mz = (az + cz2) / 2;
+        if (T.wet(ex2, ez2) || T.wet(cx2, cz2) || inPark(mx, mz) || pbDist(mx, mz) < 2.5 || onStreet(mx, mz)) continue;
+        const P1 = [ax, Y[i] + 0.14, az], P2 = [bx, Y[i + 1] + 0.14, bz], P3 = [cx2, gy(cx2, cz2) + 0.1, cz2], P4 = [ex2, gy(ex2, ez2) + 0.1, ez2];
+        for (const q of side > 0 ? [P1, P2, P3, P1, P3, P4] : [P1, P4, P3, P1, P3, P2]) v(...q);
+        c.occAdd(mx, mz, (d1 - d0) / 2 + 0.3);
+      } }
+  }
+
+  /* ---- and every gap: gardens. Lawns (the ground), trees, hedges, shrubs, flower beds, a bench, a tree house of a shed
+     here and there; nothing left bare within sight of the road ---- */
+  jpFill(c, T, 70, 3.0, (x, z, w, d) => {
+    if (w) return; const r = R.f();
+    if (r < 0.34) c.addTree(x, z, R.range(0.9, 1.45), 'tree');
+    else if (r < 0.4) c.addTree(x, z, R.range(0.8, 1.1), 'cypress');
+    else if (r < 0.48) Zt.shrub(x, z);
+    else if (r < 0.54) { T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3.5), R.range(0.8, 1.3), 0.8, R.pick(['#5f7f48', '#567a44', '#668a4e']), 0.08); c.occAdd(x, z, 1.4); } // a hedge
+    else if (r < 0.6) Zt.flowers(x, z);
+    else if (r < 0.62 && d > half + 10) Zt.bench(x, z, R.f() * TAU);
+    else if (r < 0.64 && d > half + 14) { T.add(P.box, x, gy(x, z) - 0.1, z, R.f() * 3, 2.2, 2.2, 2.6, '#b89a72', 0.05); T.add(P.roof, x, gy(x, z) + 2.1, z, R.f() * 3, 2.6, 0.9, 3.0, '#7f5e52'); c.occAdd(x, z, 2); } // a garden shed
     else c.occAdd(x, z, 1.3);
   });
+
+  /* ---- out: the buildings in a few meshes of one material, the paving and the lawns ---- */
+  for (const m of M.meshes()) W.group.add(m);
+  paveFlush();
 };
+
+// a bicycle: two wheels and a frame in one colour
+function zhBike(T, c, x, z, yaw) { const y = c.gy(x, z); for (const u of [-0.55, 0.55]) { const [wx, wz] = T.at(x, z, yaw, u, 0); T.add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.04, 0.34, '#2a2a2a', 0, 0, Math.PI / 2); } T.add(P.box, x, y + 0.55, z, yaw, 0.05, 0.05, 1.0, c.R.pick(['#c8382c', '#2f4a6f', '#3a3836', '#e8e2d6', '#3d6b52'])); c.occAdd(x, z, 0.8); }
+// the props a Zürich street is made of; T is flTools(c)
+function zhTools(c, T) {
+  const { R, gy } = c, add = T.add, at = T.at, Z = {};
+  // someone sitting on a chair facing yaw: legs forward, a body, a head
+  Z.sitter = (x, y, z, yaw) => { const cl = R.pick(ZHC.cloth), [lx, lz] = at(x, z, yaw, 0.22, 0); add(P.box, lx, y + 0.42, lz, yaw, 0.34, 0.14, 0.42, R.pick(['#2f3a4a', '#3a3836', '#5a4a3a', '#6f6a62'])); add(P.box, x, y + 0.45, z, yaw, 0.4, 0.55, 0.24, cl, 0.06); add(P.ico, x, y + 1.15, z, R.f() * 3, 0.13, 0.15, 0.13, R.pick(ZHC.skin)); };
+  // a café terrace in front of a shop front f (its wall, outward normal), depth metres deep: tables with chairs, umbrellas,
+  // people at most of them, planters at its ends, a menu board
+  Z.terrace = (f, depth) => {
+    const dx = f.b[0] - f.a[0], dz = f.b[1] - f.a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, yawOut = Math.atan2(f.nx, f.nz), rows = depth > 4.6 ? 2 : 1, umb = R.pick(ZHC.umbrella);
+    for (let u = 1.6; u < L - 1.2; u += 2.6) for (let r = 0; r < rows; r++) {
+      const off = 1.5 + r * 2.4, x = f.a[0] + ux * u + f.nx * off, z = f.a[1] + uz * u + f.nz * off, y = gy(x, z);
+      add(P.cyl8, x, y, z, 0, 0.05, 0.72, 0.05, '#3a3836'); add(P.cyl8, x, y + 0.72, z, 0, 0.42, 0.04, 0.42, R.pick(['#e8e2d4', '#3a3836', '#9a7a58']));
+      for (const s of [-1, 1]) { const cx2 = x + ux * s * 0.7, cz2 = z + uz * s * 0.7, cy = gy(cx2, cz2), yaw = Math.atan2(-ux * s, -uz * s);
+        add(P.box, cx2, cy + 0.42, cz2, yaw, 0.4, 0.05, 0.4, '#5a4a3a'); const [bx, bz] = at(cx2, cz2, yaw, -0.2, 0); add(P.box, bx, cy + 0.42, bz, yaw, 0.4, 0.45, 0.04, '#5a4a3a');
+        if (R.chance(0.7)) Z.sitter(cx2, cy, cz2, yaw); }
+      if ((Math.round(u / 2.6) + r) % 2 === 0) { add(P.cyl5, x, y, z, 0, 0.04, 2.5, 0.04, '#d8d8d4'); add(P.cone6, x, y + 2.05, z, R.f(), 1.45, 0.55, 1.45, umb); }
+      c.occAdd(x, z, 1.3);
+    }
+    for (const u of [0.4, L - 0.4]) { const x = f.a[0] + ux * u + f.nx * 2, z = f.a[1] + uz * u + f.nz * 2, y = gy(x, z); add(P.box, x, y, z, Math.atan2(ux, uz), 0.5, 0.5, Math.min(depth, 3.5), '#8a7a6a'); add(P.box, x, y + 0.5, z, Math.atan2(ux, uz), 0.45, 0.5, Math.min(depth, 3.5) - 0.1, '#5f8a4a', 0.08); }
+    { const x = f.a[0] + ux * (L - 1) + f.nx * (depth + 0.2), z = f.a[1] + uz * (L - 1) + f.nz * (depth + 0.2), y = gy(x, z); add(P.box, x, y, z, yawOut, 0.6, 1.0, 0.08, '#2a2826', 0, -0.15); }
+  };
+  // an awning over a shop front: a sloped sheet in stripes, out from the wall
+  Z.awning = (f, colr) => {
+    const dx = f.b[0] - f.a[0], dz = f.b[1] - f.a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, ac = colr || R.pick(['#2f4a6f', '#8a3b3b', '#3d6b52', '#e8e2d6', '#c98f3c', '#6a2a2a']), n = Math.max(1, Math.round(L / 1.2));
+    for (let k = 0; k < n; k++) { const u = (k + 0.5) * L / n, x = f.a[0] + ux * u + f.nx * 0.85, z = f.a[1] + uz * u + f.nz * 0.85; add(P.box, x, f.base + 2.75, z, Math.atan2(f.nx, f.nz), 1.6, 0.05, L / n * 1.01, k % 2 ? ac : '#f2ede2', 0, 0.38); }
+  };
+  Z.streetTree = (x, z) => { const y = gy(x, z); add(P.box, x, y + 0.02, z, 0, 1.4, 0.04, 1.4, '#4a4c4f'); c.addTree(x, z, R.range(0.9, 1.2), 'tree'); };
+  Z.bench = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.42, z, yaw, 0.45, 0.06, 1.8, '#7a5a42'); const [bx, bz] = at(x, z, yaw, -0.22, 0); add(P.box, bx, y + 0.45, bz, yaw, 0.05, 0.45, 1.8, '#7a5a42'); for (const v of [-0.75, 0.75]) { const [lx, lz] = at(x, z, yaw, 0, v); add(P.box, lx, y, lz, yaw, 0.4, 0.42, 0.06, '#3a3c3f'); } if (R.chance(0.35)) Z.sitter(x, y, z, yaw); c.occAdd(x, z, 1.2); };
+  Z.bin = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.25, 0.9, 0.25, '#4a5a4e'); add(P.cyl8, x, y + 0.9, z, 0, 0.27, 0.06, 0.27, '#3a3c3f'); c.occAdd(x, z, 0.5); };
+  Z.rack = (x, z, yaw) => { for (let k = -2; k <= 2; k++) { const [bx, bz] = at(x, z, yaw + Math.PI / 2, 0, k * 0.7); if (R.chance(0.7)) zhBike(T, c, bx, bz, yaw); } c.occAdd(x, z, 1.8); };
+  Z.column = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.6, 3.0, 0.6, '#e8e2d4'); for (let k = 0; k < 3; k++) add(P.cyl8, x, y + 0.5 + k * 0.85, z, R.f() * 3, 0.62, 0.7, 0.62, R.pick(['#c8382c', '#2f6fb0', '#e3b23c', '#3d8a62', '#f2f2ee', '#8a4a6a'])); add(P.cone7c, x, y + 3.0, z, 0, 0.75, 0.45, 0.75, '#3f5a54'); c.addCircle(x, z, 0.6, 'pole'); c.occAdd(x, z, 1.1); };
+  // a Zürich drinking fountain: a stone trough, a column with its spout, water in the trough
+  Z.fountain = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y - 0.1, z, yaw, 1.0, 0.75, 2.2, '#b8b2a6'); add(P.box, x, y + 0.6, z, yaw, 0.8, 0.04, 2.0, '#6f9aae'); const [cx2, cz2] = at(x, z, yaw, -0.6, 0); add(P.cyl8, cx2, y, cz2, 0, 0.18, 1.8, 0.18, '#a9a39a'); add(P.ico, cx2, y + 1.9, cz2, 0, 0.22, 0.22, 0.22, '#a9a39a'); T.solid(x, z, yaw, 1.0, 2.2, 'rock'); c.occAdd(x, z, 1.5); };
+  Z.tub = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.5, 0.55, 0.5, '#9a958a'); add(P.ico, x, y + 0.75, z, R.f() * 3, 0.55, 0.45, 0.55, '#5f8a4a', 0.08); for (let k = 0; k < 4; k++) add(P.ico, x + R.range(-0.35, 0.35), y + 0.9, z + R.range(-0.35, 0.35), 0, 0.14, 0.12, 0.14, R.pick(ZHC.flowers)); c.occAdd(x, z, 0.8); };
+  Z.bollards = (x, z, yaw) => { for (let k = -1; k <= 1; k++) { const [bx, bz] = at(x, z, yaw + Math.PI / 2, 0, k * 1.3); add(P.cyl8, bx, gy(bx, bz), bz, 0, 0.1, 0.8, 0.1, '#3a3c3f'); } c.occAdd(x, z, 1.6); };
+  Z.shrub = (x, z) => { const y = gy(x, z); for (let k = 0; k < 3; k++) add(P.ico, x + R.range(-0.6, 0.6), y + 0.35, z + R.range(-0.6, 0.6), R.f() * 3, R.range(0.6, 1.1), R.range(0.5, 0.8), R.range(0.6, 1.1), R.pick(['#5f8a4a', '#6f9a56', '#557f42', '#7a9a5a']), 0.08); c.occAdd(x, z, 1.4); };
+  Z.flowers = (x, z) => { const y = gy(x, z); add(P.box, x, y - 0.1, z, R.f() * 3, R.range(1.4, 2.4), 0.25, R.range(0.8, 1.4), '#6a5a48'); for (let k = 0; k < 7; k++) add(P.ico, x + R.range(-0.8, 0.8), y + 0.25, z + R.range(-0.5, 0.5), 0, 0.2, 0.18, 0.2, R.pick(ZHC.flowers)); c.occAdd(x, z, 1.3); };
+  return Z;
+}
 
 /* ---------- the Quaibrücke: deck, railings, lamps and flags, piers in the Limmat; the missing span ---------- */
 SETPIECES.zhBridge = (c) => {
