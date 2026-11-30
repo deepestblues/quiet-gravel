@@ -121,9 +121,10 @@ function addCarLights(cm) {
   cm.tailGlow = [spr(0xff4a30, -0.66, S.bodyY + 0.15, -hz - 0.1, 1.0), spr(0xff4a30, 0.66, S.bodyY + 0.15, -hz - 0.1, 1.0)];
 }
 // where placeCarAt puts the car for a given road sample (the crane needs it before the car is moved)
-function roadSpot(idx) { const st = G.st, i = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3); return { i, x: st.X[i], y: st.heightAt(st.X[i], st.Z[i], i), z: st.Z[i], yaw: st.H[i] }; }
+function roadSpot(idx) { const st = G.st, i = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3); iceRefreeze(i * DS); return { i, x: st.X[i], y: st.heightAt(st.X[i], st.Z[i], i), z: st.Z[i], yaw: st.H[i] }; }
 function placeCarAt(idx, back = 0) {
   const st = G.st; idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
+  iceRefreeze(idx * DS); // thin ice: whole again ahead of the break (c6_ice)
   const c = G.car;
   c.reset(st.X[idx], st.Y[idx] + 0.1, st.Z[idx], st.H[idx]);
   c.hint = idx; c.lastGy = st.heightAt(c.x, c.z, idx); c.y = c.lastGy;
@@ -131,7 +132,7 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
-  CRANE.clear(); flightReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
