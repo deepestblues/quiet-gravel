@@ -8,16 +8,28 @@
    where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Runtime: zhStep (tram bells).
    ============================================================ */
 // where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1]
-const ZH = { hg: { x: 162.5, z: -1064.5, ry: 0.2985 }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
+const ZH = { hg: { x: 162.5, z: -1064.5, ry: 0.2985 }, polybahn: { a: [-75, -1150, 0.5], b: [52, -1070, 42] }, apex: 216, dome: 242, conn: 474, join: 624, kanti: 906, heim: 1104, bell: 1592, br0: 1682, br1: 1796, lip: 1722, gap: 22, tram: [645, 1585],
   water: { y: -2.6, bed: 4, poly: [[-191, -347], [-180, -308], [-151, -203], [-115, -87], [-112, -65], [-118, -44], [-121, -11], [-101, -1], [-88, 27], [-56, 118], [-43, 158], [-26, 194], [-60, 280],
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] } };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
 const ZHL = { opera: { x: -24, z: -27, w: 42, d: 28, yaw: 0.28 }, kol: { x: 250, z: -846 }, clear: [[-52, -52, 6, 6], [218, -860, 290, -836]] };
 const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: '#7a5a48', copper: '#6f9a86', win: '#3d4650', shop: '#56636e', pave: '#c9c2b4', pave2: '#bfb8a9', kerb: '#9a958a', asph: '#66676a', rail: '#8f9295', green: '#8fae6e', green2: '#83a463', blue: '#1f5aa6', white: '#f2f2ee', red: '#d8282a' };
 
+// a ground surface's material: 'paving' (stone slabs with joints, a little light and shade) or 'grass'
+const _zhMat = {};
+function zhGroundMat(kind) {
+  if (_zhMat[kind]) return _zhMat[kind];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(kind === 'grass' ? 7 : 3);
+  if (kind === 'grass') { x.fillStyle = '#8eab6c'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) { x.fillStyle = R() < 0.5 ? 'rgba(60,90,40,0.18)' : 'rgba(200,220,150,0.14)'; x.fillRect(R() * 256, R() * 256, 2 + R() * 5, 2 + R() * 5); } }
+  else { x.fillStyle = '#cbc3b2'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { const o = r % 2 ? 32 : 0; x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,110,95'},${0.04 + R() * 0.07})`; x.fillRect(k * 64 + o, r * 64, 64, 64); }
+    x.fillStyle = '#a99f8c'; for (let r = 0; r <= 4; r++) x.fillRect(0, r * 64 - 1, 256, 2); for (let r = 0; r < 4; r++) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 + (r % 2 ? 32 : 0) - 1, r * 64, 2, 64); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (_zhMat[kind] = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); // drawn over the ground it lies on
+}
 // raw triangles into a scenery batch: tri(batch, a, b, c, colour), each point [x, y, z]
 function zhTri(B, a, b, c, cl) { B.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let k = 0; k < 3; k++) B.c.push(cl.r, cl.g, cl.b); }
 function zhQuad(B, a, b, c, d, cl) { zhTri(B, a, b, c, cl); zhTri(B, a, c, d, cl); }
+// a triangle that faces up whichever way its corners come (roofs from a triangulated footprint)
+function zhUp(B, a, b, d, cl) { if ((b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) < 0) zhTri(B, a, d, b, cl); else zhTri(B, a, b, d, cl); }
 const zhArea = (p) => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return a / 2; };
 const zhIn = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
 // the tightest box round a footprint (its yaw, size and centre), tried along each edge
@@ -37,7 +49,27 @@ LANDMARKS.zurich = (c) => {
   const blocked = (x, z) => ZHL.clear.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   const gyMin = (p) => Math.min(...p.map(q => gy(q[0], q[1])));
   // a flat tile on the ground, each corner on the ground under it (no flicker on a slope)
-  const tile = (x, z, sz, hex, lift = 0.06) => { const h = sz / 2, a = [x - h, gy(x - h, z - h) + lift, z - h], b = [x - h, gy(x - h, z + h) + lift, z + h], d = [x + h, gy(x + h, z + h) + lift, z + h], e = [x + h, gy(x + h, z - h) + lift, z - h]; zhQuad(getB(x, z), a, b, d, e, cl(hex)); };
+  // one paved (or grass) surface over the cells where inside(x, z) holds: a grid following the ground at every vertex,
+  // one texture (stone slabs and their joints, or grass), so a square reads as a square and never flickers on a slope
+  const pave = (inside, x0, z0, x1, z1, kind, lift = 0.1, cell = 2) => {
+    const pos = [], uv = [], v = (x, z) => { pos.push(x, gy(x, z) + lift, z); uv.push(x / 7, z / 7); };
+    // a cell's corners decide which of its triangles go in, so an edge runs diagonally across a cell instead of in steps
+    const ok = (x, z) => inside(x, z) && rd(x, z) >= half + 2.8, occ = []; // claimed after the loop: inside() may ask occFree
+    for (let x = x0; x < x1; x += cell) for (let z = z0; z < z1; z += cell) {
+      const x2 = x + cell, z2 = z + cell, a = ok(x, z), b = ok(x, z2), cc = ok(x2, z2), d = ok(x2, z);
+      if (!(a || b || cc || d)) continue;
+      const A = (a && b && cc) + (a && cc && d), Bn = (a && b && d) + (b && cc && d);
+      if (A >= Bn) { if (a && b && cc) { v(x, z); v(x, z2); v(x2, z2); } if (a && cc && d) { v(x, z); v(x2, z2); v(x2, z); } }
+      else { if (a && b && d) { v(x, z); v(x, z2); v(x2, z); } if (b && cc && d) { v(x, z2); v(x2, z2); v(x2, z); } }
+      if (A || Bn) occ.push(x + cell / 2, z + cell / 2);
+    }
+    for (let i = 0; i < occ.length; i += 2) c.occAdd(occ[i], occ[i + 1], cell * 0.6);
+    if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, zhGroundMat(kind)); m.receiveShadow = true; W.group.add(m);
+  };
+  // the Polybahn: a straight, steep line from its station at Central up to the Polyterrasse, over the road on a truss
+  const PB = ZH.polybahn, pbAt = (t) => [lerp(PB.a[0], PB.b[0], t), lerp(PB.a[1], PB.b[1], t), lerp(PB.a[2], PB.b[2], t)];
+  const pbDist = (x, z) => { const dx = PB.b[0] - PB.a[0], dz = PB.b[1] - PB.a[1], L2 = dx * dx + dz * dz, t = clamp(((x - PB.a[0]) * dx + (z - PB.a[1]) * dz) / L2, 0, 1); return Math.hypot(x - PB.a[0] - t * dx, z - PB.a[1] - t * dz); };
   // the ETH main building's place (its tight box from OpenStreetMap, 12 m nearer the road), as a footprint to keep clear
   const HGP = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const ry = ZH.hg.ry; return [ZH.hg.x + a * (ETH.W / 2 + 4) * Math.cos(ry) + b * ETH.L / 2 * Math.sin(ry), ZH.hg.z - a * (ETH.W / 2 + 4) * Math.sin(ry) + b * ETH.L / 2 * Math.cos(ry)]; });
 
@@ -80,10 +112,10 @@ LANDMARKS.zurich = (c) => {
       getB(ob.x, ob.z).add(P.roof, mkMat(ob.x, y1, ob.z, ob.yaw + (along ? Math.PI / 2 : 0), w + 0.6, pitch, l + 0.6), rc, 0.04, R.f);
       // the roof's rim: a flat course under the eaves
       const tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []);
-      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; if (ccw) zhTri(B, a, d, b, rc); else zhTri(B, a, b, d, rc); }
+      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; zhUp(B, a, b, d, rc); }
     } else {
       const tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []), rf = pitched ? rc : cl(o.flat || R.pick(['#8f8b84', '#9c978e', '#85827c']));
-      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; if (ccw) zhTri(B, a, d, b, rf); else zhTri(B, a, b, d, rf); }
+      for (const [i, j, k] of tri) { const a = [p[i][0], y1, p[i][1]], b = [p[j][0], y1, p[j][1]], d = [p[k][0], y1, p[k][1]]; zhUp(B, a, b, d, rf); }
       if (!pitched && Math.abs(zhArea(p)) > 120) for (let q = 0; q < 2; q++) { const [x, z] = [ob.x + R.range(-0.25, 0.25) * ob.len * Math.sin(ob.yaw), ob.z + R.range(-0.25, 0.25) * ob.len * Math.cos(ob.yaw)]; if (zhIn(x, z, p)) T.add(P.box, x, y1, z, ob.yaw, R.range(1.5, 3), R.range(0.8, 1.6), R.range(1.5, 3), '#a9a59c'); } // plant on the roof
     }
     // keep the fill out of it
@@ -96,7 +128,7 @@ LANDMARKS.zurich = (c) => {
   /* ---- the city from OpenStreetMap ---- */
   for (const [lv, h, shape, kind, name, p] of D.B) {
     const cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-    if (blocked(cx, cz) || p.some(q => rd(q[0], q[1]) < half + 2.4 || zhIn(q[0], q[1], HGP))) continue; // a hand-built landmark's place, or it would stand on the road
+    if (blocked(cx, cz) || p.some(q => rd(q[0], q[1]) < half + 2.4 || zhIn(q[0], q[1], HGP) || pbDist(q[0], q[1]) < 5)) continue; // a hand-built landmark's place, or it would stand on the road
     if (kind === 'roof') { // a canopy (Bellevue's tram shelter): a thin roof on posts
       const y = gyMin(p) + 3.6, ob = zhOBB(p), tri = THREE.ShapeUtils.triangulateShape(p.map(q => new THREE.Vector2(q[0], q[1])), []), B = getB(cx, cz), rc = cl('#e8e6e0');
       for (const [i, j, k] of tri) { zhTri(B, [p[i][0], y, p[i][1]], [p[j][0], y, p[j][1]], [p[k][0], y, p[k][1]], rc); zhTri(B, [p[i][0], y + 0.25, p[i][1]], [p[k][0], y + 0.25, p[k][1]], [p[j][0], y + 0.25, p[j][1]], rc); }
@@ -138,12 +170,10 @@ LANDMARKS.zurich = (c) => {
   for (const [w, line] of D.L) strip(line, w, ZHC.asph, 0.04, 1.2);
   for (const line of D.T) for (const o of [-0.72, 0.72]) { const L2 = line.map((q, i) => { const n = line[Math.min(i + 1, line.length - 1)], m = line[Math.max(i - 1, 0)], dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz) || 1; return [q[0] - dz / l * o, q[1] + dx / l * o]; }); strip(L2, 0.12, ZHC.rail, 0.07, 1); }
   for (const pk of D.K) {
-    const xs = pk.map(q => q[0]), zs = pk.map(q => q[1]);
-    for (let x = Math.min(...xs); x < Math.max(...xs); x += 3) for (let z = Math.min(...zs); z < Math.max(...zs); z += 3) {
-      if (!zhIn(x + 1.5, z + 1.5, pk) || rd(x + 1.5, z + 1.5) < half + 3 || !c.occFree(x + 1.5, z + 1.5, 1.2) || zhIn(x + 1.5, z + 1.5, HGP)) continue;
-      tile(x + 1.5, z + 1.5, 3, (x + z) % 6 < 3 ? ZHC.green : ZHC.green2, 0.04);
-      if (R.chance(0.09)) c.addTree(x + 1.5, z + 1.5, R.range(0.9, 1.4), 'tree');
-    }
+    const xs = pk.map(q => q[0]), zs = pk.map(q => q[1]), ok = (x, z) => zhIn(x, z, pk) && c.occFree(x, z, 1.2) && !zhIn(x, z, HGP) && pbDist(x, z) > 3;
+    const trees = []; for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) { const tx = x + R.range(0, 7), tz = z + R.range(0, 7); if (ok(tx, tz) && rd(tx, tz) > half + 4 && R.chance(0.45)) trees.push([tx, tz]); }
+    pave(ok, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'grass', 0.1, 3);
+    for (const [tx, tz] of trees) c.addTree(tx, tz, R.range(0.9, 1.4), 'tree');
   }
 
   /* ---- along the route: pavements and kerbs, crossings, lamps, people ---- */
@@ -182,10 +212,7 @@ LANDMARKS.zurich = (c) => {
   /* ---- the Polyterrasse: a paved terrace in front of the dome, a balustrade, lamps, people, the Polybahn ---- */
   {
     const p = D.MM, xs = p.map(q => q[0]), zs = p.map(q => q[1]);
-    for (let x = Math.min(...xs); x < Math.max(...xs); x += 2.5) for (let z = Math.min(...zs); z < Math.max(...zs); z += 2.5) {
-      const mx = x + 1.25, mz = z + 1.25; if (!zhIn(mx, mz, p) || rd(mx, mz) < half + 2.8 || zhIn(mx, mz, HGP)) continue;
-      tile(mx, mz, 2.5, Math.round((x + z) / 2.5) % 2 ? '#d5cdbd' : '#cec6b5', 0.07); c.occAdd(mx, mz, 1.3);
-    }
+    pave((x, z) => zhIn(x, z, p) && !zhIn(x, z, HGP) && pbDist(x, z) > 3, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'paving', 0.12);
     for (let i = sI(ZH.apex + 8); i < sI(ZH.dome + 50); i++) { if (i % 9 === 0) continue; const [x, z] = st.posAt(i, 1, half + 3); T.add(P.box, x, gy(x, z), z, H[i], 0.4, 1.0, DS * 1.02, '#ece6d8'); if (i % 4 === 0) T.add(P.box, x, gy(x, z), z, H[i], 0.55, 1.25, 0.55, '#e2d8c4'); }
     for (let q = 0; q < 5; q++) { const k = sI(ZH.apex + 10 + q * 12), [x, z] = st.posAt(k, 1, half + 5); T.lamp(x, z, 5); }
     c.crowd(sI(ZH.dome), 1, half + 4, half + 14, 16, 16);
@@ -194,11 +221,33 @@ LANDMARKS.zurich = (c) => {
     for (const [s, kd] of [[ZH.dome - 6, 'ch'], [ZH.dome + 6, 'zh']]) { const [x, z] = st.posAt(sI(s), 1, half + 8); flag(x, z, kd); }
     ZH.flag = flag;
   }
-  // the Polybahn's track up beside the road from Central, and its red car (moving: SETPIECES.zhTrams)
-  for (let i = sI(18); i < sI(ZH.apex - 16); i++) {
-    const lay = (v0, v1, lift, hex) => { const [ax, az] = st.posAt(i, -1, half + 6.5 + v0), [bx, bz] = st.posAt(i + 1, -1, half + 6.5 + v0), [cx2, cz2] = st.posAt(i + 1, -1, half + 6.5 + v1), [dx2, dz2] = st.posAt(i, -1, half + 6.5 + v1), y0 = Y[i] + lift, y1 = Y[i + 1] + lift; zhQuad(getB(ax, az), [ax, y0, az], [dx2, y0, dz2], [cx2, y1, cz2], [bx, y1, bz], cl(hex)); };
-    lay(-1.6, 1.6, 0.25, '#9a958a'); lay(-0.66, -0.54, 0.4, ZHC.rail); lay(0.54, 0.66, 0.4, ZHC.rail); if (i % 2 === 0) lay(-1.1, 1.1, 0.3, '#6a5a4a');
-    const [x, z] = st.posAt(i, -1, half + 6.5); c.occAdd(x, z, 2.2); c.addBox(x, z, 1.7, DS / 2 + 0.05, H[i], 'wall');
+  /* ---- the Polybahn: its viaduct of steel trusses on piers from Central up to the Polyterrasse, over the road; the
+     stations at both ends (the red car runs on it: SETPIECES.zhTrams) ---- */
+  {
+    const L = Math.hypot(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), yaw = Math.atan2(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), n = Math.ceil(L / 2.5), steel = '#7d8486', slope = (PB.b[2] - PB.a[2]) / L;
+    const side = (t, v) => { const [x, z, y] = pbAt(t); return [x + Math.cos(yaw) * v, z - Math.sin(yaw) * v, y]; };
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n, [x0, z0, y0] = pbAt(t0), [x1, z1, y1] = pbAt(t1), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = (y0 + y1) / 2, g = gy(mx, mz), seg = L / n;
+      // the deck, its rails, the trusses either side (chords, posts, diagonals) where it stands clear of the ground
+      T.add(P.box, mx, my - 0.5, mz, yaw, 3.0, 0.4, seg * 1.02, '#5f6466', 0, -Math.atan(slope));
+      for (const v of [-0.6, 0.6]) { const [rx, rz] = side((t0 + t1) / 2, v); T.add(P.box, rx, my - 0.1, rz, yaw, 0.09, 0.1, seg * 1.02, ZHC.rail, 0, -Math.atan(slope)); }
+      if (my - g > 1.6) for (const v of [-1.55, 1.55]) {
+        const [sx, sz] = side((t0 + t1) / 2, v); T.add(P.box, sx, my + 1.2, sz, yaw, 0.12, 0.12, seg * 1.02, steel, 0, -Math.atan(slope)); T.add(P.box, sx, my - 0.45, sz, yaw, 0.14, 0.18, seg * 1.02, steel, 0, -Math.atan(slope));
+        const [px, pz] = side(t0, v); T.add(P.box, px, y0 - 0.4, pz, yaw, 0.1, 1.7, 0.1, steel); T.add(P.box, sx, my - 0.35, sz, yaw, 0.08, 1.9, 0.08, steel, 0, (k % 2 ? 1 : -1) * 0.95 - Math.atan(slope));
+      }
+      // piers to the ground, never on the road
+      if (k % 4 === 0 && my - g > 2 && rd(mx, mz) > half + 3) { T.add(P.box, mx, g - 0.3, mz, yaw, 2.2, my - 0.6 - g + 0.3, 1.0, '#8a8d8f'); c.addBox(mx, mz, 1.1, 0.5, yaw, 'wall'); }
+      if (my - g < 1.6) c.addBox(mx, mz, 1.6, seg / 2, yaw, 'wall');
+      c.occAdd(mx, mz, 2.6);
+    }
+    // the stations: a small hall at Central, a pavilion on the terrace, both with the red name board
+    for (const [t, top] of [[0, false], [1, true]]) {
+      const [x, z, y] = pbAt(t), u = top ? 4 : -4, [hx, hz] = [x + Math.sin(yaw) * u, z + Math.cos(yaw) * u], hy = top ? y - 0.6 : gy(hx, hz) - 0.3;
+      T.add(P.box, hx, hy, hz, yaw, 7, 4.2, 8, '#e8e2d4'); getB(hx, hz).add(P.roof, mkMat(hx, hy + 4.2, hz, yaw, 8, 1.6, 9), cl('#5f6466'), 0, R.f);
+      if (top) T.add(P.box, hx, gy(hx, hz) - 0.3, hz, yaw, 6, hy - gy(hx, hz) + 0.3, 7, '#c9c2b4');
+      T.sign(hx + Math.cos(yaw) * 3.6, hz - Math.sin(yaw) * 3.6, yaw + Math.PI / 2, 4, 0.8, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: hy, lift: 4.6, posts: false, weight: 600 });
+      c.addBox(hx, hz, 3.6, 4.2, yaw, 'house'); c.occAdd(hx, hz, 6);
+    }
   }
 
   /* ---- the university: its tower over the lane through it ---- */
@@ -219,7 +268,8 @@ LANDMARKS.zurich = (c) => {
     for (let u = -o.d / 2 - 6; u <= o.d / 2; u += 4) for (let v = -o.w / 2; v <= o.w / 2; v += 4) c.occAdd(...at(u, v), 2.9);
     { const [x, z] = at(fu - 7, o.w * 0.36); T.sign(x, z, o.yaw, 7, 1.0, 'OPERNHAUS', { bg: '#f7f2e8', fg: '#4a3a2a', lift: 1.6, weight: 500 }); }
     // the square between it and the road, people on it
-    for (let u = -o.d / 2 - 26; u < -o.d / 2 - 2; u += 3) for (let v = -o.w / 2 - 8; v < o.w / 2 + 8; v += 3) { const [x, z] = at(u, v); if (rd(x, z) < half + 2.8) continue; tile(x, z, 3.1, (Math.round(u / 3) + Math.round(v / 3)) % 2 ? '#d6cdbb' : '#ccc3b0'); c.occAdd(x, z, 1.6); }
+    { const sy = Math.sin(o.yaw), cy = Math.cos(o.yaw), inSq = (x, z) => { const u = (x - o.x) * sy + (z - o.z) * cy, v = (x - o.x) * cy - (z - o.z) * sy; return u > -o.d / 2 - 30 && u < -o.d / 2 - 0.5 && Math.abs(v) < o.w / 2 + 10; };
+      pave(inSq, o.x - 70, o.z - 70, o.x + 70, o.z + 70, 'paving', 0.12); }
     c.crowd(sI(ZH.bell - 30), -1, half + 3, half + 12, 14, 18);
     // the camera turns to it coming down into Bellevue
     (st.camLooks = st.camLooks || []).push({ s0: ZH.bell - 70, s1: ZH.bell + 50, x: o.x, y: g + 10, z: o.z, k: 0.4, dist: 18, pitch: -0.14 });
@@ -241,6 +291,15 @@ LANDMARKS.zurich = (c) => {
     { const [bx, bz] = T.at(x, z, yaw, -0.85, 0); T.add(P.box, bx, y + 0.3, bz, yaw, 6.4, 1.9, 0.06, '#9fc4d0'); }
     if (side > 0) { const [sx, sz] = T.at(x, z, yaw, 0.5, 4.2); T.sign(sx, sz, yaw, 1.6, 0.5, name, { bg: ZHC.blue, fg: '#ffffff', lift: 2.6 }); }
     c.occAdd(x, z, 3.6);
+  }
+
+  /* ---- buildings all the way round: wherever OpenStreetMap, the squares and the parks left an empty block within sight
+     of the road, houses lined up along the street, their fronts to it ---- */
+  for (let i = sI(10); i < N - 4; i += 4) for (const side of [1, -1]) for (let d = half + 9; d < 72; d += 15) {
+    const w = R.range(10, 16), dp = R.range(10, 14), [x, z] = st.posAt(i + R.range(-1, 1), side, d + dp / 2), yaw = T.face(i, side) + R.range(-0.05, 0.05);
+    const corners = [[-dp / 2, -w / 2], [-dp / 2, w / 2], [dp / 2, w / 2], [dp / 2, -w / 2]].map(([u, v]) => T.at(x, z, yaw, u, v));
+    if (corners.concat([[x, z]]).some(([px, pz]) => !c.occFree(px, pz, 1.4) || rd(px, pz) < half + 3 || T.wet(px, pz) || zhIn(px, pz, HGP) || pbDist(px, pz) < 4)) continue;
+    building(corners, R.range(12, 19), R.pick(c.B.house), R.pick(['#9a5a44', '#a8644a', '#8a4e3c', '#9e5e48']), true, { shops: d < half + 12 && R.chance(0.5) });
   }
 
   /* ---- and the gaps: street trees, hedges, benches, parked cars in the side streets ---- */
@@ -304,13 +363,20 @@ SETPIECES.zhTrams = (c) => {
       } });
     }
   }
-  // the Polybahn: its red car climbs and drops beside the road from Central, all day
+  // the Polybahn's red car: up and down its line all day, 30 s each way, a stop at each end. Its floors step up so the
+  // car stays level on the slope; its name along the roof
   {
-    const b = new Batch(), add = (x, y, z, w, h, l, hex) => b.add(P.box, mkMat(x, y, z, 0, w, h, l), col(hex));
-    add(0, 0, 0, 2.4, 0.6, 8, '#3a3c3f'); for (let k = 0; k < 3; k++) { add(0, 0.6 + k * 0.5, -2.6 + k * 2.6, 2.5, 2.4, 2.7, '#c8282a'); add(0, 1.4 + k * 0.5, -2.6 + k * 2.6, 2.52, 0.8, 2.3, '#2c3a44'); add(0, 3.0 + k * 0.5, -2.6 + k * 2.6, 2.4, 0.12, 2.7, '#e8e4d8'); }
+    const PB = ZH.polybahn, L = Math.hypot(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), slope = (PB.b[2] - PB.a[2]) / L, yaw = Math.atan2(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]);
+    const b = new Batch(), add = (x, y, z, w, h, l, hex, rx = 0) => b.add(P.box, mkMat(x, y, z, 0, w, h, l, rx), col(hex));
+    add(0, -0.2, 0, 2.2, 0.5, 9, '#3a3c3f', -Math.atan(slope));
+    for (let k = 0; k < 3; k++) { const zc = -3 + k * 3, yc = zc * slope; add(0, yc, zc, 2.5, 2.6, 3.05, '#d8282a'); add(0, yc + 1.0, zc, 2.54, 1.0, 2.6, '#2c3a44'); add(0, yc + 2.6, zc, 2.6, 0.2, 3.1, '#f2f2ee'); }
     const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; W.group.add(mesh);
-    const s0 = 22, s1 = ZH.apex - 26;
-    W.movers.push({ mesh, pose(t) { const u = 0.5 - 0.5 * Math.cos(t / 28 * Math.PI), s = lerp(s0, s1, u), i = s / DS, [x, z] = st.posAt(i, -1, c.half + 6.5), ii = clamp(Math.round(i), 0, st.N - 1); return { x, y: st.Y[ii] + 0.45 + (gy(x, z) - st.Y[ii]), z, ry: st.H[ii] }; } });
+    { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#f2f2ee'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#1f1f1f'; x.font = '600 44px Jost, Futura, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLYBAHN', 256, 34);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.8), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) })); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI / 2; m.position.set(0, 3 * slope * 0 + 2.75, 0); mesh.add(m); }
+    W.movers.push({ mesh, pose(t) {
+      const cyc = t % 76, u = cyc < 30 ? cyc / 30 : cyc < 38 ? 1 : cyc < 68 ? 1 - (cyc - 38) / 30 : 0, e = u * u * (3 - 2 * u), q = 0.04 + 0.92 * e;
+      return { x: lerp(PB.a[0], PB.b[0], q), y: lerp(PB.a[2], PB.b[2], q) + 0.4, z: lerp(PB.a[1], PB.b[1], q), ry: yaw };
+    } });
   }
 };
 // tram bells: an oncoming tram rings as it closes on the car
