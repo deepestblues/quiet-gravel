@@ -16,7 +16,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 
 - **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` without asking again (Hanno's standing instruction); the deploy workflow ships it, so check that its run passed. Collaborators' pull requests still wait for Hanno.
 - **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`. `main` is protected: a pull request needs Hanno's approval and passing tests before it can merge.
-- Before opening a pull request: `sh build.sh`, `node tools/cuneo_identity.js`, `node tools/physics_test.js`, and play what you changed in the browser preview. Fill in the pull request template.
+- Before opening a pull request: `sh build.sh` and play what you changed in the browser preview (CI runs `cuneo_identity` and `physics_test` on the pull request; run them yourself only when you changed physics, see Testing). Fill in the pull request template.
 - **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
 - Keep pull requests to one feature each so they are easy to review and to revert.
 - Reviewing (Hanno's Claude): `gh pr checkout <n>`, build, run the tests, read the diff against the rules below, play it, then report. Approve or merge only when Hanno says so.
@@ -74,7 +74,22 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 
 ## Testing
 
-Prove changes before publishing.
+Prove changes before publishing, with the checks that cover what changed and nothing else (each browser run costs minutes and usage).
+
+**What to run for what you changed:**
+- **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of the script, `cuneo_identity`, `physics_test` and `car_lab cuneo` on every pull request: don't repeat them locally unless you changed physics.
+- **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed.
+- **A stage's layout or its jumps:**
+  - `autoDrive` the Cuneo on that stage only. Its time sets the medals.
+  - Run `jump_trial` on a jump you changed, over 90 to 160 km/h; that covers every car's speed range, so there's no need to drive each car.
+  - Bump `RECORD_VERSIONS`.
+- **Shared generation or world code** (`b_stage`, `c_world`, a landmark or set piece several maps use): hash the other stages' built worlds once, before and after, to show they didn't change. Skip this for code only one map uses.
+- **Drawn-map plumbing:** `layers_test`, `alpine_test` or `tram_test` only when you touched what that test covers.
+- **Look, lighting, UI or audio:** screenshots (or levels you measure) of what changed. No driving tests.
+- **Performance:** `bench.js` only when draw calls or the amount of scenery change.
+- **A full play-through of every stage** (all of them start to finish through the game loop): only for a bug-fix pass.
+
+**The tools:**
 
 - `node tools/physics_test.js`: rally handling. Countersteer out of a 35° drift should take about 0.68 s on the drift preset.
 - `node tools/cuneo_identity.js`: the Cuneo must drive exactly as in version 29 (the user's reference car; never change its handling).
