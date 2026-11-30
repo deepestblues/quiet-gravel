@@ -94,7 +94,7 @@ function setCar(key, quiet) {
 function applyEnv(tod = G.opts.tod) {
   G.todCur = tod;
   const B = G.st.biome, wet = G.opts.weather !== 'clear';
-  applyLighting(B, tod, G.opts.weather);
+  applyLighting(B, tod, G.opts.weather, G.st.def && G.st.def.light); // the shared light, as this map's profile has it (e_render)
   setWeatherFx(G.opts.weather, tod);
   MAT.road.color.setScalar(G.opts.weather === 'rain' ? 0.9 : 1);
   MAT.road.emissive.copy(col(B.surf.gravel)).multiplyScalar(0.035 * GFX.nightF);
