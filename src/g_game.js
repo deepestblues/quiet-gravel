@@ -132,7 +132,7 @@ function placeCarAt(idx, back = 0) {
   breakSkid();
 }
 function resetRun() {
-  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -736,7 +736,7 @@ function physicsStep() {
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? G.input : {};
-    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish' }, EV); // a helicopter start: hanging still until GO
+    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st) }, EV); // a helicopter start: hanging still until GO
     if (live) {
       G.runTime += DT;
       const p = c.prog;

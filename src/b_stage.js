@@ -352,10 +352,18 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     sea: null,
   };
   // a drawn map's road can widen (gen.at.wide: [{ s0, s1, half }]: that half-width at s0, easing to the normal one by
-  // s1, either way along the road)
+  // s1, either way along the road; or with rin / rout, that half-width all the way from s0 to s1, easing in over rin
+  // metres before and out over rout after: a ski run)
   if (P.at && P.at.wide) {
     const hw = new Float32Array(N).fill(st.half);
-    for (const w of P.at.wide) for (let k = 0; k < N; k++) { const s = k * DS; if (s >= Math.min(w.s0, w.s1) && s <= Math.max(w.s0, w.s1)) hw[k] = Math.max(hw[k], lerp(w.half, st.half, smoothstep(w.s0, w.s1, s))); }
+    for (const w of P.at.wide) {
+      const run = w.rin != null || w.rout != null, a = run ? w.s0 - (w.rin || 0) : Math.min(w.s0, w.s1), b = run ? w.s1 + (w.rout || 0) : Math.max(w.s0, w.s1);
+      for (let k = 0; k < N; k++) {
+        const s = k * DS; if (s < a || s > b) continue;
+        const f = run ? Math.min(smoothstep(a, w.s0, s), smoothstep(b, w.s1, s)) : 1 - smoothstep(w.s0, w.s1, s);
+        hw[k] = Math.max(hw[k], lerp(st.half, w.half, f));
+      }
+    }
     st.halfW = hw;
     st.edge = (i) => hw[i]; // the drivable half-width
   }
