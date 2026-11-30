@@ -210,6 +210,8 @@ const STAGES = [
         // that breaks up behind you over a hole cut in the lake
         cracks: { s0: 3800, s1: 4360, gap: 55 }, thinIce: { s0: 3900, s1: 4200 },
         water: { y: -0.5, bed: 3, strips: [{ s0: 3906, s1: 4194, w: ICE.wb + 1.5 }], color: '#24414f', spec: '#4d6d7c', msg: 'Through the ice' },
+        roadStyle: 'alpine', // the road's own look: a groomed piste, snowy margins (c4_alpine)
+        verge: '#dfe5e8', rockFaces: { from: 0.8, full: 0.62, cols: ['#6f7376', '#8a8a87', '#7b7f82', '#9a978f'] }, // ploughed snow by the road, bare rock on the steep faces (c_world)
         surf: [[0, 'snow'], [1008, 'tarmac'], [1648, 'snow'], [2460, 'tarmac'], [2878, 'snow'], [3298, 'tarmac'], [3778, 'ice'], [4374, 'tarmac'], [4672, 'ice'], [4926, 'snow']], // the inrun is an icy track, like a real ski jump's
         wide: [{ s0: 0, s1: 170, half: 28 }, { s0: 230, s1: 1048, half: 9, rin: 30, rout: 50 }, { s0: 1724, s1: 2460, half: 8, rin: 30, rout: 40 }, { s0: 2878, s1: 3238, half: 8, rin: 30, rout: 30 }, { s0: 4668, s1: 4580, half: 18 }, { s0: 4672, s1: 4742, half: 18 }],
         heliStart: { s: 14 },
