@@ -2,6 +2,7 @@
    /ws/<room>        WebSocket into a race room (Durable Object `Room`)
    /api/health       { ok: true }: the game uses it to know it's hosted
    /api/lb           GET ?stage=<id@ver>[&car=<key>] -> best times;  POST { stage, car, name, time } -> saves one
+   /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, ox, oz, sc, d } -> keeps it if fastest
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -20,6 +21,7 @@ export default {
     }
     if (path === '/api/health') return json({ ok: true });
     if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(url, env);
+    if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
     return env.ASSETS.fetch(req);
   },
@@ -47,6 +49,32 @@ async function submit(req, env) {
   if (recent && recent.n >= 12) return json({ error: 'slow down' }, 429);
   await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip) VALUES (?, ?, ?, ?, ?, ?)').bind(stage, car, name, Math.round(time * 100) / 100, now, ip).run();
   return json({ ok: true });
+}
+
+// the leader's ghost on a stage
+async function ghostGet(url, env) {
+  const stage = url.searchParams.get('stage') || '';
+  if (!STAGE_RE.test(stage)) return json({ error: 'bad query' }, 400);
+  const g = await env.DB.prepare('SELECT car, name, time, ox, oz, sc, data FROM ghosts WHERE stage = ?').bind(stage).first();
+  return json(g ? { stage, car: g.car, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data } : { stage, none: true });
+}
+// a run's ghost: kept only if it is the fastest on that stage, and only for a time already on the board (so a ghost
+// can't arrive without its time). Like the times, it keeps out nonsense, not a determined cheat
+const GHOST_MAX = 400000, B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+async function ghostPut(req, env) {
+  const len = Number(req.headers.get('content-length') || 0); if (len > GHOST_MAX + 2000) return json({ error: 'too big' }, 413);
+  let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
+  const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18);
+  if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600) || !isFinite(ox) || !isFinite(oz) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
+  // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
+  if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
+  const run = await env.DB.prepare('SELECT 1 AS ok FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ?').bind(stage, car, name, time).first();
+  if (!run) return json({ error: 'no such time' }, 400);
+  const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now();
+  const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time')
+    .bind(stage, car, name, time, ox, oz, sc, d, now, ip).run();
+  return json({ ok: true, kept: !!(r.meta && r.meta.changes) });
 }
 
 /* A race room: every connected player has a small presence object (nickname, car, race, pose...). The room relays
