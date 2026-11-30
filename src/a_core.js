@@ -216,8 +216,8 @@ const BIOMES = {
   // random stages (noRandom): its scenery comes from a drawn map's own buildings
   zurich: {
     key: 'zurich', name: 'Zürich', desc: 'Sandstone, tiled roofs and trams', noRandom: true,
-    ground: ['#b8b3a8', '#b3aea3', '#bdb8ad', '#afaa9f', '#b9b4a9'], // paving greys: the parks bring the green
-    slope: '#a39c8e', shoulder: '#bdb8ae',
+    ground: ['#93ad6a', '#8aa662', '#9db574', '#86a05e', '#97b06e'], // lawns: the streets, pavements and squares are paved over them
+    slope: '#7f9458', shoulder: '#bdb8ae',
     surf: { tarmac: '#5d5e61', gravel: '#b8b2a6', snow: '#e8eaea', mud: '#8a7b6a', ice: '#cfe1ea', sand: '#d9ad72' },
     tree: ['#5f8a4a', '#6a9452', '#557f42', '#78a05a'], cypress: ['#4f7046'], trunk: '#5f5246',
     bush: ['#5f8a4a', '#6f9a56', '#557f42'],
