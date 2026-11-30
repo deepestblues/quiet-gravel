@@ -17,7 +17,7 @@ const WM_SEASON = {
 };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null,
-  want() { return G.state === 'title' && G.sel.tab !== 'multi' && window.innerWidth > 900; },
+  want() { return G.state === 'title' && G.sel.tab === 'campaign' && window.innerWidth > 900; },
   sync() { const w = this.want(); if (w && !this.on) this.enter(); else if (!w && this.on) this.leave(); else if (this.on) this.badges(); },
   /* ---------- the world ---------- */
   layout() {
