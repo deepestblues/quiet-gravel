@@ -193,7 +193,7 @@ const STAGES = [
         racks: [2464, 2704],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
         canyon: [678, 860], crane: 868, carrier: { s0: 3372, s1: 3650, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
-        walls: [[404, 496]], // striped parapets only where the ground falls away beside the J2 take-off ramp
+        walls: [[404, 496, [40, 9]]], // striped parapets where the ground falls away beside the J2 take-off ramp; they begin in the loop's bend, so their start flares out (40 m, from 9 m outside the edge): a car running wide meets the flare, not the space behind the wall
         carpark: { x: -30, z: 330, r: 30 }, hall: [4252, 4340], drop: 2404,
         runoff: [[1320, 1380, 1, 10]], // the fast exit out of the scrapyard onto the hill
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
@@ -214,9 +214,9 @@ const STAGES = [
         roadStyle: 'alpine', // the road's own look: a groomed piste, snowy margins (c4_alpine)
         verge: '#dfe5e8', rockFaces: { from: 0.8, full: 0.62, cols: ['#6f7376', '#8a8a87', '#7b7f82', '#9a978f'] }, // ploughed snow by the road, bare rock on the steep faces (c_world)
         surf: [[0, 'snow'], [1008, 'tarmac'], [1648, 'snow'], [2460, 'tarmac'], [2878, 'snow'], [3298, 'tarmac'], [3778, 'ice'], [4374, 'tarmac'], [4672, 'ice'], [4926, 'snow']], // the inrun is an icy track, like a real ski jump's
-        wide: [{ s0: 0, s1: 170, half: 28 }, { s0: 230, s1: 1048, half: 9, rin: 30, rout: 50 }, { s0: 1724, s1: 2460, half: 8, rin: 30, rout: 40 }, { s0: 2878, s1: 3238, half: 8, rin: 30, rout: 30 }, { s0: 4668, s1: 4580, half: 18 }, { s0: 4672, s1: 4742, half: 18 }],
+        wide: [{ s0: 0, s1: 170, half: 28 }, { s0: 230, s1: 1048, half: 9, rin: 30, rout: 50 }, { s0: 1724, s1: 2460, half: 8, rin: 30, rout: 40 }, { s0: 2878, s1: 3238, half: 8, rin: 30, rout: 30 }, { s0: 4668, s1: 4580, half: 18 }, { s0: 4672, s1: 4705, half: 18, rin: 4, rout: 70 }, { s0: 4960, s1: 5380, half: 14, rin: 30, rout: 40 }],
         heliStart: { s: 14 },
-        flight: { T: 10, via: [[-1180,520,60],[-900,445,50],[-560,430,45],[-200,420,50]] },
+        flight: { T: 10, dropGap: 3, via: [[-1180,520,60],[-900,445,50],[-560,430,45],[-200,420,50]] },
         kick: [{ s: 290, h: 1.6, L: 18 }, { s: 748, h: 1.4, L: 18 }, { s: 1764, h: 0.8, L: 10 }, { s: 1844, h: 1, L: 12 }, { s: 1924, h: 0.8, L: 10 }, { s: 2806, h: 1.4, L: 16 }, { s: 4922, h: 0.9, L: 10 }],
         gap: [{ s: 290, len: 18, trench: 6 }, { s: 748, len: 22, trench: 8 }, { s: 948, len: 10 }, { s: 4922, len: 4 }, { s: 2806, len: 18, trench: 7 }],
         lift: [{ s0: 4882, s1: 4922, h: 1.9, rin: 40, rout: 0 }, { s0: 908, s1: 948, h: 2, rin: 40, rout: 0 }, { s0: 2026, s1: 2060, h: 1.5, rin: 34, rout: 0 }, { s0: 2074, s1: 2104, h: 1.5, rin: 30, rout: 0 }],
