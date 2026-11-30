@@ -14,31 +14,41 @@ function ghostRecStep() {
   if (G.ghostRecT * GHOST_HZ < G.ghostRec.length / GH_F) return;
   const c = G.car; G.ghostRec.push(c.x, c.y, c.z, c.yaw, c.gRoll + c.visRoll, c.gPitch + c.visPitch);
 }
-// store quantised: positions to 5 cm, angles to a thousandth of a radian
-function ghostSave(carKey) {
-  const a = G.ghostRec; if (!a || a.length < GH_F * 10) return;
+// store quantised: positions to 1/sc m (5 cm, coarser on a stage that reaches further than Int16 allows from its start),
+// angles to a thousandth of a radian ({ car, ox, oz, sc, d }: d is base64 Int16; a ghost without sc is at 5 cm)
+function ghostEncode(a, carKey) {
+  if (!a || a.length < GH_F * 10) return null;
   const ox = a[0], oz = a[2], q = new Int16Array(a.length);
+  let ext = 1; for (let i = 0; i < a.length; i += GH_F) ext = Math.max(ext, Math.abs(a[i] - ox), Math.abs(a[i + 1]), Math.abs(a[i + 2] - oz));
+  const sc = Math.min(20, Math.floor(32000 / ext));
   for (let i = 0; i < a.length; i += GH_F) {
-    q[i] = Math.round((a[i] - ox) * 20); q[i + 1] = Math.round(a[i + 1] * 20); q[i + 2] = Math.round((a[i + 2] - oz) * 20);
+    q[i] = Math.round((a[i] - ox) * sc); q[i + 1] = Math.round(a[i + 1] * sc); q[i + 2] = Math.round((a[i + 2] - oz) * sc);
     q[i + 3] = Math.round(wrapA(a[i + 3]) * 1000); q[i + 4] = Math.round(a[i + 4] * 1000); q[i + 5] = Math.round(a[i + 5] * 1000);
   }
   let bin = ''; const u8 = new Uint8Array(q.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  store.set(ghostKey(), { car: carKey, ox, oz, d: btoa(bin) });
+  return { car: carKey, ox, oz, sc, d: btoa(bin) };
+}
+function ghostSave(carKey) { const g = ghostEncode(G.ghostRec, carKey); if (g) store.set(ghostKey(), g); }
+// a stored ghost back to poses, and a hologram car to show it (the leader's ghost in g8_board uses these too)
+function ghostDecode(g) {
+  const bin = atob(g.d), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const q = new Int16Array(u8.buffer, 0, u8.length >> 1), f = new Float32Array(q.length - q.length % GH_F), sc = g.sc || 20;
+  for (let i = 0; i < f.length; i += GH_F) { f[i] = q[i] / sc + g.ox; f[i + 1] = q[i + 1] / sc; f[i + 2] = q[i + 2] / sc + g.oz; f[i + 3] = q[i + 3] / 1000; f[i + 4] = q[i + 4] / 1000; f[i + 5] = q[i + 5] / 1000; }
+  return { f, n: f.length / GH_F };
+}
+function ghostCar(carKey, mat) {
+  const cm = buildCarFor(carKey);
+  cm.root.traverse(o => { if (o.isMesh) { o.material.dispose(); o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+  GFX.scene.add(cm.root); return cm;
 }
 function ghostLoad() {
   ghostClear();
   if (G.st && G.st.loop) return; // no ghost on a circuit: laps loop
   const g = store.get(ghostKey(), null); if (!g || !CARS[g.car]) return;
   try {
-    const bin = atob(g.d), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const q = new Int16Array(u8.buffer), f = new Float32Array(q.length);
-    for (let i = 0; i < q.length; i += GH_F) { f[i] = q[i] / 20 + g.ox; f[i + 1] = q[i + 1] / 20; f[i + 2] = q[i + 2] / 20 + g.oz; f[i + 3] = q[i + 3] / 1000; f[i + 4] = q[i + 4] / 1000; f[i + 5] = q[i + 5] / 1000; }
-    const cm = buildCarFor(g.car);
     // a blue hologram: one glowing, see-through material for the whole car
     const holo = G.holoMat || (G.holoMat = new THREE.MeshStandardMaterial({ color: '#7cc8ff', emissive: '#2f9bff', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0, flatShading: true, transparent: true, opacity: 0.42, depthWrite: false }));
-    cm.root.traverse(o => { if (o.isMesh) { o.material.dispose(); o.material = holo; o.castShadow = false; o.receiveShadow = false; } });
-    GFX.scene.add(cm.root);
-    G.ghost = { cm, f, n: q.length / GH_F };
+    G.ghost = Object.assign({ cm: ghostCar(g.car, holo) }, ghostDecode(g));
   } catch (e) { G.ghost = null; }
 }
 function ghostClear() {
@@ -47,18 +57,19 @@ function ghostClear() {
   G.ghost.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); // the hologram material is shared and kept
   G.ghost = null;
 }
-function ghostPose() {
-  const g = G.ghost; if (!g) return;
-  const show = G.sel.ghost && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state);
+// pose a ghost { cm, f, n } at the run clock; fade its material when it sits on top of you, with a faint flicker
+function ghostPoseOne(g, mat, show) {
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
   const a = i * GH_F, b = j * GH_F;
   g.cm.root.position.set(lerp(f[a], f[b], u), lerp(f[a + 1], f[b + 1], u), lerp(f[a + 2], f[b + 2], u));
   _e.set(lerp(f[a + 5], f[b + 5], u), f[a + 3] + wrapA(f[b + 3] - f[a + 3]) * u, lerp(f[a + 4], f[b + 4], u), 'YXZ'); g.cm.root.rotation.copy(_e);
-  // fade it out when it sits on top of you
-  // fade when it sits on top of you, with a faint hologram flicker
   const d = Math.hypot(g.cm.root.position.x - G.car.x, g.cm.root.position.z - G.car.z), flick = 0.92 + 0.08 * Math.sin(G.time * 31) * Math.sin(G.time * 7.3);
-  G.holoMat.opacity = clamp((d - 1.5) / 6, 0.14, 0.42) * flick; G.holoMat.emissiveIntensity = 0.7 + 0.5 * GFX.nightF;
+  mat.opacity = clamp((d - 1.5) / 6, 0.14, 0.42) * flick; mat.emissiveIntensity = 0.7 + 0.5 * GFX.nightF;
+}
+function ghostPose() {
+  const g = G.ghost; if (!g) return;
+  ghostPoseOne(g, G.holoMat, G.sel.ghost && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state));
 }
 
 /* ---------- gymkhana gates ---------- */
