@@ -106,7 +106,7 @@ function renderFrame(t) {
   cu.tSharp.value = GFX.rtMain.texture; cu.tBlur.value = GFX.rtB.texture;
   cu.strength.value = s; cu.focus.value = GFX.post.focus; cu.width.value = GFX.post.width;
   const g = GFX.grade, lg = GFX.lightGrade || { sat: 1, tint: [1, 1, 1], lift: [0, 0, 0], bright: 1 };
-  cu.sat.value = g.sat * lg.sat; cu.con.value = g.con; cu.vig.value = g.vig; cu.grain.value = g.grain;
+  cu.sat.value = g.sat * lg.sat; cu.con.value = g.con * (lg.con || 1); cu.vig.value = g.vig; cu.grain.value = g.grain;
   cu.tint.value.set(g.tint[0] * lg.tint[0], g.tint[1] * lg.tint[1], g.tint[2] * lg.tint[2]);
   cu.lift.value.set(g.lift[0] + lg.lift[0], g.lift[1] + lg.lift[1], g.lift[2] + lg.lift[2]);
   cu.bright.value = lg.bright * (GFX.dark || 1); // a set piece (the gallery) can darken the frame cu.time.value = t % 100; cu.bars.value = GFX.bars;
@@ -130,20 +130,48 @@ function skyColor(B, t) {
   const a = t < 1 ? B.sky.day : B.sky.golden, b = t < 1 ? B.sky.golden : B.sky.night;
   return mixHex(a, b, smoothstep(0, 1, t < 1 ? t : t - 1));
 }
-function applyLighting(B, tod, weather) {
-  const p = todParams(tod);
+/* ---------- light profiles: how a map's own light differs from the shared time-of-day keys ----------
+   Every map is lit by the same setup (one sun with soft shadows, a hemisphere light, distance fog in the sky's colour,
+   the tilt-shift composite with its grade); the shared keys above set it by time of day, and a map only says how its
+   own light differs. A biome's `light` and a stage's own `light` (over the biome's) are { all, day, golden, night },
+   each with any of these (left out: no change):
+     sun, hemi    intensity ×                          sunC, hemiSky   a colour mixed in (sunMix, skyMix, 0-1)
+     bounce       the hemisphere's ground colour (default: the map's ground) and bounceK its strength
+     fog          fog distances ×                      haze            a colour mixed into the sky and fog (hazeMix)
+     exp, con, sat  brightness, contrast, saturation × tint [r, g, b] ×    lift [r, g, b] + (the black level)
+     az           the sun's azimuth (radians)
+   Between two times of day the values blend like the keys do. A map without a profile lights exactly as the keys say
+   (Sakura Pass, the reference). */
+const LIGHT_DEF = { sun: 1, sunC: null, sunMix: 0, hemi: 1, hemiSky: null, skyMix: 0, bounce: null, bounceK: null, fog: 1, haze: null, hazeMix: 0, exp: 1, con: 1, sat: 1, tint: [1, 1, 1], lift: [0, 0, 0], az: 2.35 };
+function lightProfile(B, sdef, tod) {
+  const at = (k) => Object.assign({}, LIGHT_DEF, B.light && B.light.all, B.light && B.light[k], sdef && sdef.all, sdef && sdef[k]);
+  const t = clamp(tod, 0, 2), i = t < 1 ? 0 : 1, u = smoothstep(0, 1, t - i), a = at(['day', 'golden'][i]), b = at(['golden', 'night'][i]), o = {};
+  for (const k of Object.keys(LIGHT_DEF)) {
+    const x = a[k], y = b[k];
+    if (Array.isArray(LIGHT_DEF[k])) o[k] = x.map((v, j) => lerp(v, y[j], u));
+    else if (x == null || y == null) o[k] = x == null ? y : x; // set on one side only: held across
+    else o[k] = typeof x === 'number' ? lerp(x, y, u) : mixHex(x, y, u).getStyle();
+  }
+  // a colour only one side has fades in or out with its mix
+  for (const [c, m] of [['sunC', 'sunMix'], ['hemiSky', 'skyMix'], ['haze', 'hazeMix']]) { const ma = a[c] == null ? 0 : a[m], mb = b[c] == null ? 0 : b[m]; o[m] = lerp(ma, mb, u); }
+  return o;
+}
+function applyLighting(B, tod, weather, sdef) {
+  const p = todParams(tod), L = lightProfile(B, sdef, tod);
   const sky = skyColor(B, tod);
+  if (L.haze && L.hazeMix > 0) sky.lerp(col(L.haze), L.hazeMix);
   if (weather !== 'clear') { const grey = new THREE.Color(sky.r * 0.3 + sky.g * 0.59 + sky.b * 0.11, 0, 0); const l = grey.r; sky.lerp(new THREE.Color(l * 0.97, l * 0.99, l * 1.02), 0.45); if (tod < 1.5) sky.multiplyScalar(0.94); }
   GFX.scene.background.copy(sky); GFX.scene.fog.color.copy(sky); GFX.r.setClearColor(sky, 1);
   const wf = weather === 'clear' ? 1 : 0.62;
-  GFX.fogN = p.fogN * wf; GFX.fogF = p.fogF * (weather === 'clear' ? 1 : 0.72);
+  GFX.fogN = p.fogN * wf * L.fog; GFX.fogF = p.fogF * (weather === 'clear' ? 1 : 0.72) * L.fog;
   GFX.scene.fog.near = GFX.fogN + 60; GFX.scene.fog.far = GFX.fogF + 60;
-  GFX.sun.color.copy(p.sunC); GFX.sun.intensity = p.sunI * (weather === 'clear' ? 1 : 0.7);
-  GFX.hemi.color.copy(p.hemiSky); if (weather !== 'clear') GFX.hemi.color.lerp(mixHex('#d3cfc7', '#4a5068', p.nf), 0.7); GFX.hemi.groundColor.copy(col(B.ground[0])).multiplyScalar(lerp(0.55, 0.2, p.nf));
-  GFX.hemi.intensity = p.hemiI * (weather === 'clear' ? 1 : 1.12) * lerp(1, B.key === 'sierra' ? 0.68 : 1, p.nf);
-  GFX.sunElev = THREE.MathUtils.degToRad(p.elev); GFX.sunAz = 2.35;
+  GFX.sun.color.copy(p.sunC); if (L.sunC && L.sunMix > 0) GFX.sun.color.lerp(col(L.sunC), L.sunMix); GFX.sun.intensity = p.sunI * (weather === 'clear' ? 1 : 0.7) * L.sun;
+  GFX.hemi.color.copy(p.hemiSky); if (L.hemiSky && L.skyMix > 0) GFX.hemi.color.lerp(col(L.hemiSky), L.skyMix); if (weather !== 'clear') GFX.hemi.color.lerp(mixHex('#d3cfc7', '#4a5068', p.nf), 0.7);
+  GFX.hemi.groundColor.copy(L.bounce ? col(L.bounce) : col(B.ground[0])).multiplyScalar(L.bounceK != null ? L.bounceK : lerp(0.55, 0.2, p.nf));
+  GFX.hemi.intensity = p.hemiI * (weather === 'clear' ? 1 : 1.12) * L.hemi;
+  GFX.sunElev = THREE.MathUtils.degToRad(p.elev); GFX.sunAz = L.az;
   GFX.nightF = p.nf;
-  GFX.lightGrade = { sat: p.sat * (weather === 'clear' ? 1 : 0.84), tint: p.tint, lift: p.lift, bright: p.bright };
+  GFX.lightGrade = { sat: p.sat * (weather === 'clear' ? 1 : 0.84) * L.sat, tint: p.tint.map((v, j) => v * L.tint[j]), lift: p.lift.map((v, j) => v + L.lift[j]), bright: p.bright * L.exp, con: L.con };
   if (MAT.glow) MAT.glow.color.copy(mixHex('#3a3d40', '#ffcf86', p.nf));
   document.body.classList.toggle('night', p.nf > 0.5);
   document.documentElement.style.setProperty('--sky', sky.getStyle());

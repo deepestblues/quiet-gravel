@@ -138,7 +138,7 @@ const WMAP = {
   },
   flash(id) { const n = this.nodes.find(q => q.id === id); if (!n) return; n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake'); },
   /* ---------- in and out ---------- */
-  look() { applyLighting(BIOMES.sierra, 0.25, 'clear'); setWeatherFx('clear', 0.25); this.stFor = G.st; },
+  look() { applyLighting(Object.assign({}, BIOMES.sierra, { light: null }), 0.25, 'clear'); /* the shared keys alone, not Sierra's stage light */ setWeatherFx('clear', 0.25); this.stFor = G.st; },
   enter() {
     if (!this.built) this.build();
     this.on = true; this.group.visible = true; this.box.hidden = false; document.body.classList.add('wmap');
