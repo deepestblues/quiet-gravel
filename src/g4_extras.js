@@ -38,7 +38,7 @@ function ghostDecode(g) {
 }
 function ghostCar(carKey, mat) {
   const cm = buildCarFor(carKey);
-  cm.root.traverse(o => { if (o.isMesh) { o.material.dispose(); o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+  cm.root.traverse(o => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
   GFX.scene.add(cm.root); return cm;
 }
 function ghostLoad() {
