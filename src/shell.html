@@ -188,8 +188,29 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .medal.miss{opacity:.42}
 .medal.miss svg{filter:grayscale(1)}
 .medal.got b{color:var(--ink)}
-.medal.earned{animation:medalIn .6s .25s cubic-bezier(.2,1.4,.4,1) both}
-@keyframes medalIn{from{transform:scale(.6);opacity:0}}
+/* the results screen's show (g9u_unlock): medals thump in bronze to gold, then the total, the lines, the unlocks */
+.medal{position:relative}
+.medal.gold{color:#d9a82f}.medal.silver{color:#9aa3ad}.medal.bronze{color:#b8733a}
+.res .pre{opacity:0}
+.res .hit{animation:thump .44s cubic-bezier(.25,1.6,.45,1) both}
+@keyframes thump{0%{opacity:0;transform:scale(2.4)}55%{opacity:1;transform:scale(.9)}78%{transform:scale(1.05)}100%{transform:scale(1)}}
+.res .rise{animation:rise .32s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.card.res.jolt{animation:jolt .22s}
+@keyframes jolt{30%{transform:translateY(3px)}60%{transform:translateY(-1px)}}
+.medal.earned.hit::after{content:'';position:absolute;left:50%;top:28px;width:22px;height:22px;margin:-11px;border-radius:50%;border:3px solid currentColor;animation:burst .75s ease-out forwards;pointer-events:none}
+@keyframes burst{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(6.5)}}
+.unl{margin:0 0 20px;padding:12px;border-radius:12px;background:var(--paper-solid);border:2px solid var(--accent);box-shadow:0 0 0 4px rgba(232,116,44,.14),0 10px 30px rgba(232,116,44,.25)}
+.unl.show{animation:unlIn .55s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes unlIn{from{opacity:0;transform:translateY(26px) scale(.92)}}
+.unlstage{position:relative;aspect-ratio:2.2/1;border-radius:8px;overflow:hidden;background:#1d2126}
+.unlstage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s}
+.unlcap{display:flex;align-items:baseline;gap:10px;margin-top:10px}
+.unlcap .kicker{color:var(--accent)}
+.unlcap b{font-size:21px;font-weight:500;color:var(--ink)}
+.unlchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.unlchips span{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--hair);color:var(--ink-2)}
+.unlchips span.on{border-color:var(--accent);color:var(--accent)}
 .card.res .total{padding:2px 0 12px}
 .card.res .total .mono{font-size:40px;letter-spacing:.01em}
 .deltas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
@@ -645,6 +666,11 @@ body.touch .choice{padding:9px 0 8px}
       <div class="deltas" id="resDelta"></div>
       <div class="rows" id="resRows"></div>
       <div class="bestline" id="resBest"></div>
+      <div class="unl" id="resUnl" hidden>
+        <div class="unlstage"><canvas id="unlCar"></canvas><canvas id="unlPeek" width="480" height="270"></canvas></div>
+        <div class="unlcap"><span class="kicker" id="unlKind">Unlocked</span><b id="unlName"></b></div>
+        <div class="unlchips" id="unlChips"></div>
+      </div>
       <div class="rows race" id="resRace" hidden></div>
       <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
     </div>

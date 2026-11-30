@@ -156,6 +156,7 @@ function resetRun() {
   $('hudPen').textContent = '';
 }
 function setState(s) {
+  if (s !== 'results' && typeof RES !== 'undefined') RES.stop(); // the results screen's show and its previews
   G.state = s;
   if (WMAP.on && s !== 'title') WMAP.leave(); else if (s === 'title') WMAP.sync();
   if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { }); }
@@ -515,16 +516,15 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [] }, unl = rec.lines;
+  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
-  for (const t of unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = t; $('resBest').appendChild(u); }
-  if (unl.length) AU.beep && AU.beep(1175, 0.25, 0.1);
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (isBest) ghostLoad();
   setState('results');
-  setTimeout(() => $('resNext').focus(), 50);
+  RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
+  setTimeout(() => $('resNext').focus({ preventScroll: true }), 50); // no scroll: the medals at the top are about to land
 }
 
 /* ---------- photo mode ---------- */

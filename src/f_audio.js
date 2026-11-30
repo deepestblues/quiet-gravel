@@ -423,6 +423,16 @@ const AU = {
     const n = this.noise(false); const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 2;
     const g = c.createGain(); this.env1(g, t, 0.002, 0.07, 0.07); n.connect(bp); bp.connect(g); g.connect(this.sfx); n.start(t); n.stop(t + 0.15);
   },
+  // the results screen (g9u_unlock): a medal landing (rank 0 gold, 1 silver, 2 bronze; got: a chime over the thump, or
+  // only a dull thud for one you haven't), a line landing, and the fanfare for something unlocked
+  bell3(fs, v, t, d = 0.9) { const c = this.ctx; for (const [k, f] of fs.entries()) { const o = c.createOscillator(); o.type = k ? 'sine' : 'triangle'; o.frequency.value = f; const g = c.createGain(); this.env1(g, t + k * 0.035, 0.006, v / (1 + k * 0.4), d); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + d + 0.3); } },
+  medalHit(rank, got) {
+    if (!this.ready) return; const t = this.ctx.currentTime;
+    this.thump(got ? 5.5 : 2.4);
+    if (got) this.bell3([[1046.5, 1318.5, 1568], [880, 1108.7, 1318.5], [659.3, 830.6, 987.8]][rank], rank ? 0.11 : 0.14, t + 0.02, rank ? 0.8 : 1.3);
+  },
+  lineHit() { if (!this.ready) return; this.thump(1.6); this.click(this.ctx.currentTime); },
+  fanfare() { if (!this.ready) return; const t = this.ctx.currentTime; [523.3, 659.3, 784, 1046.5].forEach((f, k) => this.bell3([f, f * 1.5], 0.1, t + k * 0.11, k === 3 ? 1.4 : 0.35)); },
   beep(f, d = 0.18, v = 0.16) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime;
     const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; const g = c.createGain(); this.env1(g, t, 0.01, v, d);
