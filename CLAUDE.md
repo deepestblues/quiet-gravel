@@ -129,6 +129,7 @@ Prove changes before publishing.
 ## Set pieces (one signature moment per stage)
 
 - **Pedal to the Metal:** the canyon jump.
+- **Blind Crests:** brows on the straights, and at four medium corners' turn-in a sharper one (`gen.cornerCrests`, 1.4 m over 10 m, `b_stage`): from about 70 km/h the car goes light while it turns and flies on straight as the road bends under it, so it has to be angled before the brow to land in line (landings 3-5.5). Layout changed (`RECORD_VERSIONS` 2).
 - **Col du Ciel:** a rock gallery (`gen.tunnel`, `SETPIECES.tunnel`): window arches to the valley, darker inside, engine echo, the roof fades so the camera sees the car. Road unchanged.
 - **Harbour Gymkhana:** a container ramp over the harbour basin (`longStraight`, `canyonGap: 10`, `canyonDepth: 4.5`, `SETPIECES.containerJump`). Clears from ~65 km/h; soft landings 70-160 km/h. Layout changed in version 30 (`RECORD_VERSIONS` 2).
 - **Coastal Tarmac:** a level crossing (`gen.crossing`, `SETPIECES.crossing`) with a scripted train: same timetable every run, due at the crossing 1.5 s after a silver-pace driver (`trainDue` in `g4_extras`). Barriers, lamps, bell, horn; touching it is a crash. Road unchanged.
