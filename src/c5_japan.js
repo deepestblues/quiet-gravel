@@ -6,7 +6,7 @@
    Florida props (flTools, flFill in c3_florida); petals drift round the car (sakuraStep, from setpieceStep).
    ============================================================ */
 // where things are, in metres along the stage
-const SK = { town: [0, 330], terraces: [330, 640], hairpins: [640, 1500], ridge: [1500, 1700], lake: [1700, 1980], shore: [1980, 2130], tunnel: [2130, 2300], jump: 1774, jumpLen: 24 };
+const SK = { town: [0, 330], terraces: [330, 640], hairpins: [640, 1500], ridge: [1500, 1700], lake: [1700, 1980], shore: [1980, 2130], tunnel: [2130, 2300], toriiStep: 5, jump: 1774, jumpLen: 24 }; // toriiStep: metres between the tunnel's gates
 const JP = { red: '#c8382c', vermilion: '#d4462a', black: '#2a2624', plaster: '#efe9dc', wood: '#6a4a36', wood2: '#4e3628', tile: '#5f6773', stone: '#a9a79e', stone2: '#8f8d85', paddy: '#9cc4c8', moss: '#6f8a4c', lantern: '#f4d27a', ridge: '#3e434a' };
 // the props a Japanese map is made of; T is flTools(c)
 function jpTools(c, T) {
@@ -227,7 +227,7 @@ SETPIECES.toriiJump.reserve = (c) => { const g = c.st.gaps[0]; if (!g) return; f
 /* ---------- the torii tunnel: gates every few metres over the last stretch to the shrine ---------- */
 SETPIECES.toriiTunnel = (c) => {
   const { st, half, W } = c, T = flTools(c), J = jpTools(c, T), Y = st.Y, beams = new Batch(), s1 = Math.min(SK.tunnel[1], st.finishIdx * DS - 6);
-  for (let s = SK.tunnel[0]; s < s1; s += 3.4) {
+  for (let s = SK.tunnel[0]; s < s1; s += SK.toriiStep) {
     const i = s / DS, k = Math.round(i), [x, z] = st.posAt(i, 1, 0); J.torii(x, z, st.H[k], 2 * half + 1.6, 4.6, { y: Y[k] - 0.15, beams });
   }
   // the beams fade while the car is under them (sakuraStep), like the rock gallery's roof
