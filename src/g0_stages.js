@@ -199,6 +199,7 @@ const STAGES = [
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },
   { id: 'alpine-lift', name: 'Alpine Lift', mode: 'rally', biome: 'taiga', seed: 7311, tod: 0, weather: 'clear', maxPlayers: 5,
+    light: { day: { sun: 1.05, hemi: 0.62, bounce: '#8796a6', bounceK: 0.5, exp: 0.9, con: 1.06, tint: [0.98, 1, 1.03] } }, // wide white runs: less fill than the biome's snow, so the slopes keep their shading
     blurb: 'Dropped by helicopter onto the top of the mountain: over an alm, down a black run, over the gondolas, through the park and a jump over the mountain railway, down the race slope, through the town and over the frozen lake to the airfield, then a helicopter back up for the ski-flying hill.',
     // a drawn map (x east, z south) in two pieces: the mountain down to the airfield on the lake, and after the helicopter
     // flight (gen.at.flight) the ski-flying hill at the top. Metres in gen.at count along both (the second from 4654)

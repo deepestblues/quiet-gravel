@@ -15,6 +15,10 @@ function initMaterials() {
   MAT.glow = new THREE.MeshBasicMaterial({ color: 0x2c2f33 });
   MAT.wire = new THREE.LineBasicMaterial({ color: 0x3a3632, transparent: true, opacity: 0.5 });
   MAT.inst = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // instanced meshes with a colour per instance (the crowd, the ice's shards) need a material of their own: three.js
+  // r128 compiles a material once, and MAT.inst's first user (hay, fences, cones) has no instance colours, so the
+  // crowd drawn with it came out white
+  MAT.instC = new THREE.MeshLambertMaterial({ vertexColors: true });
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 
@@ -1137,7 +1141,7 @@ function buildWorld(st, weather) {
     bb.add(P.box, mkMat(0.33, 0.85, 0, 0, 0.12, 0.55, 0.14), col('#ffffff'));
     hb.add(P.ico, mkMat(0, 1.62, 0, 0, 0.19, 0.2, 0.19), col('#ffffff'));
     const n = W.spect.length;
-    const body = new THREE.InstancedMesh(bb.geometry(), MAT.inst, n), head = new THREE.InstancedMesh(hb.geometry(), MAT.inst, n);
+    const body = new THREE.InstancedMesh(bb.geometry(), MAT.instC, n), head = new THREE.InstancedMesh(hb.geometry(), MAT.instC, n);
     body.castShadow = head.castShadow = true; body.frustumCulled = head.frustumCulled = false;
     W.spect.forEach((s, i) => { body.setColorAt(i, col(s.col)); head.setColorAt(i, col(s.skin)); });
     body.instanceColor.needsUpdate = true; head.instanceColor.needsUpdate = true;
