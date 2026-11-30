@@ -262,25 +262,79 @@ function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJump
    and its set pieces. Where things are comes from gen.at.marks (metres along the road).
    ============================================================ */
 const AL = { wood: '#7a5236', wood2: '#5c3d28', plaster: '#efe9dd', stone: '#9a9590', snow: '#f4f6f6', red: '#c8202d', orange: '#ef7424', blue: '#2a5aa8',
-  dark: '#2a2b2d', steel: '#8f969b', glass: '#9fb8c8', ice: '#d6e6ee', jacket: ['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a', '#e8742a', '#7a3a8a', '#f2f2f2'] };
+  dark: '#2a2b2d', steel: '#8f969b', glass: '#9fb8c8', ice: '#d6e6ee', green: '#3f6b3f', shutter: ['#3f6b4f', '#a8322c', '#2f4f6f', '#5c3d28'], jacket: ['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a', '#e8742a', '#7a3a8a', '#f2f2f2'] };
 const alMark = (st, k) => Math.round(st.P.at.marks[k] / DS);
+/* ---------- the road's own look (gen.at.roadStyle 'alpine', the ribbon in c_world) ----------
+   The snow is a groomed piste: blue-white, in the groomer's passes (bands `pass` metres wide out from the middle, a
+   shade lighter and darker in turn, a thin ridge between them) and a soft ridge where the last pass ends at each edge,
+   the cars' tracks a little darker down the middle. Tarmac keeps its colour, with slush at its margins and snow, not
+   gravel, on the shoulders (on runway 1, the runway's tarmac). The lips of the jumps are packed snow. Only the first
+   piece of the road, and never the ice (the lake, c6_ice) */
+const AL_ROAD = { piste: '#dde4e9', snowEdge: '#c9d3da', bank: '#e9eef0', slush: '#bcc4c8', face: '#cbd4da', ridge: 0.3, pass: 4.4, rw: 0.09, passK: 0.018, ridgeK: 0.05, passMin: 6 };
+ROAD_STYLES.alpine = {
+  on: (st, i) => i < st.flyIdx - 2 && !st.surf.slice(Math.max(0, i - 5), i + 6).some(s => SURF_IDX[s] === 'ice'),
+  // the groomer's passes: boundaries at fixed distances from the middle, each a thin ridge between two flat bands; only
+  // on snow at least `passMin` wide (a narrow run is one pass, tarmac none), so the ribbon stays light
+  offs: (st, i, hw) => {
+    const K = AL_ROAD, a = hw - K.ridge, right = [0.9, 1.9], snow = hw >= K.passMin && st.surf.slice(Math.max(0, i - 4), i + 5).some(s => SURF_IDX[s] === 'snow');
+    if (snow) for (let b = K.pass / 2; b < a - 0.8; b += K.pass) right.push(b - K.rw, b, b + K.rw);
+    right.push(a, hw, hw + 1.7);
+    return right.slice().reverse().map(d => -d).concat(right);
+  },
+  paint: (st, i, d, hw, base, ground, out) => {
+    const K = AL_ROAD, ad = Math.abs(d), a = hw - K.ridge;
+    let wSnow = 0; for (let k = -4; k <= 4; k++) wSnow += SURF_IDX[st.surf[clamp(i + k, 0, st.N - 1)]] === 'snow' ? 1 / 9 : 0;
+    const sn = col(K.piste).clone().multiplyScalar(1 + fbm(i * 0.07, d * 0.02, st.seed * 3 + 8, 2) * 0.035), ta = base.clone();
+    const k = Math.floor((ad + K.pass / 2 - 1e-3) / K.pass), onRidge = Math.abs(ad - (k - 0.5) * K.pass) < 1e-3 && k > 0; // which pass; on a boundary
+    if (i * DS >= st.P.at.marks.runway) { if (ad > hw + 0.01) ta.copy(col(AIRFIELD.grey)); else if (ad < 1.95) ta.multiplyScalar(0.94); return out.copy(ta); } // on runway 1: its own tarmac to the sides
+    if (ad > hw + 0.01) { sn.lerp(col(K.bank), 0.85); ta.copy(col(K.bank)).multiplyScalar(0.97); } // the shoulder: snow
+    else if (ad > a + 0.01) { sn.copy(col(K.snowEdge)); ta.lerp(col(K.bank), 0.72); } // the edge: the groomer's last ridge, the plough's snow
+    else if (ad < 1.95) { sn.multiplyScalar(0.965); ta.multiplyScalar(0.9); } // the cars' tracks down the middle
+    else if (onRidge) sn.multiplyScalar(1 - K.ridgeK);
+    else { sn.multiplyScalar(1 + (k % 2 ? K.passK : -K.passK * 0.4)); if (ad > a - 0.05) ta.lerp(col(K.slush), 0.55); } // slush at the tarmac's margin
+    return out.copy(ta).lerp(sn, wSnow);
+  },
+  face: () => col(AL_ROAD.face),
+};
 function alTools(c) {
   const T = flTools(c), { st, R, gy, getB } = c, add = T.add, at = T.at, A = { T };
-  // a chalet facing yaw (+u toward the road): a stone base, plaster below and timber above, a wide snowy roof, a
-  // balcony with red flower boxes along the front
+  // a pitched roof (P.roof: the ridge along yaw) under snow: the boards of the roof (`under`) show as a rim along the
+  // eaves and the gable ends, the snow lies on top a little in from them with a snow guard across each slope, and
+  // o.chimney puts a stone chimney with a snow cap on one slope. Only the boards draw on R (as the plain snowy roof
+  // did), so nothing placed after a roof moves
+  A.roof = (x, y, z, yaw, W, pitch, D, under, o = {}) => {
+    getB(x, z).add(P.roof, mkMat(x, y, z, yaw, W, pitch, D), col(under || AL.wood2), 0.02, R.f);
+    const e = o.eave || Math.min(0.45, W * 0.05), e2 = o.verge || Math.min(0.4, D * 0.035), W2 = W - 2 * e, lift = 0.08 + pitch * 2 * e / W;
+    add(P.roof, x, y + lift, z, yaw, W2, pitch * W2 / W, D - 2 * e2, AL.snow);
+    if (W > 5) for (const s of [-1, 1]) { const v = s * W2 * 0.34, [gx, gz] = at(x, z, yaw, 0, v); add(P.box, gx, y + lift + pitch * (W2 - 2 * Math.abs(v)) / W - 0.02, gz, yaw, 0.1, 0.2, D - 2 * e2 - 0.8, AL.wood2); } // the snow guards
+    if (o.chimney) { // on one slope (which, by its place), toward the back
+      const hs = hash2(Math.round(x * 7), Math.round(z * 7), 91), v = (hs < 0.5 ? -1 : 1) * W * 0.2, [cx, cz] = at(x, z, yaw, -D * 0.22, v), ry = y + pitch * (1 - 2 * Math.abs(v) / W);
+      add(P.box, cx, ry - 0.4, cz, yaw, 0.75, 1.55, 0.75, AL.stone); add(P.box, cx, ry + 1.15, cz, yaw, 0.95, 0.16, 0.95, AL.snow);
+    }
+  };
+  // a chalet facing yaw (+u toward the road): a stone base, plaster below and timber above, a wide snowy roof over
+  // timber eaves with a chimney, framed windows with painted shutters, a balcony with a railing and red flower boxes
   A.chalet = (x, z, yaw, w, d, h, o = {}) => {
     const g0 = T.ground(x, z, yaw, w + 2, d + 2) - 0.3, P2 = (u, v) => at(x, z, yaw, u, v);
     add(P.box, x, g0, z, yaw, w, 1.3, d, AL.stone, 0.04);
     add(P.box, x, g0 + 1.3, z, yaw, w, h * 0.45, d, o.wall || R.pick([AL.plaster, '#e8dfcc', '#f1e9d8']), 0.03);
     add(P.box, x, g0 + 1.3 + h * 0.45, z, yaw, w, h * 0.55 - 1.3, d, R.pick([AL.wood, AL.wood2, '#8a5d3a']), 0.04);
-    getB(x, z).add(P.roof, mkMat(x, g0 + h, z, yaw, w * 1.32, o.pitch || h * 0.32, d * 1.3), col(AL.snow), 0.02, R.f);
-    for (const v of [-w / 3, 0, w / 3]) for (const y of [g0 + 2.1, g0 + h * 0.62]) { const [px, pz] = P2(d / 2 + 0.04, v); add(P.box, px, y, pz, yaw, 0.9, 1.0, 0.06, AL.glass); }
-    const [bx, bz] = P2(d / 2 + 0.6, 0); add(P.box, bx, g0 + h * 0.5, bz, yaw, w * 0.9, 0.15, 1.2, AL.wood2); add(P.box, bx, g0 + h * 0.5 + 0.15, bz, yaw, w * 0.9, 0.35, 1.2, AL.red, 0.05); // balcony, flowers
+    A.roof(x, g0 + h, z, yaw, w * 1.32, o.pitch || h * 0.32, d * 1.3, AL.wood2, { chimney: true });
+    const sh = AL.shutter[Math.floor(hash2(Math.round(x), Math.round(z), 17) * AL.shutter.length)]; // one colour of shutters per house
+    for (const v of [-w / 3, 0, w / 3]) for (const y of [g0 + 2.1, g0 + h * 0.62]) {
+      const [px, pz] = P2(d / 2 + 0.04, v); add(P.box, px, y, pz, yaw, 0.9, 1.0, 0.06, AL.glass);
+      { const [fx, fz] = P2(d / 2 + 0.02, v); add(P.box, fx, y - 0.1, fz, yaw, 1.12, 1.2, 0.05, AL.wood2); } // the frame
+      for (const s of [-0.68, 0.68]) { const [qx, qz] = P2(d / 2 + 0.05, v + s); add(P.box, qx, y - 0.05, qz, yaw, 0.36, 1.1, 0.05, sh); }
+    }
+    const [bx, bz] = P2(d / 2 + 0.6, 0); add(P.box, bx, g0 + h * 0.5, bz, yaw, w * 0.9, 0.15, 1.2, AL.wood2); // the balcony
+    { const [fx, fz] = P2(d / 2 + 1.08, 0); add(P.box, fx, g0 + h * 0.5 + 0.75, fz, yaw, w * 0.9, 0.3, 0.3, AL.red, 0.05); add(P.box, fx, g0 + h * 0.5 + 0.6, fz, yaw, w * 0.9 + 0.04, 0.16, 0.34, AL.green); } // flower boxes, their leaves
+    { const [rx, rz] = P2(d / 2 + 1.15, 0); add(P.box, rx, g0 + h * 0.5 + 0.15, rz, yaw, w * 0.9, 0.45, 0.08, AL.wood); for (const s of [-1, 1]) { const [ex, ez] = P2(d / 2 + 0.6, s * w * 0.45); add(P.box, ex, g0 + h * 0.5 + 0.15, ez, yaw, 0.08, 0.6, 1.2, AL.wood); } } // the railing
     T.solid(x, z, yaw, w + 0.4, d + 1.4); c.occAdd(x, z, Math.hypot(w, d) / 2 + 1.5);
   };
   A.church = (x, z, yaw) => {
     const g0 = T.ground(x, z, yaw, 10, 18) - 0.3; add(P.box, x, g0, z, yaw, 9, 7, 16, AL.plaster, 0.02);
-    getB(x, z).add(P.roof, mkMat(x, g0 + 7, z, yaw, 11, 3.6, 17), col(AL.snow), 0.02, R.f);
+    A.roof(x, g0 + 7, z, yaw, 11, 3.6, 17, '#5f5a55');
+    for (const v of [-4.52, 4.52]) for (let u = -5; u <= 3; u += 4) { const [px, pz] = at(x, z, yaw, u, v); add(P.box, px, g0 + 2.4, pz, yaw + Math.PI / 2, 1.0, 2.6, 0.06, AL.glass); } // tall windows down both sides
     const [tx, tz] = at(x, z, yaw, 9, 0); add(P.box, tx, g0, tz, yaw, 4, 17, 4, AL.plaster); add(P.dodec, tx, g0 + 18.5, tz, 0, 2.3, 2.6, 2.3, '#4f6f5a'); add(P.cone5, tx, g0 + 20.3, tz, 0, 0.9, 3, 0.9, '#4f6f5a'); add(P.cyl5, tx, g0 + 23, tz, 0, 0.06, 1.6, 0.06, '#c9a227');
     T.solid(x, z, yaw, 10, 22); c.occAdd(x, z, 13);
   };
@@ -301,7 +355,7 @@ function alTools(c) {
   A.lamp = (x, z) => T.lamp(x, z, 5.5);
   A.bench = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.45, z, yaw, 1.6, 0.08, 0.45, AL.wood); add(P.box, x, y, z, yaw, 1.4, 0.45, 0.3, AL.dark); };
   A.sled = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.2, z, yaw, 0.6, 0.12, 1.3, AL.red); };
-  A.hut = (x, z, yaw, cl) => { const g0 = T.ground(x, z, yaw, 2.6, 2.6) - 0.1; add(P.box, x, g0, z, yaw, 2.2, 2.0, 2.2, cl || R.pick(['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a'])); getB(x, z).add(P.roof, mkMat(x, g0 + 2, z, yaw, 2.6, 0.8, 2.6), col(AL.snow), 0.02, R.f); c.occAdd(x, z, 2.2); };
+  A.hut = (x, z, yaw, cl) => { const g0 = T.ground(x, z, yaw, 2.6, 2.6) - 0.1; add(P.box, x, g0, z, yaw, 2.2, 2.0, 2.2, cl || R.pick(['#c8202d', '#2a5aa8', '#e8b42a', '#2f8a5a'])); A.roof(x, g0 + 2, z, yaw, 2.6, 0.8, 2.6, AL.wood2); c.occAdd(x, z, 2.2); };
   A.woodpile = (x, z, yaw) => { const y = gy(x, z); for (let k = 0; k < 6; k++) add(P.cyl8, x + (k % 3 - 1) * 0.42, y + 0.2 + Math.floor(k / 3) * 0.4, z, yaw, 0.2, 1.6, 0.2, AL.wood, 0.1, Math.PI / 2); };
   return A;
 }
@@ -358,7 +412,7 @@ SETPIECES.alm = (c) => {
   const { st, R } = c, A = alTools(c), T = A.T, g = gapNear(st, 'alm'); if (!g) return;
   const m = (g.a + g.b) / 2, [x, z] = st.posAt(m, 1, -14), yaw = st.H[Math.round(m)] + Math.PI / 2, y = c.gy(x, z) - 0.2;
   T.add(P.box, x, y, z, yaw, 9, 1.2, 7, AL.stone); T.add(P.box, x, y + 1.2, z, yaw, 9, 2.2, 7, AL.wood, 0.04);
-  c.getB(x, z).add(P.roof, mkMat(x, y + 3.4, z, yaw, 11.5, 1.6, 9), col(AL.snow), 0.02, R.f);
+  A.roof(x, y + 3.4, z, yaw, 11.5, 1.6, 9, AL.wood2, { chimney: true });
   for (const v of [-2.5, 2.5]) { const [wx, wz] = T.at(x, z, yaw, 3.55, v); T.add(P.box, wx, y + 1.7, wz, yaw, 1, 1, 0.06, AL.glass); }
   const [dx, dz] = T.at(x, z, yaw, 7.5, 0); T.add(P.box, dx, y + 0.4, dz, yaw, 9, 0.25, 8, AL.wood2); // the terrace
   for (let k = 0; k < 4; k++) { const [tx, tz] = T.at(dx, dz, yaw, (k % 2 - 0.5) * 3.6, (k < 2 ? -1 : 1) * 2.4); T.table(tx, tz, yaw); T.umbrella(tx, tz, R.pick([AL.red, '#f2f2f2', AL.blue])); for (const s of [-1, 1]) { const [px, pz] = T.at(tx, tz, yaw, s * 1.1, 0); A.person(px, pz, yaw + (s > 0 ? Math.PI : 0)); } }
@@ -368,7 +422,12 @@ SETPIECES.alm = (c) => {
 SETPIECES.blackRun = (c) => {
   const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'alm') + 30, b = alMark(st, 'blackEnd');
   for (const side of [1, -1]) {
-    const [x, z] = st.posAt(a, side, st.edge(a) + 3); T.sign(x, z, T.face(a, side), 2.4, 2.4, '◆', { bg: '#f1ede4', fg: '#111', lift: 1.2, weight: 700 });
+    { // the black diamond, drawn as a shape (a glyph came out small and soft on its board)
+      const [x, z] = st.posAt(a, side, st.edge(a) + 3), yaw = T.face(a, side), y = c.gy(x, z) + 1.2, [dx, dz] = T.at(x, z, yaw, 0.08, 0);
+      T.add(P.boxC, x, y + 1.2, z, yaw, 2.4, 2.4, 0.12, '#f1ede4'); T.add(P.boxC, dx, y + 1.2, dz, yaw, 1.3, 1.3, 0.04, '#141414', 0, 0, Math.PI / 4);
+      for (const v of [-0.9, 0.9]) { const [px, pz] = T.at(x, z, yaw, 0, v); T.add(P.box, px, c.gy(px, pz) - 0.3, pz, yaw, 0.16, y - c.gy(px, pz) + 0.3, 0.16, FL.dark); }
+      c.occAdd(x, z, 1.7);
+    }
     const [x2, z2] = st.posAt(a + 8, side, st.edge(a + 8) + 3); T.sign(x2, z2, T.face(a + 8, side), 3.6, 1.4, 'ACHTUNG\nSTEIL', { bg: '#f2c11d', fg: '#111', lift: 1.0, weight: 700 });
     for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6); A.net(x0, z0, x1, z1); }
   }
@@ -395,8 +454,8 @@ SETPIECES.gondola = (c) => {
 // the freestyle park: rails and boxes beside the line, an arch over the entry, banners
 SETPIECES.park = (c) => {
   const { st, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'k1') - 30, b = alMark(st, 'big');
-  { const [x, z] = st.posAt(a, 1, 0), y = c.gy(x, z), h = st.H[a], w = st.edge(a) + 1.5; for (const s of [-1, 1]) { const [px, pz] = st.posAt(a, s, w); T.add(P.box, px, c.gy(px, pz) - 0.2, pz, h, 0.6, 7, 0.6, AL.orange); } T.add(P.box, x, y + 6.4, z, h + Math.PI / 2, 2 * w + 0.6, 1.4, 0.5, AL.orange); }
-  { const [x, z] = st.posAt(a, 1, 0); T.sign(x, z, st.H[a] + Math.PI, 7, 1.3, 'FREESTYLE PARK', { bg: '#1d1f22', fg: '#ef7424', lift: 6.45, posts: false, weight: 700 }); }
+  { const [x, z] = st.posAt(a, 1, 0), y = c.gy(x, z), h = st.H[a], w = st.edge(a) + 1.5; for (const s of [-1, 1]) { const [px, pz] = st.posAt(a, s, w); T.add(P.box, px, c.gy(px, pz) - 0.2, pz, h, 0.6, 7, 0.6, AL.orange); } T.add(P.box, x, y + 6.4, z, h, 2 * w + 0.6, 1.4, 0.5, AL.orange); } // the crossbar, across the road
+  { const [x, z] = st.posAt(a, 1, 0), h = st.H[a]; T.sign(x - Math.sin(h) * 0.34, z - Math.cos(h) * 0.34, h + Math.PI, 7, 1.3, 'FREESTYLE PARK', { bg: '#1d1f22', fg: '#ef7424', lift: 6.45, posts: false, weight: 700, y: c.gy(x, z) }); } // the banner on its face toward the run
   for (let i = a + 10; i < b - 10; i += 14) { const side = (i / 14) % 2 < 1 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 2.2), y = c.gy(x, z), h = st.H[i];
     if (R.chance(0.5)) { T.add(P.box, x, y, z, h, 0.5, 0.8, 7, AL.dark); T.add(P.box, x, y + 0.8, z, h, 0.12, 0.08, 7.2, AL.steel); } else T.add(P.box, x, y, z, h, 1.4, 0.7, 6, R.pick(['#f2c11d', AL.blue, AL.red])); c.addBox(x, z, 0.7, 3.6, h, 'wall'); }
 };
@@ -462,17 +521,46 @@ SETPIECES.skiRace = (c) => {
   { const [x, z] = st.posAt(a + 2, 1, st.edge(a) + 6); A.hut(x, z, T.face(a, 1), AL.red); }
   { const [x, z] = st.posAt(b - 6, -1, st.edge(b - 6) + 6); T.sign(x, z, T.face(b - 6, -1), 6, 2, 'ZIEL · 1:42.37', { bg: '#1d1f22', fg: '#f2c11d', lift: 2.6, weight: 700 }); }
 };
-// the speed camera at the foot of the ski slope: a grey box on a post that flashes as you pass and shows your speed
+// the speed camera at the foot of the ski slope: a grey box on a post that flashes as you pass and shows your speed,
+// on its housing (a lens in a ring, the flash) and on a speed display below it that faces the oncoming cars: dashes
+// until you pass, then your speed in LED digits, red over the limit
+const SPEEDCAM = { limit: 80, w: 1.4, h: 0.7, px: 512 };
 SETPIECES.speedCam = (c) => {
   const { st, W } = c, T = alTools(c).T, i = alMark(st, 'cam'), side = 1, [x, z] = st.posAt(i, side, st.edge(i) + 2.2), y = c.gy(x, z), yaw = T.face(i, side) + 0.5;
-  T.add(P.box, x, y - 0.2, z, yaw, 0.18, 3.4, 0.18, AL.steel); T.add(P.box, x, y + 3.2, z, yaw, 0.7, 0.9, 1.1, '#5c6064'); const [lx, lz] = T.at(x, z, yaw, 0.56, 0); T.add(P.box, lx, y + 3.45, lz, yaw, 0.4, 0.4, 0.05, '#1c1d1f');
+  T.add(P.box, x, y - 0.2, z, yaw, 0.18, 3.4, 0.18, AL.steel); T.add(P.box, x, y + 3.2, z, yaw, 0.7, 0.9, 1.1, '#5c6064');
+  T.add(P.box, x, y + 4.08, z, yaw, 0.82, 0.08, 1.3, '#3a3d40'); // the hood
+  { const [lx, lz] = T.at(x, z, yaw, 0.56, 0.12); T.add(P.box, lx, y + 3.36, lz, yaw, 0.46, 0.46, 0.05, '#3a3d40'); const [gx, gz] = T.at(x, z, yaw, 0.58, 0.12); T.add(P.box, gx, y + 3.42, gz, yaw, 0.32, 0.32, 0.05, '#1c1d1f'); } // the lens in its ring
+  { const [fx, fz] = T.at(x, z, yaw, 0.56, -0.24); T.add(P.box, fx, y + 3.3, fz, yaw, 0.16, 0.6, 0.05, '#e8ecee'); } // the flash
+  // the display, on the post below, turned to the oncoming cars and a little to the road
+  const dy = st.H[i] + Math.PI + side * 0.4, nx = Math.sin(dy), nz = Math.cos(dy), K = SPEEDCAM;
+  T.add(P.box, x + nx * 0.17, y + 1.85, z + nz * 0.17, dy, K.w + 0.14, K.h + 0.14, 0.16, '#26282a');
+  const cv = document.createElement('canvas'); cv.width = K.px; cv.height = Math.round(K.px * K.h / K.w);
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(K.w, K.h), new THREE.MeshLambertMaterial({ map: tex })); // the signs' material: no new shader
+  mesh.position.set(x + nx * 0.26, y + 1.85 + 0.07 + K.h / 2, z + nz * 0.26); mesh.rotation.y = dy; W.group.add(mesh);
   c.addBox(x, z, 0.3, 0.3, yaw, 'pole');
-  W.speedCam = { i };
+  W.speedCam = { i, disp: { cv, tex, key: null } };
+  speedCamDraw(W.speedCam.disp, null);
 };
+// the display: kmh, or dashes (null). Redrawn only when it changes
+function speedCamDraw(D, kmh) {
+  const key = String(kmh); if (key === D.key) return; D.key = key;
+  const g = D.cv.getContext('2d'), w = D.cv.width, h = D.cv.height, fast = kmh != null && kmh > SPEEDCAM.limit;
+  g.fillStyle = '#101112'; g.fillRect(0, 0, w, h);
+  g.fillStyle = kmh == null ? '#4a514a' : fast ? '#ff5a3c' : '#86ff6a'; g.textBaseline = 'middle';
+  g.textAlign = 'right'; g.font = `bold ${Math.round(h * 0.62)}px Arial, sans-serif`; g.fillText(kmh == null ? '- -' : String(kmh), w * 0.7, h * 0.4);
+  g.textAlign = 'left'; g.font = `bold ${Math.round(h * 0.17)}px Arial, sans-serif`; g.fillText('km/h', w * 0.73, h * 0.52);
+  g.textAlign = 'center'; g.font = `bold ${Math.round(h * 0.2)}px Arial, sans-serif`; g.fillText(kmh == null ? '' : fast ? 'LANGSAM!' : 'DANKE', w / 2, h * 0.84);
+  g.fillStyle = 'rgba(16,17,18,0.55)'; const s = Math.max(4, Math.round(w / 128)); // the LEDs' grid
+  for (let p = 0; p < w; p += s) g.fillRect(p, 0, 1, h); for (let p = 0; p < h; p += s) g.fillRect(0, p, w, 1);
+  D.tex.needsUpdate = true;
+}
 function speedCamStep() {
-  const W = G.W, c = G.car; if (!W || !W.speedCam || G.state !== 'run' || !c.prog) return;
+  const W = G.W, c = G.car; if (!W || !W.speedCam) return;
+  if (W.speedCam.disp) speedCamDraw(W.speedCam.disp, G.camFlash ? G.camKmh : null);
+  if (G.state !== 'run' || !c.prog) return;
   if (!G.camFlash && c.prog.i >= W.speedCam.i && c.prog.i < W.speedCam.i + 6) {
-    G.camFlash = true; popup(`📸 ${Math.round(c.speed() * 3.6)} km/h`);
+    G.camFlash = true; G.camKmh = Math.round(c.speed() * 3.6); popup(`📸 ${G.camKmh} km/h`);
     let f = document.getElementById('camFlash'); if (!f) { f = document.createElement('div'); f.id = 'camFlash'; f.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s;z-index:5'; document.body.appendChild(f); }
     f.style.transition = 'none'; f.style.opacity = '0.75'; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
   }
@@ -486,14 +574,36 @@ SETPIECES.lake = (c) => {
 // the airfield on the lake: the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and
 // a windsock; two helicopter pads where helicopters land and take off, and propeller planes that land on runway 2 as
 // you drive (scenery only)
+// runway paint: runway 1's slab (half-width, the road's half-width inside it), its edge lines and threshold bars (|lat|
+// ranges), how many samples the bars run at each end; runway 2's bars
+const AIRFIELD = { inner: 4, half: 17, edge: [15.4, 15.9], keys: [[6.6, 7.9], [8.8, 10.1], [11, 12.3], [13.2, 14.5]], thr: 15, keys2: [[1, 2.4], [3.4, 4.8], [5.8, 7.2], [8.2, 9.6], [10.6, 12]], grey: '#6b6e72', white: '#eef0f0' };
 SETPIECES.airfield = (c) => {
   const { st, W, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'runway'), b = st.flyIdx - Math.round(110 / DS);
-  for (let i = a; i < b; i += 3) { const [x, z] = st.posAt(i, 1, 0); T.add(P.box, x, st.Y[i] - 0.32, z, st.H[i], 34, 0.3, DS * 3.1, '#6b6e72'); if (i % 9 === 0) T.add(P.box, x, st.Y[i] + 0.06, z, st.H[i], 0.4, 0.02, 3, '#f2f2f2'); for (const s of [1, -1]) if (i % 12 === 0) { const [lx, lz] = st.posAt(i, s, 16.5); T.add(P.cyl5, lx, st.Y[i] - 0.1, lz, 0, 0.12, 0.45, 0.12, '#f2c11d'); } }
+  // runway 1: one smooth slab along the road (a box every few metres left steps along its edges), its edge lines and
+  // the threshold bars at both ends painted in; the road covers its middle
+  { const K = AIRFIELD, cut = []; for (const r of K.keys.concat([K.edge])) cut.push(r[0], r[1]);
+    const offs = [K.inner]; for (const d of cut) offs.push(d - 0.03, d + 0.03); offs.push(K.half, K.half + 0.25);
+    const cols = offs.slice().reverse().map(d => -d).concat(offs), grey = col(K.grey), white = col(K.white), cc = new THREE.Color();
+    const paint = (i, d) => { const ad = Math.abs(d), thr = i < a + K.thr || i >= b - K.thr; return (ad >= K.edge[0] && ad <= K.edge[1]) || (thr && K.keys.some(r => ad >= r[0] && ad <= r[1])) ? white : grey; };
+    const vert = (i, d) => { const [x, z] = st.posAt(i, 1, d), y = st.Y[i] - (Math.abs(d) > K.half + 0.1 ? 0.4 : 0.02), g = paint(i, d), j = 1 + (hash2(i, Math.round(d), 5) - 0.5) * 0.04; return [x, y, z, cc.copy(g).multiplyScalar(g === white ? 1 : j).clone()]; };
+    for (let i = a; i < b; i++) { const ra = cols.map(d => vert(i, d)), rb = cols.map(d => vert(i + 1, d)), bt = c.getB(ra[0][0], ra[0][2]);
+      for (let o = 0; o < cols.length - 1; o++) for (const t of [[ra[o], ra[o + 1], rb[o + 1]], [ra[o], rb[o + 1], rb[o]]]) {
+        const up = (t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) < 0, q = up ? t : [t[0], t[2], t[1]]; // wound to face up
+        for (const v of q) { bt.p.push(v[0], v[1], v[2]); bt.c.push(v[3].r, v[3].g, v[3].b); } } } }
+  for (let i = a; i < b; i += 3) { const [x, z] = st.posAt(i, 1, 0); if (i % 9 === 0) T.add(P.box, x, st.Y[i] + 0.06, z, st.H[i], 0.4, 0.02, 3, '#f2f2f2'); for (const s of [1, -1]) if (i % 12 === 0) { const [lx, lz] = st.posAt(i, s, 16.5); T.add(P.cyl5, lx, st.Y[i] - 0.1, lz, 0, 0.12, 0.45, 0.12, '#f2c11d'); } }
   // runway 2: across the lake, crossing runway 1 at its middle
   const im = Math.round((a + b) / 2), [mx, mz] = st.posAt(im, 1, 0), h2 = st.H[im] + 0.75, L2 = 420;
   for (let s = -L2 / 2; s < L2 / 2; s += 12) { const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue; T.add(P.box, x, 0.02, z, h2, 30, 0.28, 12.4, '#74777b'); if ((s / 12 | 0) % 2 === 0) T.add(P.box, x, 0.32, z, h2, 0.4, 0.02, 4, '#f2f2f2'); }
+  for (let s = -L2 / 2; s < L2 / 2; s += 12) { // its edge lines, and the threshold bars at both ends
+    const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue;
+    const bars = [[13.4, 13.9]].concat(Math.abs(s) > L2 / 2 - 30 ? AIRFIELD.keys2 : []);
+    for (const r of bars) for (const sg of [-1, 1]) { const [px, pz] = T.at(x, z, h2, 0, sg * (r[0] + r[1]) / 2); T.add(P.box, px, 0.3, pz, h2, r[1] - r[0], 0.02, 12.4, AIRFIELD.white); }
+  }
   // hangars, the tower, a windsock, beside runway 1 on its left
-  for (const [k, w] of [[0.25, 26], [0.55, 30]]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 46), yaw = T.face(i, 1); T.add(P.box, x, -0.2, z, yaw, w, 9, 22, '#8d949a', 0.03); c.getB(x, z).add(P.roof, mkMat(x, 8.8, z, yaw, w * 1.04, 3, 23), col(AL.snow), 0.02, R.f); T.add(P.box, ...T.at(x, z, yaw, 11.1, 0).flatMap((p, q) => q ? [-0.1, p] : [p]), yaw, w * 0.7, 7, 0.1, '#3a3d40'); T.solid(x, z, yaw, w, 22); c.occAdd(x, z, 18); }
+  for (const [k, w] of [[0.25, 26], [0.55, 30]]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 46), yaw = T.face(i, 1); T.add(P.box, x, -0.2, z, yaw, w, 9, 22, '#8d949a', 0.03); A.roof(x, 8.8, z, yaw, w * 1.04, 3, 23, '#6b7075'); T.add(P.box, ...T.at(x, z, yaw, 11.1, 0).flatMap((p, q) => q ? [-0.1, p] : [p]), yaw, w * 0.7, 7, 0.1, '#3a3d40'); T.solid(x, z, yaw, w, 22); c.occAdd(x, z, 18);
+    for (let k = 1; k < 6; k++) { const [px, pz] = T.at(x, z, yaw, 11.17, (k / 6 - 0.5) * w * 0.7); T.add(P.box, px, -0.1, pz, yaw, 0.14, 7, 0.06, '#5a5e62'); } // the door's leaves
+    { const [px, pz] = T.at(x, z, yaw, 11.04, 0); T.add(P.box, px, 7.4, pz, yaw, w * 0.86, 0.9, 0.06, AL.glass); } // a band of windows over it
+  }
   { const i = Math.round(lerp(a, b, 0.8)), [x, z] = st.posAt(i, 1, 40); T.add(P.box, x, -0.2, z, 0, 5, 14, 5, AL.plaster); T.add(P.box, x, 13.8, z, 0, 6.4, 3, 6.4, AL.glass); T.add(P.box, x, 16.8, z, 0, 7, 0.5, 7, AL.dark); T.solid(x, z, 0, 5, 5); c.occAdd(x, z, 6); }
   { const i = Math.round(lerp(a, b, 0.1)), [x, z] = st.posAt(i, -1, 24); T.add(P.cyl5, x, -0.2, z, 0, 0.08, 6, 0.08, AL.steel); T.add(P.cone5, x + 1.4, 5.2, z, 0, 0.5, 2.8, 0.5, AL.orange, 0, 0, Math.PI / 2); }
   W.movers = W.movers || [];
