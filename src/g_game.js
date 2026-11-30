@@ -417,11 +417,33 @@ function crowdMood(dt) {
   }
   const near = clamp((G.crowdNear || 0) / 14, 0, 1);
   AU.crowdLevel(near * (0.3 + 0.7 * W.excite), G.crowdPan || 0);
-  // the moment of take-off gets a big cheer of its own
+  // the recorded crowd: a voice per group, faded by how close it is (the take-off swells it through W.excite)
+  if (G.crowdN % 4 === 0 && crowdVoicesStep()) return;
+  // the synthesised crowd (the recording not decoded): the moment of take-off gets a big cheer of its own
   if (air && !G.wasAirCheer && near > 0.15 && build > 0.3) { G.wasAirCheer = true; AU.cheer(clamp(0.5 + near * 0.5, 0.5, 1), G.crowdPan || 0); }
   if (c.grounded) G.wasAirCheer = false;
 }
+// the groups of spectators (once per stage): everyone within 25 m of a group's first member joins it
+function crowdGroups(W) {
+  if (W.crowdGroups) return W.crowdGroups;
+  const gs = []; for (const s of W.spect) { let g = gs.find(g => (g.x - s.hx) ** 2 + (g.z - s.hz) ** 2 < 625); if (!g) gs.push(g = { id: gs.length, x: s.hx, z: s.hz, n: 0 }); g.n++; }
+  return (W.crowdGroups = gs);
+}
+// the nearest few groups within CROWD_HEAR m are heard: louder and brighter the closer, more people louder, the
+// crowd's excitement (speed, a jump coming, the car in the air) lifting all of them
+const CROWD_HEAR = 190, CROWD_VOICES = 3;
+function crowdVoicesStep() {
+  const c = G.car, W = G.W, ry = -Math.cos(c.yaw), rz = Math.sin(c.yaw), ex = W.excite || 0, out = [];
+  for (const g of crowdGroups(W)) {
+    const dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz); if (d > CROWD_HEAR) continue;
+    const p = clamp(1 - (d - 12) / (CROWD_HEAR - 12), 0, 1); // 1 passing them, 0.5 about 100 m off (a murmur), 0 out of earshot
+    out.push({ id: g.id, k: p * p * clamp(0.35 + g.n / 25, 0.35, 1) * (0.62 + 0.38 * ex), b: p * p * (0.55 + 0.45 * ex), pan: (dx * ry + dz * rz) / (d + 8) });
+  }
+  out.sort((a, b) => b.k - a.k); out.length = Math.min(out.length, CROWD_VOICES);
+  return AU.crowdVoices(out);
+}
 function crowdCheck() {
+  if (AU.crowdBuf) return; // the recording plays as voices (crowdVoicesStep)
   const c = G.car, sp = c.speed(); if (sp < 6 || !G.W) return;
   for (const s of G.W.spect) {
     if (s.heard) continue;
@@ -880,7 +902,7 @@ function loop(now) {
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
   if (s !== 'paused') setpieceStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
-  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0);
+  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else { if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0); if (AU.voices && AU.voices.size) AU.crowdVoices([]); }
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
   if (G.state === 'replay' && G.rp && G.rp.crashF != null && G.rp.f >= G.rp.crashF && G.crash) {
