@@ -6,8 +6,8 @@
    (SETPIECES.wreckJump), and through the last dunes to the finish arch.
    ============================================================ */
 // where things are, in metres along the stage
-const DK = { bivouac: [0, 330], plain: [330, 880], dunes: [880, 1800], storm: [1080, 1920], oasis: [1880, 2120], camp: [2120, 2360], lip: 2432, gap: 26, final: [2500, 3200],
-  crests: [[982, 1.3], [1208, 0.9], [1418, 1.0], [1634, 0.9], [2710, 1.0]] };
+const DK = { bivouac: [0, 332], plain: [332, 902], dunes: [902, 1829], storm: [1103, 1957], oasis: [1914, 2161], camp: [2161, 2401], lip: 2472, gap: 26, final: [2537, 3254],
+  crests: [[1004, 1.3], [1232, 0.9], [1446, 1.0], [1664, 0.9], [2752, 1.0]], fort: 770, fortSign: 737, caravan: 567 };
 // a ring of points round (x, z): a water polygon for the oasis
 function dkRing(x, z, r, n = 12) { const p = []; for (let k = 0; k < n; k++) { const a = k / n * TAU, rr = r * (0.85 + 0.2 * Math.sin(k * 2.3)); p.push([x + Math.sin(a) * rr, z + Math.cos(a) * rr]); } return p; }
 const DKP = { pond: dkRing(392, -1342, 17) };
@@ -91,12 +91,12 @@ LANDMARKS.dakar = (c) => {
   /* ---- the gravel plain: telegraph poles, old car hulks, rocks, a ruined fort ---- */
   for (let i = sI(DK.plain[0]); i < sI(DK.plain[1]); i += 25) { const [x, z] = st.posAt(i, -1, half + 9); if (c.occFree(x, z, 1)) D.tpole(x, z); }
   for (let q = 0; q < 5; q++) { const k = sI(DK.plain[0] + 40 + q * 100), side = q % 2 ? 1 : -1, [x, z] = st.posAt(k, side, half + R.range(8, 22)); if (c.occFree(x, z, 2.6)) D.hulk(x, z, R.f() * TAU); }
-  { const k = sI(750), side = 1, [x, z] = st.posAt(k, side, half + 26), yaw = H[k];
+  { const k = sI(DK.fort), side = 1, [x, z] = st.posAt(k, side, half + 26), yaw = H[k];
     const corner = (u, v) => T.at(x, z, yaw, u, v), S = 15, cs = [corner(-S, -S), corner(-S, S), corner(S, S), corner(S, -S)];
     for (let e = 0; e < 4; e++) { const [ax, az] = cs[e], [bx, bz] = cs[(e + 1) % 4]; if (e === 3) { D.wall(ax, az, lerp(ax, bx, 0.38), lerp(az, bz, 0.38)); D.wall(lerp(ax, bx, 0.62), lerp(az, bz, 0.62), bx, bz); } else D.wall(ax, az, bx, bz); }
     for (const [tx, tz] of cs) D.tower(tx, tz, R.range(6, 8));
     c.crowd(k, side, half + 3, half + 8, 10, 14); }
-  sign(720, -1, 'FORT', { d: 4 });
+  sign(DK.fortSign, -1, 'FORT', { d: 4 });
 
   /* ---- the dunes: spectators on the crests with their 4x4s, waypoint flags down the piste ---- */
   for (const [s] of DK.crests) { const k = sI(s); for (const side of [1, -1]) { c.crowd(k + 4, side, half + 4, half + 10, R.int(5, 9), 8); const [vx, vz] = st.posAt(k + 10, side, half + 14); if (c.occFree(vx, vz, 2.5)) T.car(vx, vz, H[k] + R.range(-0.5, 0.5), R.pick(['#f1ede4', '#3a3836', '#c8382c', '#6b7c4a'])); } }
@@ -121,7 +121,7 @@ LANDMARKS.dakar = (c) => {
   }
   for (let i = sI(DK.camp[0]) + 6; i < sI(DK.camp[1]); i += 30) c.crowd(i, R.chance(0.5) ? 1 : -1, half + 3, half + 7, R.int(4, 8), 10);
   // a camel caravan walking along a dune in the distance of the plain
-  for (let q = 0; q < 7; q++) { const k = sI(560 + q * 4.5), [x, z] = st.posAt(k, -1, half + 30); if (c.occFree(x, z, 1.5)) D.camel(x, z, H[k]); }
+  for (let q = 0; q < 7; q++) { const k = sI(DK.caravan + q * 4.5), [x, z] = st.posAt(k, -1, half + 30); if (c.occFree(x, z, 1.5)) D.camel(x, z, H[k]); }
 
   /* ---- the finish: the arch, trucks, a crowd ---- */
   { const k = st.finishIdx; for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.box, x, gy(x, z) - 0.2, z, H[k], 1.3, 7, 1.3, '#1f2a33'); c.addBox(x, z, 0.65, 0.65, H[k], 'wall'); }
