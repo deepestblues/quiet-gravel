@@ -94,6 +94,9 @@ LANDMARKS.zurich = (c) => {
   const hg = ZH.hg, ex = [Math.cos(hg.ry), -Math.sin(hg.ry)], ez = [Math.sin(hg.ry), Math.cos(hg.ry)];
   const hgW = (u, v) => [hg.x + u * ex[0] + v * ez[0], hg.z + u * ex[1] + v * ez[1]], hgL = (x, z) => [(x - hg.x) * ex[0] + (z - hg.z) * ex[1], (x - hg.x) * ez[0] + (z - hg.z) * ez[1]];
   const HGP = [[-ETH.W / 2 - 4, -ETH.L / 2 - 3], [ETH.W / 2 + 3, -ETH.L / 2 - 3], [ETH.W / 2 + 3, ETH.L / 2 + 3], [-ETH.W / 2 - 4, ETH.L / 2 + 3]].map(([u, v]) => hgW(u, v));
+  // the follow camera turns a little toward the rotunda as you pass below it: an aim only (dist 0, pitch 0), no zoom-out.
+  // Aimed at the front's foot, a few metres below the road, so the view swings sideways rather than up
+  { const [fx, fz] = hgW(-ETH.W / 2, 0); (st.camLooks = st.camLooks || []).push({ s0: ZH.apex - 36, s1: ZH.dome + 88, x: fx, y: c.gy(fx, fz) - 5, z: fz, k: 0.45, dist: 0, pitch: 0 }); }
   // its forecourt (paved, people, flags) and the park on the hillside south of it (kept green: no houses)
   const inCourt = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 34 && u < -ETH.W / 2 + 1 && Math.abs(v) < ETH.L / 2 + 6; };
   const inPark = (x, z) => { const [u, v] = hgL(x, z); return u > -ETH.W / 2 - 30 && u < ETH.W / 2 + 30 && v > ETH.L / 2 + 3 && v < ETH.L / 2 + 70; };
