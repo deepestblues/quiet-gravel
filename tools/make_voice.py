@@ -20,6 +20,7 @@ CLIPS.update({
     "HPL": "Hairpin left.", "HPR": "Hairpin right.",
     "long": "Long.", "tightens": "Tightens up.", "opens": "Opens.", "dontcut": "Don't cut.",
     "crest": "Crest.", "jump": "Jump.", "finish": "Flying finish.", "into": "Into.",
+    "TRL": "Tram left.", "TRR": "Tram right.",
 })
 for n, w in ((30, "thirty"), (40, "forty"), (50, "fifty"), (60, "sixty"), (70, "seventy"), (80, "eighty"),
              (100, "one hundred"), (120, "one twenty"), (150, "one fifty"), (200, "two hundred")):

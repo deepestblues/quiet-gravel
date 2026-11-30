@@ -120,13 +120,13 @@ function addCarLights(cm) {
   cm.headGlow = [spr(0xffe9c0, -0.62, ly, hz + 0.1, 0.8), spr(0xffe9c0, 0.62, ly, hz + 0.1, 0.8), spr(0xffe9c0, 0, ly + 0.25, hz, 0.6)];
   cm.tailGlow = [spr(0xff4a30, -0.66, S.bodyY + 0.15, -hz - 0.1, 1.0), spr(0xff4a30, 0.66, S.bodyY + 0.15, -hz - 0.1, 1.0)];
 }
-// where placeCarAt puts the car for a given road sample (the crane needs it before the car is moved)
-function roadSpot(idx) { const st = G.st, i = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3); iceRefreeze(i * DS); return { i, x: st.X[i], y: st.heightAt(st.X[i], st.Z[i], i), z: st.Z[i], yaw: st.H[i] }; }
-function placeCarAt(idx, back = 0) {
+// where placeCarAt puts the car for a given road sample, lat metres off the centre line (the crane needs it before the car is moved)
+function roadSpot(idx, lat = 0) { const st = G.st, i = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3), [x, z] = st.posAt(i, 1, lat); iceRefreeze(i * DS); return { i, lat, x, y: st.heightAt(x, z, i), z, yaw: st.H[i] }; }
+function placeCarAt(idx, lat = 0) {
   const st = G.st; idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
   iceRefreeze(idx * DS); // thin ice: whole again ahead of the break (c6_ice)
-  const c = G.car;
-  c.reset(st.X[idx], st.Y[idx] + 0.1, st.Z[idx], st.H[idx]);
+  const c = G.car, [x, z] = st.posAt(idx, 1, lat);
+  c.reset(x, st.Y[idx] + 0.1, z, st.H[idx]);
   c.hint = idx; c.lastGy = st.heightAt(c.x, c.z, idx); c.y = c.lastGy;
   G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
   breakSkid();
@@ -142,7 +142,7 @@ function resetRun() {
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.hornDone = false; G.trainDue = null; G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
-  G.runTime = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
+  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
@@ -260,8 +260,8 @@ function frameAt(f) {
 }
 function endReplay() {
   DAMAGE.restore(G.carMesh);
-  const ci = clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5);
-  placeCarAt(ci);
+  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
+  placeCarAt(ci, sp.lat); G.safeT = sp.prot;
   G.pen.rec++; G.pen.recS += 5;
   G.rp = null; GFX.bars = 0; G.rec = newRec();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z);
@@ -289,6 +289,10 @@ function arrowSVG(dir, sev, hairpin) {
 function iconSVG(n) {
   if (n.kind === 'corner') return arrowSVG(n.dir, n.sev, n.hairpin);
   if (n.kind === 'crest') return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 36 Q24 10 43 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 41 L43 41" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
+  if (n.kind === 'tram') { // a tram seen from above in its lane, its windscreen at the end that leads: towards you if it is oncoming
+    const x = n.dir === 'L' ? 11 : 27, on = n.mods.includes('oncoming'), wy = on ? 34 : 8;
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 4 L5 44 M43 4 L43 44" stroke="currentColor" stroke-width="1.2" opacity=".45"/><path d="M24 4 L24 44" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 4" opacity=".45"/><rect x="${x}" y="6" width="10" height="36" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="${x + 2}" y="${wy}" width="6" height="6" rx="1.5" fill="currentColor"/><path d="M${x} 18 L${x + 10} 18 M${x} 30 L${x + 10} 30" stroke="currentColor" stroke-width="1.2"/></svg>`;
+  }
   if (n.kind === 'jump') return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 38 L16 38 Q22 36 24 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M26 26 Q34 12 44 26" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/><path d="M30 40 L44 40" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
   let sq = ''; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) sq += `<rect x="${12 + c * 7}" y="${10 + r * 7}" width="7" height="7" fill="currentColor"/>`;
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="12" y="10" width="28" height="21" fill="none" stroke="currentColor" stroke-width="1.2"/>${sq}<path d="M12 10 L12 42" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
@@ -297,9 +301,10 @@ function noteCard(n) {
   const el = document.createElement('div'); el.className = 'note';
   let label, word = false;
   if (n.kind === 'corner') { if (n.hairpin) { label = n.dir === 'L' ? 'Hairpin L' : 'Hairpin R'; word = true; } else label = `${n.sev}`; }
-  else { label = n.kind === 'crest' ? 'Crest' : n.kind === 'jump' ? 'Jump' : 'Finish'; word = true; }
+  else { label = n.kind === 'crest' ? 'Crest' : n.kind === 'jump' ? 'Jump' : n.kind === 'tram' ? 'Tram' : 'Finish'; word = true; }
   const mods = n.mods.map(m => `<span class="${m === "don't cut" ? 'warn' : ''}">${m}</span>`);
   if (n.link) mods.push(`<span>${n.link}</span>`);
+  if (n.kind === 'tram') mods.unshift(`<span>${n.dir === 'L' ? 'left' : 'right'}</span>`);
   if (n.kind === 'corner' && !n.hairpin) mods.unshift(`<span>${n.dir === 'L' ? 'left' : 'right'}</span>`);
   el.innerHTML = `${iconSVG(n)}<div><div class="nsev${word ? ' word' : ''}">${label}</div><div class="nmods">${mods.join('')}</div></div>`;
   return el;
@@ -677,6 +682,7 @@ function updateReplayCam(dt, fr) {
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 function poseCar(pose) {
   const cm = G.carMesh;
+  cm.root.visible = !(G.safeT > 0 && G.state === 'run' && (G.time * 8) % 1 < 0.3); // blinks while movers can't touch it (safeSpot)
   cm.root.position.set(pose.x, pose.y, pose.z);
   _e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); cm.root.rotation.copy(_e);
   cm.body.position.y = pose.susp * 0.6;
@@ -744,7 +750,7 @@ function physicsStep() {
     const inp = live || G.state === 'countdown' ? G.input : {};
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st) }, EV); // a helicopter start: hanging still until GO
     if (live) {
-      G.runTime += DT;
+      G.runTime += DT; if (G.safeT > 0) G.safeT -= DT; // just back on the road: movers can't touch the car yet (safeSpot)
       const p = c.prog;
       // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
       const side = st.sideRoadAt && !st.loop ? st.sideRoadAt(c.x, c.z, 3) : null;
