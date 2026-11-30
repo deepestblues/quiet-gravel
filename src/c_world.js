@@ -650,6 +650,29 @@ function buildWorld(st, weather) {
     occAdd(x, z, 0.7); W.stats.spect++;
     return true;
   };
+  /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
+     car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
+  const GP = st.P || {}, GB_ON = W.gbMode = gbWanted() && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city;
+  const gbCrowd = (i, count, spread) => {
+    if (!GB_ON || i < st.startIdx + 20 || i > st.finishIdx - 10) return;
+    for (const g of st.gaps || []) if (i > g.a - 40 && i < g.b + 20) return; // not over a gap or its run-up
+    if (st.crossing && Math.abs(i - st.crossing.i) < 30) return; // nor on the railway
+    for (const r of st.rivers || []) if (r.i != null && Math.abs(i - r.i) < 15) return; // nor in a ford
+    count = Math.round(count * CROWD_K);
+    for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
+      // packed thickest in the middle of the stretch, thinning out towards its ends
+      const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
+      const d = road ? R.range(0, half - 0.35) : half + R.range(0.3, 2.6), [x, z] = st.posAt(ii, sd, d);
+      if (!occFree(x, z, 0.32) || underWater(st.water, gy(x, z), -0.15, x, z)) continue;
+      const p = st.project(x, z, Math.round(ii)); if (!p) continue;
+      const hh = p.heading, y = road ? st.heightAt(x, z, p.i) : gy(x, z), up = hh + Math.PI + R.range(-0.5, 0.5); // in the road they look up it, at the car coming
+      W.spect.push({ hx: x, hz: z, x, z, y, yaw: road ? up : Math.atan2(st.X[p.i] - x, st.Z[p.i] - z), face: 0, side: Math.sign(p.lat) || 1, i: p.i, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0,
+        col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0,
+        gb: true, s: p.s, lat: p.lat, cur: p.lat, nx: Math.cos(hh), nz: -Math.sin(hh), jit: R.range(0, 0.8), react: R.range(0.85, 1.15) });
+      W.spect[W.spect.length - 1].face = W.spect[W.spect.length - 1].yaw;
+      occAdd(x, z, 0.34); W.stats.spect++; W.gb = true; placed++;
+    }
+  };
   const CROWD_K = 2.5 * (typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1); // denser crowds than version 29, times the setting
   const crowd = (i, side, dMin, dMax, count, spread) => {
     let placed = 0; count = Math.round(count * CROWD_K); spread *= 1 + 0.25 * Math.max(0, CROWD_K - 1); dMax += Math.min(6, 1.2 * Math.max(0, CROWD_K - 1));
@@ -709,17 +732,19 @@ function buildWorld(st, weather) {
         }
       }
       if (n.hairpin && !st.P.landmarks) for (let k = -3; k <= 3; k += 2) { const [x, z] = st.posAt(n.apex + k * 2, inside, half + 0.5); if (roadOK(x, z, 0.4)) addKnock('cone', x, z, 0); }
+      if ((n.sev <= 3 || n.hairpin) && R.chance(0.55)) gbCrowd(n.apex, R.int(60, 76), 22);
       if ((n.sev <= 3 || n.hairpin) && R.chance(0.65)) crowd(n.apex, -inside, half + 7, half + 12, R.int(5, 9), 14);
       else if (n.sev <= 4 && R.chance(0.25)) crowd(n.apex, inside, half + 6, half + 10, R.int(3, 6), 10);
     } else if (n.kind === 'jump' && n.canyon) {
       const g = st.gaps.find(g => g.a === n.i0);
       for (const side of [1, -1]) { crowd(n.i0 - 6, side, half + 5, half + 10, R.int(5, 8), 14); crowd(g.b + 8, side, half + 5, half + 10, R.int(4, 7), 14); }
     } else if (n.kind === 'jump') {
-      const il = n.i0 + 10;
+      const il = n.i0 + 10; gbCrowd(n.i0 - 18, R.int(44, 54), 14); // on the run-up, the kicker right behind them
       crowd(il, 1, half + 5.5, half + 10, R.int(5, 8), 16);
       crowd(il, -1, half + 5.5, half + 10, R.int(4, 7), 16);
       for (const side of [1, -1]) for (let k = -2; k <= 1; k++) { const [x, z] = st.posAt(n.i0 + k * 1.2, side, half + 1.6); addKnock('hay', x, z, H[n.i0]); }
-    } else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
+    } else if (n.kind === 'crest' && R.chance(0.6)) gbCrowd(n.i0, R.int(52, 64), 18); // over the brow, where you can't see them
+    else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
 
   /* ---------- villages ---------- */
@@ -1095,13 +1120,66 @@ function buildWorld(st, weather) {
 
 /* per-frame updates shared by world */
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(1.15, 1.15, 1.15), _se = new THREE.Euler();
+// Group B crowds: every car on the road (yours or the replay's pose, rivals, other players), in road coordinates: how far
+// along it is (s), its line (lat) and how fast it is coming (along) and drifting across (lv). Velocity comes from the car
+// when it has one, else from how far it moved since the last frame.
+// only in the campaign: never in the Multiplayer or Daily tab or an online race (setTab rebuilds the stage when this changes)
+function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race); }
+const GB_CARS = new Map();
+function gbMovers(W, car, dt) {
+  const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
+  if (typeof MP !== 'undefined' && MP.remote) for (const R of MP.remote.values()) if (R.cm.root.visible) list.push(R.cm.root.position);
+  const out = W._gbOut || (W._gbOut = []); out.length = 0;
+  list.forEach((o, k) => {
+    const key = k ? o : 'me'; let m = GB_CARS.get(key); if (!m || m.st !== W.st) GB_CARS.set(key, m = { st: W.st, x: o.x, z: o.z, vx: 0, vz: 0, hint: -1, p: {} });
+    if (o.vx || o.vz) { m.vx = o.vx; m.vz = o.vz; } else if (dt > 0) { m.vx = damp(m.vx, (o.x - m.x) / dt, 10, dt); m.vz = damp(m.vz, (o.z - m.z) / dt, 10, dt); }
+    m.x = o.x; m.z = o.z;
+    const p = W.st.project(o.x, o.z, m.hint, m.p); if (!p || p.dist > W.st.half + 30) return; m.hint = p.i; // off the road too: into the crowd at the edge
+    const h = p.heading; out.push({ x: o.x, z: o.z, vx: m.vx, vz: m.vz, spd: Math.hypot(m.vx, m.vz), s: p.s, lat: p.lat, along: m.vx * Math.sin(h) + m.vz * Math.cos(h), lv: m.vx * Math.cos(h) - m.vz * Math.sin(h) });
+  });
+  return out;
+}
+// one person of a Group B crowd: where they would stand (lat across the road) given the cars coming, and the step there
+function gbStep(W, s, cars, dt, t) {
+  let L = s.lat, near = 1e9, threat = false;
+  for (const m of cars) {
+    const ds = s.s - m.s; near = Math.min(near, Math.abs(ds));
+    if (ds < -6 || ds > Math.max(m.along, 0.5 * m.spd) * TUNE.v.gbReact * s.react + 4) continue; // past them, or not close enough yet
+    // where it could be when it gets here: on its line round the road, or straight on (a car that doesn't make the corner,
+    // or slides wide); people clear the whole band between the two, plus the gap
+    const tt = clamp(ds / Math.max(m.spd, 4), 0, 1.5), pa = m.lat + clamp(m.lv * tt, -3, 3);
+    const cx = s.hx - s.lat * s.nx, cz = s.hz - s.lat * s.nz, qx = m.x + m.vx * tt - cx, qz = m.z + m.vz * tt - cz;
+    const pb = Math.abs(qz * s.nx - qx * s.nz) < 8 ? clamp(qx * s.nx + qz * s.nz, -W.st.half - 1.5, W.st.half + 1.5) : pa; // straight on only counts if it ends up here
+    const gap = TUNE.v.gbGap + s.jit, lo = Math.min(pa, pb) - gap, hi = Math.max(pa, pb) + gap;
+    // which way to go is decided once, from where they stand, and kept: switching sides would cross the car's path
+    if (!s.dir) s.dir = Math.sign(s.cur - (pa + pb) / 2) || s.side; threat = true;
+    if (s.dir > 0 ? L < hi : L > lo) L = s.dir > 0 ? hi : lo;
+  }
+  if (!threat) s.dir = 0;
+  if (near > 120 && s.cur === s.lat && !s.hop) return false;
+  const away = Math.abs(L - s.lat) > Math.abs(s.cur - s.lat) + 1e-3, v = away ? 8.5 : 1.6; // a jump out of the way, a stroll back
+  const d = L - s.cur, prev = s.cur; s.cur += clamp(d, -v * dt, v * dt);
+  if (s.cur === prev && !s.hop && !s.cheer && !(near < 34)) return false;
+  s.x = s.hx + (s.cur - s.lat) * s.nx; s.z = s.hz + (s.cur - s.lat) * s.nz;
+  const moving = Math.abs(d) > 0.05;
+  s.yaw = moving ? Math.atan2(s.nx * Math.sign(d), s.nz * Math.sign(d)) : s.face;
+  // cheering as the car goes by (and while the crowd is worked up), a quicker trot while stepping out
+  const ex = W.excite || 0; s.cheer = damp(s.cheer, near < 30 || (near < 70 && ex > 0.35) ? 1 : 0, 4, dt); if (s.cheer < 0.01) s.cheer = 0;
+  s.hop = moving && away ? Math.abs(Math.sin(t * 15 + s.ph)) * 0.25 : s.cheer * Math.abs(Math.sin(t * (9 + ex * 5) + s.ph)) * (0.22 + ex * 0.4);
+  // never inside a car, whatever it does: shoved out across the road (and they stay shoved, their line moves with them)
+  for (const m of cars) { const ex2 = s.x - m.x, ez2 = s.z - m.z, e = Math.hypot(ex2, ez2); if (e < 2.4) { const dn = ex2 * s.nx + ez2 * s.nz, k = Math.sqrt(Math.max(0, 2.4 * 2.4 - (e * e - dn * dn))) - Math.abs(dn); s.cur += (Math.sign(dn) || s.side) * k; s.x = s.hx + (s.cur - s.lat) * s.nx; s.z = s.hz + (s.cur - s.lat) * s.nz; } }
+  s.y = W.st.roadDist(s.x, s.z) < W.st.half ? W.st.heightAt(s.x, s.z, s.i) : W.st.terrainAt(s.x, s.z);
+  return true;
+}
 function worldSpectUpdate(W, dt, car, t, force) {
   if (!W.spBody) return;
   let dirty = force; const moved = W._moved || (W._moved = []); moved.length = 0;
+  const gbCars = W.gb ? gbMovers(W, car, dt) : null;
   const spd = Math.hypot(car.vx, car.vz);
   const vhx = spd > 0.1 ? car.vx / spd : 0, vhz = spd > 0.1 ? car.vz / spd : 0;
   for (let i = 0; i < W.spect.length; i++) {
     const s = W.spect[i];
+    if (s.gb) { if (gbStep(W, s, gbCars, dt, t) || force) moved.push(i); continue; }
     const dx = s.x - car.x, dz = s.z - car.z, dist = Math.hypot(dx, dz);
     if (dist > 90 && s.state === 0 && !force) continue;
     const prevX = s.x, prevZ = s.z, prevY = s.hop, prevYaw = s.yaw;
@@ -1168,7 +1246,7 @@ function attachWorldMethods(W, st) {
       p.set(k.x, k.y, k.z); m.compose(p, k.q, one); k.mesh.setMatrixAt(k.idx, m); dirty.add(k.mesh);
     }
     for (const mm of dirty) mm.instanceMatrix.needsUpdate = true;
-    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; s.y = st.terrainAt(s.x, s.z); }
+    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
     W.updateSpectMatrices();
   };
   W.dispose = () => {
