@@ -10,21 +10,28 @@ function csMeasureAll() {
   const m = {}; for (const k of CARS_BY_MODE.rally) m[k] = measureCar(k);
   CS.meas = m; CS.measFor = sig; return m;
 }
-function csInitRenderer() {
-  if (CS.r) return;
-  const cv = $('csCv');
-  CS.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-  CS.r.shadowMap.enabled = true; CS.r.shadowMap.type = THREE.PCFSoftShadowMap; CS.r.setClearColor(0x000000, 0);
-  CS.scene = new THREE.Scene();
-  CS.cam = new THREE.PerspectiveCamera(26, 1, 0.5, 80);
-  CS.scene.add(new THREE.HemisphereLight(0xf2ece0, 0x9c8a6a, 0.6));
+// a turntable on its own canvas: renderer, scene with its lights and the disc, camera. The garage has one, so does
+// the results screen's unlock preview (g9u_unlock)
+function makeTurntable(cv) {
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.5, 80);
+  scene.add(new THREE.HemisphereLight(0xf2ece0, 0x9c8a6a, 0.6));
   const sun = new THREE.DirectionalLight(0xfff1dc, 0.8); sun.position.set(5, 9, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   const sc = sun.shadow.camera; sc.left = -4; sc.right = 4; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 30; sun.shadow.bias = -0.0008; sun.shadow.radius = 4;
-  CS.scene.add(sun);
+  scene.add(sun);
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.12, 48), new THREE.MeshStandardMaterial({ color: '#cfc5b1', roughness: 1, flatShading: true }));
-  disc.position.y = -0.06; disc.receiveShadow = true; CS.scene.add(disc);
+  disc.position.y = -0.06; disc.receiveShadow = true; scene.add(disc);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(3.32, 0.025, 4, 64), new THREE.MeshStandardMaterial({ color: '#2a2824', roughness: 0.8 }));
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; CS.scene.add(ring);
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
+  return { r, scene, cam };
+}
+// a car built for a turntable, and taken apart again
+function ttCar(key, colors) { const cm = buildCarFor(key, colors); cm.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return cm; }
+function ttDispose(scene, cm) { if (!cm) return; scene.remove(cm.root); cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
+function csInitRenderer() {
+  if (CS.r) return;
+  Object.assign(CS, makeTurntable($('csCv')));
 }
 function csResize() {
   const cv = $('csCv'), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
@@ -34,8 +41,7 @@ function csResize() {
 }
 function csShow(key) {
   CS.key = key;
-  if (CS.cm) { CS.scene.remove(CS.cm.root); CS.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
-  const rot = CS.cm ? CS.cm.root.rotation.y : 0.6;
+  const rot = CS.cm ? CS.cm.root.rotation.y : 0.6; ttDispose(CS.scene, CS.cm);
   CS.cm = buildCarFor(key, CAMP.colorsOf(key, CS.skin)); CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
   const c = CARS[key], open = CAMP.carUnlocked(key);
   $('csName').textContent = c.name; $('csRole').textContent = c.role + (CS.skin && CS.skin !== 'factory' ? ' · ' + SKINS[CS.skin].name : ''); $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
