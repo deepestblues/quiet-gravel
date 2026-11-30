@@ -599,45 +599,8 @@ function updatePhotoCam(dt) {
 
 /* ---------- cameras ---------- */
 const _v = new THREE.Vector3();
-/* Jump cam: the moment the car leaves the ground on one of the biggest jumps (a predicted flight of at least
-   jumpCamMin seconds), cut to a low trackside shot beside the flight, looking up at the car as it passes; cut back to
-   the normal view jumpCamBack seconds before it lands, so the landing is always yours to see. The flight is predicted
-   ballistically over the stage's own heightAt (no drag: the car flies a little short of it, so it cuts back early). */
-function flightPredict(c, maxT = 4) {
-  const st = G.st, g = TUNE.v.gravity, h = 1 / 60; let x = c.x, y = c.y, z = c.z, vy = c.vy, t = 0, hint = c.hint;
-  while (t < maxT) { t += h; x += c.vx * h; z += c.vz * h; vy -= g * h; y += vy * h; const gy = st.heightAt(x, z, hint); if (y <= gy) return { t, x, y: gy, z }; }
-  return { t: maxT, x, y, z };
-}
-function jumpCam(dt, pose) {
-  const c = G.car, TV = TUNE.v, st = G.st;
-  // the campaign only: never online, where slowing your own game down would put you out of step with everyone else's
-  const off = G.sel.tab === 'multi' || (typeof MP !== 'undefined' && MP.race);
-  if (G.state !== 'run' || c.tumble || !TV.jumpCam || G.lift || off) { if (G.jc) jumpCamEnd(pose); return false; }
-  if (!G.jc) {
-    if (c.grounded || c.airT > 0.25 || c.speed() < 15 || (G.jcCool || 0) > G.time) return false;
-    const f = flightPredict(c); if (f.t < TV.jumpCamMin) return false;
-    // stand beside the middle of the flight, on the side with lower ground (more sky behind the car), a little ahead
-    const mx = (c.x + f.x) / 2, mz = (c.z + f.z) / 2, dx = f.x - c.x, dz = f.z - c.z, L = Math.hypot(dx, dz) || 1, px = -dz / L, pz = dx / L;
-    const side = st.terrainAt(mx + px * 18, mz + pz * 18) <= st.terrainAt(mx - px * 18, mz - pz * 18) ? 1 : -1, off = clamp(L * 0.55, 14, 30);
-    const cx = mx + px * side * off + dx / L * L * 0.12, cz = mz + pz * side * off + dz / L * L * 0.12;
-    const cy = Math.max(st.terrainAt(cx, cz), st.heightAt(cx, cz)) + 1.8;
-    G.jc = { x: cx, y: cy, z: cz, fov: clamp(28 - L * 0.05, 18, 28) };
-  }
-  // keep predicting from where the car is now; out a moment before it touches down
-  const left = flightPredict(c, 3).t;
-  if (c.grounded || left < TV.jumpCamBack) { jumpCamEnd(pose); return false; }
-  const cam = GFX.cam; cam.position.set(G.jc.x, G.jc.y, G.jc.z); cam.fov = G.jc.fov; cam.updateProjectionMatrix(); cam.lookAt(pose.x, pose.y + 0.6, pose.z);
-  G.camT.set(pose.x, pose.y, pose.z);
-  return true;
-}
-// back to the normal view at once (a cut, not a swoop): the follow camera starts already behind the car
-function jumpCamEnd(pose) {
-  G.jc = null; G.jcCool = G.time + 0.6; const c = G.car;
-  G.camYaw = c.speed() > 3 ? Math.atan2(c.vx, c.vz) : pose.yaw; G.camT.set(pose.x, pose.y + TUNE.v.camLift, pose.z);
-}
 function updateGameCam(dt, pose) {
   if (flightCam()) return; // carried by helicopter: three shots (c4_alpine)
-  if (jumpCam(dt, pose)) return;
   const c = G.car, sp = c.speed();
   const vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
   let dy = sp > 3 && vf > -1 ? Math.atan2(c.vx, c.vz) : pose.yaw;
@@ -864,8 +827,6 @@ function loop(now) {
   pollPad();
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
-  // slow motion while the jump cam holds a big jump (the physics, the clock and the effects all slow together)
-  if (G.jc) dt *= TUNE.v.jumpCamSlow;
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;

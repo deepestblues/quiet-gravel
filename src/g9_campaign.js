@@ -6,10 +6,9 @@
 // rewards: a paint job for gold on each stage, a car for bronze on a season finale (and the F1 for the racetrack),
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
-  'olive-terraces': 'pearl', 'vineyard-villages': 'bordeaux', 'coastal-tarmac': 'riviera', 'super-special': 'papaya', 'hairpin-ladder': 'midnight',
-  'blind-crests': 'dune', 'pedal-to-the-metal': 'police', 'autumn-ford': 'forest', 'mud-valley': 'rust', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard',
-  'marathon': 'taxi', 'snowbound': 'arctic', 'night-pines': 'neon', 'col-du-ciel': 'alpine', 'quiet-park': 'chequered', 'iron-works': 'eth', 'carrier-run': 'flightdeck',
-  'everglades': 'ranger', 'florida-keys': 'miami', 'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'raemistrasse': 'tram', 'alpine-lift': 'edelweiss',
+  'pedal-to-the-metal': 'police', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon', 'col-du-ciel': 'alpine',
+  'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
+  'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'alpine-lift': 'edelweiss',
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {

@@ -233,7 +233,7 @@ const MEDALS = {
   'harbour-gymkhana': [72, 80, 96], // version 30 layout with the container jump: autodrive Cuneo 95 s incl. missed gates
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
-  'hairpin-ladder': [131, 146, 175],
+  'hairpin-ladder': [110, 122, 147], // gold 1:50 (set by hand), silver and bronze from it as for the others
   'snowbound': [119, 132, 159],
   'night-pines': [76, 84, 101],
   'autumn-ford': [73, 81, 97],
