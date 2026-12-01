@@ -309,6 +309,8 @@ function buildWorld(st, weather) {
       const f = clamp((fbm(x / 150, z / 150, sd + 9, 2) * 0.5 + 0.5) * gcol.length * 1.15 - 0.07 * gcol.length - 0.5, 0, gcol.length - 1);
       const k = Math.min(gcol.length - 2, Math.floor(f)); return out.copy(gcol[k]).lerp(gcol[k + 1], f - k);
     };
+    // the ground's own colour at a point (no slope, rock or ice): the road's ends fade into it (road ribbon below)
+    st.groundCol = (x, z, out) => groundAt(x, z, out).lerp(shC, smoothstep(half + 6, half + 1.5, st.roadDist(x, z)) * (clearRoad ? 0.9 : 0.55));
     // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
     const vtx = (b, x, y, z, dist, slope, ny) => {
@@ -386,6 +388,33 @@ function buildWorld(st, weather) {
       verts[3][3].multiplyScalar(0.9); verts[4][3].multiplyScalar(0.9);
       ring.push(verts);
     }
+    // the road's ends melt into the ground instead of stopping in a straight cut. Behind the start the ribbon runs on for
+    // ROAD_END.len more samples (lead, drawn below: the road's own samples, the online grid's places and the start line
+    // stay whole), and at the far end the run-out's last samples do the same: the colour runs into the ground's own
+    // colour there (the shoulders first, an uneven edge from noise), the ribbon narrows into a ragged rounded tongue,
+    // and its last metres lie on the ground
+    const ROAD_END = { len: 10 }; // samples (2 m each)
+    const _gc = new THREE.Color(), lead = [];
+    const melt = (R0, i, k, len) => { // k: samples from the very end (0) inwards (len)
+      const w = lerp(0.3, 1, smoothstep(0, len, k + fbm(i * 0.45, 2.3, sd + 29, 2) * 2.5)), cx = R0.cx, cz = R0.cz;
+      if (w < 1) for (const v of R0) { v[0] = cx + (v[0] - cx) * w; v[2] = cz + (v[2] - cz) * w; }
+      for (const o of [0, R0.length - 1]) R0[o][1] = terrainAt(R0[o][0], R0[o][2]) + 0.02; // its outer edge on the ground
+      for (let o = 0; o < R0.length; o++) {
+        const v = R0[o], side = Math.abs(o - (R0.length - 1) / 2) / ((R0.length - 1) / 2); // 0 middle, 1 outer edge
+        const t = clamp(1 - k / len + side * 0.35 + fbm(i * 0.9 + o * 3.1, o * 1.7, sd + 17, 2) * 0.35, 0, 1), f = t * t * (3 - 2 * t);
+        v[3].lerp(st.groundCol(v[0], v[2], _gc), f); // into the colour of the ground right there
+        if (k <= 1) v[1] = lerp(v[1], terrainAt(v[0], v[2]) + 0.02, f * (k ? 0.5 : 1)); // no end face standing proud
+      }
+    };
+    if (!st.loop && ring[0]) {
+      const L = ROAD_END.len, fx = Math.sin(H[0]), fz = Math.cos(H[0]);
+      for (let k = L; k >= 1; k--) { // far end first, so the strips run forward like the road's
+        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; return [px, lerp(v[1], terrainAt(px, pz) + 0.05, smoothstep(0, 3, k)), pz, v[3].clone()]; });
+        R0.cx = X[0] - fx * d; R0.cz = Z[0] - fz * d; melt(R0, -k, L - k, L); lead.push(R0);
+      }
+      const fin = st.finishIdx != null ? st.finishIdx : N - 1, len = Math.min(L, N - 1 - fin - 4);
+      if (len > 1) for (let k = 0; k <= len; k++) { const i = N - 1 - k, R0 = ring[i]; if (!R0) continue; R0.cx = X[i]; R0.cz = Z[i]; melt(R0, i, k, len); }
+    }
     const inGap = (i) => st.gaps.some(g => i >= g.a && i < g.b);
     for (const g of st.gaps) for (const k of [g.a, g.b]) {
       const A = ring[k]; if (!A) continue;
@@ -421,6 +450,9 @@ function buildWorld(st, weather) {
         for (const v of [a, b, c, a, c, d]) C_.push(v[3].r, v[3].g, v[3].b);
       }
     }
+    // the lead-in behind the start (see melt above): its strips, then its join to the road's first sample
+    if (lead.length) { const seq = lead.concat([ring[0]]); for (let j = 0; j < seq.length - 1; j++) { const A = seq[j], Bv = seq[j + 1]; if (A.length !== Bv.length) continue;
+      for (let o = 0; o < A.length - 1; o++) { const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o]; pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); for (const v of [a, b, c, a, c, d]) cols.push(v[3].r, v[3].g, v[3].b); } } }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -797,6 +829,7 @@ function buildWorld(st, weather) {
     } else if (n.kind === 'crest' && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
     else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
+  rampSides(st, terrainAt, addBox, half);
 
   gbPick(); // the Group B crowds: the best few of the spots above
 
@@ -1166,6 +1199,16 @@ function buildWorld(st, weather) {
     W.spect.forEach((s, i) => { body.setColorAt(i, col(s.col)); head.setColorAt(i, col(s.skin)); });
     body.instanceColor.needsUpdate = true; head.instanceColor.needsUpdate = true;
     W.spBody = body; W.spHead = head; W.group.add(body, head);
+    // knocked down: stars circling on a thin white ring over the head (KNOCK.cap people at a time; MAT.instC, no new shader)
+    // built as batches like the bodies, so they carry the white vertex colours MAT.instC tints per instance
+    const cap = Math.min(n, KNOCK.cap), rb = new Batch(), sb = new Batch(), segs = 16, seg = 2 * Math.PI * KNOCK.ringR / segs * 1.15;
+    for (let k = 0; k < segs; k++) { const a = k / segs * 2 * Math.PI; rb.add(P.box, mkMat(Math.cos(a) * KNOCK.ringR, 0, Math.sin(a) * KNOCK.ringR, -(a + Math.PI / 2), seg, 0.035, 0.045), col('#ffffff')); }
+    sb.add(P.ico, mkMat(0, 0, 0, 0, 0.13, 0.13, 0.13), col('#ffffff'));
+    const stars = new THREE.InstancedMesh(sb.geometry(), MAT.instC, cap * KNOCK.stars), ring = new THREE.InstancedMesh(rb.geometry(), MAT.instC, cap);
+    for (let k = 0; k < cap * KNOCK.stars; k++) stars.setColorAt(k, col('#ffd84a'));
+    for (let k = 0; k < cap; k++) ring.setColorAt(k, col('#ffffff'));
+    stars.instanceColor.needsUpdate = ring.instanceColor.needsUpdate = true; stars.count = ring.count = 0; stars.frustumCulled = ring.frustumCulled = false;
+    W.spStars = stars; W.spRing = ring; W.group.add(stars, ring); W.knockLog = [];
     W.updateSpectMatrices(true);
   }
   return W;
@@ -1177,7 +1220,38 @@ const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.V
 // along it is (s), its line (lat) and how fast it is coming (along) and drifting across (lv). Velocity comes from the car
 // when it has one, else from how far it moved since the last frame.
 // only in the campaign: never in the Multiplayer or Daily tab or an online race (setTab rebuilds the stage when this changes)
-function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race); }
+/* ---------- the sides of a jump's ramp are solid ----------
+   A kicker raises the road (launch() in b_stage) but not the ground beside it, so the road's 1.7 m shoulder becomes a
+   steep slope, and the height model only looks under the car's centre: a car beside the ramp sat with its inner half
+   inside it. Each side of every ramp gets RAMP.strips thin colliders across that slope, each solid only below the slope's
+   height at its outer edge: a car on the ramp passes over all of them, a car sliding off its edge or standing beside it
+   is pushed out by the ones above it. Only at jumps and canyon run-ups: an ordinary embankment stays drivable. */
+const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
+function rampSides(st, terrainAt, addBox, half) {
+  const N = st.N, ranges = [];
+  for (const f of st.feats || []) {
+    if (f.type === 'canyon') { ranges.push([f.i0 - RAMP.run, f.i0]); ranges.push([f.i0 + f.gap, f.i0 + f.gap + RAMP.after]); }
+    else if (f.type === 'jump') ranges.push([f.i0 - RAMP.run, f.i0 + (f.js > 1 ? RAMP.after : 4)]);
+  }
+  const inGap = (i) => (st.gaps || []).some(g => i >= g.a && i < g.b);
+  for (const [a, b] of ranges) for (let i = Math.max(1, a); i <= Math.min(N - 2, b); i++) {
+    if (inGap(i)) continue;
+    const hw = st.halfW ? st.halfW[i] : half, top = st.Y[i] + 0.03, h = st.H[i];
+    for (const side of [1, -1]) {
+      const [ox, oz] = st.posAt(i, side, hw + 1.7), foot = terrainAt(ox, oz) + 0.02, rise = top - foot;
+      if (!(rise > RAMP.minRise)) continue;
+      const w = 1.7 / RAMP.strips;
+      for (let k = 0; k < RAMP.strips; k++) {
+        const out = (k + 1) * w, y1 = lerp(top, foot, out / 1.7) - RAMP.clear; // the slope's height at the strip's outer edge
+        if (y1 < foot + 0.15) continue; // the last strip sits on the ground: nothing to stand off
+        const [x, z] = st.posAt(i, side, hw + out - w / 2);
+        addBox(x, z, w / 2, DS / 2 + 0.05, h, 'ramp', [foot - 3, y1]);
+      }
+    }
+  }
+}
+// never online: not in a race, and not while connected to a room (other players' cars drive through your stage too)
+function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && (MP.race || MP.r)); }
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
   const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
@@ -1224,14 +1298,83 @@ function gbStep(W, s, cars, dt, t) {
   s.y = W.st.roadDist(s.x, s.z) < W.st.half ? W.st.heightAt(s.x, s.z, s.i) : W.st.terrainAt(s.x, s.z);
   return true;
 }
-function worldSpectUpdate(W, dt, car, t, force) {
+/* ---------- knocked down: a car that touches someone faster than knockMinV throws them backwards (further the faster
+   it goes), they land on their back, sit up on the ground and stay there with stars circling their head. Visual only,
+   like the rest of the crowd: nothing here touches the physics. Every car on this screen can do it (yours, rivals,
+   other players), so each screen works it out on its own; a replay repeats the run's knock-downs from W.knockLog. */
+const KNOCK = { cap: 48, stars: 3, ringR: 0.34, carHalf: 1.6, reach: 1.25, lie: 0.45, sit: 0.5, sink: 0.5, lean: -0.28 };
+// the car that hits s now, if any: s within reach of its centre line (along its velocity) while it comes at s
+function knockHit(s, cars) {
+  const vmin = TUNE.v.knockMinV / 3.6;
+  for (const m of cars) {
+    if (m.spd < vmin) continue;
+    const ex = s.x - m.x, ez = s.z - m.z; if (ex * ex + ez * ez > 9) continue;
+    const fx = m.vx / m.spd, fz = m.vz / m.spd, a = clamp(ex * fx + ez * fz, -KNOCK.carHalf, KNOCK.carHalf), qx = ex - fx * a, qz = ez - fz * a;
+    if (qx * qx + qz * qz > KNOCK.reach * KNOCK.reach) continue;
+    const e = Math.hypot(ex, ez) || 1; if ((m.vx * ex + m.vz * ez) / e < vmin * 0.5) continue; // brushing past, not coming at them
+    return m;
+  }
+  return null;
+}
+function knockStart(W, s, m) {
+  const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez) || 1;
+  let dx = m.vx / m.spd * 0.7 + ex / e * 0.3, dz = m.vz / m.spd * 0.7 + ez / e * 0.3; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  const D = clamp(m.spd * TUNE.v.knockFly, 1.2, TUNE.v.knockMax);
+  s.down = { t: 0, T: 0.3 + D * 0.05, x0: s.x, z0: s.z, y0: s.y, dx, dz, D, h: 0.3 + D * 0.08, ph: s.ph };
+  s.yaw = Math.atan2(-dx, -dz); s.hop = 0; s.cheer = 0; s.pitch = 0; s.sink = 0; // facing the car: they go over backwards
+}
+const knockGround = (W, x, z) => W.st.roadDist(x, z) < W.st.half ? W.st.heightAt(x, z) : W.st.terrainAt(x, z);
+// one step of someone who is down: the flight, the landing on their back, sitting up; and still shoved out of a car's way
+function knockStep(W, s, cars, dt) {
+  const d = s.down; d.t += dt;
+  if (d.t < d.T) {
+    const u = d.t / d.T, w = 1 - (1 - u) * (1 - u); // quick off the car, slowing in the air
+    s.x = d.x0 + d.dx * d.D * w; s.z = d.z0 + d.dz * d.D * w;
+    if (d.y1 == null) d.y1 = knockGround(W, d.x0 + d.dx * d.D, d.z0 + d.dz * d.D);
+    s.y = lerp(d.y0, d.y1, u) + 4 * d.h * u * (1 - u); s.pitch = -Math.PI / 2 * Math.min(1, u * 1.25);
+  } else {
+    const k = smoothstep(d.T + KNOCK.lie, d.T + KNOCK.lie + KNOCK.sit, d.t); // on their back, then up to sitting
+    s.pitch = lerp(-Math.PI / 2, KNOCK.lean, k); s.sink = KNOCK.sink * k;
+  }
+  // hit again: pushed away as before, and they stay down
+  for (const m of cars) { const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez); if (e < 2.4) { const k = (2.4 - e) / (e || 1); s.x += ex * k; s.z += ez * k; if (d.t >= d.T) s.y = knockGround(W, s.x, s.z); } }
+  if (s.gb) s.cur = s.lat + (s.x - s.hx) * s.nx + (s.z - s.hz) * s.nz;
+}
+// the stars and ring over every head that is down (sitting up, or lying)
+const _kdh = new THREE.Vector3(), _kdq = new THREE.Quaternion(), _kde = new THREE.Euler(0, 0, 0, 'YXZ'), _kdm = new THREE.Matrix4(), _kdp = new THREE.Vector3(), _kd1 = new THREE.Vector3(1, 1, 1), _kdI = new THREE.Quaternion();
+function knockStars(W, t) {
+  if (!W.spStars) return;
+  let n = 0;
+  for (const i of W.downIdx || []) {
+    const s = W.spect[i]; if (!s.down || s.down.t < s.down.T || n >= KNOCK.cap) continue;
+    _kde.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _kdq.setFromEuler(_kde); _kdh.set(0, 1.62 * 1.15, 0).applyQuaternion(_kdq); // the head, from the feet
+    const cx = s.x + _kdh.x, cy = s.y - 0.05 - (s.sink || 0) + _kdh.y + 0.38, cz = s.z + _kdh.z;
+    _kdp.set(cx, cy, cz); _kdm.compose(_kdp, _kdI, _kd1); W.spRing.setMatrixAt(n, _kdm);
+    for (let k = 0; k < KNOCK.stars; k++) {
+      const a = t * 3.2 + s.ph + k * Math.PI * 2 / KNOCK.stars;
+      _kdp.set(cx + Math.cos(a) * KNOCK.ringR, cy + Math.sin(t * 6 + k) * 0.03, cz + Math.sin(a) * KNOCK.ringR); _kde.set(0, a * 2, 0); _kdq.setFromEuler(_kde);
+      _kdm.compose(_kdp, _kdq, _kd1); W.spStars.setMatrixAt(n * KNOCK.stars + k, _kdm);
+    }
+    n++;
+  }
+  W.spRing.count = n; W.spStars.count = n * KNOCK.stars;
+  if (n || W._starsN) { W.spRing.instanceMatrix.needsUpdate = W.spStars.instanceMatrix.needsUpdate = true; } W._starsN = n;
+}
+function worldSpectUpdate(W, dt, car, t, force, replay) {
   if (!W.spBody) return;
   let dirty = force; const moved = W._moved || (W._moved = []); moved.length = 0;
-  const gbCars = W.gb ? gbMovers(W, car, dt) : null;
+  const gbCars = gbMovers(W, car, dt); // every car on this screen, also for the knock-downs
+  for (let i = 0; i < W.spect.length; i++) {
+    const s = W.spect[i];
+    if (s.down) { knockStep(W, s, gbCars, dt); moved.push(i); continue; }
+    if (!replay && (W.sinceReset || 0) > 0.5) { const m = knockHit(s, gbCars); if (m) { knockStart(W, s, m); (W.downIdx || (W.downIdx = [])).push(i); W.knockLog.push({ i, x: s.x, z: s.z, y: s.y, yaw: s.yaw, cur: s.cur, m: { x: m.x, z: m.z, vx: m.vx, vz: m.vz, spd: m.spd }, rt: typeof G !== 'undefined' ? G.recTotal || 0 : 0 }); knockStep(W, s, gbCars, dt); moved.push(i); continue; } }
+  }
+  W.sinceReset = (W.sinceReset || 0) + dt;
   const spd = Math.hypot(car.vx, car.vz);
   const vhx = spd > 0.1 ? car.vx / spd : 0, vhz = spd > 0.1 ? car.vz / spd : 0;
   for (let i = 0; i < W.spect.length; i++) {
     const s = W.spect[i];
+    if (s.down) continue; // knocked down: knockStep moved them above
     if (s.gb) { if (gbStep(W, s, gbCars, dt, t) || force) moved.push(i); continue; }
     const dx = s.x - car.x, dz = s.z - car.z, dist = Math.hypot(dx, dz);
     if (dist > 90 && s.state === 0 && !force) continue;
@@ -1278,6 +1421,7 @@ function worldSpectUpdate(W, dt, car, t, force) {
     if (s.x !== prevX || s.z !== prevZ || s.hop !== prevY || s.yaw !== prevYaw) moved.push(i);
   }
   if (force) W.updateSpectMatrices(); else if (moved.length) W.updateSpectMatrices(moved); // only the people who moved
+  knockStars(W, t);
 }
 function attachWorldMethods(W, st) {
   W.st = st;
@@ -1286,7 +1430,7 @@ function attachWorldMethods(W, st) {
     const n = only ? only.length : W.spect.length;
     for (let q = 0; q < n; q++) {
       const i = only ? only[q] : q, s = W.spect[i];
-      _se.set(0, s.yaw, 0); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05, s.z);
+      _se.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05 - (s.sink || 0), s.z); // pitch: knocked over backwards (knockStep)
       _sm.compose(_sv, _sq, _ss); W.spBody.setMatrixAt(i, _sm); W.spHead.setMatrixAt(i, _sm);
     }
     W.spBody.instanceMatrix.needsUpdate = true; W.spHead.instanceMatrix.needsUpdate = true;
@@ -1299,7 +1443,8 @@ function attachWorldMethods(W, st) {
       p.set(k.x, k.y, k.z); m.compose(p, k.q, one); k.mesh.setMatrixAt(k.idx, m); dirty.add(k.mesh);
     }
     for (const mm of dirty) mm.instanceMatrix.needsUpdate = true;
-    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
+    W.knockLog = []; W.downIdx = []; W.sinceReset = 0;
+    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; s.down = null; s.pitch = 0; s.sink = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
     W.updateSpectMatrices();
   };
   W.dispose = () => {

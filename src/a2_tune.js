@@ -113,6 +113,9 @@ const TUNE_DEFS = [
   { id: 'gbGap', tab: 'graphics', group: 'Crowd', label: 'Group B gap', unit: 'm', min: 1.6, max: 4, step: 0.1, def: 2.4, dp: 1, note: 'how far from a car\u2019s line people step (its middle to theirs)' },
   { id: 'gbReact', tab: 'graphics', group: 'Crowd', label: 'Group B nerve', unit: 's', min: 0.3, max: 2, step: 0.05, def: 0.6, dp: 2, note: 'how long before a car arrives people start to step aside' },
   { id: 'crowdMul', tab: 'graphics', group: 'Crowd', label: 'Spectator density', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2, note: 'rebuilds the stage when you let go', rebuild: true },
+  { id: 'knockMinV', tab: 'graphics', group: 'Crowd', label: 'Knock-down speed', unit: 'km/h', min: 5, max: 60, step: 1, def: 15, dp: 0, note: 'a car touching someone faster than this knocks them over (visual only)' },
+  { id: 'knockFly', tab: 'graphics', group: 'Crowd', label: 'Knock-down throw', unit: 's', min: 0.05, max: 0.3, step: 0.01, def: 0.16, dp: 2, note: 'how far they fly: the car’s speed times this' },
+  { id: 'knockMax', tab: 'graphics', group: 'Crowd', label: 'Longest throw', unit: 'm', min: 2, max: 14, step: 0.5, def: 8, dp: 1 },
 
   // ---------- controls ----------
   { id: 'steerRate', tab: 'controls', group: 'Keyboard steering', label: 'Steer speed', unit: '1/s', min: 1, max: 15, step: 0.1, def: 4.5, dp: 1, note: 'at low speed' },

@@ -544,6 +544,13 @@ function pathShapes(at, Y, N) {
                                    or a deck placed by itself: { x, z, yaw, w, len, y } (w is its half-width)
    quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
                                    wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
+// half the length of the quay apron's piece at sample k: a piece per sample (DS apart at the road's centre line) has to
+// reach further on a bend, where the apron's outer edge runs (1 + curvature × distance) times as far. The drawn slab
+// (SETPIECES.harbour) and the pad you drive on use the same length, so there is no concrete without a floor under it.
+function quayHalfLen(st, k, apron) {
+  const H = st.H, a = Math.max(0, k - 1), b = Math.min(st.N - 1, k + 1), kap = b > a ? Math.abs(wrapA(H[b] - H[a])) / ((b - a) * DS) : 0;
+  return DS * 0.75 * (1 + kap * (st.half + apron));
+}
 function pathPads(at, st) {
   const pads = [], { X, Z, H, Y, N, half } = st;
   const pad = (i, lat, hx, hz, y, kind) => { const [x, z] = st.posAt(i, 1, lat), h = H[Math.round(clamp(i, 0, N - 1))]; pads.push({ x, z, h, c: Math.cos(h), s: Math.sin(h), hx, hz, y, kind, i }); };
@@ -554,7 +561,7 @@ function pathPads(at, st) {
   }
   if (at.quay) {
     const q = at.quay, a = Math.round(q.s0 / DS), b = Math.min(N - 1, Math.round(q.s1 / DS));
-    for (let k = a; k <= b; k++) pad(k, q.side * (half + q.apron / 2), q.apron / 2, DS * 0.62, Y[k] - 0.02, 'quay');
+    for (let k = a; k <= b; k++) pad(k, q.side * (half + q.apron / 2), q.apron / 2, quayHalfLen(st, k, q.apron), Y[k] - 0.02, 'quay');
     st.sea = { a, b, side: q.side, apron: q.apron, y: q.y };
   }
   st.padHash = new Hash2(8);

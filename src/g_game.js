@@ -171,6 +171,7 @@ function setState(s) {
   $('touch').classList.toggle('on', drive);
   if (!drive) TOUCH.clear();
   document.body.classList.toggle('playing', drive || ['replay', 'paused'].includes(s));
+  if (drive) TOUCH.orient(); // started upright on a phone: paused behind the rotate screen until it turns
 }
 function startCountdown() {
   resetRun();
@@ -257,6 +258,9 @@ function startReplay() {
   DAMAGE.restore(G.carMesh);
   const crashF = G.crash && G.crash.dmg ? n - ((G.recTotal || 0) - G.crash.rt) : null;
   G.rp = { f: 0, n, frames, t: 0, track: best, a0: Math.random() * TAU, crashF, dmgK: 0, rate: 1 };
+  // people knocked down within the replay's window stand up again where they were hit and go over on the same frame
+  G.rp.knocks = []; { const W = G.W, f0 = (G.recTotal || 0) - n;
+    if (W && W.knockLog) { for (const k of W.knockLog) if (k.rt >= f0) { const sp = W.spect[k.i]; sp.down = null; sp.pitch = 0; sp.sink = 0; sp.x = k.x; sp.z = k.z; sp.y = k.y; sp.yaw = k.yaw; if (sp.gb) sp.cur = k.cur; G.rp.knocks.push({ f: k.rt - f0, k }); } if (G.rp.knocks.length) W.updateSpectMatrices(); } }
   setState('replay');
 }
 function frameAt(f) {
@@ -527,7 +531,7 @@ function showResults() {
   if (isBest) ghostLoad();
   setState('results');
   RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
-  setTimeout(() => $('resNext').focus({ preventScroll: true }), 50); // no scroll: the medals at the top are about to land
+  setTimeout(() => { $('resNext').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50); // no scroll: the medals at the top are about to land; a card taller than a phone's screen opens at its top
 }
 
 /* ---------- photo mode ---------- */
@@ -539,7 +543,7 @@ const GRADES = {
   Silver: { sat: 0.0, con: 1.12, tint: [1, 1, 1], lift: [0.01, 0.01, 0.01], vig: 0.45, grain: 0.05 },
 };
 function enterPhoto() {
-  if (!['run', 'countdown', 'finish', 'title'].includes(G.state)) return;
+  if (!['run', 'countdown', 'finish', 'title', 'paused'].includes(G.state)) return; // paused: from the pause card (touch); Exit goes back to it
   G.photo = { from: G.state, target: new THREE.Vector3(G.car.x, G.car.y + 0.8, G.car.z), yaw: G.camYaw + 0.6, pitch: 0.42, dist: 16, tod: G.todCur, grade: 'Natural', post: Object.assign({}, GFX.post), keys: {} };
   GFX.post.strength = 1.6; GFX.post.width = 0.1; G.photo.post2 = GFX.post;
   $('pfBlur').value = GFX.post.strength; $('pfFocus').value = 0.5; $('pfWidth').value = GFX.post.width; $('pfTod').value = G.todCur;
@@ -901,7 +905,8 @@ function loop(now) {
     if (['run', 'finish', 'crash', 'countdown'].includes(s)) emitCarFx(dt);
     updateDust(dt);
     worldKnockUpdate(G.W, dt);
-    worldSpectUpdate(G.W, dt, s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false);
+    if (s === 'replay' && G.rp && G.rp.knocks) for (const q of G.rp.knocks) if (!q.done && G.rp.f >= q.f) { q.done = true; knockStart(G.W, G.W.spect[q.k.i], q.k.m); if (!G.W.downIdx.includes(q.k.i)) G.W.downIdx.push(q.k.i); } // the run's knock-downs, on cue
+    worldSpectUpdate(G.W, dt, s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false, s === 'replay');
   }
   { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); const sk = GFX.storm || 0; GFX.scene.fog.near = Math.max(1, cd + lerp(GFX.fogN * TUNE.v.fogMul - 30, -35, sk)); GFX.scene.fog.far = cd + lerp(GFX.fogF * TUNE.v.fogMul - 30, 40, sk); /* a sandstorm (c7_desert) closes the fog in round the car */ const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
   updateWeather(s === 'photo' || s === 'paused' ? 0 : dt, G.camT);
@@ -1008,10 +1013,14 @@ const TOUCH = {
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('gesturestart', (e) => e.preventDefault());
-    window.addEventListener('resize', () => this.layout());
+    document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('playing')) e.preventDefault(); }); // no pinch-zoom while driving; menus and text screens still zoom
+    window.addEventListener('resize', () => { this.layout(); this.orient(); });
+    // after a rotation some phones report the old size on the first resize: lay out again once it has settled
+    window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
     this.layout();
   },
+  // a phone turned upright mid-stage shows the "turn your phone sideways" screen: the clock stops while it does
+  orient() { if (G.touchUI && ['run', 'countdown'].includes(G.state) && getComputedStyle($('rotate')).display !== 'none') { G.pausedFrom = G.state; setState('paused'); } },
   home() { const L = Math.max(22, this.safeL || 0); return { x: L + 96, y: window.innerHeight - Math.max(22, this.safeB || 0) - 96 }; },
   layout() {
     if (!this.probe) { this.probe = document.createElement('div'); this.probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left,0px);padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(this.probe); }
@@ -1204,6 +1213,10 @@ function wireUI() {
   $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
   $('tPhoto').onclick = () => enterPhoto();
+  // touch: Photo and New stage live in the pause card (the HUD keeps only Reset and Pause); the rotate screen can leave
+  $('pPhoto').onclick = () => enterPhoto();
+  $('pNew').onclick = () => nextStage();
+  $('rotMenu').onclick = () => toTitle();
   $('pfBlur').oninput = (e) => { GFX.post.strength = +e.target.value; $('pfBlurV').textContent = GFX.post.strength.toFixed(2); };
   $('pfFocus').oninput = (e) => { GFX.post.focus = +e.target.value; };
   $('pfWidth').oninput = (e) => { GFX.post.width = +e.target.value; };
