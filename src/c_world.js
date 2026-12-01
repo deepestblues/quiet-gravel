@@ -309,6 +309,8 @@ function buildWorld(st, weather) {
       const f = clamp((fbm(x / 150, z / 150, sd + 9, 2) * 0.5 + 0.5) * gcol.length * 1.15 - 0.07 * gcol.length - 0.5, 0, gcol.length - 1);
       const k = Math.min(gcol.length - 2, Math.floor(f)); return out.copy(gcol[k]).lerp(gcol[k + 1], f - k);
     };
+    // the ground's own colour at a point (no slope, rock or ice): the road's ends fade into it (road ribbon below)
+    st.groundCol = (x, z, out) => groundAt(x, z, out).lerp(shC, smoothstep(half + 6, half + 1.5, st.roadDist(x, z)) * (clearRoad ? 0.9 : 0.55));
     // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
     const vtx = (b, x, y, z, dist, slope, ny) => {
@@ -386,6 +388,33 @@ function buildWorld(st, weather) {
       verts[3][3].multiplyScalar(0.9); verts[4][3].multiplyScalar(0.9);
       ring.push(verts);
     }
+    // the road's ends melt into the ground instead of stopping in a straight cut. Behind the start the ribbon runs on for
+    // ROAD_END.len more samples (lead, drawn below: the road's own samples, the online grid's places and the start line
+    // stay whole), and at the far end the run-out's last samples do the same: the colour runs into the ground's own
+    // colour there (the shoulders first, an uneven edge from noise), the ribbon narrows into a ragged rounded tongue,
+    // and its last metres lie on the ground
+    const ROAD_END = { len: 10 }; // samples (2 m each)
+    const _gc = new THREE.Color(), lead = [];
+    const melt = (R0, i, k, len) => { // k: samples from the very end (0) inwards (len)
+      const w = lerp(0.3, 1, smoothstep(0, len, k + fbm(i * 0.45, 2.3, sd + 29, 2) * 2.5)), cx = R0.cx, cz = R0.cz;
+      if (w < 1) for (const v of R0) { v[0] = cx + (v[0] - cx) * w; v[2] = cz + (v[2] - cz) * w; }
+      for (const o of [0, R0.length - 1]) R0[o][1] = terrainAt(R0[o][0], R0[o][2]) + 0.02; // its outer edge on the ground
+      for (let o = 0; o < R0.length; o++) {
+        const v = R0[o], side = Math.abs(o - (R0.length - 1) / 2) / ((R0.length - 1) / 2); // 0 middle, 1 outer edge
+        const t = clamp(1 - k / len + side * 0.35 + fbm(i * 0.9 + o * 3.1, o * 1.7, sd + 17, 2) * 0.35, 0, 1), f = t * t * (3 - 2 * t);
+        v[3].lerp(st.groundCol(v[0], v[2], _gc), f); // into the colour of the ground right there
+        if (k <= 1) v[1] = lerp(v[1], terrainAt(v[0], v[2]) + 0.02, f * (k ? 0.5 : 1)); // no end face standing proud
+      }
+    };
+    if (!st.loop && ring[0]) {
+      const L = ROAD_END.len, fx = Math.sin(H[0]), fz = Math.cos(H[0]);
+      for (let k = L; k >= 1; k--) { // far end first, so the strips run forward like the road's
+        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; return [px, lerp(v[1], terrainAt(px, pz) + 0.05, smoothstep(0, 3, k)), pz, v[3].clone()]; });
+        R0.cx = X[0] - fx * d; R0.cz = Z[0] - fz * d; melt(R0, -k, L - k, L); lead.push(R0);
+      }
+      const fin = st.finishIdx != null ? st.finishIdx : N - 1, len = Math.min(L, N - 1 - fin - 4);
+      if (len > 1) for (let k = 0; k <= len; k++) { const i = N - 1 - k, R0 = ring[i]; if (!R0) continue; R0.cx = X[i]; R0.cz = Z[i]; melt(R0, i, k, len); }
+    }
     const inGap = (i) => st.gaps.some(g => i >= g.a && i < g.b);
     for (const g of st.gaps) for (const k of [g.a, g.b]) {
       const A = ring[k]; if (!A) continue;
@@ -421,6 +450,9 @@ function buildWorld(st, weather) {
         for (const v of [a, b, c, a, c, d]) C_.push(v[3].r, v[3].g, v[3].b);
       }
     }
+    // the lead-in behind the start (see melt above): its strips, then its join to the road's first sample
+    if (lead.length) { const seq = lead.concat([ring[0]]); for (let j = 0; j < seq.length - 1; j++) { const A = seq[j], Bv = seq[j + 1]; if (A.length !== Bv.length) continue;
+      for (let o = 0; o < A.length - 1; o++) { const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o]; pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); for (const v of [a, b, c, a, c, d]) cols.push(v[3].r, v[3].g, v[3].b); } } }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
