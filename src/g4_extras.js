@@ -372,7 +372,7 @@ const CRANE = {
     c.rpm = Math.max(CARP.idle, c.rpm - 4000 * DT);
     G.runTime += DT; ghostRecStep(); rivalsStep(); // the ghost record and the rivals keep time with the clock
     if (t >= CRANE_T) {
-      this.clear(); placeCarAt(L.idx, L.lat); G.safeT = L.prot; G.rec = newRec();
+      this.clear(); placeCarAt(L.idx, L.lat); G.safeT = L.prot; TRAFFIC.respawn(); G.rec = newRec();
       G.camYaw = G.car.yaw; showMsg('Back on the road', 1.2);
     }
   },
