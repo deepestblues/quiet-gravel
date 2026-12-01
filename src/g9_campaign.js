@@ -41,6 +41,11 @@ const CAMP = {
   skinUnlocked(sk) { if (sk === 'factory' || G.sel.tab === 'multi') return true; if (sk === 'gold') return this.allGold(); const id = this.skinStage(sk); return !!id && this.medal(id) === 'gold'; },
   skinHow(sk) { return sk === 'gold' ? 'Gold on every stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name}`; },
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
+  // the garage lists cars and paints in the order the campaign hands them out: the Cuneo (the car you start with) and
+  // the factory paint first, then by the stage that unlocks each (CAMPAIGN order), Solid Gold last
+  stageAt(id) { const i = CAMPAIGN.indexOf(id); return i < 0 ? CAMPAIGN.length : i; },
+  carOrder() { const at = (k) => CAR_UNLOCKS[k] ? this.stageAt(CAR_UNLOCKS[k]) : -1; return CARS_BY_MODE.rally.slice().sort((a, b) => at(a) - at(b)); },
+  skinOrder() { const at = (sk) => sk === 'factory' ? -1 : sk === 'gold' ? CAMPAIGN.length + 1 : this.stageAt(this.skinStage(sk)); return Object.keys(SKINS).sort((a, b) => at(a) - at(b)); },
   // the paint on a car: what you picked for it, if it is unlocked
   skinOf(k) { const sk = (G.sel.skins || {})[k] || 'factory'; return SKINS[sk] && this.skinUnlocked(sk) ? sk : 'factory'; },
   colorsOf(k, sk) { const s = SKINS[sk || this.skinOf(k)] || {}, o = {}; for (const f of ['body', 'stripe', 'hub', 'metal', 'rough', 'decal', 'lightbar', 'shine']) if (s[f] != null) o[f] = s[f]; return o; },
