@@ -36,6 +36,7 @@ const TUNE_DEFS = [
   { id: 'crashImpact', tab: 'physics', group: 'Suspension', label: 'Landing crash at', unit: 'm/s', min: 5, max: 30, step: 0.1, def: 9.5, dp: 1 },
   { id: 'wallCrash', tab: 'physics', group: 'Suspension', label: 'Wall crash at', unit: 'm/s', min: 6, max: 40, step: 0.5, def: 15, dp: 1 },
   { id: 'bounce', tab: 'physics', group: 'Suspension', label: 'Collision bounce', unit: '', min: 0, max: 0.9, step: 0.01, def: 0.25, dp: 2 },
+  { id: 'wallMu', tab: 'physics', group: 'Suspension', label: 'Wall friction', unit: '', min: 0, max: 1.5, step: 0.05, def: 0.3, dp: 2 }, // speed lost along a wall: at most this times the hit into it
   { id: 'steerMax', tab: 'physics', group: 'Steering', label: 'Max steer angle', unit: '°', min: 0.15, max: 1.0, step: 0.005, def: 0.6, disp: RAD, dp: 0, note: 'at walking pace' },
   { id: 'steerMaxHi', tab: 'physics', group: 'Steering', label: 'Steer angle at speed', unit: '°', min: 0.03, max: 0.5, step: 0.005, def: 0.12, disp: RAD, dp: 1 },
   { id: 'steerFadeV', tab: 'physics', group: 'Steering', label: 'Steer narrows until', unit: 'km/h', min: 5, max: 80, step: 0.5, def: 30, disp: 3.6, dp: 0 },

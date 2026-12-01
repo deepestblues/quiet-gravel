@@ -21,14 +21,16 @@
    updateHud (hud), updateTitleBest (renderBest), and g7_multi for rooms.
    ============================================================ */
 const TR = {
-  LANE: 3.6, HALF: 8.6, // lane width; the road's half-width (four lanes and a shoulder each side)
-  V: [70, 150], // km/h: each car wants a speed of its own in this range, whatever its lane
-  VCHG: [6, 20], // s between a car's changes of mind about its speed
-  VJUMP: 0.3, // the share of those changes that pick a new speed outright (the rest drift by up to ±25%)
-  RHO: 70, // cars per km per lane at full density: you squeeze through
+  LANES: 6, LANE: 3.6, HALF: 12.2, // six lanes of 3.6 m; the road's half-width (three lanes and a shoulder each side)
+  V: [60, 165], // km/h: each car wants a speed of its own in this range, whatever its lane
+  SLOW: 0.08, VS: [45, 75], // this share of the cars are slow ones (km/h), which hold a lane up
+  VCHG: [3, 9], // s between a car's changes of mind about its speed
+  VJUMP: 0.45, // the share of those changes that pick a new speed outright (the rest drift by up to ±25%)
+  TAP: [12, 35], TAPLEN: [0.8, 2.2], TAPB: 2.5, // now and then (s apart) a driver brakes for a moment (s) at this many m/s²: a wave runs back down that lane only, so lanes move at different speeds and gaps open
+  RHO: 50, // cars per km per lane at full density (six lanes: 300 a km): you squeeze through
   GAP0: 9, // the least gap between cars placed at the start (m, front to front)
-  V0: [20, 45], // km/h: the traffic's speed at the start, building up from there
-  LEN: 4.6, S0: 1.9, TH: 0.6, A: 1.5, B: 2.6, // IDM: car length, standstill gap, time headway (tight, as in dense traffic: at full density it still moves, ~45 km/h), acceleration, comfortable braking
+  V0: [10, 30], // km/h: the traffic's speed at the start, building up from there
+  LEN: 4.6, S0: 1.9, TH: 0.6, A: 1.5, B: 2.6, // IDM: car length, standstill gap, time headway (tight, as in dense traffic: at full density it still moves, ~40 km/h, lanes ~30 km/h apart), acceleration, comfortable braking
   LC: 2.6, // a lane change takes this many seconds
   DT: 0.25, SAMPLE: 0.5, // simulation step and the step kept for playback (s)
   T0: 0, TAIL: 40, // the simulation runs from T0 (the start) to the time limit plus TAIL
@@ -40,7 +42,7 @@ const TR = {
   GLOW: 160, // the most cars whose lights glow at once
   RATE: 65, // the road's length: the time limit times this (m/s), plus RUNOUT
   RUNOUT: 400,
-  CLEAR: 90, // the traffic starts this far ahead of the start line: just out of sight
+  CLEAR: 45, // the traffic starts this far ahead of the start line, so you are on it in seconds
   PAINTS: ['#e63946', '#ff7b2e', '#ffbe0b', '#f2e14c', '#8ac926', '#2bc48a', '#1fb5c9', '#3a86ff', '#4361ee', '#8338ec', '#c03fd1', '#ff4d9d', '#f4f1ea', '#ff5d5d'], // bright
 };
 const TRAFFIC = {
@@ -62,10 +64,11 @@ const TRAFFIC = {
     STAGE_BY_ID.highway = def; this.sync(def); return def;
   },
   sync(def) { const L = this.len(this.cfg().time); def.gen.path = [[0, 0, 0], [0, -L / 2, 0], [0, -L, 0]]; def.len = L; },
-  lanes(two) { return [0, 1, 2, 3].map(k => ({ k, lat: (k - 1.5) * TR.LANE, dir: two && k >= 2 ? -1 : 1 })); },
-  wish(R) { return R.range(TR.V[0], TR.V[1]) / 3.6; },
+  // lanes right to left; both ways, the left half comes towards you
+  lanes(two) { const n = TR.LANES; return Array.from({ length: n }, (_, k) => ({ k, lat: (k - (n - 1) / 2) * TR.LANE, dir: two && k >= n / 2 ? -1 : 1 })); },
+  wish(R, slow) { const r = slow ? TR.VS : TR.V; return R.range(r[0], r[1]) / 3.6; },
   // a lane's neighbour on the overtaking side (+1) or the side cars keep to (-1), if it runs the same way
-  side(L, k, toFast) { const d = L[k].dir, n = k + (toFast ? d : -d); return n >= 0 && n < 4 && L[n].dir === d ? n : -1; },
+  side(L, k, toFast) { const d = L[k].dir, n = k + (toFast ? d : -d); return n >= 0 && n < L.length && L[n].dir === d ? n : -1; },
 
   /* ---------- the simulation ---------- */
   prepare(seed) {
@@ -81,13 +84,13 @@ const TRAFFIC = {
       const a = sStart + TR.CLEAR, b = ln.dir > 0 ? len + 600 : len + 600 + TR.V[1] / 3.6 * Tend;
       const mean = 1000 / (TR.RHO * c.dens);
       for (let s = a + R.range(0, mean); s < b; s += TR.GAP0 - Math.log(1 - R.f() * 0.999) * Math.max(2, mean - TR.GAP0)) {
-        const v0 = this.wish(R);
-        cars.push({ nv: R.range(TR.VCHG[0], TR.VCHG[1]) + TR.T0, id: cars.length, dir: ln.dir, lane: ln.k, from: ln.k, lc: -99, s, v: R.range(TR.V0[0], TR.V0[1]) / 3.6, v0, S: new Float32Array(Math.ceil(steps / every) + 2), ev: [], lane0: ln.k, next: R.range(0, 1), model: R.pick(models), paint: Math.floor(R.f() * TR.PAINTS.length), dead: 1e9, last: 0, died: false, n: 1, vEnd: 0 });
+        const slow = R.chance(TR.SLOW), v0 = this.wish(R, slow);
+        cars.push({ slow, tap: R.range(0, TR.TAP[1]), tapEnd: -1, nv: R.range(TR.VCHG[0], TR.VCHG[1]) + TR.T0, id: cars.length, dir: ln.dir, lane: ln.k, from: ln.k, lc: -99, s, v: R.range(TR.V0[0], TR.V0[1]) / 3.6, v0, S: new Float32Array(Math.ceil(steps / every) + 2), ev: [], lane0: ln.k, next: R.range(0, 1), model: R.pick(models), paint: Math.floor(R.f() * TR.PAINTS.length), dead: 1e9, last: 0, died: false, n: 1, vEnd: 0 });
       }
       // (nothing your way starts behind you: no car comes past while you stand at the start)
     }
     for (const car of cars) { car.S[0] = car.s; car.vEnd = car.v * car.dir; }
-    this.sim = { cars, L, R, seed, every, steps, len, n: 0, t: TR.T0, lists: [[], [], [], []], two: c.two, ms: 0 };
+    this.sim = { cars, L, R, seed, every, steps, len, n: 0, t: TR.T0, lists: L.map(() => []), two: c.two, ms: 0 };
     this.fin = null; this.hitT = -9; this.t = 0; this.rpFor = null;
     this.advance(TR.T0 + 4);
     this.sim.ms = performance.now() - t0;
@@ -97,7 +100,7 @@ const TRAFFIC = {
      front; the steps are always the same ones in the same order, so it is the same traffic everywhere. */
   advance(tTo) {
     const S = this.sim; if (!S || S.n > S.steps || S.t > tTo) return;
-    const { cars, L, R, every, len, lists } = S;
+    const { cars, L, R, every, len, lists } = S, NL = L.length;
     let t = S.t;
     const occ = (car, k) => car.lane === k || (car.from === k && t - car.lc < TR.LC);
     const find = (arr, s) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].s < s) lo = m + 1; else hi = m; } return lo; };
@@ -109,15 +112,18 @@ const TRAFFIC = {
     while (S.n <= S.steps && t <= tTo) {
       const n = S.n;
       for (const a of lists) a.length = 0;
-      for (const car of cars) if (n < car.dead) for (let k = 0; k < 4; k++) if (occ(car, k)) lists[k].push(car);
+      for (const car of cars) if (n < car.dead) for (let k = 0; k < NL; k++) if (occ(car, k)) lists[k].push(car);
       for (const a of lists) a.sort((p, q) => p.s - q.s);
       for (const car of cars) {
         if (n >= car.dead) continue;
         // now and then a car changes its mind about how fast it wants to go
-        if (t >= car.nv) { car.nv = t + R.range(TR.VCHG[0], TR.VCHG[1]); car.v0 = R.chance(TR.VJUMP) ? this.wish(R) : clamp(car.v0 * R.range(0.75, 1.25), TR.V[0] / 3.6, TR.V[1] / 3.6); }
+        if (t >= car.nv) { const r = car.slow ? TR.VS : TR.V; car.nv = t + R.range(TR.VCHG[0], TR.VCHG[1]); car.v0 = R.chance(TR.VJUMP) ? this.wish(R, car.slow) : clamp(car.v0 * R.range(0.75, 1.25), r[0] / 3.6, r[1] / 3.6); }
+        // and now and then one taps the brakes
+        if (t >= car.tap) { car.tapEnd = t + R.range(TR.TAPLEN[0], TR.TAPLEN[1]); car.tap = t + R.range(TR.TAP[0], TR.TAP[1]); }
         let acc = 1e9;
-        for (let k = 0; k < 4; k++) if (occ(car, k)) { const o = ahead(k, car.s, car.dir, car); acc = Math.min(acc, idm(car.v, car.v0, gapTo(car, o), o ? car.v - o.v : 0)); }
+        for (let k = 0; k < NL; k++) if (occ(car, k)) { const o = ahead(k, car.s, car.dir, car); acc = Math.min(acc, idm(car.v, car.v0, gapTo(car, o), o ? car.v - o.v : 0)); }
         car.acc = Math.max(-9, acc === 1e9 ? idm(car.v, car.v0, 1e9, 0) : acc);
+        if (t < car.tapEnd) car.acc = Math.min(car.acc, -TR.TAPB);
         // lane changes, once a second each (staggered), never during one or just after
         if (t >= car.next && t - car.lc > TR.LC + 2) {
           car.next = t + 1;
@@ -136,6 +142,12 @@ const TRAFFIC = {
         if (n >= car.dead) continue;
         const v1 = Math.max(0, car.v + car.acc * TR.DT); car.s += car.dir * (car.v + v1) / 2 * TR.DT; car.v = v1;
         if (car.dir > 0 ? car.s > len + 800 : car.s < -400) { car.dead = n + 1; car.died = true; } // off the end of the road: gone
+      }
+      // never into the car ahead: a car that would close in further than a car length (a hard brake ahead in tight traffic) stops short of it
+      for (const arr of lists) for (let j = 1; j < arr.length; j++) { // front to back (each lane runs one way)
+        const d = arr[0].dir, i = d > 0 ? arr.length - 1 - j : j, c0 = arr[i];
+        const o = arr[i + d]; if (o.dead <= n) continue;
+        const lim = o.s - d * (TR.LEN + 0.4); if ((c0.s - lim) * d > 0) { c0.s = lim; c0.v = Math.min(c0.v, o.v); }
       }
       S.n++; t += TR.DT; S.t = t;
       if (S.n % every === 0) for (const car of cars) if (S.n < car.dead) { car.last = S.n / every; car.S[car.last] = car.s; car.n = car.last + 1; car.vEnd = car.v * car.dir; }
@@ -388,10 +400,10 @@ SETPIECES.highway = (c) => {
   // markings: one mesh for each kind of line
   const q = (arr, s0, s1, lat, w) => { const [ax, az] = at(s0, lat - w / 2), [bx, bz] = at(s0, lat + w / 2), [cx, cz] = at(s1, lat + w / 2), [dx, dz] = at(s1, lat - w / 2), y0 = yAt(s0) + 0.05, y1 = yAt(s1) + 0.05; arr.push(ax, y0, az, cx, y1, cz, bx, y0, bz, ax, y0, az, dx, y1, dz, cx, y1, cz); };
   const lines = { dash: [], mid: [], dbl: [] };
-  for (let s = 0; s < L - 2; s += 12) for (const lat of [-TR.LANE, TR.LANE]) q(lines.dash, s, s + 4.5, lat, 0.15);
+  for (let s = 0; s < L - 2; s += 12) for (let k = 1; k < TR.LANES / 2; k++) for (const sd of [-1, 1]) q(lines.dash, s, s + 4.5, sd * k * TR.LANE, 0.15);
   for (let s = 0; s < L - 2; s += 12) q(lines.mid, s, s + 4.5, 0, 0.15);
   for (let s = 0; s < L - 2; s += 20) for (const lat of [-0.17, 0.17]) q(lines.dbl, s, Math.min(L, s + 20), lat, 0.13);
-  for (let s = 0; s < L - 2; s += 20) for (const lat of [-(TR.LANE * 2 + 0.5), TR.LANE * 2 + 0.5]) q(lines.dash, s, Math.min(L, s + 20), lat, 0.2); // edge lines
+  for (let s = 0; s < L - 2; s += 20) for (const lat of [-(TR.LANE * TR.LANES / 2 + 0.5), TR.LANE * TR.LANES / 2 + 0.5]) q(lines.dash, s, Math.min(L, s + 20), lat, 0.2); // edge lines
   const mat = new THREE.MeshLambertMaterial({ color: '#ece8dc', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; W.group.add(m); return m; };
   mk(lines.dash); W.hw = { mid: mk(lines.mid), dbl: mk(lines.dbl) }; TRAFFIC.marks(TRAFFIC.cfg().two);
