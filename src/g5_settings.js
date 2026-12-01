@@ -263,6 +263,10 @@ function wireSettings() {
     const end = (e) => { if (sg && (sg.scroll || e.type === 'pointercancel') && sg.el.value !== sg.v) { sg.el.value = sg.v; sg.el.dispatchEvent(new Event('input')); sg.el.dispatchEvent(new Event('change')); } sg = null; };
     box.addEventListener('pointerup', end, true); box.addEventListener('pointercancel', end, true); }
   $('setClose').onclick = closeSettings;
+  // a click on the dimmed screen round the window closes it (pressed there too: a slider dragged out of the window doesn't)
+  { const box = $('settings'); let down = null;
+    box.addEventListener('pointerdown', (e) => { down = e.target; });
+    box.addEventListener('click', (e) => { if (e.target === box && down === box) closeSettings(); down = null; }); }
   $('setResume').onclick = () => { if (G.state === 'paused') setState(G.pausedFrom || 'run'); renderSettings(); };
   $('setResetAll').onclick = () => {
     if (SET.confirmReset > performance.now()) { TUNE.resetAll(); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
