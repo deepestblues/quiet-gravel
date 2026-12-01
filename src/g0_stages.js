@@ -46,7 +46,7 @@ const STAGES = [
     gen: { len: [3500, 3900], jumps: 4, crests: 6, villages: 1 } },
   { id: 'blind-crests', name: 'Blind Crests', mode: 'rally', biome: 'sierra', seed: 3377, tod: 1, weather: 'clear',
     blurb: 'Rolling gravel where every rise hides the next corner. Trust the notes.',
-    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six brows at corners' turn-in, to land sideways (b_stage)
+    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six sharper brows just before corners: land straight, then turn (b_stage)
   { id: 'pedal-to-the-metal', name: 'Pedal to the Metal', mode: 'rally', biome: 'sierra', seed: 6150, tod: 0, weather: 'clear',
     blurb: 'Flat out on long, fast gravel and tarmac, six big jumps and a leap over a canyon. Too slow at the lip and you go in.',
     gen: { w: { hp: 0, tight: 0.16, med: 0.14, fast: 0.7 }, straight: [110, 260], straightP: 0.9, canyons: 1, jumps: 6, jumpP: 1, jumpScale: 1.5, crests: 4,
