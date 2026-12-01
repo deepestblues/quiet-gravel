@@ -1,6 +1,7 @@
 /* ============================================================
    The lab (Lab tab): experiments tried out before they join the game.
-   A tab of the game's own website (and the artifact), shown only with ?labor in the address. In the Lab tab every stage,
+   A tab of the game's own website (and the artifact), beside Daily. It is hidden until Ctrl+L on the title screen
+   unlocks it (LAB.unlock), and only until the page is loaded again: nothing about it is saved. In the Lab tab every stage,
    car and paint is open (as in the Multiplayer tab), nothing counts for the campaign, the leaderboards or online races,
    and best times, last runs and ghosts are kept apart (qg:lab:best:..., bestKey/lastKey/ghostKey), so an experiment's
    variants can be compared without touching your real records. A LAB badge sits on the screen while you are in it.
@@ -16,15 +17,23 @@
    pull request for that experiment alone. Thrown away: delete its file and its line in build.sh.
    ============================================================ */
 const LAB = {
-  url: typeof location !== 'undefined' && /[?&]labor(?=$|[=&])/i.test(location.search),
+  url: false, // unlocked: Ctrl+L on the title screen, until the next reload (never saved)
   list: [],
   state() { return this._s || (this._s = store.get('qg:lab:on', {})); },
   active() { return this.url && !!G.sel && G.sel.tab === 'lab'; },
   add(x) { this.list.push(x); if (x.tune) this.tune(x.tune); },
-  // an experiment's settings: a Lab tab in Settings (only with the lab on), their values saved like any other
+  // an experiment's settings: a Lab tab in Settings (only once the lab is unlocked), their values saved like any other
   tune(defs) {
     for (const d of defs) { d.tab = 'lab'; TUNE_DEFS.push(d); TUNE_BY_ID[d.id] = d; if (TUNE.v[d.id] == null) TUNE.v[d.id] = d.def; }
-    if (this.url && !TUNE_TABS.some(t => t.key === 'lab')) TUNE_TABS.splice(TUNE_TABS.length - 1, 0, { key: 'lab', name: 'Lab' });
+    this.tuneTab();
+  },
+  tuneTab() { if (this.url && this.list.some(x => x.tune) && !TUNE_TABS.some(t => t.key === 'lab')) TUNE_TABS.splice(TUNE_TABS.length - 1, 0, { key: 'lab', name: 'Lab' }); },
+  // Ctrl+L on the title screen: the Lab tab shows (and opens) until the page is loaded again
+  unlock() {
+    if (this.url) return;
+    this.url = true; this.tuneTab();
+    renderTitle(); const t = $('tabLab'); if (t) t.click(); // the tab's own switch (setTab) builds the stage for it
+    showMsg('Lab unlocked until you reload', 1.6);
   },
   on(id) { return this.active() && !!this.state()[id]; },
   set(id, v) {
