@@ -503,7 +503,7 @@ const MP = {
       rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || G.state === 'replay' : !!ps.crashed, left: !me && !!ps.out });
     }
     if (!rows.some(r => r.me)) rows.push({ me: true, nick: this.nick, fin: this.myFin, prog: 0 });
-    rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
+    rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : !!a.left - !!b.left || b.prog - a.prog)); // finished, then still racing, then those who left
     return rows;
   },
   /* ---------- other players' cars ---------- */
