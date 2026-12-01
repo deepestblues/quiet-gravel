@@ -99,6 +99,7 @@ const CAMP = {
       const fill = md ? { gold: '#c9a24f', silver: '#a9adb1', bronze: '#b07a4f' }[md] : open ? '#f6f2e8' : '#cfcac0';
       const left = n.x > 160, tx = left ? n.x - 20 : n.x + 20;
       s += `<g class="cnode${open ? '' : ' locked'}${sel ? ' sel' : ''}" data-id="${n.id}" tabindex="0" role="button" aria-label="${name}${open ? (md ? ', ' + md : '') : ', locked'}">`;
+      { const tw = name.length * 6.4 + 6, x0 = left ? tx - tw : n.x - 22, x1 = left ? n.x + 22 : tx + tw; s += `<rect x="${x0.toFixed(1)}" y="${n.y - 24}" width="${(x1 - x0).toFixed(1)}" height="48" fill="#000" fill-opacity="0"/>`; } // the whole pin and its name: a 44 px target even where the map is drawn a little smaller
       if (n.id === cur && open && !md) s += `<circle class="cpulse" cx="${n.x}" cy="${n.y}" r="15" fill="none" stroke="#e07a3c" stroke-width="2"/>`;
       if (sel) s += `<circle cx="${n.x}" cy="${n.y}" r="18.5" fill="none" stroke="#2a2824" stroke-width="2"/>`;
       s += `<circle cx="${n.x}" cy="${n.y}" r="13" fill="${fill}" stroke="${open ? '#2a2824' : '#9a958a'}" stroke-width="1.4"/>`;

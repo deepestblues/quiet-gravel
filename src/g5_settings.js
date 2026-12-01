@@ -129,7 +129,7 @@ function renderSettings() {
   const cur = presetList().find(p => p.id === SET.cur);
   const mod = cur && TUNE_DEFS.some(d => cur.values[d.id] != null && cur.values[d.id] !== TUNE.v[d.id]);
   $('setPreset').textContent = cur ? cur.name + (mod ? ' · modified' : '') : 'custom';
-  const body = $('setBody'), scroll = body.scrollTop; body.innerHTML = '';
+  const body = $('setBody'), scroll = body.scrollTop, sheet = $('settings').scrollTop; body.innerHTML = ''; // phones scroll the whole sheet
   const grp = (name) => { const g = el('div', 'setgrp'); g.appendChild(el('div', 'kicker', name)); body.appendChild(g); return g; };
   if (SET.tab === 'presets') renderPresets(body, grp);
   else {
@@ -139,7 +139,7 @@ function renderSettings() {
     for (const d of TUNE_DEFS) { if (d.tab !== SET.tab) continue; if (d.group !== gname) { gname = d.group; g = grp(gname); } g.appendChild(tuneRow(d)); }
     if (SET.tab === 'controls') renderBinds(grp('Keys'));
   }
-  body.scrollTop = scroll;
+  body.scrollTop = scroll; $('settings').scrollTop = sheet;
   $('setResume').hidden = G.state !== 'paused';
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
   $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won goes' : 'Reset campaign';
