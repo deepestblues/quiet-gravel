@@ -304,10 +304,11 @@ const MP = {
     this.fire(this.remote.get(best).cm.root.position); this.send(true);
     return true;
   },
-  // B: a drop from the sky travels in my presence ({ n, s: the stage, x, z, yaw }); everyone on that stage sees it land
-  dropSend(x, z, yaw) {
+  // B: a drop from the sky travels in my presence ({ n, s: the stage }); every other player on that stage gets one in front
+  // of their own car (they would rarely be near mine to see it land), with a note saying who sent it
+  dropSend() {
     if (!this.r || !G.st || !G.st.def) return;
-    this.dropAt = G.time; this.dropN = (this.dropN || 0) + 1; this.dropOut = { n: this.dropN, s: G.st.def.id, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, yaw: Math.round(yaw * 1000) / 1000 }; this.send(true);
+    this.dropAt = G.time; this.dropN = (this.dropN || 0) + 1; this.dropOut = { n: this.dropN, s: G.st.def.id }; this.send(true);
   },
   drops() {
     const seen = this.dropSeen || (this.dropSeen = new Map());
@@ -317,7 +318,7 @@ const MP = {
       if (was === undefined) { seen.set(p.peer, n); continue; } // don't replay old drops on arrival
       if (n == null || n === was) continue;
       seen.set(p.peer, n);
-      if (G.st && G.st.def && d.s === G.st.def.id && isFinite(+d.x) && isFinite(+d.z)) DROP.spawn(+d.x, +d.z, +d.yaw || 0);
+      if (G.st && G.st.def && d.s === G.st.def.id && DROP.here()) showMsg('Incoming from ' + this.nickOf(p.peer), 1.6);
     }
   },
   strikes(dt) {
