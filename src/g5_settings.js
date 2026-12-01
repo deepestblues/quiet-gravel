@@ -255,6 +255,13 @@ function openSettings(tab) { if (tab) SET.tab = tab; $('settings').hidden = fals
 function closeSettings() { $('settings').hidden = true; SET.open = false; SET.waitKey = null; if (document.activeElement && $('settings').contains(document.activeElement)) document.activeElement.blur(); if (G.state === 'title') renderTitle(); }
 function toggleSettings() { if ($('settings').hidden) openSettings(); else closeSettings(); }
 function wireSettings() {
+  // touch: a finger that lands on a slider and then scrolls the list leaves the slider where it was (a touch jumps a
+  // slider to the finger at once; the browser cancels the pointer when it takes the gesture as a scroll)
+  { const box = $('settings'); let sg = null;
+    box.addEventListener('pointerdown', (e) => { const t = e.target; sg = e.pointerType === 'touch' && t && t.type === 'range' ? { el: t, v: t.value, x: e.clientX, y: e.clientY, scroll: false } : null; }, true);
+    box.addEventListener('pointermove', (e) => { if (sg && !sg.scroll) { const dy = Math.abs(e.clientY - sg.y); if (dy > 8 && dy > Math.abs(e.clientX - sg.x)) sg.scroll = true; } }, true);
+    const end = (e) => { if (sg && (sg.scroll || e.type === 'pointercancel') && sg.el.value !== sg.v) { sg.el.value = sg.v; sg.el.dispatchEvent(new Event('input')); sg.el.dispatchEvent(new Event('change')); } sg = null; };
+    box.addEventListener('pointerup', end, true); box.addEventListener('pointercancel', end, true); }
   $('setClose').onclick = closeSettings;
   $('setResume').onclick = () => { if (G.state === 'paused') setState(G.pausedFrom || 'run'); renderSettings(); };
   $('setResetAll').onclick = () => {

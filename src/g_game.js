@@ -837,7 +837,7 @@ function loop(now) {
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
-  if (G.touchUI && G.lastH > G.lastW * 1.05 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); }
+  if (G.touchUI && G.lastH > G.lastW * 1.05 && G.lastW <= 700 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); } // a phone held upright (the rotate screen shows); a tablet in portrait drives
   const s = G.state;
   let pose;
   if (['run', 'countdown', 'crash', 'finish'].includes(s)) {
@@ -1013,7 +1013,7 @@ const TOUCH = {
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('playing')) e.preventDefault(); }); // no pinch-zoom while driving; menus and text screens still zoom
+    document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('playing') || G.state === 'photo') e.preventDefault(); }); // no pinch-zoom while driving or in photo mode (a pinch is the camera's); menus and text screens still zoom
     window.addEventListener('resize', () => { this.layout(); this.orient(); });
     // after a rotation some phones report the old size on the first resize: lay out again once it has settled
     window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
