@@ -23,6 +23,7 @@ const CAMP = {
     if (!this.ranked()) return { lines: [], counted: false, why: 'Not counted for the campaign: your Physics or Car settings differ from the defaults.' };
     const prev = this.best(id), items = this.afterRun(id, prev, t);
     if (prev == null || t < prev) store.set('qg:camp:' + id, t);
+    this.paints(); // a gold just won: its paint is yours for good
     return { lines: items.map(u => u.text), items, counted: true };
   },
   beaten(id) { return !!this.medal(id); },
@@ -38,8 +39,18 @@ const CAMP = {
   carUnlocked(k) { return G.sel.tab === 'multi' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
   skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
-  skinUnlocked(sk) { if (sk === 'factory' || G.sel.tab === 'multi') return true; if (sk === 'gold') return this.allGold(); const id = this.skinStage(sk); return !!id && this.medal(id) === 'gold'; },
-  skinHow(sk) { return sk === 'gold' ? 'Gold on every stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name}`; },
+  // paints you have won (qg:paints): a paint is yours for good once you take its stage's gold in the campaign (Solid Gold:
+  // gold everywhere). Reset campaign never takes one away, and the Multiplayer tab opens none: there you drive what you
+  // have won. Golds you hold right now are folded in whenever the list is read (that also brings in golds from before it)
+  paints() {
+    const own = store.get('qg:paints', []), set = new Set(Array.isArray(own) ? own : []), n = set.size;
+    for (const id of Object.keys(SKIN_FOR_GOLD)) if (this.medal(id) === 'gold') set.add(SKIN_FOR_GOLD[id]);
+    if (this.allGold()) set.add('gold');
+    if (set.size !== n) store.set('qg:paints', [...set]);
+    return set;
+  },
+  skinUnlocked(sk) { return sk === 'factory' || this.paints().has(sk); },
+  skinHow(sk) { return sk === 'gold' ? 'Gold on every campaign stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name} in the campaign`; },
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
   // the garage lists cars and paints in the order the campaign hands them out: the Cuneo (the car you start with) and
   // the factory paint first, then by the stage that unlocks each (CAMPAIGN order), Solid Gold last
@@ -137,8 +148,10 @@ const CAMP = {
       const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push({ kind: 'car', key: car, text: `New car: the ${CARS[car].name}` });
     }
     if (now === 'gold' && was !== 'gold') {
-      if (SKIN_FOR_GOLD[id]) out.push({ kind: 'paint', key: SKIN_FOR_GOLD[id], text: `New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}` });
-      if (CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push({ kind: 'paint', key: 'gold', text: 'Gold everywhere: Solid Gold paint' });
+      // a paint you already own (won before a campaign reset) isn't new
+      const own = this.paints();
+      if (SKIN_FOR_GOLD[id] && !own.has(SKIN_FOR_GOLD[id])) out.push({ kind: 'paint', key: SKIN_FOR_GOLD[id], text: `New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}` });
+      if (!own.has('gold') && CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push({ kind: 'paint', key: 'gold', text: 'Gold everywhere: Solid Gold paint' });
     }
     return out;
   },
