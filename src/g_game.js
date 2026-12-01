@@ -751,7 +751,7 @@ function burst(n, sp) {
 
 /* ---------- main loop ---------- */
 function physicsStep() {
-  LAB.run('step'); // experiments, before the car moves (gl_lab)
+  G.labBoost = 0; G.labSurf = null; G.labLean = 0; LAB.run('step'); // experiments, before the car moves; they set these afresh each step (gl_lab)
   const c = G.car, st = G.st;
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
@@ -761,7 +761,7 @@ function physicsStep() {
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? G.input : {};
-    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st) }, EV); // a helicopter start: hanging still until GO
+    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     if (live) {
       G.runTime += DT; if (G.safeT > 0) G.safeT -= DT; // just back on the road: movers can't touch the car yet (safeSpot)
       const p = c.prog;
@@ -902,7 +902,7 @@ function loop(now) {
   else if (wantOff && G.viewOffW !== window.innerWidth) { G.viewOffW = window.innerWidth; GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); }
   if (s === 'title') { if (WMAP.on) WMAP.update(dt); else updateTitleCam(dt); } // the campaign's world map, or the stage
   else if (s === 'photo') updatePhotoCam(dt);
-  else if (s !== 'replay' && s !== 'results' && s !== 'paused') updateGameCam(dt, pose);
+  else if (s !== 'replay' && s !== 'results' && s !== 'paused') { updateGameCam(dt, pose); LAB.run('camera', dt); } // an experiment may move the camera after it (gl_lab)
   else if (s === 'results' || s === 'paused') updateGameCam(dt * 0.3, pose);
   // tilt-shift focus tracks the car on screen
   if (s !== 'photo') {
