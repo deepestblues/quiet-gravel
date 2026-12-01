@@ -431,7 +431,7 @@ function zhTools(c, T) {
   // an awning over a shop front: a sloped sheet in stripes, out from the wall
   Z.awning = (f, colr) => {
     const dx = f.b[0] - f.a[0], dz = f.b[1] - f.a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, ac = colr || R.pick(['#2f4a6f', '#8a3b3b', '#3d6b52', '#e8e2d6', '#c98f3c', '#6a2a2a']), n = Math.max(1, Math.round(L / 1.2));
-    for (let k = 0; k < n; k++) { const u = (k + 0.5) * L / n, x = f.a[0] + ux * u + f.nx * 0.85, z = f.a[1] + uz * u + f.nz * 0.85; add(P.box, x, f.base + 2.75, z, Math.atan2(f.nx, f.nz), 1.6, 0.05, L / n * 1.01, k % 2 ? ac : '#f2ede2', 0, 0.38); }
+    for (let k = 0; k < n; k++) { const u = (k + 0.5) * L / n, x = f.a[0] + ux * u + f.nx * 0.85, z = f.a[1] + uz * u + f.nz * 0.85; add(P.box, x, f.base + 2.75, z, Math.atan2(f.nx, f.nz), L / n, 0.05, 1.6, k % 2 ? ac : '#f2ede2', 0, 0.38); } // each stripe L / n along the wall, 1.6 m out from it (the two were swapped: 1.6 m wide stripes 1.2 m apart overlapped in one plane and flickered)
   };
   Z.streetTree = (x, z) => { const y = gy(x, z); add(P.box, x, y + 0.02, z, 0, 1.4, 0.04, 1.4, '#4a4c4f'); c.addTree(x, z, R.range(0.9, 1.2), 'tree'); };
   Z.bench = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y + 0.42, z, yaw, 0.45, 0.06, 1.8, '#7a5a42'); const [bx, bz] = at(x, z, yaw, -0.22, 0); add(P.box, bx, y + 0.45, bz, yaw, 0.05, 0.45, 1.8, '#7a5a42'); for (const v of [-0.75, 0.75]) { const [lx, lz] = at(x, z, yaw, 0, v); add(P.box, lx, y, lz, yaw, 0.4, 0.42, 0.06, '#3a3c3f'); } if (R.chance(0.35)) Z.sitter(x, y, z, yaw); c.occAdd(x, z, 1.2); };
