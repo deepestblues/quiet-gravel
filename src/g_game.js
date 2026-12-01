@@ -503,7 +503,7 @@ function showResults() {
     for (const [key, idx] of [['silver', 1], ['gold', 0], ['bronze', 2]]) {
       const got = total <= m[idx], fresh = got && !(prevMedal && rank[prevMedal] <= idx);
       const el = document.createElement('div'); el.className = `medal ${key} ${got ? 'got' : 'miss'}${fresh ? ' earned' : ''}`;
-      el.innerHTML = medalSVG(key);
+      el.innerHTML = '<i class="msh"></i>' + medalSVG(key); // its shadow on the card: it lands on it (g9u_unlock)
       const nm = document.createElement('b'), tm = document.createElement('span'); nm.textContent = key; tm.className = 'mono'; tm.textContent = fmtTime(m[idx]);
       el.append(nm, tm); mBox.append(el);
     }

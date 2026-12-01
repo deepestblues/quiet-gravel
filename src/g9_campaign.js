@@ -6,7 +6,7 @@
 // rewards: a paint job for gold on each stage, a car for bronze on a season finale (and the F1 for the racetrack),
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
-  'pedal-to-the-metal': 'police', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon', 'col-du-ciel': 'alpine',
+  'pedal-to-the-metal': 'police', 'coastal-tarmac': 'riviera', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon', 'col-du-ciel': 'alpine',
   'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
   'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'alpine-lift': 'edelweiss',
 };
