@@ -686,12 +686,30 @@ function buildWorld(st, weather) {
   /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
      car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
   const GP = st.P || {}, GB_ON = W.gbMode = gbWanted() && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city;
+  // a few on each stage (GB_MAX, at most GB_CORNERS of them at a corner), mostly at the big moments: the notes loop below
+  // only collects candidates (gbCand) and gbPick places the best ones. They draw on their own random numbers (GR), so
+  // the rest of the scenery is the same with them or without
+  const GB_MAX = 3, GB_CORNERS = 1, GB_SPACE = 300, gbCand = [], GR = rngTools(mulberry32((st.seed * 31 + 7) >>> 0));
+  const gbOK = (i) => {
+    if (!GB_ON || i < st.startIdx + 20 || i > st.finishIdx - 10) return false;
+    for (const g of st.gaps || []) if (i > g.a - 40 && i < g.b + 20) return false; // not over a gap or its run-up
+    if (st.crossing && Math.abs(i - st.crossing.i) < 30) return false; // nor on the railway
+    for (const r of st.rivers || []) if (r.i != null && Math.abs(i - r.i) < 15) return false; // nor in a ford
+    return true;
+  };
+  const gbPick = () => {
+    const score = { jump: 3, crest: 2, corner: 1 }, picked = [];
+    const cand = gbCand.filter(c => gbOK(c.i)).map(c => Object.assign(c, { sc: score[c.kind] + (c.big || 0) + GR.f() * 0.5 })).sort((a, b) => b.sc - a.sc);
+    for (const c of cand) {
+      if (picked.length >= GB_MAX) break;
+      if (c.kind === 'corner' && picked.filter(p => p.kind === 'corner').length >= GB_CORNERS) continue;
+      if (picked.some(p => Math.abs(p.i - c.i) * DS < GB_SPACE)) continue;
+      picked.push(c);
+    }
+    for (const c of picked) gbCrowd(c.i, c.count, c.spread);
+  };
   const gbCrowd = (i, count, spread) => {
-    if (!GB_ON || i < st.startIdx + 20 || i > st.finishIdx - 10) return;
-    for (const g of st.gaps || []) if (i > g.a - 40 && i < g.b + 20) return; // not over a gap or its run-up
-    if (st.crossing && Math.abs(i - st.crossing.i) < 30) return; // nor on the railway
-    for (const r of st.rivers || []) if (r.i != null && Math.abs(i - r.i) < 15) return; // nor in a ford
-    count = Math.round(count * CROWD_K);
+    const R = GR; count = Math.round(count * CROWD_K);
     for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
       // packed thickest in the middle of the stretch, thinning out towards its ends
       const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
@@ -765,20 +783,22 @@ function buildWorld(st, weather) {
         }
       }
       if (n.hairpin && !st.P.landmarks) for (let k = -3; k <= 3; k += 2) { const [x, z] = st.posAt(n.apex + k * 2, inside, half + 0.5); if (roadOK(x, z, 0.4)) addKnock('cone', x, z, 0); }
-      if ((n.sev <= 3 || n.hairpin) && R.chance(0.55)) gbCrowd(n.apex, R.int(60, 76), 22);
+      if ((n.sev <= 3 || n.hairpin) && R.chance(0.55)) gbCand.push({ kind: 'corner', i: n.apex, count: R.int(60, 76), spread: 22, big: n.hairpin ? 0.3 : 0 });
       if ((n.sev <= 3 || n.hairpin) && R.chance(0.65)) crowd(n.apex, -inside, half + 7, half + 12, R.int(5, 9), 14);
       else if (n.sev <= 4 && R.chance(0.25)) crowd(n.apex, inside, half + 6, half + 10, R.int(3, 6), 10);
     } else if (n.kind === 'jump' && n.canyon) {
       const g = st.gaps.find(g => g.a === n.i0);
       for (const side of [1, -1]) { crowd(n.i0 - 6, side, half + 5, half + 10, R.int(5, 8), 14); crowd(g.b + 8, side, half + 5, half + 10, R.int(4, 7), 14); }
     } else if (n.kind === 'jump') {
-      const il = n.i0 + 10; gbCrowd(n.i0 - 18, R.int(44, 54), 14); // on the run-up, the kicker right behind them
+      const il = n.i0 + 10; gbCand.push({ kind: 'jump', i: n.i0 - 18, count: R.int(44, 54), spread: 14, big: (st.feats.find(f => f.i0 === n.i0) || {}).js > 1 ? 1 : 0 }); // on the run-up, the kicker right behind them
       crowd(il, 1, half + 5.5, half + 10, R.int(5, 8), 16);
       crowd(il, -1, half + 5.5, half + 10, R.int(4, 7), 16);
       for (const side of [1, -1]) for (let k = -2; k <= 1; k++) { const [x, z] = st.posAt(n.i0 + k * 1.2, side, half + 1.6); addKnock('hay', x, z, H[n.i0]); }
-    } else if (n.kind === 'crest' && R.chance(0.6)) gbCrowd(n.i0, R.int(52, 64), 18); // over the brow, where you can't see them
+    } else if (n.kind === 'crest' && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
     else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
+
+  gbPick(); // the Group B crowds: the best few of the spots above
 
   /* ---------- villages ---------- */
   const inVillage = (i) => st.villages.some(v => i >= v.a && i <= v.b);
