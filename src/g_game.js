@@ -364,11 +364,18 @@ function updateHud(dt) {
 
 // the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest');
-  const md = b != null ? medalFor(b, medalTimes()) : null;
-  el.className = 'best' + (b == null ? ' none' : '') + (md ? ' ' + md : '');
-  el.innerHTML = b == null ? `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`
-    : `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt mono">${md ? `<i class="mdot ${md}"></i>` : ''}${fmtTime(b)}</span><span class="bl">last ${fmtTime(l)}${!lap && store.get(ghostKey(), null) ? ' · ghost saved' : ''}</span>`;
+  // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
+  // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
+  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest'), mt = medalTimes();
+  const id = G.st && G.st.def && G.st.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
+  const cb = inCamp ? CAMP.best(id) : null, pmd = b != null && mt ? medalFor(b, mt) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null;
+  const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
+  el.className = 'best' + (b == null && cb == null ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
+  if (b == null && cb == null) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
+  const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
+  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
+    : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
 
 /* ---------- checkpoints: splits against your ghost's run on this seed ---------- */
