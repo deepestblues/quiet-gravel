@@ -578,11 +578,6 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 .ic-gate span{font:300 15px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:#d8d2c4;padding:16px 0;border-top:1px solid rgba(224,122,60,.6);border-bottom:1px solid rgba(224,122,60,.6);animation:icPulse 2.4s ease-in-out infinite}
 @keyframes icPulse{0%,100%{opacity:.35}50%{opacity:1}}
 #intro.play .ic-gate{display:none}
-/* the lab (gl_lab): its switches on the title, and a badge on screen while you are in it */
-.labbox{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:10px 12px;border:1.5px dashed #7a4fd0;border-radius:10px;background:rgba(122,79,208,.06)}
-.labx{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.labx input{margin-top:3px;accent-color:#7a4fd0}.labx b{display:block;font-weight:600;font-size:13.5px;color:var(--ink)}.labx small{display:block;font-size:12px;color:var(--ink-2)}
-.labnone{margin:0;font-size:12.5px;color:var(--ink-2)}
-body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;padding:3px 12px;border-radius:999px;background:#7a4fd0;color:#fff;font:600 11px/1.4 var(--f-mono,monospace);letter-spacing:.3em;pointer-events:none}
 </style>
 
 <div id="intro" role="button" aria-label="Intro: click to start">
@@ -760,8 +755,8 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
       </header>
       <div class="tcols">
         <div class="tlist">
-          <div class="tabs" role="tablist"><button class="tab" id="tabCamp" role="tab">Campaign</button><button class="tab" id="tabMulti" role="tab">Multiplayer</button><button class="tab" id="tabDaily" role="tab">Daily</button><button class="tab" id="tabLab" role="tab" hidden>Lab</button></div>
-          <div class="campsum" id="campSum"></div><div class="labbox" id="labBox" hidden></div><div class="campnote" id="campNote"></div>
+          <div class="tabs" role="tablist"><button class="tab" id="tabCamp" role="tab">Campaign</button><button class="tab" id="tabMulti" role="tab">Multiplayer</button><button class="tab" id="tabDaily" role="tab">Daily</button></div>
+          <div class="campsum" id="campSum"></div><div class="campnote" id="campNote"></div>
           <div id="stageList" class="slist"></div>
         </div>
         <div class="tdetail">
