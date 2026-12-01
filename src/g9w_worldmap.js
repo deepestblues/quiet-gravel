@@ -1,6 +1,6 @@
 /* ============================================================
    The campaign as a little 3D world (wide screens): a sea with an island per season, Summer to Florida, the stages
-   on stone pedestals along a dotted road, a medal over each (medalSVG's drawing on a ribbon in the season's colour; the disc gold, silver or bronze once won, white enamel with the stage's number until then; the stage's name round the rim; grey with a padlock while locked).
+   on stone pedestals along a dotted road, a medal over each (medalSVG's drawing on its blue and red ribbon, the stage's number in the middle and its name round the rim; the disc gold, silver or bronze once won, white enamel until then; grey with a padlock while locked).
    It is built once into the game's own scene, far from any stage (WM_O), and on the title screen the camera looks
    at it instead of the stage, so it gets the same light and tilt-shift. Drag, scroll or the arrow keys move along
    it; a badge picks its stage. Phones keep the flat map in the panel (g9_campaign).
@@ -149,8 +149,8 @@ const WMAP = {
     if (G.W) G.W.group.visible = true; if (G.carMesh) G.carMesh.root.visible = true; if (GFX.blob) GFX.blob.visible = true;
     applyEnv();
   },
-  // medals: medalSVG's medal (g_game) on a ribbon in the season's colour, the stage's name round the rim. The disc is gold,
-  // silver or bronze with the rank's number once you have that medal on the stage, white enamel with the stage's number in
+  // medals: medalSVG's medal (g_game) on its blue and red ribbon, the stage's name round the rim and the stage's number in
+  // the middle. The disc is gold, silver or bronze once you have that medal on the stage, white enamel with the number in
   // the season's colour until then, grey with a padlock while locked; the next stop bounces
   badges() {
     const cur = CAMP.current();
@@ -160,8 +160,7 @@ const WMAP = {
       const key = [open, md, sel, n.id === cur].join(); if (n.key === key) continue; n.key = key;
       n.el.className = 'wbadge' + (open ? '' : ' locked') + (sel ? ' sel' : '') + (n.id === cur && open && !md ? ' cur' : '') + (md ? ' won' : '');
       n.el.setAttribute('aria-label', `${name}${open ? (md ? ', ' + md : '') : ', locked'}`);
-      const rib = open ? S.shield : '#8d887d';
-      n.el.innerHTML = medalSVG(md || 'gold', { metal: md ? null : open ? WM_ENAMEL.concat(S.shield) : WM_LOCKED, rib: [rib, rib], label: md ? null : n.id === 'random' ? '?' : n.n, name, lock: !open, cls: 'wsh' })
+      n.el.innerHTML = medalSVG(md || 'gold', { metal: md ? null : open ? WM_ENAMEL.concat(S.shield) : WM_LOCKED, label: n.id === 'random' ? '?' : n.n, name, lock: !open, cls: 'wsh' })
         + `<span class="wname">${name}${md ? ' · ' + md : ''}</span>`;
     }
   },
