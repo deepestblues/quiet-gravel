@@ -6,10 +6,9 @@
 // rewards: a paint job for gold on each stage, a car for bronze on a season finale (and the F1 for the racetrack),
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
-  'olive-terraces': 'pearl', 'vineyard-villages': 'bordeaux', 'coastal-tarmac': 'riviera', 'super-special': 'papaya', 'hairpin-ladder': 'midnight',
-  'blind-crests': 'dune', 'pedal-to-the-metal': 'police', 'autumn-ford': 'forest', 'mud-valley': 'rust', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard',
-  'marathon': 'taxi', 'snowbound': 'arctic', 'night-pines': 'neon', 'col-du-ciel': 'alpine', 'quiet-park': 'chequered', 'iron-works': 'eth', 'carrier-run': 'flightdeck',
-  'everglades': 'ranger', 'florida-keys': 'miami', 'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'raemistrasse': 'tram', 'alpine-lift': 'edelweiss',
+  'pedal-to-the-metal': 'police', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon', 'col-du-ciel': 'alpine',
+  'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
+  'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'alpine-lift': 'edelweiss',
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
@@ -22,9 +21,9 @@ const CAMP = {
   record(id, t) {
     if (G.sel.tab === 'multi' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
     if (!this.ranked()) return { lines: [], counted: false, why: 'Not counted for the campaign: your Physics or Car settings differ from the defaults.' };
-    const prev = this.best(id), lines = this.afterRun(id, prev, t);
+    const prev = this.best(id), items = this.afterRun(id, prev, t);
     if (prev == null || t < prev) store.set('qg:camp:' + id, t);
-    return { lines, counted: true };
+    return { lines: items.map(u => u.text), items, counted: true };
   },
   beaten(id) { return !!this.medal(id); },
   unlocked(id) {
@@ -122,17 +121,18 @@ const CAMP = {
     const sel = box.querySelector('.cnode.sel'); if (sel && !this.scrolled) { this.scrolled = true; requestAnimationFrame(() => { const n = this.layout().nodes.find(q => q.id === G.sel.stageId); if (n) box.scrollTop = Math.max(0, n.y / this.layout().H * box.scrollHeight - box.clientHeight / 2); }); }
   },
   note(t) { const e = $('campNote'); if (!e) return; e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { e.textContent = ''; }, 4000); },
-  // after a finish: everything this run opened up (results screen), as lines. Call before the new best is stored
+  // after a finish: everything this run opened up (results screen): [{ kind: stage | random | car | paint, key, text }].
+  // Call before the new best is stored
   afterRun(id, prevBest, total) {
     if (!MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return [];
     const m = MEDALS[id], was = medalFor(prevBest, m), now = medalFor(Math.min(total, prevBest == null ? 1e9 : prevBest), m), out = [];
     if (!was && now) {
-      const nx = this.next(id); if (nx) out.push(nx === 'random' ? 'Every stage beaten: the random stage is open' : `Unlocked: ${STAGE_BY_ID[nx].name}`);
-      const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push(`New car: the ${CARS[car].name}`);
+      const nx = this.next(id); if (nx) out.push(nx === 'random' ? { kind: 'random', key: 'random', text: 'Every stage beaten: the random stage is open' } : { kind: 'stage', key: nx, text: `Unlocked: ${STAGE_BY_ID[nx].name}` });
+      const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push({ kind: 'car', key: car, text: `New car: the ${CARS[car].name}` });
     }
     if (now === 'gold' && was !== 'gold') {
-      if (SKIN_FOR_GOLD[id]) out.push(`New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}`);
-      if (CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push('Gold everywhere: Solid Gold paint');
+      if (SKIN_FOR_GOLD[id]) out.push({ kind: 'paint', key: SKIN_FOR_GOLD[id], text: `New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}` });
+      if (CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push({ kind: 'paint', key: 'gold', text: 'Gold everywhere: Solid Gold paint' });
     }
     return out;
   },

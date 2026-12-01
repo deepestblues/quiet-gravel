@@ -29,7 +29,7 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const RECORD_VERSIONS = { 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
+const RECORD_VERSIONS = { 'blind-crests': 2, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
@@ -156,6 +156,7 @@ function resetRun() {
   $('hudPen').textContent = '';
 }
 function setState(s) {
+  if (s !== 'results' && typeof RES !== 'undefined') RES.stop(); // the results screen's show and its previews
   G.state = s;
   if (WMAP.on && s !== 'title') WMAP.leave(); else if (s === 'title') WMAP.sync();
   if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { }); }
@@ -356,10 +357,13 @@ function updateHud(dt) {
   if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
 
+// the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null);
-  if (G.st && G.st.loop) { $('titleBest').textContent = b ? `Best lap ${fmtTime(b)} · last lap ${fmtTime(l)}` : 'No lap yet on this circuit'; return; }
-  $('titleBest').textContent = b ? `Best ${fmtTime(b)} · last ${fmtTime(l)}${store.get(ghostKey(), null) ? ' · ghost saved' : ''}` : 'No time yet on this stage';
+  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest');
+  const md = b != null ? medalFor(b, medalTimes()) : null;
+  el.className = 'best' + (b == null ? ' none' : '') + (md ? ' ' + md : '');
+  el.innerHTML = b == null ? `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`
+    : `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt mono">${md ? `<i class="mdot ${md}"></i>` : ''}${fmtTime(b)}</span><span class="bl">last ${fmtTime(l)}${!lap && store.get(ghostKey(), null) ? ' · ghost saved' : ''}</span>`;
 }
 
 /* ---------- checkpoints: splits against your best run on this seed ---------- */
@@ -417,11 +421,33 @@ function crowdMood(dt) {
   }
   const near = clamp((G.crowdNear || 0) / 14, 0, 1);
   AU.crowdLevel(near * (0.3 + 0.7 * W.excite), G.crowdPan || 0);
-  // the moment of take-off gets a big cheer of its own
+  // the recorded crowd: a voice per group, faded by how close it is (the take-off swells it through W.excite)
+  if (G.crowdN % 4 === 0 && crowdVoicesStep()) return;
+  // the synthesised crowd (the recording not decoded): the moment of take-off gets a big cheer of its own
   if (air && !G.wasAirCheer && near > 0.15 && build > 0.3) { G.wasAirCheer = true; AU.cheer(clamp(0.5 + near * 0.5, 0.5, 1), G.crowdPan || 0); }
   if (c.grounded) G.wasAirCheer = false;
 }
+// the groups of spectators (once per stage): everyone within 25 m of a group's first member joins it
+function crowdGroups(W) {
+  if (W.crowdGroups) return W.crowdGroups;
+  const gs = []; for (const s of W.spect) { let g = gs.find(g => (g.x - s.hx) ** 2 + (g.z - s.hz) ** 2 < 625); if (!g) gs.push(g = { id: gs.length, x: s.hx, z: s.hz, n: 0 }); g.n++; }
+  return (W.crowdGroups = gs);
+}
+// the nearest few groups within CROWD_HEAR m are heard: louder and brighter the closer, more people louder, the
+// crowd's excitement (speed, a jump coming, the car in the air) lifting all of them
+const CROWD_HEAR = 190, CROWD_VOICES = 3;
+function crowdVoicesStep() {
+  const c = G.car, W = G.W, ry = -Math.cos(c.yaw), rz = Math.sin(c.yaw), ex = W.excite || 0, out = [];
+  for (const g of crowdGroups(W)) {
+    const dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz); if (d > CROWD_HEAR) continue;
+    const p = clamp(1 - (d - 12) / (CROWD_HEAR - 12), 0, 1); // 1 passing them, 0.5 about 100 m off (a murmur), 0 out of earshot
+    out.push({ id: g.id, k: p * p * clamp(0.35 + g.n / 25, 0.35, 1) * (0.62 + 0.38 * ex), b: p * p * (0.55 + 0.45 * ex), pan: (dx * ry + dz * rz) / (d + 8) });
+  }
+  out.sort((a, b) => b.k - a.k); out.length = Math.min(out.length, CROWD_VOICES);
+  return AU.crowdVoices(out);
+}
 function crowdCheck() {
+  if (AU.crowdBuf) return; // the recording plays as voices (crowdVoicesStep)
   const c = G.car, sp = c.speed(); if (sp < 6 || !G.W) return;
   for (const s of G.W.spect) {
     if (s.heard) continue;
@@ -493,16 +519,15 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [] }, unl = rec.lines;
+  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
-  for (const t of unl) { const u = document.createElement('div'); u.className = 'unlock'; u.textContent = t; $('resBest').appendChild(u); }
-  if (unl.length) AU.beep && AU.beep(1175, 0.25, 0.1);
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (isBest) ghostLoad();
   setState('results');
-  setTimeout(() => $('resNext').focus(), 50);
+  RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
+  setTimeout(() => $('resNext').focus({ preventScroll: true }), 50); // no scroll: the medals at the top are about to land
 }
 
 /* ---------- photo mode ---------- */
@@ -577,45 +602,8 @@ function updatePhotoCam(dt) {
 
 /* ---------- cameras ---------- */
 const _v = new THREE.Vector3();
-/* Jump cam: the moment the car leaves the ground on one of the biggest jumps (a predicted flight of at least
-   jumpCamMin seconds), cut to a low trackside shot beside the flight, looking up at the car as it passes; cut back to
-   the normal view jumpCamBack seconds before it lands, so the landing is always yours to see. The flight is predicted
-   ballistically over the stage's own heightAt (no drag: the car flies a little short of it, so it cuts back early). */
-function flightPredict(c, maxT = 4) {
-  const st = G.st, g = TUNE.v.gravity, h = 1 / 60; let x = c.x, y = c.y, z = c.z, vy = c.vy, t = 0, hint = c.hint;
-  while (t < maxT) { t += h; x += c.vx * h; z += c.vz * h; vy -= g * h; y += vy * h; const gy = st.heightAt(x, z, hint); if (y <= gy) return { t, x, y: gy, z }; }
-  return { t: maxT, x, y, z };
-}
-function jumpCam(dt, pose) {
-  const c = G.car, TV = TUNE.v, st = G.st;
-  // the campaign only: never online, where slowing your own game down would put you out of step with everyone else's
-  const off = G.sel.tab === 'multi' || (typeof MP !== 'undefined' && MP.race);
-  if (G.state !== 'run' || c.tumble || !TV.jumpCam || G.lift || off) { if (G.jc) jumpCamEnd(pose); return false; }
-  if (!G.jc) {
-    if (c.grounded || c.airT > 0.25 || c.speed() < 15 || (G.jcCool || 0) > G.time) return false;
-    const f = flightPredict(c); if (f.t < TV.jumpCamMin) return false;
-    // stand beside the middle of the flight, on the side with lower ground (more sky behind the car), a little ahead
-    const mx = (c.x + f.x) / 2, mz = (c.z + f.z) / 2, dx = f.x - c.x, dz = f.z - c.z, L = Math.hypot(dx, dz) || 1, px = -dz / L, pz = dx / L;
-    const side = st.terrainAt(mx + px * 18, mz + pz * 18) <= st.terrainAt(mx - px * 18, mz - pz * 18) ? 1 : -1, off = clamp(L * 0.55, 14, 30);
-    const cx = mx + px * side * off + dx / L * L * 0.12, cz = mz + pz * side * off + dz / L * L * 0.12;
-    const cy = Math.max(st.terrainAt(cx, cz), st.heightAt(cx, cz)) + 1.8;
-    G.jc = { x: cx, y: cy, z: cz, fov: clamp(28 - L * 0.05, 18, 28) };
-  }
-  // keep predicting from where the car is now; out a moment before it touches down
-  const left = flightPredict(c, 3).t;
-  if (c.grounded || left < TV.jumpCamBack) { jumpCamEnd(pose); return false; }
-  const cam = GFX.cam; cam.position.set(G.jc.x, G.jc.y, G.jc.z); cam.fov = G.jc.fov; cam.updateProjectionMatrix(); cam.lookAt(pose.x, pose.y + 0.6, pose.z);
-  G.camT.set(pose.x, pose.y, pose.z);
-  return true;
-}
-// back to the normal view at once (a cut, not a swoop): the follow camera starts already behind the car
-function jumpCamEnd(pose) {
-  G.jc = null; G.jcCool = G.time + 0.6; const c = G.car;
-  G.camYaw = c.speed() > 3 ? Math.atan2(c.vx, c.vz) : pose.yaw; G.camT.set(pose.x, pose.y + TUNE.v.camLift, pose.z);
-}
 function updateGameCam(dt, pose) {
   if (flightCam()) return; // carried by helicopter: three shots (c4_alpine)
-  if (jumpCam(dt, pose)) return;
   const c = G.car, sp = c.speed();
   const vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw);
   let dy = sp > 3 && vf > -1 ? Math.atan2(c.vx, c.vz) : pose.yaw;
@@ -842,8 +830,6 @@ function loop(now) {
   pollPad();
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
-  // slow motion while the jump cam holds a big jump (the physics, the clock and the effects all slow together)
-  if (G.jc) dt *= TUNE.v.jumpCamSlow;
   if (!G.st) return;
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
@@ -880,7 +866,7 @@ function loop(now) {
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
   if (s !== 'paused') setpieceStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
-  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0);
+  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else { if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0); if (AU.voices && AU.voices.size) AU.crowdVoices([]); }
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
   if (G.state === 'replay' && G.rp && G.rp.crashF != null && G.rp.f >= G.rp.crashF && G.crash) {
@@ -1139,7 +1125,9 @@ function renderTitle() {
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
   const camp = tab === 'campaign', daily = tab === 'daily';
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily));
-  const cs = CAMP.counts(); $('campSum').textContent = camp ? `${cs.done} of ${cs.n} beaten · ${cs.gold} gold` : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
+  const cs = CAMP.counts();
+  $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
+    : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
   // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
   if (daily) DAILY.renderList(box);
@@ -1165,9 +1153,20 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
-  { const rw = def && CAMPAIGN.includes(def.id) ? CAMP.rewardsOf(def.id) : []; $('sdRewards').textContent = rw.join(' · '); $('sdRewards').hidden = !rw.length; }
+  // what this stage opens in the campaign: the next stage and a car with bronze, a paint with gold; won ones lit
+  { const rb = $('sdRewards'); rb.innerHTML = ''; const id = def && CAMPAIGN.includes(def.id) ? def.id : null, med = id ? CAMP.medal(id) : null;
+    const rw = !id || G.sel.tab !== 'campaign' ? [] : [
+      ...(() => { const nx = CAMP.next(id); return nx ? [{ ic: 'flag', t: nx === 'random' ? 'Random stages' : STAGE_BY_ID[nx].name, need: 'bronze', won: !!med }] : []; })(),
+      ...Object.keys(CAR_UNLOCKS).filter(k => CAR_UNLOCKS[k] === id).map(k => ({ ic: 'car', t: CARS[k].name, need: 'bronze', won: !!med })),
+      ...(SKIN_FOR_GOLD[id] ? [{ ic: 'paint', t: SKINS[SKIN_FOR_GOLD[id]].name + ' paint', need: 'gold', won: med === 'gold', sw: SKINS[SKIN_FOR_GOLD[id]] }] : []),
+    ];
+    if (rw.length) { const k = document.createElement('span'); k.className = 'kicker'; k.textContent = 'Unlocks'; rb.append(k); }
+    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here`;
+      const ic = r.ic === 'paint' ? `<i class="psw" style="background:linear-gradient(135deg,${r.sw.body} 55%,${r.sw.stripe} 55%)"></i>` : r.ic === 'car' ? '<svg viewBox="0 0 24 24"><path d="M4 15l2-5h12l2 5v4h-2v-2H6v2H4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H8v9z" fill="currentColor"/></svg>';
+      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need}</small>`; rb.append(c); }
+    rb.hidden = !rw.length; }
   // cars for this mode
   const mode = G.opts.mode;
   const ck = CARS[G.carKey]; $('carName').textContent = ck.name; $('carRole').textContent = ck.role;
