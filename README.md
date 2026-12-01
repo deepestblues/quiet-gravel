@@ -19,8 +19,9 @@ built with three.js.
 
 The **campaign** takes you through the seasons in order: bronze on a stage opens the next one, bronze on a few of them
 wins a new car, and gold on a stage with a look of its own wins a paint job. **Multiplayer** races friends in a
-room (send them the invite link; every car and paint is open there), and **Daily** is one generated stage a day, the
-same for everyone.
+room (send them the invite link; every car and paint is open there), **Daily** is one generated stage a day, the
+same for everyone, and **Traffic** is a four-lane highway full of traffic against the clock (2 minutes unless you set
+it): weave through it, one way or both ways, alone or with a room, and see how far you get.
 
 | Keys | |
 |---|---|

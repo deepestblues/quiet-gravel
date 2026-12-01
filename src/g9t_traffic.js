@@ -1,0 +1,370 @@
+/* ============================================================
+   Traffic (the Traffic tab, beside Daily): a time trial on a straight four-lane highway full of traffic. You have
+   TRAFFIC.cfg().time seconds (2 min unless you set it) and the score is how far you get. Concrete barriers line
+   both sides; the traffic is the game's own cars in road paint, some slower, some faster, changing lanes to overtake
+   and moving back to the right. One way: all four lanes go your way. Both ways: the two left lanes come towards you.
+
+   The traffic is not simulated live: TRAFFIC.prepare(seed) runs the whole run in advance (car following after the
+   Intelligent Driver Model, lane changes when the lane beside is clearly better and safe), keeping each car's
+   distance along the road every TR.SAMPLE s and its lane changes. A car's pose at any time is read from that, so
+   the same seed and settings give the same traffic on every screen: an online race carries them (race.tr in
+   g7_multi) and runs its traffic off the shared GO time. The traffic never reacts to you.
+
+   Touching a car bumps you; hitting one at more than TR.CRASH m/s closing speed is a crash (the usual replay, then
+   back on the road in a clear lane, rolling, with 5 s off the clock). Nothing here counts for the campaign or the
+   leaderboards; your best distance per setting is kept in qg:traffic:best:<way>:<time>.
+   Hooks: renderTitle (the tab's card), newStage (sync: the road's length follows the time), startCountdown
+   (prepare), physicsStep (step), the frame loop (frame), endReplay and the crane (respawn), showResults (results),
+   updateHud (hud), updateTitleBest (renderBest), and g7_multi for rooms.
+   ============================================================ */
+const TR = {
+  LANE: 3.6, HALF: 8.6, // lane width; the road's half-width (four lanes and a shoulder each side)
+  SPEEDS: { one: [80, 100, 120, 140], two: [85, 115, 115, 85] }, // km/h per lane, right to left; both ways: lanes 2 and 3 come towards you
+  VAR: [0.86, 1.12], // each car's own wish, times its lane's speed
+  RHO: 22, // cars per km per lane at full density
+  GAP0: 16, // the least gap between cars placed at the start (m, bumper to bumper plus a car)
+  LEN: 4.6, S0: 3, TH: 1.15, A: 1.5, B: 2.6, // IDM: car length, standstill gap, time headway, acceleration, comfortable braking
+  LC: 2.6, // a lane change takes this many seconds
+  DT: 0.25, SAMPLE: 0.5, // simulation step and the step kept for playback (s)
+  T0: -6, TAIL: 90, // the simulation runs from T0 (before GO) to the time limit plus TAIL
+  VIEW: [-90, 130], // drawn from this far behind to this far ahead of the camera (m along the road)
+  CAP: 24, // at most this many of one model drawn at once
+  CRASH: 8, // closing speed (m/s) above which hitting a car is a crash
+  SPAWN: 0.72, // after a crash, back on the road at this share of the lane's speed
+  RATE: 65, // the road's length: the time limit times this (m/s), plus RUNOUT
+  RUNOUT: 400,
+  CLEAR: 60, // nothing your way within this far ahead of the start at GO
+  PAINTS: ['#e9e7e1', '#c9ccce', '#8d9296', '#2a2c2f', '#1d2a44', '#3d5f8c', '#8a2b26', '#c64a32', '#2f5640', '#d6c28e', '#6b4a3a', '#a7b8a0'],
+};
+const TRAFFIC = {
+  TIMES: [60, 90, 120, 150, 180, 240, 300],
+  own: null, sim: null, t: 0, demoT: 0, fin: null,
+  // my own settings (saved); in an online race the race's (race.tr)
+  ownCfg() { if (!this.own) { const o = store.get('qg:traffic', {}) || {}; this.own = { dens: clamp(+o.dens >= 0 ? +o.dens : 0.5, 0, 1), two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } return this.own; },
+  cfg() { const r = typeof MP !== 'undefined' && MP.race && MP.race.tr; return r ? { dens: clamp(+r.dens || 0, 0, 1), two: !!r.two, time: this.TIMES.includes(+r.time) ? +r.time : 120, seed: r.seed | 0 } : this.ownCfg(); },
+  setOwn(k, v) { const o = this.ownCfg(); o[k] = v; store.set('qg:traffic', { dens: o.dens, two: o.two, time: o.time }); },
+  active() { return !!(G.st && G.st.def && G.st.def.traffic); },
+  tab() { return G.sel && G.sel.tab === 'traffic'; },
+  len(time) { return time * TR.RATE + TR.RUNOUT; },
+  // the highway: one stage, its length set by the time limit (sync, before newStage builds it)
+  def() {
+    if (STAGE_BY_ID.highway) return STAGE_BY_ID.highway;
+    const def = { id: 'highway', name: 'Highway', mode: 'rally', biome: 'vale', seed: 8080, tod: 0, weather: 'clear', traffic: true, noBoard: true,
+      blurb: 'Four lanes, concrete barriers, and traffic to weave through. You have the clock; the score is how far you get.',
+      gen: { half: TR.HALF, clearRoad: true, surfaces: [['tarmac', 1]], jumps: 0, crests: 0, canyons: 0, villages: 0, rivers: 0, logs: 0, relief: 1, runout: 90, setpieces: ['highway'], path: [] } };
+    STAGE_BY_ID.highway = def; this.sync(def); return def;
+  },
+  sync(def) { const L = this.len(this.cfg().time); def.gen.path = [[0, 0, 0], [0, -L / 2, 0], [0, -L, 0]]; def.len = L; },
+  lanes(two) { return [0, 1, 2, 3].map(k => ({ k, lat: (k - 1.5) * TR.LANE, dir: two && k >= 2 ? -1 : 1, v: (two ? TR.SPEEDS.two : TR.SPEEDS.one)[k] / 3.6 })); },
+  // a lane's neighbour on the overtaking side (+1) or the side cars keep to (-1), if it runs the same way
+  side(L, k, toFast) { const d = L[k].dir, n = k + (toFast ? d : -d); return n >= 0 && n < 4 && L[n].dir === d ? n : -1; },
+
+  /* ---------- the simulation ---------- */
+  prepare(seed) {
+    const c = this.cfg(), st = G.st; if (!st) return;
+    const t0 = performance.now(); this.build();
+    const R = rngTools(mulberry32((seed >>> 0) || 1)), L = this.lanes(c.two), len = (st.N - 1) * DS, sStart = st.startIdx * DS;
+    const Tend = c.time + TR.TAIL, steps = Math.ceil((Tend - TR.T0) / TR.DT), every = Math.round(TR.SAMPLE / TR.DT);
+    const models = Object.keys(CARS).filter(k => !CARS[k].lab && !CARS[k].shape.f1);
+    const cars = [];
+    if (c.dens > 0) for (const ln of L) {
+      // your way: from just ahead of the start (nobody comes up behind you at GO); towards you: far enough out that
+      // a fast driver still meets them at the end of the run
+      const a = ln.dir > 0 ? sStart + TR.CLEAR + ln.v * TR.T0 : sStart - 300, b = ln.dir > 0 ? len + 600 : len + 600 + ln.v * 1.15 * Tend;
+      const mean = 1000 / (TR.RHO * c.dens); // (your way placed for T0, so they are CLEAR ahead at GO)
+      for (let s = a + R.range(0, mean); s < b; s += TR.GAP0 - Math.log(1 - R.f() * 0.999) * Math.max(4, mean - TR.GAP0)) {
+        const v0 = ln.v * R.range(TR.VAR[0], TR.VAR[1]);
+        cars.push({ id: cars.length, dir: ln.dir, lane: ln.k, from: ln.k, lc: -99, s, v: v0 * 0.95, v0, S: new Float32Array(Math.ceil(steps / every) + 2), ev: [], lane0: ln.k, next: R.range(0, 1), model: R.pick(models), paint: Math.floor(R.f() * TR.PAINTS.length), dead: 1e9, last: 0, died: false });
+      }
+    }
+    const lists = [[], [], [], []], occ = (car, k) => car.lane === k || (car.from === k && t - car.lc < TR.LC);
+    const find = (arr, s) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].s < s) lo = m + 1; else hi = m; } return lo; };
+    // the car ahead of position s in lane k for a car going dir (and the one behind), skipping `me`
+    const ahead = (k, s, dir, me) => { const a = lists[k]; let i = find(a, s); if (dir > 0) { while (i < a.length && (a[i] === me || a[i].s <= s)) i++; return a[i] || null; } i--; while (i >= 0 && (a[i] === me || a[i].s >= s)) i--; return i >= 0 ? a[i] : null; };
+    const behind = (k, s, dir, me) => ahead(k, s, -dir, me);
+    const gapTo = (car, o, s = car.s) => o ? (o.s - s) * car.dir - TR.LEN : 1e9;
+    const idm = (v, v0, g, dv) => { const ss = TR.S0 + Math.max(0, v * TR.TH + v * dv / (2 * Math.sqrt(TR.A * TR.B))); return TR.A * (1 - Math.pow(v / v0, 4) - (ss / Math.max(g, 0.2)) ** 2); };
+    let t = TR.T0;
+    for (let n = 0; n <= steps; n++, t += TR.DT) {
+      for (const a of lists) a.length = 0;
+      for (const car of cars) if (n < car.dead) for (let k = 0; k < 4; k++) if (occ(car, k)) lists[k].push(car);
+      for (const a of lists) a.sort((p, q) => p.s - q.s);
+      if (n % every === 0) for (const car of cars) if (n < car.dead) { car.last = n / every; car.S[car.last] = car.s; }
+      for (const car of cars) {
+        if (n >= car.dead) continue;
+        let acc = 1e9;
+        for (let k = 0; k < 4; k++) if (occ(car, k)) { const o = ahead(k, car.s, car.dir, car); acc = Math.min(acc, idm(car.v, car.v0, gapTo(car, o), o ? car.v - o.v : 0)); }
+        car.acc = Math.max(-9, acc === 1e9 ? idm(car.v, car.v0, 1e9, 0) : acc);
+        // lane changes, once a second each (staggered), never during one or just after
+        if (t >= car.next && t - car.lc > TR.LC + 2) {
+          car.next = t + 1;
+          const lead = ahead(car.lane, car.s, car.dir, car), g = gapTo(car, lead);
+          const tryLane = (k, need) => {
+            if (k < 0) return false;
+            const la = ahead(k, car.s, car.dir, car), fo = behind(k, car.s, car.dir, car), gl = gapTo(car, la), gf = fo ? (car.s - fo.s) * car.dir - TR.LEN : 1e9;
+            if (gl < need || gf < 12 + Math.max(0, (fo ? fo.v : 0) - car.v) * 2.6) return false;
+            car.ev.push([t, car.lane, k]); car.from = car.lane; car.lane = k; car.lc = t; return true;
+          };
+          if (lead && g < 70 && lead.v < car.v0 - 1.5) tryLane(this.side(L, car.lane, true), Math.max(g + 15, 30));
+          else if (g > 45 && R.chance(0.3)) tryLane(this.side(L, car.lane, false), 85);
+        }
+      }
+      for (const car of cars) {
+        if (n >= car.dead) continue;
+        const v1 = Math.max(0, car.v + car.acc * TR.DT); car.s += car.dir * (car.v + v1) / 2 * TR.DT; car.v = v1;
+        if (car.dir > 0 ? car.s > len + 800 : car.s < -400) { car.dead = n + 1; car.died = true; } // off the end of the road: gone
+      }
+    }
+    for (const car of cars) { car.n = car.last + 1; car.vEnd = car.v * car.dir; }
+    this.sim = { cars, L, seed, every, ms: performance.now() - t0, two: c.two };
+    this.fin = null; this.hitT = -9; this.t = -3; this.rpFor = null;
+    if (G.W && G.W.hw) this.marks(c.two);
+  },
+  // where car k is at time t: its distance along the road, lateral offset, heading change and speed
+  at(car, t, o) {
+    const u = (t - TR.T0) / TR.SAMPLE; let s, v;
+    if (u >= car.n - 1) { s = car.S[car.n - 1] + car.vEnd * (u - car.n + 1) * TR.SAMPLE; v = car.vEnd; }
+    else { const i = Math.max(0, Math.floor(u)), f = Math.max(0, u - i); s = car.S[i] + (car.S[i + 1] - car.S[i]) * f; v = (car.S[i + 1] - car.S[i]) / TR.SAMPLE; }
+    const L = this.sim.L; let lat = L[car.lane0].lat, dl = 0;
+    for (const [t0, a, b] of car.ev) { if (t0 > t) break; const w = (t - t0) / TR.LC; if (w >= 1) lat = L[b].lat; else { lat = lerp(L[a].lat, L[b].lat, smoothstep(0, 1, w)); dl = (L[b].lat - L[a].lat) * 6 * w * (1 - w) / TR.LC; } }
+    o.s = s; o.lat = lat; o.v = v; o.dl = dl; o.dead = car.died && u > car.last; return o;
+  },
+  // a car's heading: along its velocity (a lane change turns it a little), or the road's way when it stands
+  yaw(car, h, vx, vz) { return vx * vx + vz * vz > 0.25 ? Math.atan2(vx, vz) : h + (car.dir < 0 ? Math.PI : 0); },
+  // world pose from road distance and lateral offset
+  pose(s, lat, o) {
+    const st = G.st, i = clamp(s / DS, 0, st.N - 1.001), [x, z] = st.posAt(i, 1, lat), i0 = Math.floor(i);
+    o.x = x; o.z = z; o.y = lerp(st.Y[i0], st.Y[i0 + 1], i - i0); o.h = st.H[i0]; return o;
+  },
+  // the start: in a lane of your own way (on the middle line, traffic coming the other way would touch you); online, two
+  // abreast in your two right-hand lanes
+  gridLat(slot) { return slot % 2 ? -TR.LANE * 1.5 : -TR.LANE * 0.5; },
+  place() { if (!(typeof MP !== 'undefined' && MP.race && MP.race.tr)) placeCarAt(G.st.startIdx - 3, this.gridLat(0)); G.camT.set(G.car.x, G.car.y, G.car.z); },
+  // the traffic's clock: online, from the shared GO; alone, it runs with the game (stopped in replays and the pause)
+  clock() { return typeof MP !== 'undefined' && MP.race && MP.race.tr && MP.goLocal ? (MP.clk() - MP.goLocal) / 1000 : this.t; },
+
+  /* ---------- the game's hooks ---------- */
+  // each physics step: the clock, contact with the traffic, the time limit
+  step() {
+    if (!this.active() || !this.sim) return;
+    if (G.state === 'countdown') this.t = -Math.max(0, G.cd); else if (['run', 'crash', 'finish'].includes(G.state)) this.t += DT;
+  },
+  // each live physics step, after the car has moved
+  live() {
+    if (!this.active() || !this.sim) return;
+    this.collide();
+    if (G.state === 'run' && this.left() <= 0) { this.fin = this.dist(); finish(); showMsg('Time', 1.6); }
+  },
+  left() { return this.cfg().time - (G.runTime + penTotal()); },
+  dist() { const st = G.st; return Math.max(0, Math.min(G.progIdx, st.finishIdx) - st.startIdx) * DS; },
+  finalDist() { return this.fin != null ? this.fin : this.dist(); },
+  collide() {
+    if (G.safeT > 0) return; // just back on the road: the traffic can't touch you yet
+    const A = G.car, t = this.clock(), p = A.prog; if (!p) return;
+    const sP = p.s, M = CARP.m * TUNE.v.massMul, I = CARP.I * TUNE.v.massMul, sn = Math.sin(A.yaw), cs = Math.cos(A.yaw);
+    let worst = 0, hit = null;
+    for (const car of this.sim.cars) {
+      const q = this.at(car, t, _trA); if (q.dead || Math.abs(q.s - sP) > 9 || Math.abs(q.lat - p.lat) > 4) continue;
+      const w = this.pose(q.s, q.lat, _trB), bvx = Math.sin(w.h) * q.v + Math.cos(w.h) * q.dl, bvz = Math.cos(w.h) * q.v - Math.sin(w.h) * q.dl, yaw = this.yaw(car, w.h, bvx, bvz);
+      const hz = CARS[car.model].shape.L / 2, hx = CARS[car.model].shape.W / 2, bc = Math.cos(yaw), bs = Math.sin(yaw);
+      for (const off of [1.35, 0, -1.35]) {
+        const cx = A.x + sn * off, cz = A.z + cs * off, dx = cx - w.x, dz = cz - w.z;
+        const lx = dx * bc - dz * bs, lz = dx * bs + dz * bc, qx = clamp(lx, -hx, hx), qz = clamp(lz, -hz, hz);
+        let ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez), lnx, lnz, pen;
+        if (d > 1e-5) { pen = 0.95 - d; if (pen <= 0) continue; lnx = ex / d; lnz = ez / d; }
+        else { const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); if (px < pz) { lnx = Math.sign(lx) || 1; lnz = 0; pen = px + 0.95; } else { lnx = 0; lnz = Math.sign(lz) || 1; pen = pz + 0.95; } }
+        const nx = lnx * bc + lnz * bs, nz = -lnx * bs + lnz * bc;
+        A.x += nx * pen; A.z += nz * pen;
+        const rx = cx - A.x, rz = cz - A.z, vx = A.vx + A.w * rz, vz = A.vz - A.w * rx, vn = (vx - bvx) * nx + (vz - bvz) * nz;
+        if (vn >= 0) continue;
+        const k = rz * nx - rx * nz, j = -(1 + TUNE.v.bounce) * vn / (1 / M + k * k / I);
+        A.vx += j * nx / M; A.vz += j * nz / M; A.w += j * k / I;
+        if (-vn > worst) { worst = -vn; hit = { nx, nz, vx: A.vx, vz: A.vz, yaw: A.yaw, t: performance.now() }; }
+      }
+    }
+    if (!hit) return;
+    if (worst > TR.CRASH) { A.lastHit = hit; crash(worst + 6, { kind: 'metal' }); return; }
+    if (worst > 0.8 && G.time - this.hitT > 0.25) { this.hitT = G.time; AU.carHit(worst); G.shake = Math.max(G.shake, Math.min(worst, 14) * 0.04); }
+  },
+  // back on the road after a crash or the crane: the clearest lane your way near where you were, rolling with the traffic
+  respawn() {
+    if (!this.active() || !this.sim) return;
+    const st = G.st, t = this.clock(), i0 = G.car.hint, mine = this.sim.L.filter(l => l.dir > 0);
+    let best = null, bestScore = -1e9;
+    for (const ln of mine) for (const back of [0, 8, 16, 24]) {
+      const i = clamp(i0 - back / DS, st.startIdx, st.N - 5), s0 = i * DS, v = ln.v * TR.SPAWN; let score = -back * 0.2;
+      for (const car of this.sim.cars) {
+        if (car.dir < 0) continue;
+        for (const dt of [0, 1, 2, 3]) { const q = this.at(car, t + dt, _trA); if (q.dead || Math.abs(q.lat - ln.lat) > 2.6) continue; const d = q.s - (s0 + v * dt); if (d > -30 && d < 40) score -= 40 - Math.abs(d) * 0.6; }
+      }
+      if (score > bestScore) { bestScore = score; best = { i, ln, v }; }
+    }
+    if (!best) return;
+    placeCarAt(best.i, best.ln.lat);
+    const c = G.car; c.vx = Math.sin(c.yaw) * best.v; c.vz = Math.cos(c.yaw) * best.v;
+    G.safeT = Math.max(G.safeT, 2);
+  },
+  // each frame: the title's demo clock, the instanced traffic
+  frame(dt) {
+    const on = this.active() && !!this.sim && !!this.R;
+    if (this.R) for (const m of this.R.list) if (!on) m.visible = false;
+    if (!on) return;
+    let t = this.clock();
+    if (G.state === 'title') { this.demoT = (this.demoT + dt) % 80; t = this.demoT; }
+    else if (G.state === 'replay' && G.rp) { if (this.rpFor !== G.rp) { this.rpFor = G.rp; this.rpT = t; } t = this.rpT - (G.rp.n - 1 - G.rp.f) / 60; } // the replay shows the traffic as it was
+    const sC = this.camS();
+    const R = this.R, cnt = R.cnt; cnt.fill(0);
+    const nf = GFX.nightF || 0; for (const m of R.head) m.emissiveIntensity = nf * 1.4; for (const m of R.tail) m.emissiveIntensity = nf * 0.9;
+    for (const car of this.sim.cars) {
+      const q = this.at(car, t, _trA); if (q.dead || q.s < sC + TR.VIEW[0] || q.s > sC + TR.VIEW[1] || q.s < 0 || q.s > (G.st.N - 1) * DS) continue;
+      const mi = R.idx[car.model]; if (mi == null || cnt[mi] >= TR.CAP) continue;
+      const w = this.pose(q.s, q.lat, _trB), yaw = this.yaw(car, w.h, Math.sin(w.h) * q.v + Math.cos(w.h) * q.dl, Math.cos(w.h) * q.v - Math.sin(w.h) * q.dl);
+      _trM.makeRotationY(yaw); _trM.setPosition(w.x, w.y, w.z);
+      const n = cnt[mi]++;
+      for (const part of R.models[mi]) { part.setMatrixAt(n, _trM); if (part.userData.paint) part.setColorAt(n, R.paints[car.paint]); }
+    }
+    R.models.forEach((parts, mi) => { for (const p of parts) { p.count = cnt[mi]; p.visible = cnt[mi] > 0; p.instanceMatrix.needsUpdate = true; if (p.instanceColor) p.instanceColor.needsUpdate = true; } });
+  },
+  camS() { const p = G.st.project(G.camT.x, G.camT.z, G.car.hint); return p ? p.s : G.car.hint * DS; },
+  // the cars to draw: each model merged into one geometry per material, instanced (a car is ~32 meshes otherwise)
+  build() {
+    if (this.R) return;
+    const R = this.R = { models: [], idx: {}, list: [], head: [], tail: [], paints: TR.PAINTS.map(c => new THREE.Color(c)) };
+    const keys = Object.keys(CARS).filter(k => !CARS[k].lab && !CARS[k].shape.f1);
+    R.cnt = new Int32Array(keys.length);
+    for (const key of keys) {
+      const cm = buildCarFor(key, { body: '#ff00ff', stripe: '#ff00ff' }); cm.root.updateMatrixWorld(true);
+      const byMat = new Map();
+      cm.root.traverse(o => { if (!o.isMesh) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); let a = byMat.get(o.material); if (!a) byMat.set(o.material, a = []); a.push(g); });
+      const parts = [];
+      for (const [mat, gs] of byMat) {
+        const pos = [], nor = []; for (const g of gs) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose(); }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        const m = mat.clone(), paint = m.color && m.color.getHexString() === 'ff00ff'; if (paint) m.color.set('#ffffff');
+        if (mat.emissive && mat.emissive.getHexString() === 'fff1d0') R.head.push(m); if (mat.emissive && mat.emissive.getHexString() === 'ff3a24') R.tail.push(m);
+        const im = new THREE.InstancedMesh(geo, m, TR.CAP); im.userData.paint = paint; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.count = 0; im.visible = false;
+        if (paint) im.setColorAt(0, R.paints[0]);
+        GFX.scene.add(im); parts.push(im); R.list.push(im);
+      }
+      cm.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(x => x.dispose()); } });
+      R.idx[key] = R.models.length; R.models.push(parts);
+    }
+  },
+  // the lane markings: the middle line is dashed one way, a double line both ways
+  marks(two) { const h = G.W && G.W.hw; if (!h) return; h.mid.visible = !two; h.dbl.visible = two; },
+
+  /* ---------- the title ---------- */
+  renderList(box) {
+    const c = this.ownCfg(), card = el('div', 'trCard');
+    card.innerHTML = `<div class="kicker">Highway</div><h3>How far in <span id="trT"></span>?</h3>
+<label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="0" max="1" step="0.05" aria-label="Traffic density"><span class="mono" id="trDensV"></span></label>
+<div class="trRow choices" role="group" aria-label="Traffic direction"><span class="hint">Lanes</span><button class="choice" id="trOne">One way</button><button class="choice" id="trTwo">Both ways</button></div>
+<label class="trRow"><span class="hint">Time</span><input type="range" id="trTime" min="0" max="${this.TIMES.length - 1}" step="1" aria-label="Time limit"><span class="mono" id="trTimeV"></span></label>
+<p class="trBests" id="trBests"></p>`;
+    box.appendChild(card);
+    const show = () => {
+      const o = this.ownCfg(), ft = (s) => s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`;
+      $('trT').textContent = ft(o.time).replace(/^(\d+):(\d+)$/, '$1:$2 min'); $('trDens').value = o.dens; $('trDensV').textContent = o.dens ? Math.round(o.dens * 100) + '%' : 'none';
+      $('trTime').value = this.TIMES.indexOf(o.time); $('trTimeV').textContent = ft(o.time);
+      $('trOne').setAttribute('aria-pressed', String(!o.two)); $('trTwo').setAttribute('aria-pressed', String(o.two));
+      const b = [false, true].map(two => { const d = store.get(this.bestKey(two, o.time), null); return d ? `${two ? 'Both ways' : 'One way'} ${this.fmtKm(d)}` : null; }).filter(Boolean);
+      $('trBests').textContent = b.length ? `Your best in ${ft(o.time)}: ${b.join(' · ')}` : 'No distance set in this time yet.';
+    };
+    const demo = () => { if (G.state === 'title' && this.active()) this.prepare((Math.random() * 1e9) >>> 0); };
+    $('trDens').oninput = () => { this.setOwn('dens', +$('trDens').value); show(); };
+    $('trDens').onchange = demo;
+    $('trOne').onclick = () => { this.setOwn('two', false); show(); demo(); updateTitleBest(); };
+    $('trTwo').onclick = () => { this.setOwn('two', true); show(); demo(); updateTitleBest(); };
+    $('trTime').oninput = () => { this.setOwn('time', this.TIMES[+$('trTime').value]); show(); };
+    $('trTime').onchange = () => { newStage(); renderTitle(); }; // a longer road for a longer run
+    show();
+  },
+  bestKey(two, time) { return `qg:traffic:best:${two ? 'two' : 'one'}:${time}`; },
+  fmtKm(m) { return (m / 1000).toFixed(2) + ' km'; },
+  renderBest() {
+    const c = this.ownCfg(), el2 = $('titleBest'), b = store.get(this.bestKey(c.two, c.time), null), l = store.get('qg:traffic:last', null);
+    el2.className = 'best' + (b == null ? ' none' : '');
+    el2.innerHTML = b == null ? `<span class="kicker">Your best</span><span class="bt">No distance yet</span>` : `<span class="kicker">Your best · ${c.two ? 'both ways' : 'one way'}</span><span class="bt mono">${this.fmtKm(b)}</span><span class="bl">${l != null ? 'last ' + this.fmtKm(l) : ''}</span>`;
+  },
+  hud() {
+    const left = Math.max(0, this.left()), n = G.pen.rec;
+    setText('hudTime', fmtTime(left)); setText('hudPen', n ? `${n} crash${n > 1 ? 'es' : ''} · −${n * 5} s` : '');
+    setText('hudDist', this.fmtKm(this.dist()));
+    $('hudTime').classList.toggle('trLow', left < 10 && G.state === 'run');
+  },
+  // the results card: the distance is the score
+  results() {
+    const c = this.cfg(), d = this.finalDist(), key = this.bestKey(c.two, c.time), prev = store.get(key, null), isBest = prev == null || d > prev, last = store.get('qg:traffic:last', null);
+    if (isBest) store.set(key, d); store.set('qg:traffic:last', d);
+    // cars overtaken: your way, ahead of you at GO, behind you now
+    const t = this.clock(), s1 = G.st.startIdx * DS + d; let passed = 0;
+    for (const car of this.sim ? this.sim.cars : []) { if (car.dir < 0) continue; const a = this.at(car, 0, _trA).s, b = this.at(car, t, _trA).s; if (a > G.st.startIdx * DS && b < s1) passed++; }
+    const dBox = $('resDelta'); dBox.innerHTML = '';
+    for (const [label, ref] of [['vs best', prev], ['vs last', last]]) {
+      const tl = el('div', 'tile'), v = el('span', 'mono', ref == null ? '—' : `${d >= ref ? '+' : '−'}${(Math.abs(d - ref) / 1000).toFixed(2)} km`); tl.append(el('span', 'kicker', label), v); if (ref != null) tl.classList.add(d >= ref ? 'good' : 'bad'); dBox.append(tl);
+    }
+    $('resMedals').innerHTML = ''; $('resMedals').hidden = true; $('resRace').hidden = true;
+    const drove = Math.max(1, G.runTime);
+    $('resTitle').textContent = d >= (G.st.finishIdx - G.st.startIdx) * DS - 1 ? 'End of the road' : G.pen.rec ? 'Time’s up' : 'Clean run';
+    $('resKicker').textContent = `Highway · ${c.two ? 'both ways' : 'one way'} · ${Math.round(c.dens * 100)}% traffic · ${CARS[G.carKey].name}`;
+    $('resRows').innerHTML = `<span>Time</span><span class="mono">${fmtTime(c.time)}</span><span>Average speed</span><span class="mono">${Math.round(d / drove * 3.6)} km/h</span>`
+      + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes · ${G.pen.rec}</span><span class="mono">−${G.pen.recS.toFixed(0)} s</span>`;
+    $('resTotal').textContent = this.fmtKm(d);
+    $('resBest').innerHTML = isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : `Best: ${this.fmtKm(prev)}`;
+    $('resNext').hidden = true;
+    setState('results'); RES.play([]);
+    setTimeout(() => { $('resRetry').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50);
+  },
+};
+const _trA = {}, _trB = {}, _trM = new THREE.Matrix4();
+
+/* The highway's furniture (a set piece, so it is built with the world): concrete barriers both sides (colliders), lane
+   markings (the middle line in two versions, shown by TRAFFIC.marks), the distance painted on the road every
+   kilometre and a gantry over it, and lighting masts on the barriers. */
+SETPIECES.highway = (c) => {
+  const { W, st, R, N, H, half, getB, addBox, occAdd } = c, conc = '#b7b2a8', conc2 = '#a39e94';
+  const L = (st.N - 1) * DS, at = (s, lat) => st.posAt(clamp(s / DS, 0, N - 1.001), 1, lat), yAt = (s) => { const i = clamp(s / DS, 0, N - 1.001), i0 = Math.floor(i); return lerp(st.Y[i0], st.Y[i0 + 1], i - i0); };
+  // barriers: blocks of 6 m, a wide foot and a narrow top; one collider per 24 m
+  for (const side of [1, -1]) {
+    const lat = side * (half + 0.42);
+    for (let s = 0; s < L; s += 6) {
+      const [x, z] = at(s + 3, lat), h = H[Math.min(N - 1, Math.round((s + 3) / DS))], y = yAt(s + 3) - 0.05, yaw = h - Math.PI / 2;
+      getB(x, z).add(P.box, mkMat(x, y, z, yaw, 5.96, 0.36, 0.66), col(conc), 0.04, R.f);
+      getB(x, z).add(P.box, mkMat(x, y + 0.36, z, yaw, 5.96, 0.5, 0.3), col(conc2), 0.04, R.f);
+    }
+    for (let s = 0; s < L; s += 24) { const [x, z] = at(s + 12, lat), h = H[Math.min(N - 1, Math.round((s + 12) / DS))]; addBox(x, z, 12.2, 0.33, h - Math.PI / 2, 'wall'); occAdd(x, z, 12.5); }
+    // lighting masts every 60 m on the right, staggered on the left
+    for (let s = side > 0 ? 30 : 0; s < L; s += 60) {
+      const [x, z] = at(s, side * (half + 0.42)), y = yAt(s) + 0.85, h = H[Math.min(N - 1, Math.round(s / DS))];
+      getB(x, z).add(P.box, mkMat(x, y, z, 0, 0.16, 9, 0.16), col('#7d8186'));
+      const [ax, az] = at(s, side * (half - 1.1)); getB(ax, az).add(P.box, mkMat((x + ax) / 2, y + 8.9, (z + az) / 2, h, 1.6, 0.1, 0.12), col('#7d8186'));
+      getB(ax, az).add(P.box, mkMat(ax, y + 8.78, az, h, 0.5, 0.12, 0.26), col('#efe9d8'));
+    }
+  }
+  // markings: one mesh for each kind of line
+  const q = (arr, s0, s1, lat, w) => { const [ax, az] = at(s0, lat - w / 2), [bx, bz] = at(s0, lat + w / 2), [cx, cz] = at(s1, lat + w / 2), [dx, dz] = at(s1, lat - w / 2), y0 = yAt(s0) + 0.05, y1 = yAt(s1) + 0.05; arr.push(ax, y0, az, cx, y1, cz, bx, y0, bz, ax, y0, az, dx, y1, dz, cx, y1, cz); };
+  const lines = { dash: [], mid: [], dbl: [] };
+  for (let s = 0; s < L - 2; s += 12) for (const lat of [-TR.LANE, TR.LANE]) q(lines.dash, s, s + 4.5, lat, 0.15);
+  for (let s = 0; s < L - 2; s += 12) q(lines.mid, s, s + 4.5, 0, 0.15);
+  for (let s = 0; s < L - 2; s += 20) for (const lat of [-0.17, 0.17]) q(lines.dbl, s, Math.min(L, s + 20), lat, 0.13);
+  for (let s = 0; s < L - 2; s += 20) for (const lat of [-(TR.LANE * 2 + 0.5), TR.LANE * 2 + 0.5]) q(lines.dash, s, Math.min(L, s + 20), lat, 0.2); // edge lines
+  const mat = new THREE.MeshLambertMaterial({ color: '#ece8dc', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; W.group.add(m); return m; };
+  mk(lines.dash); W.hw = { mid: mk(lines.mid), dbl: mk(lines.dbl) }; TRAFFIC.marks(TRAFFIC.cfg().two);
+  // every kilometre: the distance on the road, and a gantry with a blank sign over it
+  for (let km = 1; km * 1000 < L - 60; km++) {
+    const s = st.startIdx * DS + km * 1000, cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const g = cv.getContext('2d'); g.fillStyle = '#ece8dc'; g.font = '700 92px Jost, Futura, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(km + ' km', 128, 68);
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.5), new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const [x, z] = at(s, -TR.LANE * 0.5 - 1.8), h = H[Math.min(N - 1, Math.round(s / DS))];
+    m.rotation.set(-Math.PI / 2, h + Math.PI, 0, 'YXZ'); // flat on the road, reading the way you drive
+    m.position.set(x, yAt(s) + 0.06, z); W.group.add(m);
+    for (const side of [1, -1]) { const [px, pz] = at(s + 30, side * (half + 1.3)); getB(px, pz).add(P.box, mkMat(px, yAt(s + 30), pz, 0, 0.4, 7.2, 0.4), col('#8b8f93')); }
+    const [gx, gz] = at(s + 30, 0); getB(gx, gz).add(P.box, mkMat(gx, yAt(s + 30) + 6.6, gz, h - Math.PI / 2, 0.5, 0.6, (half + 1.3) * 2), col('#8b8f93'));
+    const [sx, sz] = at(s + 29.6, -TR.LANE); getB(sx, sz).add(P.box, mkMat(sx, yAt(s + 30) + 5.4, sz, h - Math.PI / 2, 0.12, 2.2, 6.4), col('#2f6a48'));
+  }
+};
+{ const css = document.createElement('style'); css.textContent = `.trCard{display:flex;flex-direction:column;gap:12px;padding:14px 2px}.trCard h3{font-weight:200;font-size:30px;margin:0;line-height:1.1}
+.trRow{display:flex;align-items:center;gap:12px}.trRow .hint{width:4.6em;flex:none}.trRow input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}.trRow .mono{width:3.6em;text-align:right;font-size:13px}
+.trCard .choices{gap:4px 14px}.trBests{margin:0;font-size:13px;color:var(--ink-2)}#hudTime.trLow{color:var(--accent)}`; document.head.appendChild(css); }
