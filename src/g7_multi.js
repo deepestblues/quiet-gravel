@@ -160,7 +160,7 @@ const MP = {
     else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
     else P.pose = null;
     // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
-    if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp) }; }
+    if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp), mat: G.crash.mat || null }; }
     P.crash = this.race && (G.state === 'crash' || G.state === 'replay') ? this.crashInfo : null;
     // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
     const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
@@ -210,7 +210,7 @@ const MP = {
         R.crashN = cr.n; o.updateMatrixWorld(true);
         const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: cr.roll || 1, seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
         DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
-        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev);
+        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, IMPACT_MAT[cr.mat] ? cr.mat : null);
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
       } else if (!cr && R.crashN != null) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
