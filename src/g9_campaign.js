@@ -19,7 +19,7 @@ const CAMP = {
   ranked() { return TUNE_DEFS.every(d => (d.tab !== 'physics' && d.tab !== 'car') || TUNE.v[d.id] === d.def); },
   // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count
   record(id, t) {
-    if (G.sel.tab === 'multi' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
+    if (G.sel.tab === 'multi' || G.sel.tab === 'lab' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
     if (!this.ranked()) return { lines: [], counted: false, why: 'Not counted for the campaign: your Physics or Car settings differ from the defaults.' };
     const prev = this.best(id), items = this.afterRun(id, prev, t);
     if (prev == null || t < prev) store.set('qg:camp:' + id, t);
@@ -36,7 +36,7 @@ const CAMP = {
   next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
   // online races ignore the campaign: every car and paint is open in the Multiplayer tab
-  carUnlocked(k) { return G.sel.tab === 'multi' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
+  carUnlocked(k) { return G.sel.tab === 'multi' || G.sel.tab === 'lab' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
   skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
   // paints you have won (qg:paints): a paint is yours for good once you take its stage's gold in the campaign (Solid Gold:
