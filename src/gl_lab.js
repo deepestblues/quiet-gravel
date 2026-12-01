@@ -1,7 +1,6 @@
 /* ============================================================
    The lab (Lab tab): experiments tried out before they join the game.
-   It shows only with ?labor in the address, or on the lab's own website (rally-lab..., deployed from the `labor`
-   branch by .github/workflows/deploy-lab.yml: the page alone, no race rooms, no database). In the Lab tab every stage,
+   A tab of the game's own website (and the artifact), shown only with ?labor in the address. In the Lab tab every stage,
    car and paint is open (as in the Multiplayer tab), nothing counts for the campaign, the leaderboards or online races,
    and best times, last runs and ghosts are kept apart (qg:lab:best:..., bestKey/lastKey/ghostKey), so an experiment's
    variants can be compared without touching your real records. A LAB badge sits on the screen while you are in it.
@@ -17,7 +16,7 @@
    pull request for that experiment alone. Thrown away: delete its file and its line in build.sh.
    ============================================================ */
 const LAB = {
-  url: typeof location !== 'undefined' && (/[?&]labor(?=$|[=&])/i.test(location.search) || /^rally-lab\./.test(location.hostname)),
+  url: typeof location !== 'undefined' && /[?&]labor(?=$|[=&])/i.test(location.search),
   list: [],
   state() { return this._s || (this._s = store.get('qg:lab:on', {})); },
   active() { return this.url && !!G.sel && G.sel.tab === 'lab'; },

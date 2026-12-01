@@ -165,6 +165,7 @@ const MP = {
     // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
     const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
     P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
+    P.drop = this.dropOut && G.time - this.dropAt < 4 ? this.dropOut : null; // B: my last drop from the sky (g4_extras DROP)
     const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     if (!racing && !force) {
       const key = JSON.stringify(P), now = performance.now();
@@ -178,7 +179,7 @@ const MP = {
     if (!this.r) return;
     if (this.own && G.state === 'title') this.restoreOwn(); // back in the menu: my own physics again
     if (this.wrecks.length && G.state === 'title') this.clearWrecks();
-    this.strikes(dt);
+    this.strikes(dt); this.drops();
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
       if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = +(G.runTime + penTotal()).toFixed(2);
@@ -302,6 +303,22 @@ const MP = {
     this.strikeAt = G.time; this.strikeN = (this.strikeN || 0) + 1; this.strikeOut = { n: this.strikeN, t: best };
     this.fire(this.remote.get(best).cm.root.position); this.send(true);
     return true;
+  },
+  // B: a drop from the sky travels in my presence ({ n, s: the stage, x, z, yaw }); everyone on that stage sees it land
+  dropSend(x, z, yaw) {
+    if (!this.r || !G.st || !G.st.def) return;
+    this.dropAt = G.time; this.dropN = (this.dropN || 0) + 1; this.dropOut = { n: this.dropN, s: G.st.def.id, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, yaw: Math.round(yaw * 1000) / 1000 }; this.send(true);
+  },
+  drops() {
+    const seen = this.dropSeen || (this.dropSeen = new Map());
+    for (const p of this.r.peers()) {
+      if (p.sameTab) continue;
+      const d = (p.presence || {}).drop, n = d && typeof d.n === 'number' ? d.n : null, was = seen.get(p.peer);
+      if (was === undefined) { seen.set(p.peer, n); continue; } // don't replay old drops on arrival
+      if (n == null || n === was) continue;
+      seen.set(p.peer, n);
+      if (G.st && G.st.def && d.s === G.st.def.id && isFinite(+d.x) && isFinite(+d.z)) DROP.spawn(+d.x, +d.z, +d.yaw || 0);
+    }
   },
   strikes(dt) {
     const meP = this.r.peers().find(p => p.sameTab), me = meP ? meP.peer : null;
