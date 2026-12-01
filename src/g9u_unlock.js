@@ -841,8 +841,8 @@ const peekDraw = (() => {
       for (let a = 0; a < 5; a++) { let x = x0, y = y0, d = a * 1.25 + sd; const pts2 = [[x, y]]; for (let s = 0; s < 12 * grow; s++) { d += (rnd(a * 13 + s, sd) - 0.5) * 0.7; x += Math.cos(d) * 6; y += Math.sin(d) * 2.4; pts2.push([x, y]); }
         L(pts2.map(([x, y]) => [x, y + 0.6]), rgba('#ffffff', 0.8), 1.2); L(pts2, '#2a4654', 0.8); } });
     // thin ice at the front: shards bobbing in black water
-    { const sp = (x, y) => [x + (rnd(x * 7 + y, 1) - 0.5) * 14, y + (y > 196 && y < 226 ? (rnd(x + y * 3, 2) - 0.5) * 6 : 0)], V = []; for (let r = 0; r < 4; r++) { V.push([]); for (let k = 0; k < 20; k++) V[r].push(sp(k * 27 - 14, 194 + r * 10 + Math.sin(k * 0.9) * 2)); }
-      R(0, 196, W, 30, '#1e3440'); for (let r = 0; r < 3; r++) for (let k = 0; k < 19; k++) for (const tri of [[V[r][k], V[r][k + 1], V[r + 1][k + 1]], [V[r][k], V[r + 1][k + 1], V[r + 1][k]]]) { const id = r * 40 + k * 2 + (tri[2] === V[r + 1][k] ? 1 : 0), gone = rnd(id, 5) < 0.1 + r * 0.06; if (gone) continue;
+    { const sp = (x, y) => [x + (rnd(x * 7 + y, 1) - 0.5) * 14, y + (y > 196 && y < 226 ? (rnd(x + y * 3, 2) - 0.5) * 6 : 0)], V = []; for (let r = 0; r < 4; r++) { V.push([]); for (let k = 0; k < 20; k++) V[r].push(sp(k * 27 - 14, 194 + r * 10 + Math.sin(k * 0.9) * 2 + (r ? 0 : rnd(k, 9) * 10 - 4))); }
+      P([[-20, H + 2], ...V[0].map(([x, y]) => [x, y + 1]), [W + 20, H + 2]], '#1e3440'); for (let r = 0; r < 3; r++) for (let k = 0; k < 19; k++) for (const tri of [[V[r][k], V[r][k + 1], V[r + 1][k + 1]], [V[r][k], V[r + 1][k + 1], V[r + 1][k]]]) { const id = r * 40 + k * 2 + (tri[2] === V[r + 1][k] ? 1 : 0), gone = rnd(id, 5) < 0.1 + r * 0.06; if (gone) continue;
         const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3, sk = 0.92 - rnd(id, 6) * 0.06 - r * 0.03, b = Math.sin(T * 1.4 + id) * (0.4 + r * 0.5); P(tri.map(([x, y]) => [cx + (x - cx) * sk, cy + (y - cy) * sk + b]), mix('#d6e8ee', '#a8c8d6', rnd(id, 7) * 0.6 + r * 0.12)); } }
     fall(30, { vx: 10, vy: 8, seed: 6, draw: (x, y, d) => C(x, y, 0.6 * d, rgba('#ffffff', 0.7)) });
     finish('#ff9a70', 0.08);
