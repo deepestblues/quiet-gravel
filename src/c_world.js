@@ -22,6 +22,8 @@ function initMaterials() {
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 
+// the road's ends (see melt in the road ribbon): samples of 2 m; edge: how much sooner the shoulders fade
+const ROAD_END = { len: 12, cap: 3, edge: 0.3, wobble: 0.18, spread: 0.08 }; // spread: wider at the very end by this share
 function buildWorld(st, weather) {
   const B = st.biome, N = st.N, X = st.X, Z = st.Z, H = st.H, half = st.half;
   const R = rngTools(mulberry32((st.seed * 7 + 13) >>> 0));
@@ -390,26 +392,34 @@ function buildWorld(st, weather) {
     }
     // the road's ends melt into the ground instead of stopping in a straight cut. Behind the start the ribbon runs on for
     // ROAD_END.len more samples (lead, drawn below: the road's own samples, the online grid's places and the start line
-    // stay whole), and at the far end the run-out's last samples do the same: the colour runs into the ground's own
-    // colour there (the shoulders first, an uneven edge from noise), the ribbon narrows into a ragged rounded tongue,
-    // and its last metres lie on the ground
-    const ROAD_END = { len: 10 }; // samples (2 m each)
+    // stay whole), and at the far end the run-out's last samples do the same. The road keeps its width (a taper to a
+    // point read as unnatural) and ends in a softly rounded cap over its last `cap` samples; its colour runs into the
+    // ground's own colour there, the shoulders first, with a gentle unevenness that varies slowly along and across it
+    // (noise per vertex made the edge spiky), and its last metres lie on the ground
     const _gc = new THREE.Color(), lead = [];
+    // the highest ground within a metre: the lead lies on the ground, but the ground mesh is coarser than its strips and
+    // would poke up between their corners
+    const groundTop = (x, z) => { let m = -1e9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) m = Math.max(m, terrainAt(x + a, z + b)); return m; };
     const melt = (R0, i, k, len) => { // k: samples from the very end (0) inwards (len)
-      const w = lerp(0.3, 1, smoothstep(0, len, k + fbm(i * 0.45, 2.3, sd + 29, 2) * 2.5)), cx = R0.cx, cz = R0.cz;
-      if (w < 1) for (const v of R0) { v[0] = cx + (v[0] - cx) * w; v[2] = cz + (v[2] - cz) * w; }
-      for (const o of [0, R0.length - 1]) R0[o][1] = terrainAt(R0[o][0], R0[o][2]) + 0.02; // its outer edge on the ground
-      for (let o = 0; o < R0.length; o++) {
-        const v = R0[o], side = Math.abs(o - (R0.length - 1) / 2) / ((R0.length - 1) / 2); // 0 middle, 1 outer edge
-        const t = clamp(1 - k / len + side * 0.35 + fbm(i * 0.9 + o * 3.1, o * 1.7, sd + 17, 2) * 0.35, 0, 1), f = t * t * (3 - 2 * t);
+      const cx = R0.cx, cz = R0.cz, n = R0.length, mid = (n - 1) / 2;
+      for (let o = 0; o < n; o++) {
+        const v = R0[o], side = Math.abs(o - mid) / mid; // 0 middle, 1 outer edge
+        // it spreads a little as it fades (loose gravel fanning out, not a strip that stops), and the last `cap` samples
+        // round off: the further from the middle, the more the end is pulled in
+        let w = 1 + ROAD_END.spread * (1 - k / len) ** 2;
+        if (k < ROAD_END.cap) { const u = 1 - k / ROAD_END.cap; w *= Math.sqrt(Math.max(0, 1 - (u * side) ** 2)) * (1 - 0.25 * u * u * side); }
+        if (w !== 1) { v[0] = cx + (v[0] - cx) * w; v[2] = cz + (v[2] - cz) * w; }
+        const lat = (o - mid) / mid; // -1..1 across, the same for every ring: the unevenness runs along the road smoothly
+        const t = clamp(1 - k / len + ROAD_END.edge * side * side + fbm(i * 0.12, lat * 1.3, sd + 17, 2) * ROAD_END.wobble, 0, 1), f = t * t * (3 - 2 * t);
         v[3].lerp(st.groundCol(v[0], v[2], _gc), f); // into the colour of the ground right there
-        if (k <= 1) v[1] = lerp(v[1], terrainAt(v[0], v[2]) + 0.02, f * (k ? 0.5 : 1)); // no end face standing proud
+        if (o === 0 || o === n - 1) v[1] = terrainAt(v[0], v[2]) + 0.02; // its outer edge on the ground (after spreading)
+        else if (k <= 1) v[1] = lerp(v[1], groundTop(v[0], v[2]) + 0.02, f * (k ? 0.5 : 1)); // no end face standing proud
       }
     };
     if (!st.loop && ring[0]) {
       const L = ROAD_END.len, fx = Math.sin(H[0]), fz = Math.cos(H[0]);
       for (let k = L; k >= 1; k--) { // far end first, so the strips run forward like the road's
-        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; return [px, lerp(v[1], terrainAt(px, pz) + 0.05, smoothstep(0, 3, k)), pz, v[3].clone()]; });
+        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; return [px, lerp(v[1], groundTop(px, pz) + 0.04, smoothstep(0, L, k)), pz, v[3].clone()]; });
         R0.cx = X[0] - fx * d; R0.cz = Z[0] - fz * d; melt(R0, -k, L - k, L); lead.push(R0);
       }
       const fin = st.finishIdx != null ? st.finishIdx : N - 1, len = Math.min(L, N - 1 - fin - 4);
