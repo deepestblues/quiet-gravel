@@ -136,6 +136,8 @@ const TUNE_DEFS = [
   { id: 'padSmooth', tab: 'controls', group: 'Gamepad and touch', label: 'Analogue steer smoothing', unit: '1/s', min: 2, max: 40, step: 0.5, def: 14, dp: 1 },
   { id: 'touchSteer', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['stick', 'Joystick'], ['arrows', 'Left / right buttons']], def: 'stick', note: 'buttons steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
   { id: 'touchCurve', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steer curve', unit: '', min: 1, max: 2.5, step: 0.01, def: 1.35, dp: 2, note: 'higher = finer near centre' },
+  { id: 'touchHbLeft', tab: 'controls', group: 'Gamepad and touch', label: 'Handbrake on the steering thumb', kind: 'toggle', def: false, note: 'joystick: pull the thumb down; buttons: a handbrake button above the arrows, slide up onto it from an arrow', apply: () => TOUCH.mode() },
+  { id: 'touchHbPull', tab: 'controls', group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
 ];
 const TUNE_BY_ID = Object.fromEntries(TUNE_DEFS.map(d => [d.id, d]));
 // key bindings live beside the numbers so presets carry them too

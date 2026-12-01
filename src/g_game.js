@@ -1012,7 +1012,7 @@ const TOUCH = {
   init() {
     const el = this.el = $('touch');
     this.pads = { gas: $('tGas'), brake: $('tBrake'), hb: $('tHb') };
-    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap'); this.arr = { left: $('tLeft'), right: $('tRight') };
+    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap'); this.arr = { left: $('tLeft'), right: $('tRight') }; this.hbL = $('tHbL'); this.afrom = new Map(); // afrom: the button each left thumb came down on
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
@@ -1026,14 +1026,16 @@ const TOUCH = {
   // joystick or two buttons (TUNE touchSteer); switching lets go of the steering, also mid-stage
   mode() {
     if (!this.el) return;
+    this.el.classList.toggle('hbleft', !!TUNE.v.touchHbLeft); this.cap.textContent = TUNE.v.touchHbLeft ? 'Steer · pull down: handbrake' : 'Steer';
     const a = TUNE.v.touchSteer === 'arrows'; if (a === this.isArrows) return;
     this.isArrows = a; this.el.classList.toggle('arrows', a); this.clear();
   },
   // the button under (or nearest to) a thumb on the left: sliding across switches without lifting
   arrowAt(x, y) {
     let best = null, bd = 1e9;
-    for (const k in this.arr) {
-      const r = this.arr[k].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.hypot(x - cx, y - cy) - r.width / 2;
+    const all = TUNE.v.touchHbLeft ? Object.assign({ hb: this.hbL }, this.arr) : this.arr; // with the handbrake on the left: its button above the arrows
+    for (const k in all) {
+      const r = all[k].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.hypot(x - cx, y - cy) - r.width / 2;
       if (d < 40 && d < bd) { bd = d; best = k; }
     }
     return best;
@@ -1065,9 +1067,9 @@ const TOUCH = {
     e.preventDefault();
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { }
     const left = e.clientX < window.innerWidth * 0.42;
-    if (left && this.isArrows) this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (left && this.isArrows) { this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.afrom.set(e.pointerId, this.arrowAt(e.clientX, e.clientY)); }
     else if (left && this.steerId == null) {
-      this.steerId = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.steer = 0;
+      this.steerId = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.steer = 0; this.sy = 0;
       this.ring.classList.remove('idle'); this.cap.style.opacity = 0;
       this.placeRing(this.ox, this.oy, 0);
     } else if (!left) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1075,6 +1077,7 @@ const TOUCH = {
   },
   move(e) {
     if (e.pointerId === this.steerId) {
+      this.sy = e.clientY - this.oy; // how far the thumb is pulled down (the handbrake on the stick, touchHbLeft)
       let dx = e.clientX - this.ox; const lim = this.R * 1.5;
       if (Math.abs(dx) > lim) { this.ox = e.clientX - Math.sign(dx) * lim; dx = Math.sign(dx) * lim; } // the pad follows a thumb that overshoots
       const raw = clamp(dx / this.R, -1, 1);
@@ -1092,7 +1095,7 @@ const TOUCH = {
   },
   clear() {
     if (this.steerId == null && !this.ptrs.size && !this.aptrs.size) return;
-    this.steerId = null; this.steer = 0; this.ptrs.clear(); this.aptrs.clear();
+    this.steerId = null; this.steer = 0; this.sy = 0; this.ptrs.clear(); this.aptrs.clear(); if (this.afrom) this.afrom.clear(); if (this.hbL) this.hbL.classList.remove('on');
     for (const k in this.arr || {}) this.arr[k].classList.remove('on');
     if (this.ring) { this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     for (const k in this.pads || {}) this.pads[k].classList.remove('on');
@@ -1109,13 +1112,19 @@ const TOUCH = {
     }
     this.pads.gas.classList.toggle('on', gas > 0); this.pads.brake.classList.toggle('on', brk > 0); this.pads.hb.classList.toggle('on', hb);
     if (this.isArrows) { // the buttons go through the keyboard's steering (its build-up and return); both held: straight on
-      const on = { left: false, right: false }; for (const p of this.aptrs.values()) { const k = this.arrowAt(p.x, p.y); if (k) on[k] = true; }
-      for (const k in on) this.arr[k].classList.toggle('on', on[k]);
+      // with the handbrake on the left (touchHbLeft) a thumb keeps the button it came down on while it slides onto
+      // another: from an arrow up onto the handbrake steers and pulls it at once (and the other way round)
+      const on = { left: false, right: false, hb: false };
+      for (const [id, p] of this.aptrs) { const k = this.arrowAt(p.x, p.y), f = this.afrom.get(id); if (k) on[k] = true; if (k && f && f !== k && (f === 'hb' || k === 'hb')) on[f] = true; }
+      for (const k of ['left', 'right']) this.arr[k].classList.toggle('on', on[k]); this.hbL.classList.toggle('on', on.hb);
       const both = on.left && on.right;
-      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
+      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || on.hb };
       return;
     }
-    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
+    // the handbrake on the stick (touchHbLeft): pull the steering thumb down past touchHbPull; the knob follows it down
+    const shb = !!TUNE.v.touchHbLeft && this.steerId != null && (this.sy || 0) > TUNE.v.touchHbPull;
+    if (this.steerId != null) { const ky = TUNE.v.touchHbLeft ? clamp(this.sy || 0, 0, TUNE.v.touchHbPull + 8) : 0; this.knob.style.transform = `translate(${-Math.sign(this.steer) * Math.pow(Math.abs(this.steer), 1 / TUNE.v.touchCurve) * 43}px,${ky}px)`; this.knob.classList.toggle('hb', shb); }
+    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || shb };
   },
 };
 function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted); syncAudioLabels(); }

@@ -393,6 +393,10 @@ body.touch #touch.on{opacity:1;pointer-events:auto}
 #touch.arrows #tSteer,#touch.arrows #tSteerCap{display:none}
 #tLeft{left:max(22px,env(safe-area-inset-left,0px))}
 #tRight{left:calc(max(22px,env(safe-area-inset-left,0px)) + 112px)}
+/* the handbrake on the steering thumb (Settings → Controls): a button above the arrows; on the stick, the knob pulled down */
+#tHbL{display:none;width:76px;height:76px;left:calc(max(22px,env(safe-area-inset-left,0px)) + 66px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 108px)}
+#touch.arrows.hbleft #tHbL{display:flex}
+#tKnob.hb{background:var(--ink)}
 body.touch .hud-links{gap:6px 18px;flex-wrap:wrap;max-width:46vw}
 body.touch .hud-links .linkbtn{padding:9px 0 7px}
 body.touch .hud-bl{left:auto;right:max(28px,env(safe-area-inset-right,0px));bottom:auto;top:calc(max(22px,env(safe-area-inset-top,0px)) + 58px);text-align:right}
@@ -722,6 +726,7 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
   <section id="touch" class="screen" aria-hidden="true">
     <div id="tSteer" class="idle"><div id="tKnob"></div></div><div class="tcap" id="tSteerCap">Steer</div>
     <div class="tpad tarr" id="tLeft" aria-label="Steer left"><svg viewBox="0 0 30 30"><path d="M21 5 L7 15 L21 25 Z"/></svg></div>
+    <div class="tpad" id="tHbL">Hand<small>brake</small></div>
     <div class="tpad tarr" id="tRight" aria-label="Steer right"><svg viewBox="0 0 30 30"><path d="M9 5 L23 15 L9 25 Z"/></svg></div>
     <div class="tpad" id="tHb">Hand<small>brake</small></div>
     <div class="tpad" id="tBrake">Brake</div>
