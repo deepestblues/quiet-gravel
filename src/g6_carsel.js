@@ -5,9 +5,9 @@
 const CS = { r: null, scene: null, cam: null, cm: null, key: null, raf: 0, last: 0, meas: null, measFor: '' };
 function csMeasureAll() {
   // re-measure only when a physics or car setting changed
-  const sig = JSON.stringify(TUNE_DEFS.filter(d => d.tab === 'physics' || d.tab === 'car').map(d => TUNE.v[d.id]));
+  const sig = JSON.stringify(TUNE_DEFS.filter(d => d.tab === 'physics' || d.tab === 'car').map(d => TUNE.v[d.id])) + CARS_BY_MODE.rally.filter(k => CARS[k].lab && CAMP.carUnlocked(k)).join(); // and which lab cars are out
   if (CS.meas && CS.measFor === sig) return CS.meas;
-  const m = {}; for (const k of CARS_BY_MODE.rally) m[k] = measureCar(k);
+  const m = {}; for (const k of CARS_BY_MODE.rally) if (!CARS[k].lab || CAMP.carUnlocked(k)) m[k] = measureCar(k);
   CS.meas = m; CS.measFor = sig; return m;
 }
 // a turntable on its own canvas: renderer, scene with its lights and the disc, camera. The garage has one, so does
@@ -65,7 +65,8 @@ function csSkins() {
   }
 }
 function csBars() {
-  const M = csMeasureAll(), keys = CARS_BY_MODE.rally, k = CS.key, c = CARS[k], m = M[k], base = M.cuneo;
+  const M = csMeasureAll(), keys = CARS_BY_MODE.rally.filter(q => !CARS[q].lab), // a lab car is measured against the game's own cars
+    k = CS.key, c = CARS[k], m = M[k], base = M.cuneo;
   const grip = (x) => (x.latG + x.latT) / 2, mx = (f) => Math.max(...keys.map(q => f(q)));
   const rows = [
     ['Power', `${Math.round(c.stats.hp)} hp`, c.stats.hp / mx(q => CARS[q].stats.hp), CARS.cuneo.stats.hp / mx(q => CARS[q].stats.hp)],

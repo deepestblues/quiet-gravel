@@ -1,0 +1,221 @@
+/* ============================================================
+   Lab experiment "nitro": the Kaze GT, a light-blue early-70s Japanese coupé (an homage, no badges) that is more fun
+   than real. Only in the Lab tab, only while this experiment is on (CARS.kaze.lab); never a rival (RIVAL_MODELS is
+   fixed before this file loads). The Cuneo and every other car are untouched: everything here acts only while the
+   Kaze is the car.
+   - Arcade drift (HANDLING.arcade): a slide starts without the handbrake too (steer hard into a slip of kzEntrySlip),
+     countersteer closes the angle fast (kzCounter rad/s, the wheel swings over at kzCounterRate, the nose follows
+     harder: yawK, yawResp) and, once caught, the nose stops swinging for kzCatchT s after the drift (kzCatch: its
+     yaw rate is pulled to the path's while the slip is under 0.15 rad), so it doesn't snap over the other way; on the throttle a slide drives forward (kzSlide m/s² times sin(slip)).
+   - Nitro: three tanks that fill while sliding (faster with more angle and speed, kzCharge tanks/s at full angle and
+     90 km/h). Shift (or the Nitro button on touch screens) burns exactly one full tank: kzPush m/s² for kzDur s,
+     never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost.
+   - Looks: the body leans kzLean times as far (env.lean), exhaust flames and a kzFov° wider view while it burns,
+     a charge sound while drifting, a chime for a full tank, a whoosh and a roar for the burst.
+   Every number is a slider in Settings → Lab.
+   ============================================================ */
+HANDLING.arcade = {
+  name: 'Arcade', hidden: true, note: 'the lab: slides without the handbrake, quick to catch, drive on in a slide',
+  carry: { k: 2.2, base: 0.75, hb: 0.4, aMax: 0.6, scrub: 0.12 },
+  drift: Object.assign({}, DRIFT_V11, { freeUp: 0.95, freeDown: 8, freeHb: 1.1, counterRate: 26, counterAlpha: 24, blendIn: 0.08, blendOut: 0.24, exitAlpha: 8, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 13 }),
+};
+CARS.kaze = {
+  mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: 'early-70s Japanese coupé', handling: 'arcade', role: 'Lab',
+  feel: 'Light, eager and forgiving: it slides on a flick, catches itself, and every slide fills the nitro.',
+  colors: { body: '#9cc9dc', stripe: '#8dbdd2', hub: '#cfd3d6' },
+  shape: {
+    L: 4.3, W: 1.72, bodyH: 0.5, bodyY: 0.58, noseLen: 1.5, noseDrop: 0.08, round: true, flares: true, spoiler: 'lip',
+    cab: { w: 1.52, h: 0.56, l: 1.95, z: -0.5, tx: 0.84, tz: 0.68, shift: -0.12 }, wheel: { r: 0.32, w: 0.25, x: 0.82, zf: 1.36, zr: -1.3 },
+    // the details that make it the coupé: a dark grille with doubled round headlights, chrome bumper bars, black window
+    // frames, door mirrors and twin exhausts (the flames come out of these)
+    extra({ add, mBody, mDark, mHead, std, S, W, hz, top, cabY, cb, ly, fz }) {
+      const chrome = std('#d6dadd', { roughness: 0.28, metalness: 0.55 });
+      add(new THREE.BoxGeometry(W * 0.86, 0.2, 0.05), mDark, 0, ly + 0.05, fz - 0.015);
+      for (const x of [-0.31, 0.31]) { const g = new THREE.CylinderGeometry(0.12, 0.12, 0.06, 8); g.rotateX(Math.PI / 2); add(g, mHead, x, ly + 0.05, fz + 0.005); }
+      const by = S.bodyY - S.bodyH / 2 + 0.1;
+      add(new THREE.BoxGeometry(W + 0.12, 0.11, 0.06), chrome, 0, by, hz + 0.15);
+      add(new THREE.BoxGeometry(W + 0.12, 0.11, 0.06), chrome, 0, by, -hz - 0.15);
+      add(new THREE.BoxGeometry(cb.w * cb.tx * 1.03, 0.05, cb.l * cb.tz * 1.02), mDark, 0, cabY + cb.h / 2 - 0.005, cb.z + cb.shift);
+      for (const sv of [1, -1]) {
+        add(new THREE.BoxGeometry(0.1, 0.03, 0.03), mDark, sv * (W / 2 + 0.03), top + 0.1, cb.z + cb.l / 2 - 0.12);
+        add(new THREE.BoxGeometry(0.15, 0.1, 0.08), mBody, sv * (W / 2 + 0.1), top + 0.14, cb.z + cb.l / 2 - 0.12);
+      }
+      for (const x of NX.pipes) { const g = new THREE.CylinderGeometry(0.045, 0.045, 0.2, 6); g.rotateX(Math.PI / 2); add(g, mDark, x, NX.pipeY, -hz - 0.06); }
+    },
+  },
+  stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) },
+  phys: { I: 1480, final: 5.9 },
+};
+CARS_BY_MODE.rally.push('kaze');
+
+const NX = {
+  pipes: [0.5, 0.62], pipeY: 0.37,
+  charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0,
+  on() { return G.carKey === 'kaze' && LAB.on('nitro'); },
+  reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; },
+  // the arcade handling reads the sliders (applied each step, so a slider acts at once)
+  apply() {
+    const V = TUNE.v, D = HANDLING.arcade.drift;
+    D.freeDown = V.kzCounter; D.counterRate = V.kzCounterRate; D.counterAlpha = V.kzCounterRate * 0.92; D.freeUp = V.kzAngleUp;
+  },
+  step() {
+    const c = G.car, s = G.state;
+    if (!this.on()) { this.burst = 0; return; }
+    this.apply();
+    const V = TUNE.v, m = CARP.m * V.massMul;
+    G.labLean = V.kzLean;
+    if (s === 'countdown') { this.reset(); return; }
+    if (s !== 'run') { this.burst = 0; this.req = false; return; }
+    const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), vf = c.vx * sn + c.vz * cs, sp = c.speed(), b = Math.abs(c.beta);
+    // a slide starts without the handbrake: steering hard into a slip that is already there
+    if (!c.drift && c.grounded && sp > V.driftEntry && vf > 0 && !(c.driftCool > 0) && Math.abs(c.steer) > 0.55 && b > V.kzEntrySlip && Math.sign(c.steer) === Math.sign(c.beta))
+      c.drift = { dir: Math.sign(c.steer), t: 0, idle: 0, cnt: 0, ang: b };
+    // caught: for a moment after a drift the nose stops swinging once the slip is nearly gone (no snap the other way)
+    if (c.drift) this.catchT = V.kzCatchT; else if (this.catchT > 0) { this.catchT -= DT; if (b < 0.15) c.w += (c.vdirRate - c.w) * Math.min(1, V.kzCatch * DT); }
+    let push = 0;
+    // on the throttle, a slide drives on
+    if (c.drift && c.grounded) push += V.kzSlide * m * c.throttle * Math.sin(Math.min(b, 0.9));
+    // charging: sliding at speed fills the tanks one after another
+    this.chg = 0;
+    if (c.grounded && vf > 0 && sp > 8 && b > 0.1 && this.burst <= 0) {
+      this.chg = V.kzCharge * clamp((b - 0.1) / 0.5, 0, 1) * clamp(sp / 25, 0.3, 1.4);
+      const before = Math.floor(this.charge + 1e-9);
+      this.charge = Math.min(3, this.charge + this.chg * DT);
+      if (Math.floor(this.charge + 1e-9) > before) { this.fullN++; this.flashT[before] = 0.7; AU.ready && this.sndFull(before); }
+    }
+    // one press, one tank; nothing while a burst runs
+    if (this.req) { this.req = false; if (this.burst <= 0 && this.charge >= 1 - 1e-9) { this.charge -= 1; this.burst = V.kzDur; AU.ready && this.sndFire(); } }
+    if (this.burst > 0) {
+      this.burst = Math.max(0, this.burst - DT);
+      const cap = V.kzCap / 3.6; // the push fades out over the last 3 m/s below the cap, and stops at it
+      if (c.grounded) push += V.kzPush * m * clamp((cap - vf) / 3, 0, 1);
+    }
+    G.labBoost = push;
+  },
+  key(e) {
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && G.state === 'run' && NX.on()) { NX.req = true; e.preventDefault(); }
+  },
+
+  /* ---------- the gauge: three segments under the speed, a Nitro button on touch screens ---------- */
+  ui() {
+    if (this.el) return;
+    const css = document.createElement('style');
+    css.textContent = `#nitroHud{display:none;gap:5px;margin-top:8px;align-items:center}
+body.lab #nitroHud.on{display:flex}
+#nitroHud small{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);margin-right:4px}
+#nitroHud .nt{position:relative;width:34px;height:9px;border:1px solid var(--ink-2);border-radius:2px;overflow:hidden;background:var(--paper)}
+#nitroHud .nt i{position:absolute;left:0;top:0;bottom:0;width:0;background:#3a8fd9}
+#nitroHud .nt.full i{background:#1f6fe0;box-shadow:0 0 6px #6fb6ff}
+#nitroHud .nt.flash{animation:ntFlash .7s ease-out}
+#nitroHud .nt.burn i{background:#ff8a2a}
+@keyframes ntFlash{0%{transform:scale(1.35);box-shadow:0 0 14px #9fd4ff}100%{transform:scale(1);box-shadow:none}}
+#tNitro{display:none;width:62px;height:62px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 9px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 92px)}
+body.lab #tNitro.on{display:flex}
+#tNitro.ready{border-color:#1f6fe0;color:#1f6fe0}`;
+    document.head.appendChild(css);
+    const el = document.createElement('div'); el.id = 'nitroHud'; el.innerHTML = '<small>Nitro</small>' + '<span class="nt"><i></i></span>'.repeat(3);
+    const bl = document.querySelector('#hud .hud-bl'); if (bl) bl.appendChild(el);
+    this.el = el; this.segs = [...el.querySelectorAll('.nt')];
+    const tb = document.createElement('div'); tb.className = 'tpad'; tb.id = 'tNitro'; tb.innerHTML = 'Nitro';
+    tb.addEventListener('pointerdown', (e) => { e.preventDefault(); if (G.state === 'run' && NX.on()) NX.req = true; tb.classList.add('on'); });
+    tb.addEventListener('pointerup', () => tb.classList.remove('on'));
+    const tc = $('touch'); if (tc) tc.appendChild(tb); this.tb = tb;
+  },
+  hud(dt) {
+    this.ui(); const on = this.on();
+    this.el.classList.toggle('on', on); this.tb.classList.toggle('on', on); if (!on) return;
+    for (let k = 0; k < 3; k++) {
+      const f = this.burst > 0 && k === Math.floor(this.charge + 1e-9) ? this.burst / TUNE.v.kzDur : clamp(this.charge - k, 0, 1);
+      const sg = this.segs[k]; sg.firstChild.style.width = (f * 100).toFixed(1) + '%';
+      sg.classList.toggle('full', f >= 1 - 1e-6); sg.classList.toggle('burn', this.burst > 0 && k === Math.floor(this.charge + 1e-9));
+      if (this.flashT[k] > 0) { if (this.flashT[k] === 0.7) { sg.classList.remove('flash'); void sg.offsetWidth; sg.classList.add('flash'); } this.flashT[k] = Math.max(0, this.flashT[k] - dt); if (!this.flashT[k]) sg.classList.remove('flash'); }
+    }
+    this.tb.classList.toggle('ready', this.charge >= 1 - 1e-9 && this.burst <= 0);
+  },
+
+  /* ---------- flames out of the twin exhausts ---------- */
+  flames() {
+    const cm = G.carMesh; if (!cm || cm.key !== 'kaze') return null;
+    if (cm.kzFl) return cm.kzFl;
+    const hz = CARS.kaze.shape.L / 2, fl = [];
+    const mk = (r, h, col, op) => { const g = new THREE.ConeGeometry(r, h, 7, 1, true); g.translate(0, h / 2, 0); g.rotateX(-Math.PI / 2); return [g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })]; };
+    const [go, mo] = mk(0.11, 1.0, '#ff7a1c', 0.85), [gi, mi] = mk(0.06, 0.6, '#fff0b0', 0.95);
+    for (const x of this.pipes) for (const [g, mt] of [[go, mo], [gi, mi]]) {
+      const f = new THREE.Mesh(g, mt); f.position.set(x, this.pipeY, -hz - 0.16); f.scale.setScalar(0.001); f.renderOrder = 2; f.frustumCulled = false;
+      cm.body.add(f); fl.push(f);
+    }
+    return (cm.kzFl = fl); // always in the scene (scaled to nothing when off), so the first burst compiles no shader
+  },
+  flameStep() {
+    const fl = this.flames(); if (!fl) return;
+    const k = this.on() && this.burst > 0 ? Math.min(1, this.burst / 0.15, (TUNE.v.kzDur - this.burst) / 0.06 + 0.3) : 0;
+    fl.forEach((f, n) => { const fk = k * (0.75 + Math.random() * 0.5); f.scale.set(Math.max(0.001, k), Math.max(0.001, k), Math.max(0.001, fk * (n % 2 ? 1.1 : 1))); });
+  },
+
+  /* ---------- sound (synthesised) ---------- */
+  sndInit() {
+    if (this.snd || !AU.ready) return this.snd;
+    const c = AU.ctx;
+    // charge: a soft rising whine, pitched by how full the current tank is
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 300;
+    const o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.value = 600;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 3;
+    const g = c.createGain(); g.gain.value = 0; o.connect(bp); o2.connect(bp); bp.connect(g); g.connect(AU.sfx); o.start(); o2.start();
+    // burst: a low roar of filtered noise
+    const n = AU.noise(true), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 1.5;
+    const rg = c.createGain(); rg.gain.value = 0; n.connect(lp); lp.connect(rg); rg.connect(AU.sfx); n.start();
+    return (this.snd = { o, o2, g, lp, rg });
+  },
+  sound() {
+    const S = this.sndInit(); if (!S) return;
+    const t = AU.ctx.currentTime, run = this.on() && G.state === 'run';
+    const frac = this.charge >= 3 ? 1 : this.charge - Math.floor(this.charge);
+    S.o.frequency.setTargetAtTime(260 + 520 * frac, t, 0.05); S.o2.frequency.setTargetAtTime(520 + 1040 * frac, t, 0.05);
+    S.g.gain.setTargetAtTime(run && this.chg > 0 && this.charge < 3 ? 0.035 * TUNE.v.kzVol * clamp(this.chg / TUNE.v.kzCharge, 0.3, 1) : 0, t, 0.06);
+    const k = run && this.burst > 0 ? 1 : 0;
+    S.rg.gain.setTargetAtTime(0.5 * TUNE.v.kzVol * k, t, k ? 0.03 : 0.12); S.lp.frequency.setTargetAtTime(k ? 380 + 700 * Math.random() : 300, t, 0.05);
+  },
+  sndFire() {
+    const c = AU.ctx, t = c.currentTime, v = TUNE.v.kzVol;
+    AU.thump(4 * v);
+    const n = AU.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(3200, t + 0.35);
+    const g = c.createGain(); AU.env1(g, t, 0.02, 0.6 * v, 0.45); n.connect(bp); bp.connect(g); g.connect(AU.sfx); n.start(t); n.stop(t + 0.6);
+  },
+  sndFull(k) {
+    const c = AU.ctx, t = c.currentTime, v = TUNE.v.kzVol;
+    [880, 1320].forEach((f, i) => { const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f * (1 + k * 0.122); const g = c.createGain(); AU.env1(g, t + i * 0.07, 0.004, 0.12 * v, 0.25); o.connect(g); g.connect(AU.sfx); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.35); });
+  },
+};
+window.addEventListener('keydown', NX.key, true);
+
+LAB.add({
+  id: 'nitro', name: 'Kaze GT: nitro', desc: 'A light-blue 70s coupé with easy arcade drifts and three nitro tanks that fill as you slide. Shift burns one.',
+  tune: [
+    { id: 'kzCounter', group: 'Kaze GT: drift', label: 'Countersteer closes the angle', unit: 'rad/s', min: 1, max: 10, step: 0.1, def: 8, dp: 1 },
+    { id: 'kzCounterRate', group: 'Kaze GT: drift', label: 'Wheel swings to countersteer', unit: '1/s', min: 8, max: 40, step: 1, def: 26, dp: 0 },
+    { id: 'kzAngleUp', group: 'Kaze GT: drift', label: 'Steering opens the angle', unit: 'rad/s', min: 0.3, max: 2.5, step: 0.05, def: 0.95, dp: 2 },
+    { id: 'kzCatch', group: 'Kaze GT: drift', label: 'Catch after a drift (no snap back)', unit: '1/s', min: 0, max: 30, step: 0.5, def: 12, dp: 1 },
+    { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
+    { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.14, dp: 2 },
+    { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
+    { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (full angle, 90 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.35, dp: 2 },
+    { id: 'kzPush', group: 'Kaze GT: nitro', label: 'Push', unit: 'm/s²', min: 1, max: 20, step: 0.1, def: 7, dp: 1 },
+    { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.5, dp: 2 },
+    { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 215, dp: 0 },
+    { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 2.4, dp: 2 },
+    { id: 'kzFov', group: 'Kaze GT: look', label: 'Wider view during a burst', unit: '°', min: 0, max: 30, step: 0.5, def: 10, dp: 1 },
+    { id: 'kzVol', group: 'Kaze GT: look', label: 'Nitro sound', unit: '×', min: 0, max: 2, step: 0.05, def: 1, dp: 2 },
+  ],
+  hooks: {
+    stage() { NX.reset(); },
+    step() { NX.step(); },
+    frame(dt) { NX.hud(dt); NX.flameStep(); NX.sound(); },
+    camera(dt) {
+      const want = NX.on() && NX.burst > 0 && G.state === 'run' ? 1 : 0;
+      NX.fov = damp(NX.fov, want, want ? 6 : 2.5, dt);
+      if (NX.fov > 0.002) { GFX.cam.fov += TUNE.v.kzFov * NX.fov; GFX.cam.updateProjectionMatrix(); }
+    },
+  },
+  toggle(on) { if (!on) { NX.reset(); if (NX.snd) { const t = AU.ctx.currentTime; NX.snd.g.gain.setTargetAtTime(0, t, 0.05); NX.snd.rg.gain.setTargetAtTime(0, t, 0.05); } } },
+});

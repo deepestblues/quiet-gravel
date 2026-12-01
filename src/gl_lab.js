@@ -31,6 +31,7 @@ const LAB = {
   set(id, v) {
     const s = this.state(); s[id] = !!v; store.set('qg:lab:on', s);
     const x = this.list.find(e => e.id === id); if (x && x.toggle) x.toggle(!!v);
+    setCar(G.sel.cars.rally, true); // a lab car comes and goes with its experiment
     if (G.state === 'title') { newStage(G.sel.stageId === 'random' ? G.opts.seed : undefined); renderTitle(); } // build it again with or without
   },
   run(name, a) { if (!this.active()) return; for (const x of this.list) if (this.state()[x.id] && x.hooks && x.hooks[name]) x.hooks[name](a); },
