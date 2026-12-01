@@ -34,7 +34,7 @@ function buildWorld(st, weather) {
   attachWorldMethods(W, st);
   const _q = [];
   /* ---------- terrain grid ---------- */
-  const CS = 6, PAD = st.P && st.P.path ? 190 : 118; // drawn maps need ground under whole city blocks and infields
+  const CS = 6, PAD = (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest)
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
   minX = Math.floor((minX - PAD) / CS) * CS; minZ = Math.floor((minZ - PAD) / CS) * CS;

@@ -86,6 +86,15 @@ function newStage(seed) {
   if (TRAFFIC.active()) { TRAFFIC.builtFor = TRAFFIC.cfg().time; TRAFFIC.prepare((Math.random() * 1e9) >>> 0); } // the title's traffic (g9t_traffic)
   LAB.run('stage'); // an experiment's own part of building a stage (gl_lab)
 }
+// a stage takes a moment to build (the highway about half a second): the loader (#loader, a rally car doing donuts)
+// goes up first and fn runs once it is on screen, so the page shows it instead of just freezing. Calls queue up in order.
+function withLoader(fn) {
+  const L = $('loader'), soon = (cb) => { let done = false; const go = () => { if (!done) { done = true; cb(); } }; requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 120); }; // two frames: painted; the timer covers a hidden tab, where frames stop
+  withLoader.q = (withLoader.q || Promise.resolve()).then(() => new Promise((res) => {
+    L.classList.add('on');
+    soon(() => { try { fn(); } catch (e) { console.error(e); } soon(() => { L.classList.remove('on'); res(); }); });
+  }));
+}
 // swap the player's car (mesh, physics and handling); quiet = called from newStage
 function setCar(key, quiet) {
   if (!CARS[key] || !CAMP.carUnlocked(key)) key = CARS_BY_MODE[G.opts.mode][0];
@@ -980,6 +989,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') { setOwnGhost(!ownGhostOn()); showMsg(ownGhostOn() ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
   if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
+  if (e.code === 'KeyF' && TRAFFIC.active()) { TRAFFIC.flash(); return; } // the highway: flash your headlights, the cars ahead move over (g9t_traffic)
   if (TUNE.isKey('reset', e.code) && s === 'run') resetToRoad();
   else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) enterPhoto(); // Ctrl/Cmd+P stays the browser's print
   else if (e.code === 'KeyM') toggleMute();
@@ -1093,6 +1103,8 @@ const TOUCH = {
   down(e) {
     if (!G.touchUI) return;
     e.preventDefault();
+    const fl = $('tFlash'), fr = fl.offsetParent ? fl.getBoundingClientRect() : null; // the highway's Flash pad: a tap, nothing to hold (g9t_traffic)
+    if (fr && e.clientX >= fr.left - 6 && e.clientX <= fr.right + 6 && e.clientY >= fr.top - 6 && e.clientY <= fr.bottom + 6) { TRAFFIC.flash(); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 160); return; }
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { }
     const left = e.clientX < window.innerWidth * 0.42;
     if (left && this.isArrows) { this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.afrom.set(e.pointerId, this.arrowAt(e.clientX, e.clientY)); }
@@ -1165,7 +1177,7 @@ function renderKeyHints() {
   const box = $('titleKeys'); if (!box) return;
   const k = (a) => (TUNE.binds[a] || [])[0], nm = (c) => c ? keyName(c).replace('↑ ', '') : '–';
   const rows = [['Enter', 'Start'], ['C', 'Garage'], ['O', 'Settings'],
-    [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'],
+    [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'], ...(G.sel && G.sel.tab === 'traffic' ? [['F', 'Flash lights']] : []),
     ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
   const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
   box.textContent = '';
@@ -1263,7 +1275,7 @@ function renderTitle() {
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
     const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
     b.append(nn, nm, dot, bt);
-    b.onclick = () => { if (G.sel.stageId === d.id) return; G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); };
+    b.onclick = () => { if (G.sel.stageId === d.id) return; withLoader(() => { G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); }); };
     box.appendChild(b);
   });
   }
@@ -1271,7 +1283,7 @@ function renderTitle() {
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
   $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = def && def.traffic ? 'Play' : 'Start stage';
-  if (def && def.traffic) $('sdMeta').textContent = `Highway · four lanes · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
+  if (def && def.traffic) $('sdMeta').textContent = `Highway · six lanes · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
@@ -1302,9 +1314,10 @@ function renderTitle() {
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
-  $('seedDice').onclick = () => { newStage(randomSeed()); renderTitle(); };
+  $('seedDice').onclick = () => withLoader(() => { newStage(randomSeed()); renderTitle(); });
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
-  const setTab = (t) => {
+  const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t)); }; // most tab switches build a stage
+  const setTab1 = (t) => {
     if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; CAMP.scrolled = false; setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     // so does the Traffic tab with the highway (g9t_traffic)
