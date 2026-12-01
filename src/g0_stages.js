@@ -46,7 +46,7 @@ const STAGES = [
     gen: { len: [3500, 3900], jumps: 4, crests: 6, villages: 1 } },
   { id: 'blind-crests', name: 'Blind Crests', mode: 'rally', biome: 'sierra', seed: 3377, tod: 1, weather: 'clear',
     blurb: 'Rolling gravel where every rise hides the next corner. Trust the notes.',
-    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six sharper brows just before corners: land straight, then turn (b_stage)
+    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, cornerCrestsLate: 2, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six sharper brows just before corners: land straight, then turn; two of them later, so you land already turning in (b_stage)
   { id: 'pedal-to-the-metal', name: 'Pedal to the Metal', mode: 'rally', biome: 'sierra', seed: 6150, tod: 0, weather: 'clear',
     blurb: 'Flat out on long, fast gravel and tarmac, six big jumps and a leap over a canyon. Too slow at the lip and you go in.',
     gen: { w: { hp: 0, tight: 0.16, med: 0.14, fast: 0.7 }, straight: [110, 260], straightP: 0.9, canyons: 1, jumps: 6, jumpP: 1, jumpScale: 1.5, crests: 4,
@@ -237,13 +237,13 @@ const MEDALS = {
   'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)
   'snowbound': [119, 132, 159],
   'night-pines': [76, 84, 101],
-  'autumn-ford': [73, 81, 97],
+  'autumn-ford': [75, 83, 100], // gold 1:15 (set by hand)
   'vineyard-villages': [60, 66, 80],
   'coastal-tarmac': [54, 60, 72],
-  'mud-valley': [62, 69, 82],
+  'mud-valley': [68, 76, 91], // gold 1:08 (set by hand)
   'super-special': [49, 55, 66],
   'marathon': [103, 115, 138],
-  'blind-crests': [91, 101, 121],
+  'blind-crests': [95, 106, 127], // gold 1:35 (set by hand)
   'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [64, 71, 85],
@@ -262,9 +262,9 @@ const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the random stage opens when all are beaten (g9_campaign)
 const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
-  { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon'] },
+  { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon', 'raemistrasse'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
-  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'raemistrasse', 'quiet-park', 'iron-works', 'carrier-run'] },
+  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
   { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
