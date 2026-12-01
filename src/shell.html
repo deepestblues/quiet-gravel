@@ -1,4 +1,8 @@
 <title>Quiet Gravel</title>
+<!-- the tab icon: a tyre mark round a car, gravel orange on the dark tile; the home-screen icon is drawn from it -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231d2126'/><path d='M22 52A21 21 0 1 1 51 43' fill='none' stroke='%23e8742c' stroke-width='8' stroke-linecap='round'/><g transform='rotate(-58 42 47)'><rect x='31' y='40' width='23' height='14' rx='4' fill='%23f6f2ea'/><rect x='43' y='42.5' width='6' height='9' rx='1.5' fill='%231d2126'/></g></svg>">
+<link rel="apple-touch-icon" id="touchIcon">
+<script>(() => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 180; c.getContext('2d').drawImage(i, 0, 0, 180, 180); document.getElementById('touchIcon').href = c.toDataURL('image/png'); }; i.src = document.querySelector('link[rel=icon]').href; })();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=Jost:wght@200;300;400;500&display=swap">
@@ -827,7 +831,7 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
       <div class="rows" id="resRows"></div>
       <div class="bestline" id="resBest"></div>
       <div class="unl" id="resUnl" hidden>
-        <div class="unlstage"><canvas id="unlCar"></canvas><canvas id="unlPeek" width="480" height="270"></canvas></div>
+        <div class="unlstage"><canvas id="unlCar"></canvas><canvas id="unlPeek" width="960" height="436"></canvas></div>
         <div class="unlcap"><span class="kicker" id="unlKind">Unlocked</span><b id="unlName"></b></div>
         <div class="unlchips" id="unlChips"></div>
       </div>
