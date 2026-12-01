@@ -3,6 +3,16 @@
    ============================================================ */
 // sfx/crowd.mp3: where each recorded cheer sits (s), and the steady stretch the crowd bed loops
 const CROWD_TAKES = [[0, 9], [9.25, 15.25], [15.5, 29]], CROWD_BED = [17, 28.4];
+// impact sounds (AU.material, AU.personHit): metal: the ring's partials (Hz); glassFrom: a house's windows break from
+// this severity; bumpFull: the bump speed (m/s) heard as a full-strength hit, bumpMax its cap; person: vFull m/s is a
+// full thump, heard to `hear` m from your car, at most one every `gap` s
+const IMPACT = { gain: 1.4, metal: [523, 1187, 1931, 2871, 3967], glassFrom: 0.3, bumpFull: 20, bumpMax: 0.45,
+  person: { gain: 1.3, vFull: 22, hear: 70, gap: 0.06 } };
+// a collider's kind (or a crash's own word for it) to the material it sounds like
+const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'stone', pole: 'metal', container: 'metal',
+  rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
+  hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
+const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -193,9 +203,10 @@ const AU = {
   },
   /* crash: body thump, a fast run of crunching metal grains, a bent-panel ring, breaking glass and a scraping tail.
      sev 0..1 scales every layer; a 150 km/h hit is long, dense and loud, a 70 km/h one short and dull. */
-  crash(strength, sev) {
+  crash(strength, sev, mat) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime;
     sev = sev != null ? sev : clamp(strength / 30, 0.2, 1);
+    this.material(mat, sev); // what it hit: metal clangs, wood cracks, a house's windows shatter (IMPACT_MAT)
     const bus = c.createGain(); bus.gain.value = 0.9; bus.connect(this.sfx);
     const grit = c.createWaveShaper(); { const cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; cv[i] = Math.tanh(x * 3.2); } grit.curve = cv; }
     const gg = c.createGain(); gg.gain.value = 0.55; grit.connect(gg); gg.connect(bus);
@@ -231,6 +242,51 @@ const AU = {
     { const n = this.noise(), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.setValueAtTime(900, t); bp.frequency.linearRampToValueAtTime(420, t + 1.4);
       const g = c.createGain(); g.gain.setValueAtTime(0.0001, t + 0.05); g.gain.exponentialRampToValueAtTime(0.12 * sev + 0.03, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7 + 1.1 * sev);
       n.connect(bp); bp.connect(g); g.connect(grit); n.start(t); n.stop(t + 2); }
+  },
+  /* what the car hit, by its collider's kind (IMPACT_MAT): each material adds its own layer to a crash or a bump.
+     metal: a clang with a long inharmonic ring (poles, containers, rails, trains, trams, jets, a pipeline);
+     wood: a hollow knock, a sharp crack and splinters (trees, logs); stone: a deep dull thud and rubble trickling
+     down (walls, rocks, ramps); building: stone and its windows shattering (houses); glass: a bright burst and shards
+     tinkling down; soft: a muffled whump (hay, snow, bushes); ground: a dirt thud and grit (a landing, a gap).
+     s 0..1: how hard (a crash's severity, a bump's share of it) */
+  material(mat, s) {
+    if (!this.ready || !mat) return; const c = this.ctx, t = c.currentTime, A = IMPACT;
+    s = clamp(s, 0.05, 1); const bus = c.createGain(); bus.gain.value = A.gain; bus.connect(this.sfx);
+    const tone = (type, f0, f1, t0, a, peak, d) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + d); this.env1(g, t0, a, peak, d); o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + a + d + 0.05); };
+    const burst = (type, f, q, t0, a, peak, d) => { const n = this.noise(false), fl = c.createBiquadFilter(), g = c.createGain(); fl.type = type; fl.frequency.value = f; if (q) fl.Q.value = q; this.env1(g, t0, a, peak, d); n.connect(fl); fl.connect(g); g.connect(bus); n.start(t0, Math.random() * 1.5); n.stop(t0 + a + d + 0.05); };
+    const grains = (n, span, f0, f1, q, peak, d) => { for (let k = 0; k < n; k++) burst('bandpass', f0 + Math.random() * (f1 - f0), q, t + 0.01 + Math.pow(Math.random(), 1.6) * span, 0.001, peak * (0.4 + Math.random() * 0.6), d * (0.5 + Math.random())); };
+    const shards = (n, span, peak) => { for (let k = 0; k < n; k++) { const tt = t + 0.02 + Math.pow(Math.random(), 1.3) * span; tone('sine', 3000 + Math.random() * 5500, 3000 + Math.random() * 5500, tt, 0.001, peak * (0.4 + Math.random() * 0.6), 0.03 + Math.random() * 0.09); } };
+    if (mat === 'metal') {
+      burst('bandpass', 2600, 1.2, t, 0.001, 0.5 * s, 0.09);
+      for (const f of A.metal) { const ff = f * (0.9 + Math.random() * 0.2); tone('triangle', ff, ff * 0.985, t + 0.004, 0.002, (0.05 + 0.09 * s) * (f < 1000 ? 1 : 0.6), 0.5 + 0.9 * s * Math.random() + 0.3); }
+      tone('sine', 160, 70, t, 0.002, 0.35 * s, 0.25);
+    } else if (mat === 'wood') {
+      tone('sine', 210, 120, t, 0.002, 0.45 * s + 0.1, 0.16); burst('highpass', 1800, 0, t, 0.001, 0.45 * s, 0.035);
+      burst('bandpass', 650, 3, t + 0.005, 0.002, 0.3 * s, 0.12); grains(Math.round(4 + 10 * s), 0.3 + 0.3 * s, 900, 3200, 4, 0.12 * s + 0.04, 0.03);
+    } else if (mat === 'stone' || mat === 'building') {
+      tone('sine', 85, 34, t, 0.003, 0.6 * s + 0.1, 0.4); burst('lowpass', 320, 0, t, 0.002, 0.6 * s + 0.1, 0.3);
+      grains(Math.round(5 + 18 * s), 0.35 + 0.7 * s, 500, 2200, 2.5, 0.09 * s + 0.03, 0.05); // rubble trickling down
+      if (mat === 'building' && s > A.glassFrom) { burst('highpass', 4200, 0, t + 0.02, 0.002, 0.22 * s, 0.18); shards(Math.round(10 + 24 * s), 0.4 + 0.6 * s, 0.03 * s + 0.01); }
+    } else if (mat === 'glass') {
+      burst('highpass', 3800, 0, t, 0.001, 0.5 * s + 0.12, 0.22); shards(Math.round(14 + 30 * s), 0.5 + 0.7 * s, 0.055 * s + 0.02);
+    } else if (mat === 'soft') {
+      burst('lowpass', 520, 0, t, 0.01, 0.4 * s + 0.08, 0.3); burst('bandpass', 1600, 0.8, t + 0.02, 0.02, 0.12 * s, 0.35);
+    } else if (mat === 'ground') {
+      tone('sine', 70, 32, t, 0.003, 0.45 * s + 0.1, 0.32); burst('lowpass', 700, 0, t, 0.003, 0.45 * s + 0.08, 0.25); grains(Math.round(4 + 12 * s), 0.5, 800, 2600, 2, 0.06 * s + 0.02, 0.04);
+    }
+  },
+  /* a person hit by a car: the thump of a body on the bonnet (a soft low thud and a dull dent of sheet metal), louder
+     the faster the car, quieter the further from your car (d, metres); a crowd hit at once is one thump, not a roar */
+  personHit(v, d = 0) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, P = IMPACT.person;
+    const s = clamp(v / P.vFull, 0.15, 1) * clamp(1 - d / P.hear, 0, 1); if (s <= 0.02) return;
+    if (this.lastPerson != null && t - this.lastPerson < P.gap) return; this.lastPerson = t;
+    const bus = c.createGain(); bus.gain.value = P.gain; bus.connect(this.sfx);
+    const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(120 + 40 * s, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.18); this.env1(og, t, 0.004, 0.55 * s + 0.1, 0.22); o.connect(og); og.connect(bus); o.start(t); o.stop(t + 0.3);
+    const n = this.noise(false), lp = c.createBiquadFilter(), ng = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 420 + 300 * s; this.env1(ng, t, 0.003, 0.5 * s + 0.08, 0.14); n.connect(lp); lp.connect(ng); ng.connect(bus); n.start(t, Math.random()); n.stop(t + 0.25);
+    // the bonnet giving under it: a short, damped dent of sheet metal
+    const p = c.createOscillator(), pf = c.createBiquadFilter(), pg = c.createGain(); p.type = 'square'; p.frequency.setValueAtTime(260 + Math.random() * 60, t + 0.005); p.frequency.exponentialRampToValueAtTime(170, t + 0.09);
+    pf.type = 'lowpass'; pf.frequency.value = 900; this.env1(pg, t + 0.005, 0.002, 0.05 * s + 0.01, 0.09); p.connect(pf); pf.connect(pg); pg.connect(bus); p.start(t); p.stop(t + 0.15);
   },
   /* debris landing: a tyre thuds, metal clanks, glass ticks. Rate-limited so a pile of debris doesn't roar. */
   clatter(v, kind) {
@@ -357,7 +413,7 @@ const AU = {
     this.crowdA.fl.frequency.setTargetAtTime(640 + k * 420, t, 0.3); this.crowdB.fl.frequency.setTargetAtTime(1500 + k * 700, t, 0.3);
     this.crowdLvlPrev = k;
   },
-  bump(strength) { if (!this.ready) return; this.thump(strength * 0.6); },
+  bump(strength, kind) { if (!this.ready) return; this.thump(strength * 0.6); this.material(impactMat(kind), clamp(strength / IMPACT.bumpFull, 0.05, IMPACT.bumpMax)); },
   // orbital strike: a rising charge, then a falling zap with a boom (k: closeness 0..1)
   laser(k) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = 0.9 * k; g0.connect(this.sfx);
