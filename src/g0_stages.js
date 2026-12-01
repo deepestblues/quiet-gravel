@@ -172,6 +172,7 @@ const STAGES = [
       at: { surf: [[0, 'tarmac']],
         // the Quaibrücke with a span missing: a jump over the Limmat into the finish (SETPIECES.zhBridge in c8_zurich)
         kick: [{ s: ZH.lip, h: 1.6, L: 22 }], gap: [{ s: ZH.lip, len: ZH.gap }],
+        walks: [{ s0: ZH.br0, s1: ZH.br1, w: 2.9 }], // the bridge's pavements, out to its railings: solid, not the river
         water: { y: ZH.water.y, bed: ZH.water.bed, polys: [ZH.water.poly], open: [[ZH.br0 - 2, ZH.br1 + 2]], color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
     blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
