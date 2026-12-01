@@ -435,9 +435,8 @@ const AU = {
     const r = c.createOscillator(), rg = c.createGain(); r.frequency.value = 41; this.env1(rg, t + 0.05, 0.2, 0.28 * k, 2.6); r.connect(rg); rg.connect(this.sfx); r.start(t); r.stop(t + 3);
   },
   medalHit(rank, got) {
-    if (!this.ready) return; const t = this.ctx.currentTime;
-    this.introThud(got ? TUNE.v.medalThud : TUNE.v.medalThud * 0.55); // as the medal lands on its shadow
-    if (got) this.bell3([[1046.5, 1318.5, 1568], [880, 1108.7, 1318.5], [659.3, 830.6, 987.8]][rank], rank ? 0.11 : 0.14, t + 0.02, rank ? 0.8 : 1.3);
+    if (!this.ready) return;
+    this.introThud(TUNE.v.medalThud); // as a medal you got lands on its shadow
   },
   lineHit() { if (!this.ready) return; this.thump(1.6); this.click(this.ctx.currentTime); },
   fanfare() { if (!this.ready) return; const t = this.ctx.currentTime; [523.3, 659.3, 784, 1046.5].forEach((f, k) => this.bell3([f, f * 1.5], 0.1, t + k * 0.11, k === 3 ? 1.4 : 0.35)); },
