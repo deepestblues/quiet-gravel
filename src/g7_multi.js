@@ -1,13 +1,22 @@
 /* ============================================================
    Online races (experimental), over the artifact's `room` capability: no server.
-   Everything lives in this file. To remove it: delete this file and its entry in build.sh, the two `MP` lines
-   in g_game.js (boot and loop), and `room` from the published capabilities. Or set MP_ENABLED = false.
+   Everything lives in this file. To remove it: delete this file and its entry in build.sh, the `MP` lines
+   in g_game.js (boot, loop, keys), and `room` from the published capabilities. Or set MP_ENABLED = false.
 
    How it works: everyone in a named room shares a "presence" object (sent ~30 times a second by the platform):
    nickname, car, stage, the race they are in, their pose, progress and finish time. Starting a race is just a new
-   race id in your presence; the others see it change and start the same stage with you. Other players are drawn
-   as cars without collisions (positions come late and can drop, so contact would not be fair).
-   On the hosted website (server/), the same presence model runs over a WebSocket to /ws/<room> instead.
+   race id in your presence; the others see it change and load the same stage. On the hosted website (server/), the
+   same presence model runs over a WebSocket to /ws/<room> instead: one code path for both.
+
+   The start, in sync: the starter (the lead) waits until every player who was in the room has loaded the stage
+   (`ld` while loading, `rdy` once on the grid) or dropped out (racing a race of their own, gone, or not there after
+   MP_WAIT s: they start late, with a note), then puts a GO time in its presence (`go`, on its own clock, MP_LEAD ms
+   ahead). Each player knows the lead's clock from an NTP-style exchange in presence (its `t`, the lead's echo `ck`)
+   and runs its 3-2-1 off the wall clock, so GO lands at the same moment on every screen. Meanwhile "Waiting for N
+   players…". The host (the starter) going back to the menu, or out of the room, ends the race: everyone in it goes
+   back to the menu with a note (`out` in the host's presence, `kick`). Anyone else going to the menu only leaves it
+   themselves (the others' standings show "left", or their time). A new race doesn't pull in anyone still driving
+   someone else's race: they join it when they're done, if it hasn't started yet.
    ============================================================ */
 const MP_ENABLED = true;
 // is this page served by the Quiet Gravel server? (answers false for the artifact, a file, or a plain static host)
@@ -63,6 +72,8 @@ function wsLobby() {
   };
 }
 const MP_LAPS = 3;
+const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
+const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
 const _mpRed = new THREE.Color('#ff6a3a');
 const MP = {
@@ -109,28 +120,54 @@ const MP = {
     this.send(true); this.renderUI();
   },
   async leave() {
-    const r = this.r; this.r = null; this.race = null; this.clearRemote(); this.restoreOwn();
+    const r = this.r; this.r = null; this.race = null; this.last = null; this.lead = null; this.pending = null; this.phase = null; this.rdy = null; clearTimeout(this.buildTm); this.clearRemote(); this.restoreOwn();
     try { this.offPeers && this.offPeers(); this.offConn && this.offConn(); await (r && r.leave()); } catch (e) { }
     this.status = 'ready'; this.renderUI();
   },
-  // a new race: a fresh id in my presence; the others start when they see it
+  // a new race: a fresh id in my presence; the others load it when they see it, and I lead its start
   start() {
     if (!this.r) return;
     const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
-    this.begin({ id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() }, true);
+    const race = { id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() };
+    const exp = new Map(); for (const p of this.r.peers()) if (!p.sameTab) exp.set(p.peer, 'wait'); // everyone in the room now: who the start waits for
+    this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
+    this.begin(race, true);
   },
+  // join a race: say so at once, then load the stage (that blocks for a moment, so the room hears first)
   begin(race, mine) {
-    this.race = race; this.myFin = null; this.clearWrecks();
+    if (!mine) this.lead = null;
+    this.race = race; this.last = null; this.pending = null; this.myFin = null; this.phase = 'load'; this.rdy = null; this.goLocal = null;
+    this.sync = { s: [], u: null, one: null }; this.clearWrecks();
     G.sel.tab = 'multi'; // online races ignore the campaign: they live in the Multiplayer tab
     if (!mine) this.useHost(race.phys);
+    if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
+    this.send(true);
+    clearTimeout(this.buildTm); this.buildTm = setTimeout(() => this.build(race, mine), 120);
+  },
+  build(race, mine) {
+    if (this.race !== race) return;
     if (G.sel.stageId !== race.stage) { G.sel.stageId = race.stage; saveSel(); }
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
-    if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
-    newStage(); renderTitle(); startCountdown(); this.gridPlace();
-    this.send(true);
+    G.rp = null; GFX.bars = 0;
+    newStage(); renderTitle(); startCountdown(); this.gridPlace(); this.hold();
+    this.phase = 'wait'; this.rdy = race.id; this.waitT0 = this.clk(); this.send(true);
     const nPhys = race.phys ? Object.keys(race.phys).length : 0;
     if (!mine) showMsg('Race started by ' + this.nickOf(race.by) + (race.col ? ' · collisions on' : ' · no collisions') + (nPhys ? ` · their physics (${nPhys} changed)` : ''), 2.6);
+  },
+  // the countdown waits: 3-2-1 doesn't begin until the GO time is known
+  hold() { G.cd = 4.5; G.cdShown = 5; },
+  // my clock (Date.now; `skew` is for tests: it puts this player's clock ahead or behind)
+  clk() { return Date.now() + (this.skew || 0); },
+  myId() { const p = this.r && this.r.peers().find(q => q.sameTab); return p ? p.peer : null; },
+  // still driving an online race I haven't finished: a new race from someone else doesn't pull me out of it
+  busy() { return !!(this.race && this.phase === 'go' && this.myFin == null && MP_LIVE.includes(G.state)); },
+  // out of the race and back to the menu: the host went there, or left the room
+  kick(why) {
+    this.race = null; this.last = null; this.phase = null; this.rdy = null; this.goLocal = null; this.pending = null; clearTimeout(this.buildTm);
+    G.rp = null; GFX.bars = 0;
+    if (G.state !== 'title') toTitle();
+    this.restoreOwn(); this.clearWrecks(); this.renderBoard(null); renderTitle(); this.note(why, 10000); this.send(true);
   },
   onPeers(ch) {
     for (const p of ch.peers) {
@@ -138,13 +175,74 @@ const MP = {
       const ps = p.presence || {}, race = ps.race;
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
-      if (race && typeof race.id === 'number' && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) this.begin({ id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, by: p.peer });
+      if (race && typeof race.id === 'number' && !ps.out && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
+        const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, by: p.peer };
+        // still driving someone else's race: finish it first (the host of my race starting a new one has left mine)
+        if (this.busy() && p.peer !== this.race.by) { this.pending = r; popup(this.nickOf(p.peer) + ' started a new race · finish yours to join'); }
+        else this.begin(r);
+      }
       this.seen.set(p.peer, race ? race.id : null);
     }
     for (const p of ch.left) { this.seen.delete(p.peer); this.dropRemote(p.peer); }
     this.renderUI();
   },
   nickOf(peer) { const p = this.r && this.r.peers().find(q => q.peer === peer); return p && p.presence && p.presence.nick ? String(p.presence.nick).slice(0, 18) : 'another driver'; },
+  /* ---------- the start ---------- */
+  // the lead: wait for everyone to load (or drop out), then set GO MP_LEAD ms ahead on my clock
+  leadStep() {
+    const L = this.lead; if (!L) return;
+    if (!this.race || this.race.id !== L.id) { this.lead = null; return; }
+    const now = this.clk();
+    if (L.go != null) return;
+    const peers = this.r.peers(); let waiting = 0;
+    for (const [peer, st] of L.exp) {
+      if (st !== 'wait') continue;
+      const p = peers.find(q => q.peer === peer); if (!p) { L.exp.set(peer, 'gone'); continue; }
+      const ps = p.presence || {}, inR = ps.race && ps.race.id === L.id;
+      if (inR && ps.rdy === L.id) { L.exp.set(peer, 'ready'); continue; }
+      if (inR ? ps.ld !== L.id || ps.out : ps.busy || now - L.t0 > MP_GRACE) { L.exp.set(peer, 'out'); continue; } // left it again, racing their own, or not coming
+      waiting++;
+    }
+    const meReady = this.phase !== 'load';
+    L.wt = waiting + (meReady ? 0 : 1);
+    if (meReady && (waiting === 0 || now - L.t0 > MP_WAIT)) { L.go = now + MP_LEAD; this.send(true); }
+  },
+  // the lead's clock minus mine, NTP style: my t that it echoes back (ck), when it got it, and its own t
+  clockSample(p, ps) {
+    const S = this.sync; if (p.updatedAt === S.u || typeof ps.t !== 'number') return; S.u = p.updatedAt;
+    const t3 = p.updatedAt + (this.skew || 0), e = ps.ck && ps.ck[this.myId()];
+    S.one = ps.t - t3 + 40; // one way, ~40 ms on the wire: only until a round trip comes back
+    if (!Array.isArray(e) || e.length !== 2 || !e.every(n => typeof n === 'number')) return;
+    const [t0, t1] = e, t2 = ps.t, d = (t3 - t0) - (t2 - t1);
+    if (d >= 0 && d < 5000) { S.s.push({ th: ((t1 - t0) + (t2 - t3)) / 2, d }); if (S.s.length > 40) S.s.shift(); }
+  },
+  offset() { const S = this.sync; if (!S.s.length) return S.one || 0; let b = S.s[0]; for (const x of S.s) if (x.d < b.d) b = x; return b.th; }, // the quickest round trip is the truest
+  // my side of the start: held until GO is known, then the countdown runs off the wall clock so GO lands on the lead's
+  // moment. And the host leaving the race takes me back to the menu.
+  startStep() {
+    const R = this.race; if (!R) return;
+    const now = this.clk(), peers = this.r.peers();
+    const h = R.by ? peers.find(p => p.peer === R.by) : null, hs = h ? h.presence || {} : null;
+    if (R.by) {
+      if (!h) { this.kick('The host left the room.'); return; }
+      if (!hs.race || (hs.race.id === R.id && hs.out)) { this.kick(String(hs.nick || 'The host').slice(0, 18) + ' (the host) went back to the menu.'); return; }
+    }
+    if (this.phase !== 'wait') return;
+    let go = null, wt = 0;
+    if (!R.by) { const L = this.lead; if (L && L.id === R.id) { go = L.go; wt = L.wt; } else go = this.waitT0; }
+    else {
+      if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); wt = +hs.wt || 0; }
+      if (go == null && now - this.waitT0 > MP_WAIT + 8000) go = now + 3000; // the lead never said GO: go on alone
+    }
+    if (go == null) { this.hold(); const t = `Waiting for ${Math.max(1, wt)} player${wt > 1 ? 's' : ''}…`; if ($('msg').textContent !== t || G.msgT < 0.2) showMsg(t, 0.5); return; }
+    this.goLocal = go;
+    const cd = (go - now) / 1000;
+    if (G.state === 'countdown' || (G.state === 'paused' && G.pausedFrom === 'countdown')) {
+      if (/^Waiting/.test($('msg').textContent)) showMsg('');
+      G.cd = cd; if (cd > 3) G.cdShown = Math.ceil(cd); // nothing shown before 3
+    }
+    if (cd <= 0) { this.phase = 'go'; if (cd < -0.5 && G.state === 'countdown') showMsg(`Started ${(-cd).toFixed(1)} s late`, 2.5); }
+  },
   /* ---------- every frame ---------- */
   // presence: every frame while racing (the room sends ~30 a second). Outside a race (menus, results, replays) at
   // most twice a second and only when something changed: the server's free quota counts incoming messages.
@@ -154,7 +252,16 @@ const MP = {
     const c = G.car, root = G.carMesh && G.carMesh.root, live = ['countdown', 'run', 'finish', 'crash', 'results'].includes(G.state);
     const st = G.st, lap = st && st.loop ? (G.lap || 0) : 0;
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: this.race ? { id: this.race.id, stage: this.race.stage, col: !!this.race.col, phys: this.race.phys || null } : null, prog: +prog.toFixed(4), lap, fin: this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null }; // jd: a ski jump's distance (c4_alpine)
+    // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
+    const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null }; // jd: a ski jump's distance (c4_alpine)
+    // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
+    const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
+    const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
+    P.ld = this.race && this.phase === 'load' ? this.race.id : null; P.rdy = this.race ? this.rdy : null; P.busy = this.busy() ? 1 : null;
+    P.t = pre || leading ? this.clk() : null;
+    P.go = LD ? LD.go : null; P.wt = LD && LD.go == null ? LD.wt : null; P.ck = null;
+    if (leading) { const ck = {}; for (const p of this.r.peers()) { const ps = p.presence || {}; if (!p.sameTab && typeof ps.t === 'number' && ps.race && ps.race.id === LD.id) ck[p.peer] = [ps.t, p.updatedAt + (this.skew || 0)]; } P.ck = ck; }
     const q = (v) => Math.round(v * 100) / 100;
     if (live && root && this.race) { P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; this.lastPose = P.pose; }
     else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
@@ -165,7 +272,7 @@ const MP = {
     // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
     const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
     P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
-    const racing = this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
+    const racing = (this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state)) || pre || leading;
     if (!racing && !force) {
       const key = JSON.stringify(P), now = performance.now();
       if (key === this.idleKey || now - (this.idleAt || 0) < 500) return;
@@ -176,8 +283,17 @@ const MP = {
   },
   frame(dt) {
     if (!this.r) return;
-    if (this.own && G.state === 'title') this.restoreOwn(); // back in the menu: my own physics again
-    if (this.wrecks.length && G.state === 'title') this.clearWrecks();
+    // back in the menu by my own choice: out of the race (as its host, that takes everyone else back to the menu too)
+    if (G.state === 'title' && this.race && this.phase !== 'load') { this.last = { race: this.race, fin: this.myFin, prog: G.st ? +this.myProg().toFixed(4) : 0 }; this.race = null; this.lead = null; this.phase = null; this.rdy = null; this.send(true); }
+    const menu = G.state === 'title' && !(this.race && this.phase === 'load'); // (a race that's loading still shows the menu for a moment)
+    if (this.own && menu) this.restoreOwn(); // back in the menu: my own physics again
+    if (this.wrecks.length && menu) this.clearWrecks();
+    this.leadStep(); this.startStep();
+    // a race someone started while I was driving mine: join it once I'm done, if it hasn't gone yet
+    if (this.pending && !this.busy()) {
+      const pd = this.pending, h = this.r.peers().find(p => p.peer === pd.by), hs = h ? h.presence || {} : {}; this.pending = null;
+      if (h && hs.race && hs.race.id === pd.id && !hs.out && hs.go == null) this.begin(pd); else this.note(`Missed the start of ${this.nickOf(pd.by)}’s race.`);
+    }
     this.strikes(dt);
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
@@ -257,7 +373,7 @@ const MP = {
     box.hidden = !racing; if (!racing) return;
     const seen = new Set();
     for (const p of peers) {
-      const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
+      const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id) || (!p.sameTab && ps.out)) continue;
       let f = p.sameTab ? this.myProg() : +ps.prog || 0; if (G.st.loop) f -= Math.floor(f); f = clamp(f, 0, 1);
       let d = box.querySelector(`[data-peer="${CSS.escape(p.peer)}"]`);
       if (!d) { d = document.createElement('i'); d.dataset.peer = p.peer; d.appendChild(document.createElement('b')); box.appendChild(d); }
@@ -384,7 +500,7 @@ const MP = {
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
       const me = p.sameTab, fin = me ? this.myFin : (typeof ps.fin === 'number' ? ps.fin : null);
       const lap = me ? (G.lap || 0) : (+ps.lap || 0), prog = me ? (G.st.loop ? (G.progIdx - G.st.startIdx) / (G.st.N - 1) : (G.progIdx - G.st.startIdx) / Math.max(1, G.st.finishIdx - G.st.startIdx)) : (+ps.prog || 0);
-      rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || G.state === 'replay' : !!ps.crashed });
+      rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || G.state === 'replay' : !!ps.crashed, left: !me && !!ps.out });
     }
     if (!rows.some(r => r.me)) rows.push({ me: true, nick: this.nick, fin: this.myFin, prog: 0 });
     rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : b.prog - a.prog));
@@ -470,7 +586,7 @@ const MP = {
     };
     $('mpFix').onclick = () => this.fixPermission();
   },
-  note(t) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, 5000); },
+  note(t, ms = 5000) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, ms); },
   renderUI() {
     if (!$('mpBox')) return;
     const tab = G.sel.tab === 'multi', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
@@ -514,10 +630,10 @@ const MP = {
     const show = rows && rows.length > 1 && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
     b.hidden = !show; res.hidden = !(rows && rows.length > 1 && G.state === 'results');
     if (!rows || rows.length < 2) return;
-    const key = rows.map(r => r.nick + (r.fin ?? '') + r.out + (r.prog * 50 | 0)).join('|'); if (key === this.boardKey) return; this.boardKey = key;
+    const key = rows.map(r => r.nick + (r.fin ?? '') + r.out + r.left + (r.prog * 50 | 0)).join('|'); if (key === this.boardKey) return; this.boardKey = key;
     for (const el of [b, res]) {
       el.textContent = '';
-      rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + fmtTime(r.fin) : r.out ? '  out' : ''}`; el.appendChild(d); });
+      rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + fmtTime(r.fin) : r.left ? '  left' : r.out ? '  out' : ''}`; el.appendChild(d); });
     }
   },
 };
