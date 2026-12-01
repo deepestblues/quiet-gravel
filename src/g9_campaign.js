@@ -36,7 +36,7 @@ const CAMP = {
   next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
   // online races ignore the campaign: every car and paint is open in the Multiplayer tab
-  carUnlocked(k) { return G.sel.tab === 'multi' || G.sel.tab === 'lab' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
+  carUnlocked(k) { if (CARS[k] && CARS[k].lab) return typeof LAB !== 'undefined' && LAB.on(CARS[k].lab); return G.sel.tab === 'multi' || G.sel.tab === 'lab' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
   skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
   // paints you have won (qg:paints): a paint is yours for good once you take its stage's gold in the campaign (Solid Gold:
@@ -55,7 +55,7 @@ const CAMP = {
   // the garage lists cars and paints in the order the campaign hands them out: the Cuneo (the car you start with) and
   // the factory paint first, then by the stage that unlocks each (CAMPAIGN order), Solid Gold last
   stageAt(id) { const i = CAMPAIGN.indexOf(id); return i < 0 ? CAMPAIGN.length : i; },
-  carOrder() { const at = (k) => CAR_UNLOCKS[k] ? this.stageAt(CAR_UNLOCKS[k]) : -1; return CARS_BY_MODE.rally.slice().sort((a, b) => at(a) - at(b)); },
+  carOrder() { const at = (k) => CAR_UNLOCKS[k] ? this.stageAt(CAR_UNLOCKS[k]) : -1; return CARS_BY_MODE.rally.filter(k => this.carUnlocked(k) || !CARS[k].lab).sort((a, b) => at(a) - at(b)); }, // a lab car only while its experiment is on
   skinOrder() { const at = (sk) => sk === 'factory' ? -1 : sk === 'gold' ? CAMPAIGN.length + 1 : this.stageAt(this.skinStage(sk)); return Object.keys(SKINS).sort((a, b) => at(a) - at(b)); },
   // the paint on a car: what you picked for it, if it is unlocked
   skinOf(k) { const sk = (G.sel.skins || {})[k] || 'factory'; return SKINS[sk] && this.skinUnlocked(sk) ? sk : 'factory'; },

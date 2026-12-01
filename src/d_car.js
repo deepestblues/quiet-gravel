@@ -158,6 +158,7 @@ class Car {
     if (p) { this.hint = p.i; this.lat = p.lat; this.prog = p; }
     let onRoad = !!p && Math.abs(p.lat) <= (st.edge ? st.edge(p.i) : st.half) + 0.25, si = onRoad ? st.surf[p.i] : 0;
     if (!onRoad && st.sideRoadAt) { const q = st.sideRoadAt(this.x, this.z); if (q && !q.gap) { onRoad = true; si = q.surf; } } // a drawn map's shortcut is road too
+    if (env.surf != null) { onRoad = true; si = env.surf; } // the lab's test track: this surface under the car, wherever it is
     this.onRoad = onRoad;
     let sf = onRoad ? SURF[SURF_IDX[si]] : st.biome.off;
     this.surface = onRoad ? sf.name : 'off';
@@ -257,6 +258,7 @@ class Car {
       // resistances
       const cdA = TV.drag * (CARP.cd || 1), rr = sf.roll * TV.rollMul;
       Fwd -= cdA * vf * speed + rr * vf;
+      if (env.boost) Fwd += env.boost; // nitro (the lab), a push straight ahead
       Rgt -= cdA * vr * speed + rr * 0.4 * vr;
       tau -= TV.yawDamp * this.w;
       // spin-out guard: past ~50 deg of body slip, nudge the nose back toward the direction of travel
@@ -376,8 +378,9 @@ class Car {
     this.suspV += (-this.susp * TV.suspK - this.suspV * TV.suspC) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22, 0.12);
     if (!onRoad && this.grounded && speed > 3) this.suspV += (Math.random() - 0.5) * speed * 0.05;
     // visual body roll / pitch from weight transfer
-    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * TV.rollVis, -0.09 * TV.rollVis, 0.09 * TV.rollVis), 9, dt);
-    this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009 * TV.pitchVis, -0.06 * TV.pitchVis, 0.06 * TV.pitchVis), 9, dt);
+    const rv = TV.rollVis * (env.lean || 1), pv = TV.pitchVis * (env.lean || 1); // env.lean: a car that leans further (the lab)
+    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * rv, -0.09 * rv, 0.09 * rv), 9, dt);
+    this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009 * pv, -0.06 * pv, 0.06 * pv), 9, dt);
     this.wheelAng += vf / CARP.rw * dt * (this.hb ? 0.2 : 1);
 
     this.collide(st, W, ev);
