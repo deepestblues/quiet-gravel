@@ -1004,11 +1004,11 @@ function setTouchUI(on) {
   TOUCH.layout();
 }
 const TOUCH = {
-  ptrs: new Map(), R: 58,
+  ptrs: new Map(), aptrs: new Map(), R: 58, // aptrs: thumbs on the left/right buttons (touchSteer 'arrows')
   init() {
     const el = this.el = $('touch');
     this.pads = { gas: $('tGas'), brake: $('tBrake'), hb: $('tHb') };
-    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap');
+    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap'); this.arr = { left: $('tLeft'), right: $('tRight') };
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
@@ -1017,7 +1017,22 @@ const TOUCH = {
     window.addEventListener('resize', () => { this.layout(); this.orient(); });
     // after a rotation some phones report the old size on the first resize: lay out again once it has settled
     window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
-    this.layout();
+    this.layout(); this.mode();
+  },
+  // joystick or two buttons (TUNE touchSteer); switching lets go of the steering, also mid-stage
+  mode() {
+    if (!this.el) return;
+    const a = TUNE.v.touchSteer === 'arrows'; if (a === this.isArrows) return;
+    this.isArrows = a; this.el.classList.toggle('arrows', a); this.clear();
+  },
+  // the button under (or nearest to) a thumb on the left: sliding across switches without lifting
+  arrowAt(x, y) {
+    let best = null, bd = 1e9;
+    for (const k in this.arr) {
+      const r = this.arr[k].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.hypot(x - cx, y - cy) - r.width / 2;
+      if (d < 40 && d < bd) { bd = d; best = k; }
+    }
+    return best;
   },
   // a phone turned upright mid-stage shows the "turn your phone sideways" screen: the clock stops while it does
   orient() { if (G.touchUI && ['run', 'countdown'].includes(G.state) && getComputedStyle($('rotate')).display !== 'none') { G.pausedFrom = G.state; setState('paused'); } },
@@ -1046,7 +1061,8 @@ const TOUCH = {
     e.preventDefault();
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { }
     const left = e.clientX < window.innerWidth * 0.42;
-    if (left && this.steerId == null) {
+    if (left && this.isArrows) this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    else if (left && this.steerId == null) {
       this.steerId = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.steer = 0;
       this.ring.classList.remove('idle'); this.cap.style.opacity = 0;
       this.placeRing(this.ox, this.oy, 0);
@@ -1061,17 +1077,19 @@ const TOUCH = {
       this.steer = -Math.sign(raw) * Math.pow(Math.abs(raw), TUNE.v.touchCurve); // finer near centre
       this.placeRing(this.ox, this.oy, raw);
     } else if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    else if (this.aptrs.has(e.pointerId)) this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     else return;
     this.apply();
   },
   up(e) {
     if (e.pointerId === this.steerId) { this.steerId = null; this.steer = 0; this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
-    else if (!this.ptrs.delete(e.pointerId)) return;
+    else if (!this.ptrs.delete(e.pointerId) && !this.aptrs.delete(e.pointerId)) return;
     this.apply();
   },
   clear() {
-    if (this.steerId == null && !this.ptrs.size) return;
-    this.steerId = null; this.steer = 0; this.ptrs.clear();
+    if (this.steerId == null && !this.ptrs.size && !this.aptrs.size) return;
+    this.steerId = null; this.steer = 0; this.ptrs.clear(); this.aptrs.clear();
+    for (const k in this.arr || {}) this.arr[k].classList.remove('on');
     if (this.ring) { this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     for (const k in this.pads || {}) this.pads[k].classList.remove('on');
     if (G.touchUI) G.input = {};
@@ -1086,6 +1104,13 @@ const TOUCH = {
       else hb = true;
     }
     this.pads.gas.classList.toggle('on', gas > 0); this.pads.brake.classList.toggle('on', brk > 0); this.pads.hb.classList.toggle('on', hb);
+    if (this.isArrows) { // the buttons go through the keyboard's steering (its build-up and return); both held: straight on
+      const on = { left: false, right: false }; for (const p of this.aptrs.values()) { const k = this.arrowAt(p.x, p.y); if (k) on[k] = true; }
+      for (const k in on) this.arr[k].classList.toggle('on', on[k]);
+      const both = on.left && on.right;
+      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
+      return;
+    }
     G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
   },
 };
