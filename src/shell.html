@@ -122,6 +122,10 @@ body.wmap #stageList{display:none}
 .best .kicker{grid-column:1/-1;margin-bottom:2px}.best .bt{font-size:26px;color:var(--ink);display:inline-flex;align-items:center;gap:9px}.best .bl{font-size:12px;color:var(--ink-2);justify-self:end}
 .best .mdot{width:14px;height:14px}.best.gold{border-left-color:#d9a82f}.best.silver{border-left-color:#9aa3ad}.best.bronze{border-left-color:#b8733a}
 .best.none{border-style:dashed;border-left-width:1px;background:transparent}.best.none .bt{font-size:15px;color:var(--ink-2)}
+/* split: your personal best beside the campaign's (the one that earns medals), last time and ghost underneath */
+.best.split{grid-template-columns:1fr 1fr;row-gap:2px}.best.split .bc{display:flex;flex-direction:column;gap:2px}
+.best .bk{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2)}.best.split .bt{font-size:24px}.best .bt.nt{color:var(--ink-3)}
+.best.split .bl{grid-column:1/-1;justify-self:start;margin-top:4px}
 .startrow{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:13px;color:var(--ink-2);align-items:center}
 kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);padding:2px 6px;color:var(--ink);white-space:nowrap}
