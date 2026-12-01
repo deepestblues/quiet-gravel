@@ -1,3 +1,4 @@
 # Lessons
 
 - Maps must be dense and lived-in: fill the ~40 m the camera sees on both sides; no long open ground or pure-water stretches (keep land on at least one side). (Hanno, 2026-11-29)
+- Don't run `node tools/lab_guard.js` (or the physics tests) locally unless the change touches the lab (`gl_lab.js`, `src/x_*.js`) or physics (`d_car`, `d3_cars` stats, physics/car tunables); CI runs them on every pull request anyway. (Hanno, 2026-12-01)
