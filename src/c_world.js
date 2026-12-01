@@ -1167,6 +1167,16 @@ function buildWorld(st, weather) {
     W.spect.forEach((s, i) => { body.setColorAt(i, col(s.col)); head.setColorAt(i, col(s.skin)); });
     body.instanceColor.needsUpdate = true; head.instanceColor.needsUpdate = true;
     W.spBody = body; W.spHead = head; W.group.add(body, head);
+    // knocked down: stars circling on a thin white ring over the head (KNOCK.cap people at a time; MAT.instC, no new shader)
+    // built as batches like the bodies, so they carry the white vertex colours MAT.instC tints per instance
+    const cap = Math.min(n, KNOCK.cap), rb = new Batch(), sb = new Batch(), segs = 16, seg = 2 * Math.PI * KNOCK.ringR / segs * 1.15;
+    for (let k = 0; k < segs; k++) { const a = k / segs * 2 * Math.PI; rb.add(P.box, mkMat(Math.cos(a) * KNOCK.ringR, 0, Math.sin(a) * KNOCK.ringR, -(a + Math.PI / 2), seg, 0.035, 0.045), col('#ffffff')); }
+    sb.add(P.ico, mkMat(0, 0, 0, 0, 0.13, 0.13, 0.13), col('#ffffff'));
+    const stars = new THREE.InstancedMesh(sb.geometry(), MAT.instC, cap * KNOCK.stars), ring = new THREE.InstancedMesh(rb.geometry(), MAT.instC, cap);
+    for (let k = 0; k < cap * KNOCK.stars; k++) stars.setColorAt(k, col('#ffd84a'));
+    for (let k = 0; k < cap; k++) ring.setColorAt(k, col('#ffffff'));
+    stars.instanceColor.needsUpdate = ring.instanceColor.needsUpdate = true; stars.count = ring.count = 0; stars.frustumCulled = ring.frustumCulled = false;
+    W.spStars = stars; W.spRing = ring; W.group.add(stars, ring); W.knockLog = [];
     W.updateSpectMatrices(true);
   }
   return W;
@@ -1255,14 +1265,83 @@ function gbStep(W, s, cars, dt, t) {
   s.y = W.st.roadDist(s.x, s.z) < W.st.half ? W.st.heightAt(s.x, s.z, s.i) : W.st.terrainAt(s.x, s.z);
   return true;
 }
-function worldSpectUpdate(W, dt, car, t, force) {
+/* ---------- knocked down: a car that touches someone faster than knockMinV throws them backwards (further the faster
+   it goes), they land on their back, sit up on the ground and stay there with stars circling their head. Visual only,
+   like the rest of the crowd: nothing here touches the physics. Every car on this screen can do it (yours, rivals,
+   other players), so each screen works it out on its own; a replay repeats the run's knock-downs from W.knockLog. */
+const KNOCK = { cap: 48, stars: 3, ringR: 0.34, carHalf: 1.6, reach: 1.25, lie: 0.45, sit: 0.5, sink: 0.5, lean: -0.28 };
+// the car that hits s now, if any: s within reach of its centre line (along its velocity) while it comes at s
+function knockHit(s, cars) {
+  const vmin = TUNE.v.knockMinV / 3.6;
+  for (const m of cars) {
+    if (m.spd < vmin) continue;
+    const ex = s.x - m.x, ez = s.z - m.z; if (ex * ex + ez * ez > 9) continue;
+    const fx = m.vx / m.spd, fz = m.vz / m.spd, a = clamp(ex * fx + ez * fz, -KNOCK.carHalf, KNOCK.carHalf), qx = ex - fx * a, qz = ez - fz * a;
+    if (qx * qx + qz * qz > KNOCK.reach * KNOCK.reach) continue;
+    const e = Math.hypot(ex, ez) || 1; if ((m.vx * ex + m.vz * ez) / e < vmin * 0.5) continue; // brushing past, not coming at them
+    return m;
+  }
+  return null;
+}
+function knockStart(W, s, m) {
+  const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez) || 1;
+  let dx = m.vx / m.spd * 0.7 + ex / e * 0.3, dz = m.vz / m.spd * 0.7 + ez / e * 0.3; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  const D = clamp(m.spd * TUNE.v.knockFly, 1.2, TUNE.v.knockMax);
+  s.down = { t: 0, T: 0.3 + D * 0.05, x0: s.x, z0: s.z, y0: s.y, dx, dz, D, h: 0.3 + D * 0.08, ph: s.ph };
+  s.yaw = Math.atan2(-dx, -dz); s.hop = 0; s.cheer = 0; s.pitch = 0; s.sink = 0; // facing the car: they go over backwards
+}
+const knockGround = (W, x, z) => W.st.roadDist(x, z) < W.st.half ? W.st.heightAt(x, z) : W.st.terrainAt(x, z);
+// one step of someone who is down: the flight, the landing on their back, sitting up; and still shoved out of a car's way
+function knockStep(W, s, cars, dt) {
+  const d = s.down; d.t += dt;
+  if (d.t < d.T) {
+    const u = d.t / d.T, w = 1 - (1 - u) * (1 - u); // quick off the car, slowing in the air
+    s.x = d.x0 + d.dx * d.D * w; s.z = d.z0 + d.dz * d.D * w;
+    if (d.y1 == null) d.y1 = knockGround(W, d.x0 + d.dx * d.D, d.z0 + d.dz * d.D);
+    s.y = lerp(d.y0, d.y1, u) + 4 * d.h * u * (1 - u); s.pitch = -Math.PI / 2 * Math.min(1, u * 1.25);
+  } else {
+    const k = smoothstep(d.T + KNOCK.lie, d.T + KNOCK.lie + KNOCK.sit, d.t); // on their back, then up to sitting
+    s.pitch = lerp(-Math.PI / 2, KNOCK.lean, k); s.sink = KNOCK.sink * k;
+  }
+  // hit again: pushed away as before, and they stay down
+  for (const m of cars) { const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez); if (e < 2.4) { const k = (2.4 - e) / (e || 1); s.x += ex * k; s.z += ez * k; if (d.t >= d.T) s.y = knockGround(W, s.x, s.z); } }
+  if (s.gb) s.cur = s.lat + (s.x - s.hx) * s.nx + (s.z - s.hz) * s.nz;
+}
+// the stars and ring over every head that is down (sitting up, or lying)
+const _kdh = new THREE.Vector3(), _kdq = new THREE.Quaternion(), _kde = new THREE.Euler(0, 0, 0, 'YXZ'), _kdm = new THREE.Matrix4(), _kdp = new THREE.Vector3(), _kd1 = new THREE.Vector3(1, 1, 1), _kdI = new THREE.Quaternion();
+function knockStars(W, t) {
+  if (!W.spStars) return;
+  let n = 0;
+  for (const i of W.downIdx || []) {
+    const s = W.spect[i]; if (!s.down || s.down.t < s.down.T || n >= KNOCK.cap) continue;
+    _kde.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _kdq.setFromEuler(_kde); _kdh.set(0, 1.62 * 1.15, 0).applyQuaternion(_kdq); // the head, from the feet
+    const cx = s.x + _kdh.x, cy = s.y - 0.05 - (s.sink || 0) + _kdh.y + 0.38, cz = s.z + _kdh.z;
+    _kdp.set(cx, cy, cz); _kdm.compose(_kdp, _kdI, _kd1); W.spRing.setMatrixAt(n, _kdm);
+    for (let k = 0; k < KNOCK.stars; k++) {
+      const a = t * 3.2 + s.ph + k * Math.PI * 2 / KNOCK.stars;
+      _kdp.set(cx + Math.cos(a) * KNOCK.ringR, cy + Math.sin(t * 6 + k) * 0.03, cz + Math.sin(a) * KNOCK.ringR); _kde.set(0, a * 2, 0); _kdq.setFromEuler(_kde);
+      _kdm.compose(_kdp, _kdq, _kd1); W.spStars.setMatrixAt(n * KNOCK.stars + k, _kdm);
+    }
+    n++;
+  }
+  W.spRing.count = n; W.spStars.count = n * KNOCK.stars;
+  if (n || W._starsN) { W.spRing.instanceMatrix.needsUpdate = W.spStars.instanceMatrix.needsUpdate = true; } W._starsN = n;
+}
+function worldSpectUpdate(W, dt, car, t, force, replay) {
   if (!W.spBody) return;
   let dirty = force; const moved = W._moved || (W._moved = []); moved.length = 0;
-  const gbCars = W.gb ? gbMovers(W, car, dt) : null;
+  const gbCars = gbMovers(W, car, dt); // every car on this screen, also for the knock-downs
+  for (let i = 0; i < W.spect.length; i++) {
+    const s = W.spect[i];
+    if (s.down) { knockStep(W, s, gbCars, dt); moved.push(i); continue; }
+    if (!replay && (W.sinceReset || 0) > 0.5) { const m = knockHit(s, gbCars); if (m) { knockStart(W, s, m); (W.downIdx || (W.downIdx = [])).push(i); W.knockLog.push({ i, x: s.x, z: s.z, y: s.y, yaw: s.yaw, cur: s.cur, m: { x: m.x, z: m.z, vx: m.vx, vz: m.vz, spd: m.spd }, rt: typeof G !== 'undefined' ? G.recTotal || 0 : 0 }); knockStep(W, s, gbCars, dt); moved.push(i); continue; } }
+  }
+  W.sinceReset = (W.sinceReset || 0) + dt;
   const spd = Math.hypot(car.vx, car.vz);
   const vhx = spd > 0.1 ? car.vx / spd : 0, vhz = spd > 0.1 ? car.vz / spd : 0;
   for (let i = 0; i < W.spect.length; i++) {
     const s = W.spect[i];
+    if (s.down) continue; // knocked down: knockStep moved them above
     if (s.gb) { if (gbStep(W, s, gbCars, dt, t) || force) moved.push(i); continue; }
     const dx = s.x - car.x, dz = s.z - car.z, dist = Math.hypot(dx, dz);
     if (dist > 90 && s.state === 0 && !force) continue;
@@ -1309,6 +1388,7 @@ function worldSpectUpdate(W, dt, car, t, force) {
     if (s.x !== prevX || s.z !== prevZ || s.hop !== prevY || s.yaw !== prevYaw) moved.push(i);
   }
   if (force) W.updateSpectMatrices(); else if (moved.length) W.updateSpectMatrices(moved); // only the people who moved
+  knockStars(W, t);
 }
 function attachWorldMethods(W, st) {
   W.st = st;
@@ -1317,7 +1397,7 @@ function attachWorldMethods(W, st) {
     const n = only ? only.length : W.spect.length;
     for (let q = 0; q < n; q++) {
       const i = only ? only[q] : q, s = W.spect[i];
-      _se.set(0, s.yaw, 0); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05, s.z);
+      _se.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05 - (s.sink || 0), s.z); // pitch: knocked over backwards (knockStep)
       _sm.compose(_sv, _sq, _ss); W.spBody.setMatrixAt(i, _sm); W.spHead.setMatrixAt(i, _sm);
     }
     W.spBody.instanceMatrix.needsUpdate = true; W.spHead.instanceMatrix.needsUpdate = true;
@@ -1330,7 +1410,8 @@ function attachWorldMethods(W, st) {
       p.set(k.x, k.y, k.z); m.compose(p, k.q, one); k.mesh.setMatrixAt(k.idx, m); dirty.add(k.mesh);
     }
     for (const mm of dirty) mm.instanceMatrix.needsUpdate = true;
-    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
+    W.knockLog = []; W.downIdx = []; W.sinceReset = 0;
+    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; s.down = null; s.pitch = 0; s.sink = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
     W.updateSpectMatrices();
   };
   W.dispose = () => {
