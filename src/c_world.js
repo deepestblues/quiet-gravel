@@ -779,6 +779,7 @@ function buildWorld(st, weather) {
     } else if (n.kind === 'crest' && R.chance(0.6)) gbCrowd(n.i0, R.int(52, 64), 18); // over the brow, where you can't see them
     else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
+  rampSides(st, terrainAt, addBox, half);
 
   /* ---------- villages ---------- */
   const inVillage = (i) => st.villages.some(v => i >= v.a && i <= v.b);
@@ -1157,6 +1158,36 @@ const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.V
 // along it is (s), its line (lat) and how fast it is coming (along) and drifting across (lv). Velocity comes from the car
 // when it has one, else from how far it moved since the last frame.
 // only in the campaign: never in the Multiplayer or Daily tab or an online race (setTab rebuilds the stage when this changes)
+/* ---------- the sides of a jump's ramp are solid ----------
+   A kicker raises the road (launch() in b_stage) but not the ground beside it, so the road's 1.7 m shoulder becomes a
+   steep slope, and the height model only looks under the car's centre: a car beside the ramp sat with its inner half
+   inside it. Each side of every ramp gets RAMP.strips thin colliders across that slope, each solid only below the slope's
+   height at its outer edge: a car on the ramp passes over all of them, a car sliding off its edge or standing beside it
+   is pushed out by the ones above it. Only at jumps and canyon run-ups: an ordinary embankment stays drivable. */
+const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
+function rampSides(st, terrainAt, addBox, half) {
+  const N = st.N, ranges = [];
+  for (const f of st.feats || []) {
+    if (f.type === 'canyon') { ranges.push([f.i0 - RAMP.run, f.i0]); ranges.push([f.i0 + f.gap, f.i0 + f.gap + RAMP.after]); }
+    else if (f.type === 'jump') ranges.push([f.i0 - RAMP.run, f.i0 + (f.js > 1 ? RAMP.after : 4)]);
+  }
+  const inGap = (i) => (st.gaps || []).some(g => i >= g.a && i < g.b);
+  for (const [a, b] of ranges) for (let i = Math.max(1, a); i <= Math.min(N - 2, b); i++) {
+    if (inGap(i)) continue;
+    const hw = st.halfW ? st.halfW[i] : half, top = st.Y[i] + 0.03, h = st.H[i];
+    for (const side of [1, -1]) {
+      const [ox, oz] = st.posAt(i, side, hw + 1.7), foot = terrainAt(ox, oz) + 0.02, rise = top - foot;
+      if (!(rise > RAMP.minRise)) continue;
+      const w = 1.7 / RAMP.strips;
+      for (let k = 0; k < RAMP.strips; k++) {
+        const out = (k + 1) * w, y1 = lerp(top, foot, out / 1.7) - RAMP.clear; // the slope's height at the strip's outer edge
+        if (y1 < foot + 0.15) continue; // the last strip sits on the ground: nothing to stand off
+        const [x, z] = st.posAt(i, side, hw + out - w / 2);
+        addBox(x, z, w / 2, DS / 2 + 0.05, h, 'ramp', [foot - 3, y1]);
+      }
+    }
+  }
+}
 function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race); }
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
