@@ -37,7 +37,7 @@ const LB = {
   },
   name() { return String((typeof MP !== 'undefined' && MP.nick) || store.get('qg:nick', '') || 'Driver').slice(0, 18); },
   async finished(time) {
-    const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab') return; // the lab never posts (gl_lab)
+    const def = G.st && G.st.def; if (!def || !(time > 10)) return;
     if (!this.ranked()) { this.note('Not sent to the leaderboard: your Physics or Car settings differ from the defaults.'); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     let top = null; try { const rows = await this.rows(def.id); top = rows.length ? +rows[0].time : null; } catch (e) { }
