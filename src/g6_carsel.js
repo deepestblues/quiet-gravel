@@ -59,7 +59,7 @@ function csSkins() {
     const s = Object.assign({}, CARS[k].colors, SKINS[sk]), open = CAMP.skinUnlocked(sk), b = el('button', 'csskin' + (sk === cur ? ' on' : '') + (open ? '' : ' locked'));
     b.title = open ? SKINS[sk].name : `${SKINS[sk].name} · ${CAMP.skinHow(sk)}`; b.setAttribute('aria-label', b.title);
     b.style.background = open ? `linear-gradient(135deg, ${s.body} 0 58%, ${s.stripe} 58% 100%)` : '';
-    b.onmouseenter = () => { nm.textContent = ` · ${b.title}`; }; b.onmouseleave = () => { nm.textContent = ` · ${SKINS[CS.skin || cur].name}`; };
+    b.onmouseenter = () => { nm.textContent = ` · ${b.title}`; }; b.onmouseleave = () => { if (!G.touchUI) nm.textContent = ` · ${SKINS[CS.skin || cur].name}`; }; // on touch a tap's hint (how to unlock it) stays until the next tap
     b.onclick = () => { if (!open) { nm.textContent = ` · ${b.title}`; return; } CS.skin = sk; csShow(k); };
     row.append(b);
   }

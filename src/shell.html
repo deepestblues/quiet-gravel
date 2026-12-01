@@ -18,6 +18,9 @@ body{font-family:var(--f-sans);font-weight:300;color:var(--ink);-webkit-font-smo
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none} /* the size the renderer draws at (innerWidth × innerHeight): 100vh is taller than that behind a phone's browser bars */
 #ui{position:fixed;inset:0;pointer-events:none;}
 #ui button,#ui input,#ui .hit{pointer-events:auto}
+/* a screen that isn't showing takes no touches: #hud, #photoUi and #replayUi fade out by opacity, so their buttons and
+   sliders were still there, invisible, over the touch pads and the title's tabs */
+#hud:not(.on) *,#photoUi:not(.on) *,#replayUi:not(.on) *,#photoUi.bare .ppanel *{pointer-events:none!important}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;letter-spacing:inherit}
 button:focus-visible,input:focus-visible{outline:1px solid var(--ink);outline-offset:4px}
 .screen{position:absolute;inset:0}
@@ -522,6 +525,15 @@ body.touch #shot figcaption .linkbtn,body.touch #shot figcaption .primary{min-he
 body.touch #tPhoto,body.touch #newStageBtn{display:none}
 body.touch .hud-links .linkbtn{min-height:44px;min-width:56px;padding:0 6px;border:1px solid var(--hair);background:var(--paper);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);text-align:center}
 body.touch .hud-links{gap:8px}
+/* a pinch over the photo panel or a card moves the photo camera or nothing, never zooms the page (menus still zoom) */
+#photoUi .ppanel,.overlay .card{touch-action:pan-x pan-y}
+/* a finger scrolling the settings over a slider scrolls; only a sideways drag moves the slider (g5_settings undoes the jump) */
+body.touch #settings input[type=range]{touch-action:pan-y}
+body.touch .setgrp .choice,body.touch .prow .linkbtn,body.touch .pline .linkbtn,body.touch .prow .primary{min-width:44px;justify-content:center}
+body.touch .pinput{min-height:44px;font-size:16px}
+body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body.touch .trow .td,body.touch .setfoot .credits{font-size:11px}
+.csrow b{white-space:nowrap}
+@media (max-height:400px){ .sethead h2{display:none} .sethead{padding-top:max(4px,env(safe-area-inset-top,0px))} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
    tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
