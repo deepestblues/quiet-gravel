@@ -1,8 +1,0 @@
-// The lab's website (src/gl_lab.js): the game page alone, no race rooms and no database, so an experiment can never
-// touch the real leaderboards or rooms. Deployed from the `labor` branch by .github/workflows/deploy-lab.yml; its
-// address is rally-lab.<account>.workers.dev, where the Lab tab shows without ?labor.
-{
-  "name": "rally-lab",
-  "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public" }
-}
