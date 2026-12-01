@@ -7,8 +7,8 @@
      countersteer closes the angle fast (kzCounter rad/s, the wheel swings over at kzCounterRate, the nose follows
      harder: yawK, yawResp) and, once caught, the nose stops swinging for kzCatchT s after the drift (kzCatch: its
      yaw rate is pulled to the path's while the slip is under 0.15 rad), so it doesn't snap over the other way; on the throttle a slide drives forward (kzSlide m/s² times sin(slip)).
-   - Nitro: three tanks that fill while sliding (faster with more angle and speed, kzCharge tanks/s at full angle and
-     90 km/h). Shift (or the Nitro button on touch screens) burns exactly one full tank: kzPush m/s² for kzDur s,
+   - Nitro: three tanks that fill while sliding (faster with more angle and speed, kzCharge tanks/s from 20° of slip at
+     80 km/h: about one tank for a good 3 s slide). Shift (or the Nitro button on touch screens) burns exactly one full tank: kzPush m/s² for kzDur s,
      never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost.
    - Looks: the body leans kzLean times as far (env.lean), exhaust flames and a kzFov° wider view while it burns,
      a charge sound while drifting, a chime for a full tank, a whoosh and a roar for the burst.
@@ -77,8 +77,8 @@ const NX = {
     if (c.drift && c.grounded) push += V.kzSlide * m * c.throttle * Math.sin(Math.min(b, 0.9));
     // charging: sliding at speed fills the tanks one after another
     this.chg = 0;
-    if (c.grounded && vf > 0 && sp > 8 && b > 0.1 && this.burst <= 0) {
-      this.chg = V.kzCharge * clamp((b - 0.1) / 0.5, 0, 1) * clamp(sp / 25, 0.3, 1.4);
+    if (c.grounded && vf > 0 && sp > 8 && b > 0.08 && this.burst <= 0) {
+      this.chg = V.kzCharge * clamp((b - 0.08) / 0.27, 0, 1) * clamp(sp / 22, 0.35, 1.3); // full from 20° of slip; 80 km/h counts once
       const before = Math.floor(this.charge + 1e-9);
       this.charge = Math.min(3, this.charge + this.chg * DT);
       if (Math.floor(this.charge + 1e-9) > before) { this.fullN++; this.flashT[before] = 0.7; AU.ready && this.sndFull(before); }
@@ -100,22 +100,24 @@ const NX = {
   ui() {
     if (this.el) return;
     const css = document.createElement('style');
-    css.textContent = `#nitroHud{display:none;gap:5px;margin-top:8px;align-items:center}
+    css.textContent = `#nitroHud{display:none;gap:5px;margin-top:8px;align-items:center;flex-wrap:wrap;width:182px}
 body.lab #nitroHud.on{display:flex}
 #nitroHud small{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);margin-right:4px}
 #nitroHud .nt{position:relative;width:34px;height:9px;border:1px solid var(--ink-2);border-radius:2px;overflow:hidden;background:var(--paper)}
 #nitroHud .nt i{position:absolute;left:0;top:0;bottom:0;width:0;background:#3a8fd9}
 #nitroHud .nt.full i{background:#1f6fe0;box-shadow:0 0 6px #6fb6ff}
 #nitroHud .nt.flash{animation:ntFlash .7s ease-out}
-#nitroHud .nt.burn i{background:#ff8a2a}
+#nitroHud .nb{height:3px;margin-left:auto;margin-right:6px;flex:0 0 118px;background:transparent;border-radius:2px;overflow:hidden}
+#nitroHud .nb i{display:block;height:100%;width:0;background:#ff8a2a;box-shadow:0 0 6px #ffb070}
+#nitroHud.burn small{color:#ff8a2a}
 @keyframes ntFlash{0%{transform:scale(1.35);box-shadow:0 0 14px #9fd4ff}100%{transform:scale(1);box-shadow:none}}
 #tNitro{display:none;width:62px;height:62px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 9px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 92px)}
 body.lab #tNitro.on{display:flex}
 #tNitro.ready{border-color:#1f6fe0;color:#1f6fe0}`;
     document.head.appendChild(css);
-    const el = document.createElement('div'); el.id = 'nitroHud'; el.innerHTML = '<small>Nitro</small>' + '<span class="nt"><i></i></span>'.repeat(3);
+    const el = document.createElement('div'); el.id = 'nitroHud'; el.innerHTML = '<small>Nitro</small>' + '<span class="nt"><i></i></span>'.repeat(3) + '<span class="nb"><i></i></span>';
     const bl = document.querySelector('#hud .hud-bl'); if (bl) bl.appendChild(el);
-    this.el = el; this.segs = [...el.querySelectorAll('.nt')];
+    this.el = el; this.segs = [...el.querySelectorAll('.nt')]; this.bar = el.querySelector('.nb i');
     const tb = document.createElement('div'); tb.className = 'tpad'; tb.id = 'tNitro'; tb.innerHTML = 'Nitro';
     tb.addEventListener('pointerdown', (e) => { e.preventDefault(); if (G.state === 'run' && NX.on()) NX.req = true; tb.classList.add('on'); });
     tb.addEventListener('pointerup', () => tb.classList.remove('on'));
@@ -125,11 +127,12 @@ body.lab #tNitro.on{display:flex}
     this.ui(); const on = this.on();
     this.el.classList.toggle('on', on); this.tb.classList.toggle('on', on); if (!on) return;
     for (let k = 0; k < 3; k++) {
-      const f = this.burst > 0 && k === Math.floor(this.charge + 1e-9) ? this.burst / TUNE.v.kzDur : clamp(this.charge - k, 0, 1);
-      const sg = this.segs[k]; sg.firstChild.style.width = (f * 100).toFixed(1) + '%';
-      sg.classList.toggle('full', f >= 1 - 1e-6); sg.classList.toggle('burn', this.burst > 0 && k === Math.floor(this.charge + 1e-9));
+      const f = clamp(this.charge - k, 0, 1), sg = this.segs[k]; sg.firstChild.style.width = (f * 100).toFixed(1) + '%';
+      sg.classList.toggle('full', f >= 1 - 1e-6);
       if (this.flashT[k] > 0) { if (this.flashT[k] === 0.7) { sg.classList.remove('flash'); void sg.offsetWidth; sg.classList.add('flash'); } this.flashT[k] = Math.max(0, this.flashT[k] - dt); if (!this.flashT[k]) sg.classList.remove('flash'); }
     }
+    // the burst burning down: an orange bar under the tanks
+    this.bar.style.width = (this.burst > 0 ? 100 * this.burst / TUNE.v.kzDur : 0).toFixed(1) + '%'; this.el.classList.toggle('burn', this.burst > 0);
     this.tb.classList.toggle('ready', this.charge >= 1 - 1e-9 && this.burst <= 0);
   },
 
@@ -139,8 +142,9 @@ body.lab #tNitro.on{display:flex}
     if (cm.kzFl) return cm.kzFl;
     const hz = CARS.kaze.shape.L / 2, fl = [];
     const mk = (r, h, col, op) => { const g = new THREE.ConeGeometry(r, h, 7, 1, true); g.translate(0, h / 2, 0); g.rotateX(-Math.PI / 2); return [g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })]; };
-    const [go, mo] = mk(0.11, 1.0, '#ff7a1c', 0.85), [gi, mi] = mk(0.06, 0.6, '#fff0b0', 0.95);
-    for (const x of this.pipes) for (const [g, mt] of [[go, mo], [gi, mi]]) {
+    // a wide soft glow, the orange flame, a white-hot core (big enough to read from the follow camera's height)
+    const parts = [mk(0.5, 2.0, '#ff5a10', 0.35), mk(0.26, 3.2, '#ff7a1c', 0.9), mk(0.13, 1.8, '#fff0b0', 0.95)];
+    for (const x of this.pipes) for (const [g, mt] of parts) {
       const f = new THREE.Mesh(g, mt); f.position.set(x, this.pipeY, -hz - 0.16); f.scale.setScalar(0.001); f.renderOrder = 2; f.frustumCulled = false;
       cm.body.add(f); fl.push(f);
     }
@@ -149,7 +153,7 @@ body.lab #tNitro.on{display:flex}
   flameStep() {
     const fl = this.flames(); if (!fl) return;
     const k = this.on() && this.burst > 0 ? Math.min(1, this.burst / 0.15, (TUNE.v.kzDur - this.burst) / 0.06 + 0.3) : 0;
-    fl.forEach((f, n) => { const fk = k * (0.75 + Math.random() * 0.5); f.scale.set(Math.max(0.001, k), Math.max(0.001, k), Math.max(0.001, fk * (n % 2 ? 1.1 : 1))); });
+    fl.forEach((f) => { const fk = k * (0.7 + Math.random() * 0.6); f.scale.set(Math.max(0.001, k), Math.max(0.001, k), Math.max(0.001, fk)); });
   },
 
   /* ---------- sound (synthesised) ---------- */
@@ -199,7 +203,7 @@ LAB.add({
     { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
     { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.14, dp: 2 },
     { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
-    { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (full angle, 90 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.35, dp: 2 },
+    { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (20° slip or more, 80 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.42, dp: 2 },
     { id: 'kzPush', group: 'Kaze GT: nitro', label: 'Push', unit: 'm/s²', min: 1, max: 20, step: 0.1, def: 7, dp: 1 },
     { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.5, dp: 2 },
     { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 215, dp: 0 },
