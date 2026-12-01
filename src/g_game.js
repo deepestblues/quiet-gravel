@@ -63,7 +63,7 @@ function newStage(seed) {
   if (!def) { G.opts.seed = stg.seed; seed = stg.seed; }
   stg.def = def;
   G.stageKey = def ? def.id : `${G.opts.biome}:${seed}`;
-  // each new stage gets the next music style: jazz, chamber, ambient, around again
+  // each new stage gets the next music style: jazz, piano, ambient, around again
   G.musicN = G.musicN == null ? Math.floor(Math.random() * MUSIC_STYLES.length) : G.musicN + 1;
   AU.setStyle(musicIdx(), seed); if (typeof syncAudioLabels === 'function') syncAudioLabels();
   if (G.W) { GFX.scene.remove(G.W.group); G.W.dispose(); }
