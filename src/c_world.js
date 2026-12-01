@@ -1359,6 +1359,7 @@ function knockStart(W, s, m, i) {
   const yaw = p0 < -1 ? s.yaw : Math.atan2(-dx, -dz); // facing the car: they go over backwards
   s.down = { t: 0, tf, cx, cy, cz, vx: dx * u, vz: dz * u, vy: w, x0: cx, z0: cz, p0, pitchEnd, tw0: s.twist || 0, tw, yaw, land: 0, rest: false, ph: s.ph };
   s.yaw = yaw; s.hop = 0; s.cheer = 0; s.sink = 0;
+  if (typeof AU !== 'undefined' && AU.personHit) AU.personHit(m.spd, typeof G !== 'undefined' && G.car ? Math.hypot(s.x - G.car.x, s.z - G.car.z) : 0); // the thump on the bonnet
 }
 const knockGround = (W, x, z) => W.st.roadDist(x, z) < W.st.half ? W.st.heightAt(x, z) : W.st.terrainAt(x, z);
 const _kdc = [];

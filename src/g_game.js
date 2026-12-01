@@ -186,12 +186,12 @@ const EV = {
   land(imp, air) {
     if (imp > 2.2) AU.thump(imp);
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
-    if (imp > TUNE.v.crashImpact && G.state === 'run') crash(imp);
+    if (imp > TUNE.v.crashImpact && G.state === 'run') crash(imp, { kind: 'ground' });
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
-    if (v > TUNE.v.wallCrash && G.state === 'run') { crash(v); return; }
-    if (v > 2.5) { AU.bump(v); G.shake = Math.max(G.shake, v * 0.04); }
+    if (v > TUNE.v.wallCrash && G.state === 'run') { crash(v, { kind }); return; }
+    if (v > 2.5) { AU.bump(v, kind); G.shake = Math.max(G.shake, v * 0.04); }
   },
   knock(k) {
     if (G.state !== 'run' && G.state !== 'finish' && G.state !== 'crash') return;
@@ -209,8 +209,8 @@ function crash(imp, o) {
   setState('crash');
   if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
-  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0 };
-  AU.crash(imp, dmg.sev);
+  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
+  AU.crash(imp, dmg.sev, G.crash.mat);
   DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene);
   G.shake = 0.8;
   clearCards();
@@ -879,7 +879,7 @@ function loop(now) {
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
   if (G.state === 'replay' && G.rp && G.rp.crashF != null && G.rp.f >= G.rp.crashF && G.crash) {
     const rp = G.rp, dm = G.crash.dmg;
-    if (rp.dmgK === 0) { G.carMesh.root.updateMatrixWorld(true); DAMAGE.shatter(G.carMesh, dm, { x: dm.vx, z: dm.vz }, GFX.scene); AU.crash(G.crash.imp, dm.sev); }
+    if (rp.dmgK === 0) { G.carMesh.root.updateMatrixWorld(true); DAMAGE.shatter(G.carMesh, dm, { x: dm.vx, z: dm.vz }, GFX.scene); AU.crash(G.crash.imp, dm.sev, G.crash.mat); }
     if (rp.dmgK < 1) { rp.dmgK = Math.min(1, rp.dmgK + dt * rp.rate / 0.09); DAMAGE.apply(G.carMesh, dm, rp.dmgK); }
   }
   if (G.state === 'replay' || G.state === 'crash') DAMAGE.update(G.carMesh, dt * (G.state === 'replay' && G.rp ? G.rp.rate : 1), G.st);
