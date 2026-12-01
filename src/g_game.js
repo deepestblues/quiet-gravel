@@ -35,8 +35,9 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
-const bestKey = () => `qg:best:${G.stageKey}`;
-const lastKey = () => `qg:last:${G.stageKey}`;
+const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
+const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
+const lastKey = () => `qg:${labPre()}last:${G.stageKey}`;
 
 /* ---------- downloads capability (PNG export) ---------- */
 let DL = null;
@@ -81,6 +82,7 @@ function newStage(seed) {
   $('seedIn').value = String(seed);
   updateTitleBest();
   $('hudStage').textContent = def ? def.name : `${G.st.biome.name} · ${seed}`;
+  LAB.run('stage'); // an experiment's own part of building a stage (gl_lab)
 }
 // swap the player's car (mesh, physics and handling); quiet = called from newStage
 function setCar(key, quiet) {
@@ -534,7 +536,7 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
+  const camp = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
@@ -542,6 +544,7 @@ function showResults() {
   if (newGhost) ghostLoad();
   setState('results');
   RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
+  LAB.run('results'); // experiments (gl_lab)
   setTimeout(() => { $('resNext').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50); // no scroll: the medals at the top are about to land; a card taller than a phone's screen opens at its top
 }
 
@@ -748,6 +751,7 @@ function burst(n, sp) {
 
 /* ---------- main loop ---------- */
 function physicsStep() {
+  LAB.run('step'); // experiments, before the car moves (gl_lab)
   const c = G.car, st = G.st;
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
@@ -846,6 +850,7 @@ function loop(now) {
   let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
   if (!G.st) return;
+  LAB.run('frame', dt); // experiments, each frame (gl_lab)
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
   if (G.touchUI && G.lastH > G.lastW * 1.05 && G.lastW <= 700 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); } // a phone held upright (the rotate screen shows); a tablet in portrait drives
@@ -1152,7 +1157,7 @@ function renderKeyHints() {
 function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (G.sel.stageId === 'random') newStage(randomSeed());
-  else if (G.sel.tab !== 'multi') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
+  else if (G.sel.tab !== 'multi' && G.sel.tab !== 'lab') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
   else { const i = CAMPAIGN.indexOf(G.sel.stageId); G.sel.stageId = CAMPAIGN[(i + 1) % CAMPAIGN.length]; saveSel(); newStage(); }
   startCountdown();
 }
@@ -1217,7 +1222,8 @@ function renderTitle() {
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily));
   const cs = CAMP.counts();
   $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
-    : daily ? 'One stage a day, the same for everyone' : 'Every stage is open online';
+    : daily ? 'One stage a day, the same for everyone' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
+  LAB.render(); // the Lab tab and its switches (gl_lab)
   // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
   if (daily) DAILY.renderList(box);
@@ -1243,7 +1249,7 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  if (m) { const best = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
   // what this stage opens in the campaign: the next stage and a car with bronze, a paint with gold; won ones lit
   { const rb = $('sdRewards'); rb.innerHTML = ''; const id = def && CAMPAIGN.includes(def.id) ? def.id : null, med = id ? CAMP.medal(id) : null;
@@ -1279,7 +1285,7 @@ function wireUI() {
     else { saveSel(); if (CAMP.ensure() || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
     renderTitle();
   };
-  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily');
+  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabLab').onclick = () => setTab('lab');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
@@ -1316,7 +1322,7 @@ async function boot() {
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
   if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
-  if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily') G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
+  if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
   if (!BIOMES[G.sel.randBiome] || BIOMES[G.sel.randBiome].noRandom) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
