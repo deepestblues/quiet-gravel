@@ -558,6 +558,8 @@ function pathShapes(at, Y, N) {
 /* Flat tops you can drive on beside the road (the stage's heightAt takes the highest of the road and any top under you):
    pads [{ s0, s1, w }]            a roof: w metres either side of the road from s0 to s1, level with the road's middle
                                    or a deck placed by itself: { x, z, yaw, w, len, y } (w is its half-width)
+   walks [{ s0, s1, w }]           pavements on a bridge: w metres either side of the road from s0 to s1, level with it,
+                                   never over a gap (st.gaps), so a car beside the road stays on the deck
    quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
                                    wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
 // half the length of the quay apron's piece at sample k: a piece per sample (DS apart at the road's centre line) has to
@@ -574,6 +576,13 @@ function pathPads(at, st) {
     // a deck placed by itself (a ship's flight deck: { x, z, yaw, w, len, y }), or a roof along the road
     if (r.x != null) { pads.push({ x: r.x, z: r.z, h: r.yaw, c: Math.cos(r.yaw), s: Math.sin(r.yaw), hx: r.w, hz: r.len / 2, y: r.y, kind: r.kind || 'deck', i: -1 }); continue; }
     const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof');
+  }
+  for (const r of at.walks || []) {
+    const a = Math.round(r.s0 / DS), b = Math.min(N - 1, Math.round(r.s1 / DS)), gaps = st.gaps || [];
+    for (let k = a; k <= b; k++) {
+      if (gaps.some(g => k >= g.a - 1 && k <= g.b + 1)) continue; // the missing span stays missing
+      for (const side of [1, -1]) pad(k, side * (half + r.w / 2 - 0.1), r.w / 2 + 0.1, quayHalfLen(st, k, r.w), Y[k] - 0.05, 'walk');
+    }
   }
   if (at.quay) {
     const q = at.quay, a = Math.round(q.s0 / DS), b = Math.min(N - 1, Math.round(q.s1 / DS));
