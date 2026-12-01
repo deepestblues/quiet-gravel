@@ -102,6 +102,7 @@ const SKINS = {
   eth: { name: 'ETH', body: '#215caf', stripe: '#f4f4f0', hub: '#f4f4f0', decal: { text: 'ETH zürich', fg: '#ffffff', bg: '#215caf', eth: true } },
   ranger: { name: 'Ranger', body: '#3f5a3a', stripe: '#c8b183', hub: '#c8b183', decal: { text: 'PARK RANGER', fg: '#f1ede4', bg: '#3f5a3a' } },
   miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
+  riviera: { name: 'Riviera', body: '#8fbfdc', stripe: '#e8742c', hub: '#e8742c' }, // light blue with an orange stripe, after the old endurance racers
   flightdeck: { name: 'Flight Deck', body: '#4a535c', stripe: '#e3b23c', hub: '#e3b23c', rough: 0.7 },
   sakura: { name: 'Sakura', body: '#f4cfd9', stripe: '#d4462a', hub: '#2a2624' },
   bivouac: { name: 'Bivouac', body: '#f1ede4', stripe: '#e8742c', hub: '#1f2a33' },

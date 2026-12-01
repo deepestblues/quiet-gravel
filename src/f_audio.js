@@ -426,9 +426,17 @@ const AU = {
   // the results screen (g9u_unlock): a medal landing (rank 0 gold, 1 silver, 2 bronze; got: a chime over the thump, or
   // only a dull thud for one you haven't), a line landing, and the fanfare for something unlocked
   bell3(fs, v, t, d = 0.9) { const c = this.ctx; for (const [k, f] of fs.entries()) { const o = c.createOscillator(); o.type = k ? 'sine' : 'triangle'; o.frequency.value = f; const g = c.createGain(); this.env1(g, t + k * 0.035, 0.006, v / (1 + k * 0.4), d); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + d + 0.3); } },
+  /* the intro's thud (src/shell.html): a deep sine falling 95 to 30 Hz, a low-passed knock of noise and a 41 Hz rumble
+     under it; k scales it (1 = as loud as in the intro) */
+  introThud(k = 1) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.8); this.env1(g, t, 0.006, 1.0 * k, 1.6); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 1.8);
+    const n = this.noise(false), lp = c.createBiquadFilter(), ng = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 220; this.env1(ng, t, 0.004, 0.7 * k, 0.55); n.connect(lp); lp.connect(ng); ng.connect(this.sfx); n.start(t); n.stop(t + 0.7);
+    const r = c.createOscillator(), rg = c.createGain(); r.frequency.value = 41; this.env1(rg, t + 0.05, 0.2, 0.28 * k, 2.6); r.connect(rg); rg.connect(this.sfx); r.start(t); r.stop(t + 3);
+  },
   medalHit(rank, got) {
     if (!this.ready) return; const t = this.ctx.currentTime;
-    this.thump(got ? 5.5 : 2.4);
+    this.introThud(got ? TUNE.v.medalThud : TUNE.v.medalThud * 0.55); // as the medal lands on its shadow
     if (got) this.bell3([[1046.5, 1318.5, 1568], [880, 1108.7, 1318.5], [659.3, 830.6, 987.8]][rank], rank ? 0.11 : 0.14, t + 0.02, rank ? 0.8 : 1.3);
   },
   lineHit() { if (!this.ready) return; this.thump(1.6); this.click(this.ctx.currentTime); },
