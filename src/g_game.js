@@ -881,7 +881,6 @@ function loop(now) {
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
   if (s !== 'paused') setpieceStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
-  if (s !== 'paused' && DROP.list.length) DROP.step(dt); // B: the drops from the sky (g4_extras)
   if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else { if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0); if (AU.voices && AU.voices.size) AU.crowdVoices([]); }
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
@@ -954,7 +953,6 @@ window.addEventListener('keydown', (e) => {
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
   if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; } // online race: orbital strike (not print)
-  if (e.code === 'KeyB') { DROP.key(); return; } // a drop from the sky (g4_extras)
   if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
