@@ -717,7 +717,7 @@ function buildWorld(st, weather) {
   };
   /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
      car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
-  const GP = st.P || {}, GB_ON = W.gbMode = gbWanted() && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city;
+  const GP = st.P || {}, GB_K = gbWanted(), GB_ON = GB_K > 0 && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city; W.gbMode = GB_ON ? GB_K : 0;
   // a few on each stage (GB_MAX, at most GB_CORNERS of them at a corner), mostly at the big moments: the notes loop below
   // only collects candidates (gbCand) and gbPick places the best ones. They draw on their own random numbers (GR), so
   // the rest of the scenery is the same with them or without
@@ -741,7 +741,7 @@ function buildWorld(st, weather) {
     for (const c of picked) gbCrowd(c.i, c.count, c.spread);
   };
   const gbCrowd = (i, count, spread) => {
-    const R = GR; count = Math.round(count * CROWD_K);
+    const R = GR; count = Math.round(count * CROWD_K * GB_K);
     for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
       // packed thickest in the middle of the stretch, thinning out towards its ends
       const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
@@ -1250,8 +1250,15 @@ function rampSides(st, terrainAt, addBox, half) {
     }
   }
 }
-// never online: not in a race, and not while connected to a room (other players' cars drive through your stage too)
-function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && (MP.race || MP.r)); }
+// how thick the Group B crowds are here (after Max's #59): 1 in the campaign; gbMpMul in the Multiplayer tab and in online
+// races (fewer people, so a race of several cars stays light, and there is still a crowd to knock over); none in the
+// Daily tab. setTab rebuilds the stage when this changes
+function gbWanted() {
+  if (typeof TUNE === 'undefined' || !TUNE.v.groupB || typeof G === 'undefined' || !G.sel) return 0;
+  const race = typeof MP !== 'undefined' && !!MP.race;
+  if (G.sel.tab === 'campaign' && !race) return 1;
+  return G.sel.tab === 'multi' || race ? TUNE.v.gbMpMul : 0;
+}
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
   const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);

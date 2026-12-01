@@ -38,7 +38,7 @@ const STAGES = [
   { id: 'mud-valley', name: 'Mud Valley', mode: 'rally', biome: 'vale', seed: 4242, tod: 0, weather: 'rain',
     blurb: 'Heavy mud and standing water. Every puddle throws a wall of spray.',
     gen: { surfaces: [['mud', 3], ['gravel', 1]], jumps: 1, crests: 3, rivers: 1 } },
-  { id: 'super-special', name: 'Super Special', mode: 'rally', biome: 'sierra', seed: 777, tod: 2, weather: 'clear',
+  { id: 'super-special', name: 'Floodlit Sprint', mode: 'rally', biome: 'sierra', seed: 777, tod: 2, weather: 'clear',
     blurb: 'A short sprint lined with spectators the whole way. Put on a show.',
     gen: { len: [1000, 1250], crowd: 2.2, jumps: 1, jumpP: 1, crests: 1, w: { hp: 0.25, tight: 0.35, med: 0.3, fast: 0.1 }, surfaces: [['gravel', 1]] } },
   { id: 'marathon', name: 'The Marathon', mode: 'rally', biome: 'vale', seed: 9917, tod: 1, weather: 'clear',
@@ -46,7 +46,7 @@ const STAGES = [
     gen: { len: [3500, 3900], jumps: 4, crests: 6, villages: 1 } },
   { id: 'blind-crests', name: 'Blind Crests', mode: 'rally', biome: 'sierra', seed: 3377, tod: 1, weather: 'clear',
     blurb: 'Rolling gravel where every rise hides the next corner. Trust the notes.',
-    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six brows at corners' turn-in, to land sideways (b_stage)
+    gen: { crests: 10, crestP: 1, crestAmp: 1.15, cornerCrests: 6, jumps: 0, straight: [50, 110], relief: 1.4, surfaces: [['gravel', 1]] } }, // and six sharper brows just before corners: land straight, then turn (b_stage)
   { id: 'pedal-to-the-metal', name: 'Pedal to the Metal', mode: 'rally', biome: 'sierra', seed: 6150, tod: 0, weather: 'clear',
     blurb: 'Flat out on long, fast gravel and tarmac, six big jumps and a leap over a canyon. Too slow at the lip and you go in.',
     gen: { w: { hp: 0, tight: 0.16, med: 0.14, fast: 0.7 }, straight: [110, 260], straightP: 0.9, canyons: 1, jumps: 6, jumpP: 1, jumpScale: 1.5, crests: 4,
@@ -233,7 +233,7 @@ const MEDALS = {
   'harbour-gymkhana': [72, 80, 96], // version 30 layout with the container jump: autodrive Cuneo 95 s incl. missed gates
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
-  'hairpin-ladder': [110, 122, 147], // gold 1:50 (set by hand), silver and bronze from it as for the others
+  'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)
   'snowbound': [119, 132, 159],
   'night-pines': [76, 84, 101],
   'autumn-ford': [73, 81, 97],
