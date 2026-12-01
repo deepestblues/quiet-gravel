@@ -171,8 +171,6 @@ LANDMARKS.zurich = (c) => {
     { const sy = Math.sin(o.yaw), cy = Math.cos(o.yaw), inSq = (x, z) => { const u = (x - o.x) * sy + (z - o.z) * cy, v = (x - o.x) * cy - (z - o.z) * sy; return u > -o.d / 2 - 30 && u < -o.d / 2 - 0.5 && Math.abs(v) < o.w / 2 + 10; };
       pave(inSq, o.x - 70, o.z - 70, o.x + 70, o.z + 70, 'paving', 0.12); }
     c.crowd(sI(ZH.bell - 30), -1, half + 3, half + 12, 14, 18);
-    // the camera turns to it coming down into Bellevue
-    (st.camLooks = st.camLooks || []).push({ s0: ZH.bell - 70, s1: ZH.bell + 50, x: o.x, y: g + 10, z: o.z, k: 0.4, dist: 18, pitch: -0.14 });
   }
   /* ---- the university: its tower over the lane through it ---- */
   const house = (corners, h, st2, o = {}) => { // a block on a footprint: a hip roof over a compact one, else flat
