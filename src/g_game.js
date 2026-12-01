@@ -516,7 +516,7 @@ function showResults() {
     for (const [key, idx] of [['silver', 1], ['gold', 0], ['bronze', 2]]) {
       const got = total <= m[idx], fresh = got && !(prevMedal && rank[prevMedal] <= idx);
       const el = document.createElement('div'); el.className = `medal ${key} ${got ? 'got' : 'miss'}${fresh ? ' earned' : ''}`;
-      el.innerHTML = '<i class="msh"></i>' + medalSVG(key); // its shadow on the card: it lands on it (g9u_unlock)
+      el.innerHTML = '<i class="msh"></i>' + medalSVG(key, { name: G.st.def ? G.st.def.name : G.st.biome.name }); // the stage's name round its rim // its shadow on the card: it lands on it (g9u_unlock)
       const nm = document.createElement('b'), tm = document.createElement('span'); nm.textContent = key; tm.className = 'mono'; tm.textContent = fmtTime(m[idx]);
       el.append(nm, tm); mBox.append(el);
     }
@@ -1175,40 +1175,47 @@ function choiceGroup(boxId, items, current, onPick) {
     box.appendChild(b);
   }
 }
-// the medals, drawn in the style of the medal emoji (our own drawing, not the emoji): a glossy disc of gold, silver or bronze
-// (a rim lit from the top left, a bevel, a domed face with a sheen) with its number embossed in the middle (1, 2, 3), hung
-// from a short V of ribbon, one strap blue and one red. One drawing for every medal in the game: the results screen, the
-// medal dots (.mdot.gold etc., the same SVG as a CSS background, below), the world map's badges (g9w_worldmap) and the
-// phone's flat map (g9_campaign), the last two with the stage's number and the season's ribbon.
+// the medals: a disc of gold, silver or bronze, lit from the top left, with the stage's name running round its rim
+// (mono capitals, repeated with dots between to close the ring) and, in a ring in the middle, the rank's number (gold 1,
+// silver 2, bronze 3), hung from a V of ribbon: a blue strap and a red one in front, each with a darker band. One drawing
+// for every medal in the game: the results screen, the medal dots (.mdot.gold etc., the same SVG as a CSS background,
+// without a name), the world map's badges (g9w_worldmap) and the phone's flat map (g9_campaign), the last two with the
+// season's ribbon (and the stage's number while the stage isn't won).
 // viewBox 0 0 48 62: the straps from the top down to y 30, the disc's centre at (24, 41), radius 19.
-const MEDAL_METAL = { // light, mid, dark, edge, the number's face
-  gold: ['#fff4b8', '#f6c93c', '#cf8f14', '#8a5806', '#dc9e1a'],
-  silver: ['#ffffff', '#dfe3e8', '#9da5af', '#5d646d', '#aeb5bf'],
-  bronze: ['#ffd7ae', '#dc9358', '#a95c27', '#6b3713', '#c27639'],
+const MEDAL_METAL = { // light, mid, dark, the inner ring's line, the ink (number and name)
+  gold: ['#fbe07a', '#f2c537', '#dca321', '#c48d18', '#5a4012'],
+  silver: ['#f7f8f9', '#dfe2e6', '#b4bac2', '#959ca6', '#3d434a'],
+  bronze: ['#ecac78', '#d68e53', '#b96f37', '#9a5824', '#4a2810'],
 };
 const MEDAL_RIB = ['#2f6fdc', '#e2433b']; // the left strap, the right one
-let medalN = 0; // every drawing gets its own gradient ids
-// o: label (default the rank's number), metal (a palette like MEDAL_METAL's), rib ([left, right]), lock (a padlock instead
-// of the number), cls, attrs (extra attributes on the <svg>: x, y, width, height to nest it in another SVG)
+let medalN = 0; // every drawing gets its own ids
+const medalEsc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// o: label (default the rank's number), name (the stage's name round the rim; none on the small dots), metal (a palette
+// like MEDAL_METAL's), rib ([left, right]), lock (a padlock instead of the number), cls, attrs (extra attributes on the
+// <svg>: x, y, width, height to nest it in another SVG)
 function medalSVG(key, o = {}) {
   const M = o.metal || MEDAL_METAL[key], R = o.rib || MEDAL_RIB, id = 'qgm' + (++medalN);
-  const label = o.label != null ? String(o.label) : String({ gold: 1, silver: 2, bronze: 3 }[key]), fs = label.length > 1 ? 15 : 19, by = (41 + fs * 0.35).toFixed(1);
-  const num = (dx, dy, fill, op) => `<text x="${24 + dx}" y="${+by + dy}" fill="${fill}"${op ? ` fill-opacity="${op}"` : ''} font-family="Jost,Futura,Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="${fs}" text-anchor="middle">${label}</text>`;
-  const strap = (pts, col, stripe, shade) => `<polygon points="${pts}" fill="${col}"/><polygon points="${stripe}" fill="#fff" fill-opacity=".55"/><polygon points="${pts}" fill="url(#${id}s)"/>${shade ? `<polygon points="${pts}" fill="#000" fill-opacity="${shade}"/>` : ''}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 62"${o.cls ? ` class="${o.cls}"` : ''}${o.attrs ? ' ' + o.attrs : ''} aria-hidden="true"><defs>`
-    + `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[0]}"/><stop offset=".45" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></linearGradient>`
-    + `<linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[2]}"/><stop offset=".55" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[0]}"/></linearGradient>`
-    + `<radialGradient id="${id}f" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="${M[0]}"/><stop offset=".45" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></radialGradient>`
-    + `<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient></defs>`
-    // the ribbon: two straps meeting in a V behind the disc, the right one behind the left
-    + strap('30,0 43,0 31,30 18,30', R[1], '38.1,0 39.9,0 27.9,30 26.1,30', .12) + strap('5,0 18,0 30,30 17,30', R[0], '8.1,0 9.9,0 21.9,30 20.1,30')
-    // the disc: a dark edge, the rim lit from the top left, a bevel the other way, the domed face
-    + `<circle cx="24" cy="41" r="19.6" fill="${M[3]}"/><circle cx="24" cy="41" r="19" fill="url(#${id}r)"/><circle cx="24" cy="41" r="15.6" fill="url(#${id}b)"/><circle cx="24" cy="41" r="14.4" fill="url(#${id}f)"/>`
-    // the gloss: a bright streak on the rim, a soft sheen on the face
-    + `<path d="M7.7 35.1A17.3 17.3 0 0 1 18.1 24.7" stroke="#fff" stroke-opacity=".8" stroke-width="1.8" stroke-linecap="round" fill="none"/><ellipse cx="18.5" cy="34.5" rx="7.5" ry="3.6" transform="rotate(-38 18.5 34.5)" fill="#fff" fill-opacity=".35"/>`
-    // the number, raised: a shadow down and right, a highlight up and left
-    + (o.lock ? `<g fill="none" stroke="${M[4]}" stroke-width="2.4"><path d="M19 39v-3.5a5 5 0 0 1 10 0V39"/></g><rect x="16.5" y="38.5" width="15" height="10" rx="2" fill="${M[4]}"/>`
-      : num(0.8, 0.9, M[3], '.55') + num(-0.6, -0.7, M[0]) + num(0, 0, M[4]))
+  const label = o.label != null ? String(o.label) : String({ gold: 1, silver: 2, bronze: 3 }[key]), fs = label.length > 1 ? 11.5 : 15, by = (41 + fs * 0.36).toFixed(1);
+  const dark = (c) => `<polygon points="${c}" fill="#000" fill-opacity=".2"/>`;
+  // the name round the rim: a mono face is 0.6 em a character, so the letter spacing that closes the ring is exact
+  let rim = '';
+  if (o.name) {
+    const rr = 16.2, C = 2 * Math.PI * rr, tfs = 3.1, unit = String(o.name).toUpperCase() + ' · ';
+    const n = Math.max(1, Math.round(C / (unit.length * (tfs * 0.6 + 0.7)))), txt = unit.repeat(n), ls = C / txt.length - tfs * 0.6;
+    rim = `<path id="${id}p" d="M${24 - rr} 41a${rr} ${rr} 0 1 1 ${2 * rr} 0a${rr} ${rr} 0 1 1 ${-2 * rr} 0" fill="none"/>`
+      + `<text fill="${M[4]}" fill-opacity=".85" font-family="'DM Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace" font-size="${tfs}" letter-spacing="${ls.toFixed(3)}" dominant-baseline="central"><textPath href="#${id}p">${medalEsc(txt)}</textPath></text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 48 62"${o.cls ? ` class="${o.cls}"` : ''}${o.attrs ? ' ' + o.attrs : ''} aria-hidden="true"><defs>`
+    + `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[0]}"/><stop offset=".5" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></linearGradient>`
+    + `<linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}" stop-opacity=".55"/></linearGradient></defs>`
+    // the ribbon: the blue strap (its outer band darker), then the red one in front (its outer band darker)
+    + `<polygon points="5,0 18,0 30,30 17,30" fill="${R[0]}"/>` + dark('5,0 10,0 22,30 17,30')
+    + `<polygon points="30,0 43,0 31,30 18,30" fill="${R[1]}"/>` + dark('38,0 43,0 31,30 26,30')
+    // the disc: a faint edge, the face lit from the top left, the inner ring
+    + `<circle cx="24" cy="41" r="19.4" fill="${M[3]}" fill-opacity=".45"/><circle cx="24" cy="41" r="19" fill="url(#${id}r)"/>`
+    + `<circle cx="24" cy="41" r="13" fill="url(#${id}f)" stroke="${M[3]}" stroke-width=".9"/>` + rim
+    + (o.lock ? `<g fill="none" stroke="${M[4]}" stroke-width="2.2"><path d="M19.5 39v-3.2a4.5 4.5 0 0 1 9 0V39"/></g><rect x="17" y="38.5" width="14" height="9.5" rx="2" fill="${M[4]}"/>`
+      : `<text x="24" y="${by}" fill="${M[4]}" font-family="Jost,Futura,'Helvetica Neue',Arial,sans-serif" font-weight="700" font-size="${fs}" text-anchor="middle">${medalEsc(label)}</text>`)
     + '</svg>';
 }
 // the small medals (.mdot.gold, .silver, .bronze: the title's medal times and best-time card, the stage list, the
