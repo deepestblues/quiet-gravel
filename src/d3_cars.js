@@ -88,21 +88,14 @@ function applyCarPhysics(key) {
 /* Paint jobs: any car can wear any of these once it is unlocked (g9_campaign: gold on a stage unlocks one, gold on
    every stage unlocks Solid Gold). body/stripe/hub colours; metal/rough for the paint; decal: lettering on the doors
    and the bonnet (or a chequer); lightbar: a police light bar on the roof. 'factory' is the car's own colours. */
+// the paint jobs: the factory colours, one for each stage with a look of its own (won with its gold, SKIN_FOR_GOLD in
+// g9_campaign) and Solid Gold for gold everywhere. A saved paint that is no longer here falls back to the factory's
 const SKINS = {
   factory: { name: 'Factory' },
-  pearl: { name: 'Pearl', body: '#f1ede4', stripe: '#2a2824', hub: '#2a2824' },
-  bordeaux: { name: 'Bordeaux', body: '#5e1f2c', stripe: '#d4b25a', hub: '#d4b25a' },
-  riviera: { name: 'Riviera', body: '#8fbfdc', stripe: '#e8742c', hub: '#e8742c' },
-  papaya: { name: 'Papaya', body: '#f08a24', stripe: '#1f2a33', hub: '#1f2a33' },
-  midnight: { name: 'Midnight', body: '#1a1c21', stripe: '#c9a24f', hub: '#c9a24f', rough: 0.3 },
-  dune: { name: 'Dune', body: '#c8b183', stripe: '#6f6a45', hub: '#6f6a45', rough: 0.8 },
   police: { name: 'Police', body: '#16181c', stripe: '#f4f4f0', hub: '#d8d8d8', decal: { text: 'POLICE', fg: '#16181c', bg: '#f4f4f0' }, lightbar: true },
-  forest: { name: 'Racing Green', body: '#1f4a35', stripe: '#efe6d2', hub: '#efe6d2' },
   rust: { name: 'Rust', body: '#8c4a2f', stripe: '#3a2a22', hub: '#3a2a22', rough: 0.9 },
   sisu: { name: 'Sisu', body: '#f4f4f0', stripe: '#1d4fa0', hub: '#1d4fa0' },
   dockyard: { name: 'Dockyard', body: '#e3b23c', stripe: '#1f1f1f', hub: '#1f1f1f' },
-  taxi: { name: 'Taxi', body: '#f2c230', stripe: '#1f1f1f', hub: '#1f1f1f', decal: { text: 'TAXI', fg: '#1f1f1f', bg: '#f2c230' } },
-  arctic: { name: 'Arctic', body: '#eef4f7', stripe: '#7fb3d0', hub: '#7fb3d0' },
   neon: { name: 'Neon', body: '#15171b', stripe: '#7dff5a', hub: '#7dff5a' },
   alpine: { name: 'Alpine', body: '#1d4fa0', stripe: '#f4f4f0', hub: '#d8382c' },
   chequered: { name: 'Chequered', body: '#f4f4f0', stripe: '#16181c', hub: '#16181c', decal: { checks: true, fg: '#16181c', bg: '#f4f4f0' } },
@@ -111,7 +104,6 @@ const SKINS = {
   miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
   flightdeck: { name: 'Flight Deck', body: '#4a535c', stripe: '#e3b23c', hub: '#e3b23c', rough: 0.7 },
   sakura: { name: 'Sakura', body: '#f4cfd9', stripe: '#d4462a', hub: '#2a2624' },
-  tram: { name: 'Tram', body: '#f2f2ee', stripe: '#1f5aa6', hub: '#1f5aa6' },
   bivouac: { name: 'Bivouac', body: '#f1ede4', stripe: '#e8742c', hub: '#1f2a33' },
   aurora: { name: 'Aurora', body: '#163a4a', stripe: '#6fe3b8', hub: '#9fd8f0' },
   edelweiss: { name: 'Edelweiss', body: '#f4f3ee', stripe: '#c8202d', hub: '#c8202d' },

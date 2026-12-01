@@ -15,7 +15,7 @@ const SHIPPED_PRESETS = {
 const PRESET_FMT = 'quiet-gravel/preset@1';
 const SET = {
   tab: 'physics', open: false, db: null, user: null, canWrite: null, sync: 'local', remote: {}, writing: {},
-  local: {}, cur: null, msg: '', confirmReset: 0, waitKey: null,
+  local: {}, cur: null, msg: '', confirmReset: 0, confirmCamp: 0, waitKey: null,
 };
 const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'preset';
 function shippedBody(id) { const s = SHIPPED_PRESETS[id]; return { name: s.name, values: Object.assign(TUNE.defaults(), s.values), binds: TUNE.defaultBinds() }; }
@@ -142,6 +142,7 @@ function renderSettings() {
   body.scrollTop = scroll;
   $('setResume').hidden = G.state !== 'paused';
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
+  $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won goes' : 'Reset campaign';
 }
 function renderAudioExtras(g) {
   const r1 = el('div', 'trow tg'); r1.append(el('div', 'tl', 'Sound'), Object.assign(el('div', 'choices'), { id: 'setSound' })); g.appendChild(r1);
@@ -259,6 +260,16 @@ function wireSettings() {
   $('setResetAll').onclick = () => {
     if (SET.confirmReset > performance.now()) { TUNE.resetAll(); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
     else { SET.confirmReset = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
+  };
+  // the campaign from scratch: its medals (qg:camp:*) go, so do the stages, cars and paints they opened. Plain best
+  // times, ghosts and settings stay. A second click within 3 s confirms
+  $('setResetCamp').onclick = () => {
+    if (SET.confirmCamp > performance.now()) {
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:camp:')) localStorage.removeItem(k); } catch (e) { }
+      SET.confirmCamp = 0; renderSettings(); showMsg('Campaign reset', 1.6);
+      if (typeof CAMP !== 'undefined' && CAMP.ensure && CAMP.ensure()) newStage(); else if (!CAMP.carUnlocked(G.carKey)) setCar(G.carKey);
+      if (typeof renderTitle === 'function') renderTitle();
+    } else { SET.confirmCamp = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
   };
   presetsInit();
 }

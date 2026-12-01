@@ -160,6 +160,23 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       if (run >= (js > 1 ? 120 : 86) && jumps < (P.jumps != null ? P.jumps : 3) && R.chance(P.jumpP || 0.65)) { feats.push({ type: 'jump', i0: i + (js > 1 ? 18 : 13), js }); jumps++; }
       else if (run >= 46 && crests < (P.crests != null ? P.crests : 5) && R.chance(P.crestP || 0.5)) { feats.push({ type: 'crest', i0: Math.floor((i + j) / 2) }); crests++; }
     }
+    // crests in corners (P.cornerCrests: how many): a sharper brow at a medium corner's turn-in, so the car goes light
+    // while it turns and flies on straight as the road bends under it: it has to be angled before the brow to land in line
+    if (P.cornerCrests) {
+      const cc = [];
+      for (let i = 80; i < N - 80;) {
+        if (Math.abs(K[i]) < 0.009) { i++; continue; }
+        let j = i, kmax = 0; while (j < N - 80 && Math.abs(K[j]) >= 0.006 && Math.sign(K[j]) === Math.sign(K[i])) { kmax = Math.max(kmax, Math.abs(K[j])); j++; }
+        if ((j - i) * DS >= 24 && kmax < 0.045) cc.push(i + Math.round((j - i) * 0.3)); // not the hairpins: too slow to go light
+        i = j + 10;
+      }
+      let n = 0;
+      for (const i0 of cc.sort(() => R.f() - 0.5)) {
+        if (n >= P.cornerCrests) break;
+        if (feats.some(f => Math.abs(f.i0 - i0) < 45)) continue;
+        feats.push({ type: 'crest', i0, amp: 1.4, w: 10, corner: true }); n++;
+      }
+    }
     feats.sort((a, b) => a.i0 - b.i0);
   }
   // launch profile, u metres from the lip: kicker up to hK, a gap the road doesn't cover, a deck that runs down from hD,
@@ -187,7 +204,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       if (f.type === 'jump') {
         if (u <= 0 && u >= -18) add = 1.6 * Math.pow((u + 18) / 18, 1.7);
         else if (u > 0 && u <= 6) add = 1.6 * Math.pow(1 - u / 6, 2);
-      } else add = (P.crestAmp || 1.0) * Math.exp(-(u / 13) * (u / 13));
+      } else { const w = f.w || 13; add = (f.amp || P.crestAmp || 1.0) * Math.exp(-(u / w) * (u / w)); }
       Y[k] += add;
     }
   }
