@@ -165,6 +165,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     // "Crest into 4 right". The brow takes the place of a plain crest on that straight
     if (P.cornerCrests) {
       const CC_LEAD = 28, CC_RUN = 12; // samples: the brow's top this far before the turn-in, and this much straight before the brow
+      // the first P.cornerCrestsLate of them sit closer to the corner (CC_LATE): the car still lands before the turn-in, but
+      // only just, so it has to come down already turning in, sideways, or it slides off on the outside
+      const CC_LATE = 23;
       const cc = [];
       for (let i = 80; i < N - 80;) {
         if (Math.abs(K[i]) < 0.009) { i++; continue; }
@@ -182,7 +185,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
         const plain = f => f.type === 'crest' && !f.corner && f.i0 > c.b - 10 && f.i0 < c.a; // the plain crest on this straight
         if (feats.some(f => !plain(f) && Math.abs(f.i0 - c.i0) < 45)) continue;
         for (let q = feats.length - 1; q >= 0; q--) if (plain(feats[q])) { feats.splice(q, 1); taken++; }
-        feats.push({ type: 'crest', i0: c.i0, amp: 1.4, w: 10, corner: true }); n++;
+        const late = n < (P.cornerCrestsLate || 0);
+        feats.push({ type: 'crest', i0: late ? c.a - CC_LATE : c.i0, amp: 1.4, w: 10, corner: true, late }); n++;
       }
       // the plain crests they took go on the next free straights, so the count of plain crests stays as asked
       for (const [i, j] of runs) {
