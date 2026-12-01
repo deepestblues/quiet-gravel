@@ -455,8 +455,9 @@ SETPIECES.harbour = (c) => {
   // the quay: a concrete apron level with the road (the pads you drive on), the wall's kerb, bollards and fenders
   for (let k = S.a; k <= S.b; k++) {
     const [x, z] = st.posAt(k, sv, half + A / 2 - 0.1), y = Y[k];
-    box(x, y - 0.7, z, H[k], A + 0.2, 0.68, DS * 1.5, k % 2 ? IW.concrete : '#b5af9f', 0.02);
-    const [wx, wz] = st.posAt(k, sv, half + A + 0.3); box(wx, S.y - 3, wz, H[k], 0.6, y + 0.1 - (S.y - 3), DS * 1.5, '#8f8a7e', 0.03);
+    const L = 2 * quayHalfLen(st, k, A); // as long as the pad under it (b_stage), longer on a bend's outside
+    box(x, y - 0.7, z, H[k], A + 0.2, 0.68, L, k % 2 ? IW.concrete : '#b5af9f', 0.02);
+    const [wx, wz] = st.posAt(k, sv, half + A + 0.3); box(wx, S.y - 3, wz, H[k], 0.6, y + 0.1 - (S.y - 3), L, '#8f8a7e', 0.03);
     if (k % 9 === 0) { const [bx, bz] = st.posAt(k, sv, half + A - 0.45); c.getB(bx, bz).add(P.cyl8, mkMat(bx, y - 0.1, bz, 0, 0.28, 0.75, 0.28), col('#2f3033')); c.addCircle(bx, bz, 0.32, 'pole'); }
     if (k % 6 === 3) { const [fx, fz] = st.posAt(k, sv, half + A + 0.75); box(fx, S.y + 0.2, fz, H[k], 0.4, 1.4, 1.1, '#2a2928'); }
   }
