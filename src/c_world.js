@@ -392,12 +392,13 @@ function buildWorld(st, weather) {
     }
     // the road's ends melt into the ground instead of stopping in a straight cut. Behind the start the ribbon runs on for
     // ROAD_END.len more samples (lead, drawn below: the road's own samples, the online grid's places and the start line
-    // stay whole), and at the far end the run-out's last samples do the same. The road keeps its width (a taper to a
+    // stay whole), and past the run-out's last sample the same again (tail): both ends look alike. The road keeps its width (a taper to a
     // point read as unnatural) and ends in a softly rounded cap over its last `cap` samples; its colour runs into the
     // ground's own colour there, the shoulders first, with a gentle unevenness that varies slowly along and across it
     // (noise per vertex made the edge spiky), and its last metres lie on the ground
-    const _gc = new THREE.Color(), lead = [];
-    // the highest ground within a metre: the lead lies on the ground, but the ground mesh is coarser than its strips and
+    const _gc = new THREE.Color(), lead = [], tail = []; // lead: behind the start; tail: past the run-out's end
+    // the highest ground within a metre: the lead and tail never go under it (where the ground rises above the road's
+    // height they climb onto it), and the ground mesh is coarser than their strips and
     // would poke up between their corners
     const groundTop = (x, z) => { let m = -1e9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) m = Math.max(m, terrainAt(x + a, z + b)); return m; };
     const melt = (R0, i, k, len) => { // k: samples from the very end (0) inwards (len)
@@ -419,11 +420,15 @@ function buildWorld(st, weather) {
     if (!st.loop && ring[0]) {
       const L = ROAD_END.len, fx = Math.sin(H[0]), fz = Math.cos(H[0]);
       for (let k = L; k >= 1; k--) { // far end first, so the strips run forward like the road's
-        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; return [px, lerp(v[1], groundTop(px, pz) + 0.04, smoothstep(0, L, k)), pz, v[3].clone()]; });
+        const d = k * DS, R0 = ring[0].map(v => { const px = v[0] - fx * d, pz = v[2] - fz * d; const gt = groundTop(px, pz) + 0.04; return [px, Math.max(gt, lerp(v[1], gt, smoothstep(0, L, k))), pz, v[3].clone()]; });
         R0.cx = X[0] - fx * d; R0.cz = Z[0] - fz * d; melt(R0, -k, L - k, L); lead.push(R0);
       }
-      const fin = st.finishIdx != null ? st.finishIdx : N - 1, len = Math.min(L, N - 1 - fin - 4);
-      if (len > 1) for (let k = 0; k <= len; k++) { const i = N - 1 - k, R0 = ring[i]; if (!R0) continue; R0.cx = X[i]; R0.cz = Z[i]; melt(R0, i, k, len); }
+      // past the run-out's last sample the road runs on and melts away the same way (the start's lead mirrored)
+      const e = N - 1, gx = Math.sin(H[e]), gz = Math.cos(H[e]);
+      if (ring[e]) for (let k = 1; k <= L; k++) {
+        const d = k * DS, R0 = ring[e].map(v => { const px = v[0] + gx * d, pz = v[2] + gz * d; const gt = groundTop(px, pz) + 0.04; return [px, Math.max(gt, lerp(v[1], gt, smoothstep(0, L, k))), pz, v[3].clone()]; });
+        R0.cx = X[e] + gx * d; R0.cz = Z[e] + gz * d; melt(R0, e + k, L - k, L); tail.push(R0);
+      }
     }
     const inGap = (i) => st.gaps.some(g => i >= g.a && i < g.b);
     for (const g of st.gaps) for (const k of [g.a, g.b]) {
@@ -460,8 +465,8 @@ function buildWorld(st, weather) {
         for (const v of [a, b, c, a, c, d]) C_.push(v[3].r, v[3].g, v[3].b);
       }
     }
-    // the lead-in behind the start (see melt above): its strips, then its join to the road's first sample
-    if (lead.length) { const seq = lead.concat([ring[0]]); for (let j = 0; j < seq.length - 1; j++) { const A = seq[j], Bv = seq[j + 1]; if (A.length !== Bv.length) continue;
+    // the lead-in behind the start and the tail past the end (see melt above): their strips and their joins to the road
+    for (const seq of [lead.length ? lead.concat([ring[0]]) : [], tail.length ? [ring[N - 1]].concat(tail) : []]) { for (let j = 0; j < seq.length - 1; j++) { const A = seq[j], Bv = seq[j + 1]; if (A.length !== Bv.length) continue;
       for (let o = 0; o < A.length - 1; o++) { const a = A[o], b = A[o + 1], c = Bv[o + 1], d = Bv[o]; pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); for (const v of [a, b, c, a, c, d]) cols.push(v[3].r, v[3].g, v[3].b); } } }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
