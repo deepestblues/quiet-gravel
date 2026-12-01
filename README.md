@@ -1,4 +1,4 @@
-# Quiet Gravel
+<img src="docs/banner.jpg" alt="Quiet Rally: the rally car drifting a gravel corner, seen from above" width="100%">
 
 A slow rally, seen from above. Quiet Gravel is a stylised low-poly, top-down rally game that runs in the browser:
 25 stages across six seasons, from olive terraces and blind crests to a frozen lake that breaks up behind you, a
@@ -7,8 +7,6 @@ Dakar dunes. Six cars, a co-driver calling the pace notes, ghosts, online races 
 built with three.js.
 
 **Play it: [rally.fstudents.workers.dev](https://rally.fstudents.workers.dev)**
-
-![Over the torii in the lake on Sakura Pass](docs/screens/sakura-pass-torii-jump.jpg)
 
 | | |
 |---|---|
