@@ -15,7 +15,7 @@
 body.night{ --ink:#ece6da; --ink-2:rgba(236,230,218,.68); --ink-3:rgba(236,230,218,.42); --paper:rgba(16,20,30,.66); --paper-solid:#151a25; --hair:rgba(236,230,218,.18); --accent:#e0a36f; }
 html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);}
 body{font-family:var(--f-sans);font-weight:300;color:var(--ink);-webkit-font-smoothing:antialiased;font-size:14px;}
-#gl{position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;touch-action:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none} /* the size the renderer draws at (innerWidth × innerHeight): 100vh is taller than that behind a phone's browser bars */
 #ui{position:fixed;inset:0;pointer-events:none;}
 #ui button,#ui input,#ui .hit{pointer-events:auto}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;letter-spacing:inherit}
@@ -361,7 +361,115 @@ body.touch .choice{padding:9px 0 8px}
 #rotate{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:var(--paper-solid);pointer-events:auto;text-align:center;padding:24px}
 #rotate svg{width:54px;height:54px;color:var(--ink);animation:tilt 2.4s ease-in-out infinite}
 @keyframes tilt{0%,30%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
-@media (orientation:portrait){ body.touch.playing #rotate{display:flex} }
+@media (orientation:portrait) and (max-width:700px){ body.touch.playing #rotate{display:flex} } /* a tablet in portrait has room to drive */
+#rotate .linkbtn{margin-top:10px;min-height:44px;padding:0 12px}
+
+/* ---------- phones (narrow, or short in landscape): the menus keep the one thing you need on screen ----------
+   The title's Start, the garage's Drive and the settings' tabs stay put while the rest scrolls; everything you tap is
+   at least 44 px; the header shrinks to one line. Desktop and tablets never match these queries. */
+@media (max-width:760px), (max-height:520px) {
+  .tpanel{width:100%;background:var(--paper-solid);gap:10px;overflow-y:auto;overscroll-behavior:contain;
+    padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(80px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  body.night .tpanel{background:var(--paper-solid)}
+  .thead{align-items:center;min-height:44px;padding-right:118px}
+  #tKicker{display:none}
+  .tpanel h1{font-size:clamp(24px,7vw,30px);margin:0;line-height:1}
+  #setBtn{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));min-height:44px;min-width:44px}
+  .tabs{gap:0;margin-bottom:6px}
+  .tab{flex:1;min-height:44px;padding:0 4px;text-align:center;font-size:11px;letter-spacing:.16em}
+  .srow{min-height:44px;align-items:center}
+  .tcols,.tcols:has(.cmap){grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none} /* one column, one scroll: the panel's */
+  .cmap{max-height:min(46dvh,420px);overflow-y:auto;overscroll-behavior:contain}
+  .tdetail h2{font-size:clamp(24px,7vw,30px)}
+  .tdetail{gap:10px}
+  .carbtn{min-height:44px}
+  .garagebtn{min-height:44px;box-sizing:border-box}
+  #seedDice{min-height:44px}
+  /* the start bar: always on screen, the stage it starts in the button */
+  #title .startrow{position:fixed;left:0;right:0;bottom:0;z-index:3;margin:0;gap:12px;flex-wrap:nowrap;background:var(--paper-solid);border-top:1px solid var(--hair);
+    padding:10px max(16px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  #title .startrow .primary{flex:1;min-height:48px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #title .startrow .hint{display:none}
+  .mpbox .linkbtn,.mpbox .primary,.mprace .choice,.mprace .primary{min-height:44px}
+  .mpbox input{min-height:36px;font-size:16px} /* 16 px: iOS doesn't zoom into the field */
+  #seedIn{font-size:20px;min-height:40px}
+
+  /* settings: one scroll for the whole sheet, the tabs stuck to the top, the credits at the end */
+  #settings{width:100%;display:block;overflow-y:auto;overscroll-behavior:contain;padding:0;box-shadow:none}
+  .sethead{padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+  .sethead h2{font-size:26px}
+  #setClose{min-height:44px;min-width:64px}
+  .settabs{position:sticky;top:0;z-index:2;background:var(--paper-solid);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:0 4px;margin:6px 0 0;
+    padding:0 max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px))}
+  .settabs::-webkit-scrollbar{display:none}
+  .settabs .tab{flex:none;padding:0 10px}
+  .setbody{overflow:visible;padding:6px max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px))}
+  .setfoot{padding:14px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .setfoot .primary,.setfoot .linkbtn{min-height:44px}
+  .trow{padding:8px 0}
+  .trow .rst{min-width:32px;min-height:44px}
+  .keyrow .linkbtn,.prow .linkbtn,.pline .linkbtn,.setgrp .choice{min-height:44px}
+
+  /* the garage: list, turntable and stats in one scroll; Drive this car stays at the bottom */
+  #carsel{display:block;overflow-y:auto;overscroll-behavior:contain;padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(80px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .cshead{align-items:center}
+  .cshead h2{font-size:clamp(24px,7vw,30px);margin:2px 0 0}
+  #csBack{min-height:44px;min-width:64px}
+  .csgrid{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  .cslist{flex-direction:row;overflow-x:auto;flex:none;scrollbar-width:thin}
+  .csrow{min-width:140px;min-height:56px;padding-right:12px}
+  .csstage{height:min(34dvh,240px);flex:none}
+  .csname{top:0;bottom:auto}
+  .csname h3{font-size:24px;margin:2px 0 0}
+  .csstats{overflow:visible}
+  .csskrow{gap:6px}
+  .csskin{width:44px;height:44px}
+  .trow .td,.setfoot .credits,.pnote,.hint,.csrow small,.bar .bl{font-size:11px}
+  #carsel .startrow{position:fixed;left:0;right:0;bottom:0;z-index:3;margin:0;background:var(--paper-solid);border-top:1px solid var(--hair);
+    padding:10px max(16px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  #carsel .startrow .primary{flex:1;min-height:48px}
+  #carsel .startrow .hint{display:none}
+}
+/* landscape phones: two columns, each scrolling on its own, so the stage details sit beside the map */
+@media (max-height:520px) and (orientation:landscape) {
+  .tpanel{overflow:hidden;padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
+  .tcols,.tcols:has(.cmap){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;overflow:hidden;max-width:none;flex:1;min-height:0}
+  .tlist,.tdetail{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+  .tdetail{padding-bottom:76px}
+  .cmap{max-height:none;overflow:visible}
+  .slist:not(.cmap){max-height:none}
+  #title .startrow{left:calc(50% + 6px)}
+  .tdetail .lede{max-width:none}
+  /* the garage: the turntable on the left, the list and stats on the right */
+  #carsel{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+  .csgrid{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);grid-template-rows:auto minmax(0,1fr);flex:1;min-height:0;gap:8px 20px}
+  .cslist{grid-column:2;grid-row:1}
+  .csstage{grid-column:1;grid-row:1/3;height:auto}
+  .csstats{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;padding-bottom:76px;overscroll-behavior:contain}
+  #carsel .startrow{left:calc(42% + 10px)}
+  /* results and pause: compact enough to fit without scrolling */
+  .card.res{padding:16px 22px 14px}
+  .card.res h2{margin:2px 0 8px}
+  .medalrow{padding:6px 0 8px;margin-bottom:8px}
+  .medal svg{width:28px;height:36px}.medal.gold svg{width:36px;height:46px}
+  .card.res .total{padding:0 0 6px}.card.res .total .mono{font-size:28px}
+  .deltas{margin-bottom:8px}.deltas .tile{padding:5px 10px 4px}.deltas .tile .mono{font-size:16px}
+  .card.res .rows{gap:4px 18px;padding-bottom:8px;font-size:13px}
+  .bestline{margin-bottom:10px}
+}
+/* touch: sliders and choices big enough for a thumb, buttons on cards at least 44 px tall */
+body.touch input[type=range]{height:32px}
+body.touch input[type=range]::-webkit-slider-thumb{width:22px;height:22px;margin-top:-11px}
+body.touch input[type=range]::-moz-range-thumb{width:22px;height:22px}
+body.touch .cardbtns .linkbtn,body.touch .cardbtns .primary{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0}
+body.touch .tpad small,body.touch .tcap{font-size:11px}
+body.touch .cardbtns{gap:4px 18px}
+body.touch .ppanel .linkbtn,body.touch .ppanel .primary,body.touch .grades .choice{min-height:44px;min-width:44px;justify-content:center}
+body.touch #shot figcaption .linkbtn,body.touch #shot figcaption .primary{min-height:44px}
+/* driving on a touch screen: only Reset and Pause stay on screen; Photo and New stage are in the pause card */
+body.touch #tPhoto,body.touch #newStageBtn{display:none}
+body.touch .hud-links .linkbtn{min-height:44px;min-width:56px;padding:0 6px;border:1px solid var(--hair);background:var(--paper);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);text-align:center}
+body.touch .hud-links{gap:8px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
    tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
@@ -653,9 +761,9 @@ body.touch .choice{padding:9px 0 8px}
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pSnd">Sound on</button><button class="linkbtn" id="pMus">Music</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn" id="pMenu">Menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pSnd">Sound on</button><button class="linkbtn" id="pMus">Music</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn tonly" id="pNew">New stage</button><button class="linkbtn" id="pMenu">Menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>
-  <section id="rotate"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="15" y="6" width="18" height="36" rx="3"/><line x1="21" y1="37" x2="27" y2="37"/></svg><div class="kicker">Turn your phone sideways</div><div class="lede" style="max-width:26ch">The stage plays in landscape, one thumb on each side.</div></section>
+  <section id="rotate"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="15" y="6" width="18" height="36" rx="3"/><line x1="21" y1="37" x2="27" y2="37"/></svg><div class="kicker">Turn your phone sideways</div><div class="lede" style="max-width:26ch">The stage plays in landscape, one thumb on each side.</div><button class="linkbtn" id="rotMenu">Back to the menu</button></section>
 </div>
