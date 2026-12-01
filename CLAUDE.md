@@ -12,10 +12,14 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 
 ## Working together (GitHub)
 
-Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collaborators propose changes, Hanno approves them.
+Repo: `github.com/deepestblues/quiet-gravel` (public since 2026-12-02). Hanno owns it; collaborators (Max `Uziton`, Amin `theBigC07`, write access) propose changes, and only Hanno merges them.
 
 - **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` without asking again (Hanno's standing instruction); the deploy workflow ships it, so check that its run passed. Collaborators' pull requests still wait for Hanno.
-- **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`. `main` is protected: a pull request needs Hanno's approval and passing tests before it can merge.
+- **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`.
+- **Repository rules** (GitHub rulesets, Settings → Rules; repository admins bypass them, and Hanno is the only admin):
+  - `main: only Hanno merges`: nobody else can update `main` (merge, push), delete it or force-push it; a change comes in through a pull request with the `test` check passing.
+  - `branches: only Hanno deletes`: nobody else can delete any branch (Hanno's `gh pr merge --delete-branch` still does).
+  Collaborators can still open, comment on and close pull requests and push their own branches.
 - Before opening a pull request: `sh build.sh` and play what you changed in the browser preview (CI runs `cuneo_identity` and `physics_test` on the pull request; run them yourself only when you changed physics, see Testing). Fill in the pull request template.
 - **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
 - Keep pull requests to one feature each so they are easy to review and to revert.
