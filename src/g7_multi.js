@@ -291,7 +291,7 @@ const MP = {
     for (const id in this.own) TUNE.set(id, this.own[id], true);
     this.own = null; TUNE.save();
   },
-  /* Developer cheat: Ctrl+P during an online race calls an orbital strike on the nearest other player. The strike travels
+  /* Developer cheat: Cmd+Ö (Ctrl+Ö off a Mac) during an online race calls an orbital strike on the nearest other player. The strike travels
      in my presence ({ n, t: their room id }); every screen draws the beam, and the target's own game crashes its car. */
   strikeKey() {
     if (!this.r || !this.race || !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return false;
