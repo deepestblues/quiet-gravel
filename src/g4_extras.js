@@ -518,3 +518,59 @@ function layersStep(dt) {
     for (const m of d.mats) { m.opacity = d.k; m.depthWrite = d.k > 0.97; }
   }
 }
+
+/* ---------- B: a low-poly prop the size of two cars drops from the sky beside the road ahead (also online: the drop
+   travels in presence, g7_multi, and lands in the same spot on every screen on the same stage). Scenery only: it never
+   touches the physics, so times and medals are unaffected. It falls tumbling, lands flat with a thud, a shake and
+   dust, lies there for `stay` s and sinks away. One shared geometry and MAT.vc, so it compiles no new shader. */
+const DROP = { len: 8.6, ahead: 26, off: 5, fallH: 70, g: 26, spin: 2.2, stay: 12, sink: 2, max: 6, gap: 1, list: [], geo: null };
+DROP.build = function () {
+  if (this.geo) return this.geo;
+  const b = new Batch(), skin = col('#e2b49a'), tip = col('#d4888a'), m = new THREE.Matrix4(), L = this.len, q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+  const put = (geo, x, y, z, sx, sy, sz, c, rx = 0) => { q.setFromEuler(new THREE.Euler(rx, 0, 0)); m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz)); b.add(geo.index ? geo.toNonIndexed() : geo, m, c); };
+  // lying along +z, centred: two balls at the back, the shaft, the tip
+  const ball = new THREE.IcosahedronGeometry(1, 0), shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, 7, 1);
+  put(ball, -0.95, 1.1, -L / 2 + 1.15, 1.2, 1.1, 1.2, skin); put(ball, 0.95, 1.1, -L / 2 + 1.15, 1.2, 1.1, 1.2, skin);
+  put(shaft, 0, 1.0, -L / 2 + 1.6 + 2.65, 1, 5.3, 1, skin, Math.PI / 2);
+  put(ball, 0, 1.05, L / 2 - 1.05, 1.05, 0.95, 1.25, tip);
+  return (this.geo = b.geometry());
+};
+// one drop at (x, z) lying along yaw; `mine`: started on this screen (the others get it from presence)
+DROP.spawn = function (x, z, yaw) {
+  if (!G.st) return;
+  while (this.list.length >= this.max) this.remove(this.list[0]);
+  const mesh = new THREE.Mesh(this.build(), MAT.vc); mesh.castShadow = true; mesh.receiveShadow = true;
+  const gy = G.st.heightAt(x, z); mesh.position.set(x, gy + this.fallH, z); GFX.scene.add(mesh);
+  this.list.push({ mesh, x, z, yaw, gy, vy: 0, t: 0, landed: false, rx: Math.random() * TAU, rz: Math.random() * TAU, st: G.st });
+};
+DROP.remove = function (d) { GFX.scene.remove(d.mesh); this.list.splice(this.list.indexOf(d), 1); };
+// where my drop goes: beside the road ahead of my car, on the side away from the last one
+DROP.key = function () {
+  if (!G.st || !G.car || !['run', 'countdown', 'finish', 'crash'].includes(G.state)) return false;
+  if (G.time - (this.at || -9) < this.gap) return true; this.at = G.time;
+  const st = G.st, p = st.project(G.car.x, G.car.z, G.car.hint); if (!p) return true;
+  this.side = -(this.side || 1); const i = clamp(p.i + this.ahead / DS, 0, st.N - 1), hw = st.halfW ? st.halfW[Math.round(i)] : st.half;
+  const [x, z] = st.posAt(i, this.side, hw + this.off), yaw = st.H[Math.round(i)] + (Math.random() - 0.5) * 0.8;
+  this.spawn(x, z, yaw);
+  if (typeof MP !== 'undefined' && MP.dropSend) MP.dropSend(x, z, yaw);
+  return true;
+};
+DROP.step = function (dt) {
+  for (const d of this.list.slice()) {
+    if (d.st !== G.st) { this.remove(d); continue; } // a new stage: gone
+    d.t += dt; const mh = d.mesh;
+    if (!d.landed) {
+      d.vy += this.g * dt; mh.position.y -= d.vy * dt; d.rx += this.spin * dt; d.rz += this.spin * 0.6 * dt;
+      mh.rotation.set(d.rx, d.yaw, d.rz, 'YXZ');
+      if (mh.position.y <= d.gy) { // down: flat on the ground, a thud, the camera shakes, dust flies
+        d.landed = true; d.t = 0; mh.position.y = d.gy; mh.rotation.set(0, d.yaw, 0);
+        const near = clamp(1 - Math.hypot(d.x - G.car.x, d.z - G.car.z) / 120, 0, 1);
+        if (near > 0) { G.shake = Math.max(G.shake, 0.8 * near); if (AU.thump) AU.thump(10 * near + 2); if (AU.material) AU.material('ground', near); }
+        for (let k = 0; k < 36; k++) { const a = Math.random() * TAU, s = 2 + Math.random() * 8; emitDust(d.x + Math.cos(a) * 3, d.gy + 0.4, d.z + Math.sin(a) * 3, Math.cos(a) * s, 1 + Math.random() * 4, Math.sin(a) * s, 1.2, 5, 1.4, 0.45, col('#b9a88a')); }
+      }
+    } else if (d.t > this.stay) { // sinks away
+      mh.position.y = d.gy - (d.t - this.stay) / this.sink * 3;
+      if (d.t > this.stay + this.sink) this.remove(d);
+    }
+  }
+};
