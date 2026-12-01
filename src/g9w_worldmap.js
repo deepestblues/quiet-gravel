@@ -134,7 +134,7 @@ const WMAP = {
   focus(id) { const n = this.nodes.find(q => q.id === id); if (n) { this.D.set(n.x + 18, 0, n.z * 0.6); this.clampD(); } },
   pick(id) {
     if (!CAMP.unlocked(id)) { const i = CAMPAIGN.indexOf(id), prev = i > 0 ? STAGE_BY_ID[CAMPAIGN[i - 1]].name : null; CAMP.note(id === 'random' ? 'Beat every stage to open the random stage.' : `Locked: get bronze on ${prev} first.`); this.flash(id); return; }
-    if (G.sel.stageId === id) return; G.sel.stageId = id; saveSel(); newStage(id === 'random' ? randomSeed() : undefined); renderTitle(); this.focus(id);
+    if (G.sel.stageId === id) return; withLoader(() => { G.sel.stageId = id; saveSel(); newStage(id === 'random' ? randomSeed() : undefined); renderTitle(); this.focus(id); });
   },
   flash(id) { const n = this.nodes.find(q => q.id === id); if (!n) return; n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake'); },
   /* ---------- in and out ---------- */

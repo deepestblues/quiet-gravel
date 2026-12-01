@@ -396,6 +396,9 @@ body.touch #touch.on{opacity:1;pointer-events:auto}
 /* a small handbrake directly above Gas, 8 px from it: slide up onto it from Gas and the gas stays on (touchSlide) */
 #tHb{width:50px;height:50px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 15px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 88px)}
 #tHb small{letter-spacing:.08em}
+/* the highway's headlight flash (g9t_traffic): above Brake, only in the Traffic tab */
+#tFlash{display:none;width:50px;height:50px;right:calc(max(22px,env(safe-area-inset-right,0px)) + 101px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 76px)}
+#touch.traffic #tFlash{display:flex}
 #tSteer{position:absolute;left:0;top:0;width:104px;height:104px;margin:-52px 0 0 -52px;border-radius:50%;border:1px solid var(--ink-3);background:radial-gradient(circle,transparent 66%,var(--paper) 67%);pointer-events:none;transition:opacity .25s}
 #tSteer::before{content:"";position:absolute;left:8px;right:8px;top:50%;height:1px;background:var(--hair)}
 #tKnob{position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;background:var(--paper-solid);border:1px solid var(--ink-2);box-shadow:0 2px 10px rgba(0,0,0,.08)}
@@ -569,6 +572,18 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
    tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
+/* the loader (withLoader in g_game): a rally car doing donuts while a stage builds. Its spin is a CSS transform, which
+   the compositor runs, so it keeps turning while the page is busy building; it fades in late, so a quick build never shows it */
+#loader{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;visibility:hidden}
+#loader.on{visibility:visible;animation:ldIn .25s .12s both}
+@keyframes ldIn{from{opacity:0}to{opacity:1}}
+.ldBox{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 22px 12px;background:var(--paper-solid);border:1px solid var(--hair);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ldSpin{position:relative;width:104px;height:104px}
+.ldSpin>svg{position:absolute;inset:0}
+.ldCar{position:absolute;inset:0;animation:ldDonut .95s linear infinite;will-change:transform}
+.ldCar svg{position:absolute;left:41px;top:-1px;width:22px;height:36px;transform:rotate(-122deg)}
+@keyframes ldDonut{to{transform:rotate(-360deg)}}
+.ldBox .kicker{font-size:10px;letter-spacing:.24em}
 #intro{position:fixed;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
 #intro.out{opacity:0;pointer-events:none}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -591,6 +606,10 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;padding:3px 12px;border-radius:999px;background:#7a4fd0;color:#fff;font:600 11px/1.4 var(--f-mono,monospace);letter-spacing:.3em;pointer-events:none}
 </style>
 
+<div id="loader" aria-hidden="true"><div class="ldBox"><div class="ldSpin">
+  <svg viewBox="0 0 104 104"><g fill="none" stroke="var(--ink)" stroke-opacity=".22"><circle cx="52" cy="52" r="29" stroke-width="2.6"/><circle cx="52" cy="52" r="40" stroke-width="2.6"/></g></svg>
+  <div class="ldCar"><svg viewBox="0 0 20 34"><g fill="#26292c"><rect x="0" y="5" width="3" height="7" rx="1"/><rect x="17" y="5" width="3" height="7" rx="1"/><rect x="0" y="23" width="3" height="7" rx="1"/><rect x="17" y="23" width="3" height="7" rx="1"/></g><rect x="2" y="1" width="16" height="32" rx="5" fill="var(--accent)"/><path d="M5 11h10l-1.6 5H6.6z" fill="#26292c"/><rect x="6" y="25" width="8" height="3" rx="1" fill="#26292c"/><rect x="9" y="1" width="2" height="32" fill="#f4efe4" opacity=".85"/></svg></div>
+</div><span class="kicker">Loading</span></div></div>
 <div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
@@ -757,6 +776,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="tpad" id="tHb">Hand<small>brake</small></div>
     <div class="tpad" id="tBrake">Brake</div>
     <div class="tpad" id="tGas">Gas</div>
+    <div class="tpad" id="tFlash">Flash</div>
   </section>
   <section id="title" class="screen">
     <div class="tkeys konly" id="titleKeys" aria-label="Keys"></div>

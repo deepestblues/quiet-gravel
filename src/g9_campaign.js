@@ -134,7 +134,7 @@ const CAMP = {
     box.querySelectorAll('.cnode').forEach(g => {
       const id = g.dataset.id, pick = () => {
         if (!this.unlocked(id)) { const i = CAMPAIGN.indexOf(id), prev = i > 0 ? STAGE_BY_ID[CAMPAIGN[i - 1]].name : null; this.note(id === 'random' ? 'Beat every stage to open the random stage.' : `Locked: get bronze on ${prev} first.`); return; }
-        if (G.sel.stageId === id) return; G.sel.stageId = id; saveSel(); newStage(id === 'random' ? randomSeed() : undefined); renderTitle();
+        if (G.sel.stageId === id) return; withLoader(() => { G.sel.stageId = id; saveSel(); newStage(id === 'random' ? randomSeed() : undefined); renderTitle(); });
       };
       g.addEventListener('click', pick); g.addEventListener('keydown', (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); pick(); } });
     });
