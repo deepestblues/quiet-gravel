@@ -3,12 +3,12 @@
    above. Bronze on a stage unlocks the next; the random stage opens once all of them are beaten. Progress is simply
    your best time against the medal times, so it lives in the same per-stage best times as before.
    ============================================================ */
-// rewards: a paint job for gold on each stage, a car for bronze on a season finale (and the F1 for the racetrack),
+// rewards: a paint job for gold on twelve stages (one paint each, no two alike), a car for bronze on a season finale (and the F1 for the racetrack),
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
-  'pedal-to-the-metal': 'police', 'coastal-tarmac': 'riviera', 'kuusi-jumps': 'sisu', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon', 'col-du-ciel': 'alpine',
+  'pedal-to-the-metal': 'police', 'coastal-tarmac': 'riviera', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon',
   'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
-  'sakura-pass': 'sakura', 'frozen-lake': 'aurora', 'dakar-dunes': 'bivouac', 'alpine-lift': 'edelweiss',
+  'frozen-lake': 'aurora', 'alpine-lift': 'edelweiss',
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
@@ -43,7 +43,7 @@ const CAMP = {
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
   // the paint on a car: what you picked for it, if it is unlocked
   skinOf(k) { const sk = (G.sel.skins || {})[k] || 'factory'; return SKINS[sk] && this.skinUnlocked(sk) ? sk : 'factory'; },
-  colorsOf(k, sk) { const s = SKINS[sk || this.skinOf(k)] || {}, o = {}; for (const f of ['body', 'stripe', 'hub', 'metal', 'rough', 'decal', 'lightbar']) if (s[f] != null) o[f] = s[f]; return o; },
+  colorsOf(k, sk) { const s = SKINS[sk || this.skinOf(k)] || {}, o = {}; for (const f of ['body', 'stripe', 'hub', 'metal', 'rough', 'decal', 'lightbar', 'shine']) if (s[f] != null) o[f] = s[f]; return o; },
   // what a stage gives you (title detail)
   rewardsOf(id) { const r = []; const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) r.push(`Bronze: the ${CARS[car].name}`); if (SKIN_FOR_GOLD[id]) r.push(`Gold: ${SKINS[SKIN_FOR_GOLD[id]].name} paint`); return r; },
   seasonOf(id) { return SEASONS.find(s => s.stages.includes(id)); },
