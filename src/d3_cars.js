@@ -229,6 +229,7 @@ function buildCarFor(key, colorsOverride) {
     add(new THREE.BoxGeometry(cb.w * cb.tx * 0.8, 0.08, 0.28), mDark, 0, ry, rz);
     for (const [x, c] of [[-0.24, '#e8352c'], [0.24, '#2f6fe0']]) add(new THREE.BoxGeometry(0.4, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.3 }), x, ry + 0.09, rz);
   }
+  if (S.extra) S.extra({ add, body, mBody, mStripe, mDark, mGlass, mHead, mTail, mHub, std, S, W, L, hz, top, cabY, cb, ly, fz }); // a car's own details (the lab's)
   const cm = { root, body, wheels, pivots, mHead, mTail, mGlass, key, shape: S };
   DAMAGE.prepare(cm);
   return skinShine(cm, C);

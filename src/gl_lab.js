@@ -10,7 +10,8 @@
    and gets a switch in the Lab tab. Its hooks run only while it is switched on and you are in the Lab tab; game code
    that has to change for it asks LAB.on('<id>') at that spot. The game calls the hooks at fixed points: stage (a stage
    was built, newStage), step (each physics step, before the car moves), frame (each frame), results (the results
-   screen is up).
+   screen is up), camera (after the follow camera has moved). An experiment's `tune` (TUNE_DEFS entries) gets a Lab tab in
+   Settings.
    Into the game: make its LAB.on checks unconditional, move its code to where it belongs and drop LAB.add, then one
    pull request for that experiment alone. Thrown away: delete its file and its line in build.sh.
    ============================================================ */
@@ -19,11 +20,17 @@ const LAB = {
   list: [],
   state() { return this._s || (this._s = store.get('qg:lab:on', {})); },
   active() { return this.url && !!G.sel && G.sel.tab === 'lab'; },
-  add(x) { this.list.push(x); },
+  add(x) { this.list.push(x); if (x.tune) this.tune(x.tune); },
+  // an experiment's settings: a Lab tab in Settings (only with the lab on), their values saved like any other
+  tune(defs) {
+    for (const d of defs) { d.tab = 'lab'; TUNE_DEFS.push(d); TUNE_BY_ID[d.id] = d; if (TUNE.v[d.id] == null) TUNE.v[d.id] = d.def; }
+    if (this.url && !TUNE_TABS.some(t => t.key === 'lab')) TUNE_TABS.splice(TUNE_TABS.length - 1, 0, { key: 'lab', name: 'Lab' });
+  },
   on(id) { return this.active() && !!this.state()[id]; },
   set(id, v) {
     const s = this.state(); s[id] = !!v; store.set('qg:lab:on', s);
     const x = this.list.find(e => e.id === id); if (x && x.toggle) x.toggle(!!v);
+    setCar(G.sel.cars.rally, true); // a lab car comes and goes with its experiment
     if (G.state === 'title') { newStage(G.sel.stageId === 'random' ? G.opts.seed : undefined); renderTitle(); } // build it again with or without
   },
   run(name, a) { if (!this.active()) return; for (const x of this.list) if (this.state()[x.id] && x.hooks && x.hooks[name]) x.hooks[name](a); },
