@@ -87,28 +87,27 @@ function applyCarPhysics(key) {
 
 /* Paint jobs: any car can wear any of these once it is unlocked (g9_campaign: gold on a stage unlocks one, gold on
    every stage unlocks Solid Gold). body/stripe/hub colours; metal/rough for the paint; decal: lettering on the doors
-   and the bonnet (or a chequer); lightbar: a police light bar on the roof. 'factory' is the car's own colours. */
+   and the bonnet (or a chequer); lightbar: a police light bar on the roof; shine: polished metal that reflects the sky
+   (skinShineEnv) with glints twinkling over the body (skinShine). 'factory' is the car's own colours. Paints that
+   looked too alike from the top-down camera were taken out (Alpine like ETH, Sisu like Chequered, Bivouac like
+   Edelweiss, Sakura like Miami). */
 // the paint jobs: the factory colours, one for each stage with a look of its own (won with its gold, SKIN_FOR_GOLD in
 // g9_campaign) and Solid Gold for gold everywhere. A saved paint that is no longer here falls back to the factory's
 const SKINS = {
   factory: { name: 'Factory' },
   police: { name: 'Police', body: '#16181c', stripe: '#f4f4f0', hub: '#d8d8d8', decal: { text: 'POLICE', fg: '#16181c', bg: '#f4f4f0' }, lightbar: true },
   rust: { name: 'Rust', body: '#8c4a2f', stripe: '#3a2a22', hub: '#3a2a22', rough: 0.9 },
-  sisu: { name: 'Sisu', body: '#f4f4f0', stripe: '#1d4fa0', hub: '#1d4fa0' },
   dockyard: { name: 'Dockyard', body: '#e3b23c', stripe: '#1f1f1f', hub: '#1f1f1f' },
   neon: { name: 'Neon', body: '#15171b', stripe: '#7dff5a', hub: '#7dff5a' },
-  alpine: { name: 'Alpine', body: '#1d4fa0', stripe: '#f4f4f0', hub: '#d8382c' },
   chequered: { name: 'Chequered', body: '#f4f4f0', stripe: '#16181c', hub: '#16181c', decal: { checks: true, fg: '#16181c', bg: '#f4f4f0' } },
   eth: { name: 'ETH', body: '#215caf', stripe: '#f4f4f0', hub: '#f4f4f0', decal: { text: 'ETH zürich', fg: '#ffffff', bg: '#215caf', eth: true } },
   ranger: { name: 'Ranger', body: '#3f5a3a', stripe: '#c8b183', hub: '#c8b183', decal: { text: 'PARK RANGER', fg: '#f1ede4', bg: '#3f5a3a' } },
   miami: { name: 'Miami', body: '#f2a0c0', stripe: '#2fb0b0', hub: '#2fb0b0' },
   riviera: { name: 'Riviera', body: '#8fbfdc', stripe: '#e8742c', hub: '#e8742c' }, // light blue with an orange stripe, after the old endurance racers
   flightdeck: { name: 'Flight Deck', body: '#4a535c', stripe: '#e3b23c', hub: '#e3b23c', rough: 0.7 },
-  sakura: { name: 'Sakura', body: '#f4cfd9', stripe: '#d4462a', hub: '#2a2624' },
-  bivouac: { name: 'Bivouac', body: '#f1ede4', stripe: '#e8742c', hub: '#1f2a33' },
   aurora: { name: 'Aurora', body: '#163a4a', stripe: '#6fe3b8', hub: '#9fd8f0' },
   edelweiss: { name: 'Edelweiss', body: '#f4f3ee', stripe: '#c8202d', hub: '#c8202d' },
-  gold: { name: 'Solid Gold', body: '#f0c64e', stripe: '#d8a93a', hub: '#fbe39a', metal: 0.35, rough: 0.28 },
+  gold: { name: 'Solid Gold', body: '#ffc845', stripe: '#e0a632', hub: '#fbe39a', metal: 1, rough: 0.3, shine: true },
 };
 // a decal's canvas: lettering (ETH: a bold ETH and a light zürich) or a chequer
 function skinDecalTex(d, w, h) {
@@ -120,17 +119,47 @@ function skinDecalTex(d, w, h) {
   else { let fs = cv.height * 0.72; x.font = `600 ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`; while (x.measureText(d.text).width > cv.width * 0.92) { fs -= 4; x.font = `600 ${fs}px Jost, Futura, "Helvetica Neue", sans-serif`; } x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(d.text, cv.width / 2, cv.height * 0.54); }
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
 }
+// polished paint: the sky it reflects, a cube of gradients made once (a warm white sky, a bright band at the horizon,
+// sandy ground; a blue sky turned the gold olive), so metal doesn't go black where no light falls on it
+const SHINE = { glints: 6, size: 0.55, cycle: 1.6, envDay: 1.35, envNight: 0.3 };
+function skinShineEnv() {
+  if (skinShineEnv.t) return skinShineEnv.t;
+  const face = (top, mid, bot, band) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, top); g.addColorStop(0.46, mid); if (band) g.addColorStop(0.5, band); g.addColorStop(0.54, bot); g.addColorStop(1, bot); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return cv; };
+  const flat = c => face(c, c, c);
+  const side = face('#fffaf0', '#ffffff', '#a08458', '#fff6dc');
+  const t = new THREE.CubeTexture([side, side, flat('#fff8ea'), flat('#8a7350'), side, side]); t.needsUpdate = true; // +x -x +y -y +z -z
+  return (skinShineEnv.t = t);
+}
+// the glints: a few soft stars that flare on the body and fade, each at a new spot every cycle; the reflection
+// follows the light (dim at night) so the gold doesn't glow in the dark
+function skinShine(cm, C) {
+  if (!C.shine) return cm;
+  const S = cm.shape, mats = []; cm.root.traverse(o => { if (o.isMesh && o.material && o.material.envMap) mats.push(o.material); });
+  const L = S.L || 4, W = S.W || 1.8, y = (S.bodyY || 0.5) + (S.bodyH || 0.5) / 2 + 0.12, mat = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (let k = 0; k < SHINE.glints; k++) {
+    const g = new THREE.Sprite(mat), ph = k / SHINE.glints; let cyc = -1; g.scale.setScalar(0.001); cm.body.add(g);
+    g.onBeforeRender = () => {
+      const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c;
+      if (c !== cyc) { cyc = c; g.position.set((Math.random() - 0.5) * W * 0.8, y + Math.random() * 0.35, (Math.random() - 0.5) * L * 0.8); }
+      g.scale.setScalar(SHINE.size * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
+      if (k === 0 && typeof GFX !== 'undefined' && GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1), e = lerp(SHINE.envNight, SHINE.envDay, day); for (const m of mats) m.envMapIntensity = e; mat.opacity = 0.35 + 0.65 * day; }
+    };
+  }
+  return cm;
+}
 function buildCarFor(key, colorsOverride) {
   const spec = CARS[key], S = spec.shape, C = Object.assign({}, spec.colors, colorsOverride || {});
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, flatShading: true, roughness: 0.6, metalness: 0.05 }, o));
-  const mBody = std(C.body, { roughness: C.rough != null ? C.rough : 0.45, metalness: C.metal || 0.05 }), mStripe = std(C.stripe, { roughness: 0.5, metalness: C.metal ? C.metal * 0.8 : 0.05 });
+  const env = C.shine ? { envMap: skinShineEnv(), envMapIntensity: SHINE.envDay } : {};
+  const mBody = std(C.body, Object.assign({ roughness: C.rough != null ? C.rough : 0.45, metalness: C.metal || 0.05 }, env)), mStripe = std(C.stripe, Object.assign({ roughness: C.shine ? C.rough : 0.5, metalness: C.metal ? C.metal * 0.8 : 0.05 }, env));
   const mDark = std('#2b2c2d', { roughness: 0.8 }), mGlass = std('#36424b', { roughness: 0.25, metalness: 0.2 });
   const mHead = new THREE.MeshStandardMaterial({ color: '#f3ead6', emissive: '#fff1d0', emissiveIntensity: 0.0, roughness: 0.3 });
   const mTail = new THREE.MeshStandardMaterial({ color: '#7a2a22', emissive: '#ff3a24', emissiveIntensity: 0.0, roughness: 0.4 });
-  const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', { roughness: 0.5 });
+  const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', Object.assign({ roughness: 0.5 }, C.shine ? Object.assign({ metalness: 1, roughness: C.rough }, env) : {}));
   const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
-  if (S.f1) return buildF1(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub, add });
+  if (S.f1) return skinShine(buildF1(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub, add }), C);
   const L = S.L, W = S.W, hz = L / 2, top = S.bodyY + S.bodyH / 2;
   // lower body, nose sloped down over noseLen (a wedge when long)
   const lower = new THREE.BoxGeometry(W, S.bodyH, L, 4, 2, 8);
@@ -202,7 +231,7 @@ function buildCarFor(key, colorsOverride) {
   }
   const cm = { root, body, wheels, pivots, mHead, mTail, mGlass, key, shape: S };
   DAMAGE.prepare(cm);
-  return cm;
+  return skinShine(cm, C);
 }
 
 /* open-wheel single seater: needle nose, front and rear wings, sidepods, airbox, exposed wheels */
