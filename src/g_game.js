@@ -183,6 +183,7 @@ function startCountdown() {
   if (TRAFFIC.active()) TRAFFIC.prepare(typeof MP !== 'undefined' && MP.race && MP.race.tr ? MP.race.tr.seed : (Math.random() * 1e9) >>> 0); // a new run's traffic; online, the race's
   if (TRAFFIC.active()) TRAFFIC.place(); // in a lane of your own
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
+  if (TRAFFIC.active() && !(typeof MP !== 'undefined' && MP.race)) { G.cd = 0; G.cdShown = 0; setState('run'); } // the highway alone: no 3-2-1, you just drive off (online keeps the shared start)
   $('gl').focus();
 }
 function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); }
@@ -908,7 +909,7 @@ function loop(now) {
   }
   if (G.state === 'replay' || G.state === 'crash') DAMAGE.update(G.carMesh, dt * (G.state === 'replay' && G.rp ? G.rp.rate : 1), G.st);
   // on the title screen, shift the projection so the diorama sits beside the menu panel
-  const wantOff = s === 'title' && window.innerWidth > 760 ? Math.round((WMAP.on ? Math.min(470, window.innerWidth * 0.38) : Math.min(900, window.innerWidth * 0.66)) / 2) : 0;
+  const wantOff = s === 'title' && window.innerWidth > 760 ? Math.round((WMAP.on ? clamp(window.innerWidth * 0.4, 410, 500) : Math.min(960, window.innerWidth * 0.66)) / 2) : 0;
   if (wantOff !== (G.viewOff || 0)) { G.viewOff = wantOff; if (wantOff) GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); else GFX.cam.clearViewOffset(); }
   else if (wantOff && G.viewOffW !== window.innerWidth) { G.viewOffW = window.innerWidth; GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); }
   if (s === 'title') { if (WMAP.on) WMAP.update(dt); else updateTitleCam(dt); } // the campaign's world map, or the stage
