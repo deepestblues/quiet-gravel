@@ -160,21 +160,35 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       if (run >= (js > 1 ? 120 : 86) && jumps < (P.jumps != null ? P.jumps : 3) && R.chance(P.jumpP || 0.65)) { feats.push({ type: 'jump', i0: i + (js > 1 ? 18 : 13), js }); jumps++; }
       else if (run >= 46 && crests < (P.crests != null ? P.crests : 5) && R.chance(P.crestP || 0.5)) { feats.push({ type: 'crest', i0: Math.floor((i + j) / 2) }); crests++; }
     }
-    // crests in corners (P.cornerCrests: how many): a sharper brow at a medium corner's turn-in, so the car goes light
-    // while it turns and flies on straight as the road bends under it: it has to be angled before the brow to land in line
+    // crests into corners (P.cornerCrests: how many): a sharper brow on the straight just before a medium corner, so the
+    // car goes light and flies straight, lands in line on the last of the straight and only then turns in. Called
+    // "Crest into 4 right". The brow takes the place of a plain crest on that straight
     if (P.cornerCrests) {
+      const CC_LEAD = 28, CC_RUN = 12; // samples: the brow's top this far before the turn-in, and this much straight before the brow
       const cc = [];
       for (let i = 80; i < N - 80;) {
         if (Math.abs(K[i]) < 0.009) { i++; continue; }
         let j = i, kmax = 0; while (j < N - 80 && Math.abs(K[j]) >= 0.006 && Math.sign(K[j]) === Math.sign(K[i])) { kmax = Math.max(kmax, Math.abs(K[j])); j++; }
-        if ((j - i) * DS >= 24 && kmax < 0.045) cc.push(i + Math.round((j - i) * 0.3)); // not the hairpins: too slow to go light
+        if ((j - i) * DS >= 24 && kmax < 0.045) { // not the hairpins: too slow to go light
+          let a = i; while (a > 0 && K[a - 1] !== 0) a--; // the turn-in: where the road starts to bend
+          let b = a; while (b > 0 && K[b - 1] === 0) b--; // the straight before it starts here
+          if (a - b >= CC_LEAD + CC_RUN) cc.push({ i0: a - CC_LEAD, b, a });
+        }
         i = j + 10;
       }
-      let n = 0;
-      for (const i0 of cc.sort(() => R.f() - 0.5)) {
+      let n = 0, taken = 0;
+      for (const c of cc.sort(() => R.f() - 0.5)) {
         if (n >= P.cornerCrests) break;
-        if (feats.some(f => Math.abs(f.i0 - i0) < 45)) continue;
-        feats.push({ type: 'crest', i0, amp: 1.4, w: 10, corner: true }); n++;
+        const plain = f => f.type === 'crest' && !f.corner && f.i0 > c.b - 10 && f.i0 < c.a; // the plain crest on this straight
+        if (feats.some(f => !plain(f) && Math.abs(f.i0 - c.i0) < 45)) continue;
+        for (let q = feats.length - 1; q >= 0; q--) if (plain(feats[q])) { feats.splice(q, 1); taken++; }
+        feats.push({ type: 'crest', i0: c.i0, amp: 1.4, w: 10, corner: true }); n++;
+      }
+      // the plain crests they took go on the next free straights, so the count of plain crests stays as asked
+      for (const [i, j] of runs) {
+        if (taken <= 0) break;
+        const i0 = Math.floor((i + j) / 2);
+        if ((j - i) * DS >= 46 && !feats.some(f => Math.abs(f.i0 - i0) < 45)) { feats.push({ type: 'crest', i0 }); taken--; }
       }
     }
     feats.sort((a, b) => a.i0 - b.i0);
@@ -307,7 +321,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   }
   for (const f of feats) {
     if (f.type === 'canyon') { notes.push({ kind: 'jump', canyon: true, s: (f.i0 - 18) * DS, len: 14, i0: f.i0, mods: [] }); continue; }
-    notes.push({ kind: f.type, s: (f.i0 - (f.type === 'jump' ? (f.js > 1 ? 18 : 9) : 6)) * DS, len: 14, i0: f.i0, mods: [] });
+    const n = { kind: f.type, s: (f.i0 - (f.type === 'jump' ? (f.js > 1 ? 18 : 9) : 6)) * DS, len: 14, i0: f.i0, mods: [] };
+    if (f.corner) n.into = true; // a crest into a corner is always called "Crest into ..."
+    notes.push(n);
   }
   for (const g of atGaps) notes.push({ kind: 'jump', s: (g.a - 14) * DS, len: 14, i0: g.a, mods: [] });
   // a drawn map's kickers (a dune crest, a ramp) are jumps too, unless a gap's own call already covers them
@@ -319,7 +335,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let n = 0; n < notes.length - 1; n++) {
     const a = notes[n], b = notes[n + 1];
     const gap = b.s - (a.s + a.len);
-    if (gap < 22) a.link = 'into';
+    if (gap < 22 || (a.into && b.kind === 'corner')) a.link = 'into';
     else if (gap >= 30) { let best = DIST[0]; for (const d of DIST) if (Math.abs(d - gap) < Math.abs(best - gap)) best = d; a.link = String(best); }
   }
 

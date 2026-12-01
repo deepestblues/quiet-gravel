@@ -6,6 +6,20 @@ One Cloudflare Worker serves everything at one address:
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
 - leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
 
+## Leaderboard rows: one per device
+
+The game makes a random device id once (32 hex digits, `qg:device` in local storage) and sends it with every time
+(`dev` in the POST body; migration `0003_device.sql` added the nullable `times.dev` column). The board shows one row per
+device: its best time on the stage, with the name and car of that run, so changing your name or car doesn't give you a
+second row. Times sent before devices existed (`dev` NULL) are grouped by name (case and spaces ignored) and join the
+device that used that name on the same stage, if exactly one did. A GET sends the asking device in the `x-qg-dev`
+header; its row comes back with `me: true` (and rows from before devices with `old: true`). Device ids never leave the
+server. A ghost POST must carry the same device as its time.
+
+Migrations in `migrations/` are applied to the production database by `npm run deploy` (so by every merge to main)
+before the new Worker goes live: keep them additive (new tables, nullable columns, indexes), never deleting or
+rewriting rows.
+
 The same game file still works as the Claude artifact: there it uses the artifact's own rooms and shows no leaderboard.
 
 ## Run it locally
