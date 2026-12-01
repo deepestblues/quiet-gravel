@@ -1,8 +1,10 @@
 /* ============================================================
    Traffic (the Traffic tab, beside Daily): a time trial on a straight four-lane highway full of traffic. You have
    TRAFFIC.cfg().time seconds (2 min unless you set it) and the score is how far you get. Concrete barriers line
-   both sides; the traffic is the game's own cars in road paint, some slower, some faster, changing lanes to overtake
-   and moving back to the right. One way: all four lanes go your way. Both ways: the two left lanes come towards you.
+   both sides; the traffic is the game's own cars in road paint (the F1 too, no lab cars), each at a speed of its own
+   whatever its lane, changing it now and then, overtaking and moving back to the right. One way: all four lanes go
+   your way. Both ways: the two left lanes come towards you. At night (Settings, Time of day) the light is the cars'
+   own: headlights with a pool of light on the road ahead, tail lights (`glow`); the masts are few and dark.
 
    The traffic is not simulated live: TRAFFIC.prepare(seed) runs the whole run in advance (car following after the
    Intelligent Driver Model, lane changes when the lane beside is clearly better and safe), keeping each car's
@@ -11,7 +13,8 @@
    g7_multi) and runs its traffic off the shared GO time. The traffic never reacts to you.
 
    Touching a car bumps you; hitting one at more than TR.CRASH m/s closing speed is a crash (the usual replay, then
-   back on the road in a clear lane, rolling, with 5 s off the clock). Nothing here counts for the campaign or the
+   back on the road TR.BACK m further back, in a clear lane, rolling; no time off, so everyone online keeps the
+   same clock). The clock is the traffic's: alone it stops in replays, online it runs from the shared GO. Nothing here counts for the campaign or the
    leaderboards; your best distance per setting is kept in qg:traffic:best:<way>:<time>.
    Hooks: renderTitle (the tab's card), newStage (sync: the road's length follows the time), startCountdown
    (prepare), physicsStep (step), the frame loop (frame), endReplay and the crane (respawn), showResults (results),
@@ -19,8 +22,10 @@
    ============================================================ */
 const TR = {
   LANE: 3.6, HALF: 8.6, // lane width; the road's half-width (four lanes and a shoulder each side)
-  SPEEDS: { one: [80, 100, 120, 140], two: [85, 115, 115, 85] }, // km/h per lane, right to left; both ways: lanes 2 and 3 come towards you
-  VAR: [0.86, 1.12], // each car's own wish, times its lane's speed
+  V: [70, 150], // km/h: each car wants a speed of its own in this range, whatever its lane
+  VMID: 110 / 3.6, // a typical car's speed (m/s): where the traffic is placed so it is CLEAR ahead at GO
+  VCHG: [6, 20], // s between a car's changes of mind about its speed
+  VJUMP: 0.3, // the share of those changes that pick a new speed outright (the rest drift by up to ±25%)
   RHO: 22, // cars per km per lane at full density
   GAP0: 16, // the least gap between cars placed at the start (m, bumper to bumper plus a car)
   LEN: 4.6, S0: 3, TH: 1.15, A: 1.5, B: 2.6, // IDM: car length, standstill gap, time headway, acceleration, comfortable braking
@@ -30,7 +35,9 @@ const TR = {
   VIEW: [-90, 130], // drawn from this far behind to this far ahead of the camera (m along the road)
   CAP: 24, // at most this many of one model drawn at once
   CRASH: 8, // closing speed (m/s) above which hitting a car is a crash
-  SPAWN: 0.72, // after a crash, back on the road at this share of the lane's speed
+  SPAWN: 80 / 3.6, // after a crash, back on the road at this speed (m/s)
+  BACK: 120, // ... this far back along the road from the crash (m)
+  GLOW: 160, // the most cars whose lights glow at once
   RATE: 65, // the road's length: the time limit times this (m/s), plus RUNOUT
   RUNOUT: 400,
   CLEAR: 60, // nothing your way within this far ahead of the start at GO
@@ -55,7 +62,8 @@ const TRAFFIC = {
     STAGE_BY_ID.highway = def; this.sync(def); return def;
   },
   sync(def) { const L = this.len(this.cfg().time); def.gen.path = [[0, 0, 0], [0, -L / 2, 0], [0, -L, 0]]; def.len = L; },
-  lanes(two) { return [0, 1, 2, 3].map(k => ({ k, lat: (k - 1.5) * TR.LANE, dir: two && k >= 2 ? -1 : 1, v: (two ? TR.SPEEDS.two : TR.SPEEDS.one)[k] / 3.6 })); },
+  lanes(two) { return [0, 1, 2, 3].map(k => ({ k, lat: (k - 1.5) * TR.LANE, dir: two && k >= 2 ? -1 : 1 })); },
+  wish(R) { return R.range(TR.V[0], TR.V[1]) / 3.6; },
   // a lane's neighbour on the overtaking side (+1) or the side cars keep to (-1), if it runs the same way
   side(L, k, toFast) { const d = L[k].dir, n = k + (toFast ? d : -d); return n >= 0 && n < 4 && L[n].dir === d ? n : -1; },
 
@@ -65,16 +73,16 @@ const TRAFFIC = {
     const t0 = performance.now(); this.build();
     const R = rngTools(mulberry32((seed >>> 0) || 1)), L = this.lanes(c.two), len = (st.N - 1) * DS, sStart = st.startIdx * DS;
     const Tend = c.time + TR.TAIL, steps = Math.ceil((Tend - TR.T0) / TR.DT), every = Math.round(TR.SAMPLE / TR.DT);
-    const models = Object.keys(CARS).filter(k => !CARS[k].lab && !CARS[k].shape.f1);
+    const models = this.models();
     const cars = [];
     if (c.dens > 0) for (const ln of L) {
       // your way: from just ahead of the start (nobody comes up behind you at GO); towards you: far enough out that
       // a fast driver still meets them at the end of the run
-      const a = ln.dir > 0 ? sStart + TR.CLEAR + ln.v * TR.T0 : sStart - 300, b = ln.dir > 0 ? len + 600 : len + 600 + ln.v * 1.15 * Tend;
+      const a = ln.dir > 0 ? sStart + TR.CLEAR + TR.VMID * TR.T0 : sStart - 300, b = ln.dir > 0 ? len + 600 : len + 600 + TR.V[1] / 3.6 * Tend;
       const mean = 1000 / (TR.RHO * c.dens); // (your way placed for T0, so they are CLEAR ahead at GO)
       for (let s = a + R.range(0, mean); s < b; s += TR.GAP0 - Math.log(1 - R.f() * 0.999) * Math.max(4, mean - TR.GAP0)) {
-        const v0 = ln.v * R.range(TR.VAR[0], TR.VAR[1]);
-        cars.push({ id: cars.length, dir: ln.dir, lane: ln.k, from: ln.k, lc: -99, s, v: v0 * 0.95, v0, S: new Float32Array(Math.ceil(steps / every) + 2), ev: [], lane0: ln.k, next: R.range(0, 1), model: R.pick(models), paint: Math.floor(R.f() * TR.PAINTS.length), dead: 1e9, last: 0, died: false });
+        const v0 = this.wish(R);
+        cars.push({ nv: R.range(TR.VCHG[0], TR.VCHG[1]) + TR.T0, id: cars.length, dir: ln.dir, lane: ln.k, from: ln.k, lc: -99, s, v: v0 * 0.95, v0, S: new Float32Array(Math.ceil(steps / every) + 2), ev: [], lane0: ln.k, next: R.range(0, 1), model: R.pick(models), paint: Math.floor(R.f() * TR.PAINTS.length), dead: 1e9, last: 0, died: false });
       }
     }
     const lists = [[], [], [], []], occ = (car, k) => car.lane === k || (car.from === k && t - car.lc < TR.LC);
@@ -92,6 +100,8 @@ const TRAFFIC = {
       if (n % every === 0) for (const car of cars) if (n < car.dead) { car.last = n / every; car.S[car.last] = car.s; }
       for (const car of cars) {
         if (n >= car.dead) continue;
+        // now and then a car changes its mind about how fast it wants to go
+        if (t >= car.nv) { car.nv = t + R.range(TR.VCHG[0], TR.VCHG[1]); car.v0 = R.chance(TR.VJUMP) ? this.wish(R) : clamp(car.v0 * R.range(0.75, 1.25), TR.V[0] / 3.6, TR.V[1] / 3.6); }
         let acc = 1e9;
         for (let k = 0; k < 4; k++) if (occ(car, k)) { const o = ahead(k, car.s, car.dir, car); acc = Math.min(acc, idm(car.v, car.v0, gapTo(car, o), o ? car.v - o.v : 0)); }
         car.acc = Math.max(-9, acc === 1e9 ? idm(car.v, car.v0, 1e9, 0) : acc);
@@ -120,6 +130,7 @@ const TRAFFIC = {
     this.fin = null; this.hitT = -9; this.t = -3; this.rpFor = null;
     if (G.W && G.W.hw) this.marks(c.two);
   },
+  models() { return Object.keys(CARS).filter(k => !CARS[k].lab); }, // every game car, the F1 too; no lab cars
   // where car k is at time t: its distance along the road, lateral offset, heading change and speed
   at(car, t, o) {
     const u = (t - TR.T0) / TR.SAMPLE; let s, v;
@@ -155,7 +166,7 @@ const TRAFFIC = {
     this.collide();
     if (G.state === 'run' && this.left() <= 0) { this.fin = this.dist(); finish(); showMsg('Time', 1.6); }
   },
-  left() { return this.cfg().time - (G.runTime + penTotal()); },
+  left() { return this.cfg().time - Math.max(0, this.clock()); }, // the traffic's clock: online the same for everyone
   dist() { const st = G.st; return Math.max(0, Math.min(G.progIdx, st.finishIdx) - st.startIdx) * DS; },
   finalDist() { return this.fin != null ? this.fin : this.dist(); },
   collide() {
@@ -186,13 +197,14 @@ const TRAFFIC = {
     if (worst > TR.CRASH) { A.lastHit = hit; crash(worst + 6, { kind: 'metal' }); return; }
     if (worst > 0.8 && G.time - this.hitT > 0.25) { this.hitT = G.time; AU.carHit(worst); G.shake = Math.max(G.shake, Math.min(worst, 14) * 0.04); }
   },
-  // back on the road after a crash or the crane: the clearest lane your way near where you were, rolling with the traffic
-  respawn() {
+  // back on the road after a crash (`back` m further back: the cost of a crash) or the crane (where you are): the
+  // clearest lane your way there, rolling at TR.SPAWN
+  respawn(back = 0) {
     if (!this.active() || !this.sim) return;
-    const st = G.st, t = this.clock(), i0 = G.car.hint, mine = this.sim.L.filter(l => l.dir > 0);
+    const st = G.st, t = this.clock(), i0 = G.car.hint - back / DS, mine = this.sim.L.filter(l => l.dir > 0), v = TR.SPAWN;
     let best = null, bestScore = -1e9;
-    for (const ln of mine) for (const back of [0, 8, 16, 24]) {
-      const i = clamp(i0 - back / DS, st.startIdx, st.N - 5), s0 = i * DS, v = ln.v * TR.SPAWN; let score = -back * 0.2;
+    for (const ln of mine) for (const more of [0, 8, 16, 24]) {
+      const i = clamp(i0 - more / DS, st.startIdx, st.N - 5), s0 = i * DS; let score = -more * 0.2;
       for (const car of this.sim.cars) {
         if (car.dir < 0) continue;
         for (const dt of [0, 1, 2, 3]) { const q = this.at(car, t + dt, _trA); if (q.dead || Math.abs(q.lat - ln.lat) > 2.6) continue; const d = q.s - (s0 + v * dt); if (d > -30 && d < 40) score -= 40 - Math.abs(d) * 0.6; }
@@ -201,6 +213,7 @@ const TRAFFIC = {
     }
     if (!best) return;
     placeCarAt(best.i, best.ln.lat);
+    if (back) G.progIdx = Math.round(best.i); // the distance counts from here again
     const c = G.car; c.vx = Math.sin(c.yaw) * best.v; c.vz = Math.cos(c.yaw) * best.v;
     G.safeT = Math.max(G.safeT, 2);
   },
@@ -214,7 +227,7 @@ const TRAFFIC = {
     else if (G.state === 'replay' && G.rp) { if (this.rpFor !== G.rp) { this.rpFor = G.rp; this.rpT = t; } t = this.rpT - (G.rp.n - 1 - G.rp.f) / 60; } // the replay shows the traffic as it was
     const sC = this.camS();
     const R = this.R, cnt = R.cnt; cnt.fill(0);
-    const nf = GFX.nightF || 0; for (const m of R.head) m.emissiveIntensity = nf * 1.4; for (const m of R.tail) m.emissiveIntensity = nf * 0.9;
+    const nf = GFX.nightF || 0, lit = nf > 0.02; let nl = 0; for (const m of R.head) m.emissiveIntensity = nf * 1.4; for (const m of R.tail) m.emissiveIntensity = nf * 0.9;
     for (const car of this.sim.cars) {
       const q = this.at(car, t, _trA); if (q.dead || q.s < sC + TR.VIEW[0] || q.s > sC + TR.VIEW[1] || q.s < 0 || q.s > (G.st.N - 1) * DS) continue;
       const mi = R.idx[car.model]; if (mi == null || cnt[mi] >= TR.CAP) continue;
@@ -222,7 +235,9 @@ const TRAFFIC = {
       _trM.makeRotationY(yaw); _trM.setPosition(w.x, w.y, w.z);
       const n = cnt[mi]++;
       for (const part of R.models[mi]) { part.setMatrixAt(n, _trM); if (part.userData.paint) part.setColorAt(n, R.paints[car.paint]); }
+      if (lit && nl < TR.GLOW) this.lights(_trM, CARS[car.model].shape, nl++);
     }
+    for (const [im, k, a] of [[R.gHead, 2, 0.95], [R.gTail, 2, 0.9], [R.gPool, 1, 0.6]]) { im.count = nl * k; im.visible = nl > 0; im.material.opacity = a * nf; im.instanceMatrix.needsUpdate = true; }
     R.models.forEach((parts, mi) => { for (const p of parts) { p.count = cnt[mi]; p.visible = cnt[mi] > 0; p.instanceMatrix.needsUpdate = true; if (p.instanceColor) p.instanceColor.needsUpdate = true; } });
   },
   camS() { const p = G.st.project(G.camT.x, G.camT.z, G.car.hint); return p ? p.s : G.car.hint * DS; },
@@ -230,7 +245,7 @@ const TRAFFIC = {
   build() {
     if (this.R) return;
     const R = this.R = { models: [], idx: {}, list: [], head: [], tail: [], paints: TR.PAINTS.map(c => new THREE.Color(c)) };
-    const keys = Object.keys(CARS).filter(k => !CARS[k].lab && !CARS[k].shape.f1);
+    const keys = this.models();
     R.cnt = new Int32Array(keys.length);
     for (const key of keys) {
       const cm = buildCarFor(key, { body: '#ff00ff', stripe: '#ff00ff' }); cm.root.updateMatrixWorld(true);
@@ -249,6 +264,16 @@ const TRAFFIC = {
       cm.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach(x => x.dispose()); } });
       R.idx[key] = R.models.length; R.models.push(parts);
     }
+    // the lights after dark: a glow at each head and tail light, and a pool of light on the road ahead
+    const glow = (c, n) => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: GFX.glowTex, color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), n); im.frustumCulled = false; im.count = 0; im.visible = false; im.renderOrder = 2; GFX.scene.add(im); R.list.push(im); return im; };
+    R.gHead = glow('#ffe7bf', TR.GLOW * 2); R.gTail = glow('#ff3a22', TR.GLOW * 2); R.gPool = glow('#ffdcaa', TR.GLOW);
+  },
+  // a car's lights, at night: added on top of its matrix M (shape S)
+  lights(M, S, k) {
+    const R = this.R, hz = S.L / 2, hy = S.bodyY + S.bodyH * 0.18, ty = S.bodyY + S.bodyH * 0.25;
+    const put = (im, n, x, y, z, sx, sz) => { _trL.makeScale(sx, 1, sz); _trL.setPosition(x, y, z); _trN.multiplyMatrices(M, _trL); im.setMatrixAt(n, _trN); };
+    for (const sd of [-1, 1]) { put(R.gHead, k * 2 + (sd > 0 ? 1 : 0), sd * 0.62, hy + 0.05, hz + 0.15, 1.3, 1.3); put(R.gTail, k * 2 + (sd > 0 ? 1 : 0), sd * 0.66, ty + 0.05, -hz - 0.15, 1.1, 1.1); }
+    put(R.gPool, k, 0, 0.08, hz + 8.5, 5.5, 16);
   },
   // the lane markings: the middle line is dashed one way, a double line both ways
   marks(two) { const h = G.W && G.W.hw; if (!h) return; h.mid.visible = !two; h.dbl.visible = two; },
@@ -288,7 +313,7 @@ const TRAFFIC = {
   },
   hud() {
     const left = Math.max(0, this.left()), n = G.pen.rec;
-    setText('hudTime', fmtTime(left)); setText('hudPen', n ? `${n} crash${n > 1 ? 'es' : ''} · −${n * 5} s` : '');
+    setText('hudTime', fmtTime(left)); setText('hudPen', n ? `${n} crash${n > 1 ? 'es' : ''}` : '');
     setText('hudDist', this.fmtKm(this.dist()));
     $('hudTime').classList.toggle('trLow', left < 10 && G.state === 'run');
   },
@@ -304,11 +329,11 @@ const TRAFFIC = {
       const tl = el('div', 'tile'), v = el('span', 'mono', ref == null ? '—' : `${d >= ref ? '+' : '−'}${(Math.abs(d - ref) / 1000).toFixed(2)} km`); tl.append(el('span', 'kicker', label), v); if (ref != null) tl.classList.add(d >= ref ? 'good' : 'bad'); dBox.append(tl);
     }
     $('resMedals').innerHTML = ''; $('resMedals').hidden = true; $('resRace').hidden = true;
-    const drove = Math.max(1, G.runTime);
+    const drove = Math.max(1, c.time);
     $('resTitle').textContent = d >= (G.st.finishIdx - G.st.startIdx) * DS - 1 ? 'End of the road' : G.pen.rec ? 'Time’s up' : 'Clean run';
     $('resKicker').textContent = `Highway · ${c.two ? 'both ways' : 'one way'} · ${Math.round(c.dens * 100)}% traffic · ${CARS[G.carKey].name}`;
     $('resRows').innerHTML = `<span>Time</span><span class="mono">${fmtTime(c.time)}</span><span>Average speed</span><span class="mono">${Math.round(d / drove * 3.6)} km/h</span>`
-      + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes · ${G.pen.rec}</span><span class="mono">−${G.pen.recS.toFixed(0)} s</span>`;
+      + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes</span><span class="mono">${G.pen.rec}${G.pen.rec ? ` · ${TR.BACK} m back each` : ''}</span>`;
     $('resTotal').textContent = this.fmtKm(d);
     $('resBest').innerHTML = isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : `Best: ${this.fmtKm(prev)}`;
     $('resNext').hidden = true;
@@ -316,7 +341,7 @@ const TRAFFIC = {
     setTimeout(() => { $('resRetry').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50);
   },
 };
-const _trA = {}, _trB = {}, _trM = new THREE.Matrix4();
+const _trA = {}, _trB = {}, _trM = new THREE.Matrix4(), _trL = new THREE.Matrix4(), _trN = new THREE.Matrix4();
 
 /* The highway's furniture (a set piece, so it is built with the world): concrete barriers both sides (colliders), lane
    markings (the middle line in two versions, shown by TRAFFIC.marks), the distance painted on the road every
@@ -333,8 +358,8 @@ SETPIECES.highway = (c) => {
       getB(x, z).add(P.box, mkMat(x, y + 0.36, z, yaw, 5.96, 0.5, 0.3), col(conc2), 0.04, R.f);
     }
     for (let s = 0; s < L; s += 24) { const [x, z] = at(s + 12, lat), h = H[Math.min(N - 1, Math.round((s + 12) / DS))]; addBox(x, z, 12.2, 0.33, h - Math.PI / 2, 'wall'); occAdd(x, z, 12.5); }
-    // lighting masts every 60 m on the right, staggered on the left
-    for (let s = side > 0 ? 30 : 0; s < L; s += 60) {
+    // a lighting mast now and then (every 500 m, the sides taking turns): at night the light is the cars' own
+    for (let s = side > 0 ? 250 : 500; s < L; s += 500) {
       const [x, z] = at(s, side * (half + 0.42)), y = yAt(s) + 0.85, h = H[Math.min(N - 1, Math.round(s / DS))];
       getB(x, z).add(P.box, mkMat(x, y, z, 0, 0.16, 9, 0.16), col('#7d8186'));
       const [ax, az] = at(s, side * (half - 1.1)); getB(ax, az).add(P.box, mkMat((x + ax) / 2, y + 8.9, (z + az) / 2, h, 1.6, 0.1, 0.12), col('#7d8186'));
