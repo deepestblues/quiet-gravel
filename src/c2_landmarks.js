@@ -169,10 +169,15 @@ SETPIECES.crossing = (c) => {
   const { st, half, gy, W } = c, X0 = st.crossing; if (!X0) return;
   const { box } = lmTools(c), i = X0.i, h = st.H[i], ang = h + Math.PI / 2 + X0.skew;
   const Dx = Math.sin(ang), Dz = Math.cos(ang), Px = Math.cos(ang), Pz = -Math.sin(ang), ox = st.X[i], oz = st.Z[i], yRoad = st.Y[i];
-  // rail height along the line: the road's height at the crossing, the ground elsewhere, smoothed
-  const RL = 260, ys = [];
-  for (let s = -RL; s <= RL; s += 2) { const x = ox + Dx * s, z = oz + Dz * s, onRoad = st.roadDist(x, z) < half + 2; ys.push(onRoad ? yRoad : Math.max(gy(x, z), yRoad - 6)); }
-  for (let p = 0; p < 6; p++) for (let k = 1; k < ys.length - 1; k++) ys[k] = (ys[k - 1] + ys[k] * 2 + ys[k + 1]) / 4;
+  // rail height along the line: where it crosses a road, that road's own height there (the road can cross the line
+  // twice; pinning every crossing to the first one's height sank the track 6 m into the ground at the second), the
+  // ground elsewhere, smoothed between them
+  const RL = 260, ys = [], pin = [];
+  for (let s = -RL; s <= RL; s += 2) {
+    const x = ox + Dx * s, z = oz + Dz * s, p = st.roadDist(x, z) < half + 2 ? st.project(x, z) : null;
+    pin.push(p ? p.y : null); ys.push(p ? p.y : Math.max(gy(x, z), yRoad - 6));
+  }
+  for (let q = 0; q < 6; q++) { for (let k = 1; k < ys.length - 1; k++) ys[k] = (ys[k - 1] + ys[k] * 2 + ys[k + 1]) / 4; for (let k = 0; k < ys.length; k++) if (pin[k] != null) ys[k] = pin[k]; }
   const railY = (s) => { const f = clamp((s + RL) / 2, 0, ys.length - 1.001), k = Math.floor(f); return lerp(ys[k], ys[k + 1], f - k); };
   for (let s = -RL; s <= RL; s += 1.25) {
     const x = ox + Dx * s, z = oz + Dz * s, y = railY(s), road = st.roadDist(x, z) < half + 0.6;
@@ -180,22 +185,29 @@ SETPIECES.crossing = (c) => {
     box(x, y + (road ? 0.02 : 0.04), z, ang + Math.PI / 2, 2.5, 0.12, 0.26, road ? '#4a4846' : '#6b5a48');
   }
   for (const r of [-0.72, 0.72]) for (let s = -RL; s < RL; s += 6) { const x = ox + Dx * (s + 3) + Px * r, z = oz + Dz * (s + 3) + Pz * r; box(x, railY(s + 3) + 0.12, z, ang, 0.1, 0.14, 6.05, '#3c3b39'); }
-  // barriers: a post and a striped boom on each side of the road, on both approaches; crossbuck signs and lamps
-  W.booms = []; W.xLamps = [];
+  // every place the road crosses the line: the level crossing itself, and any later stretch of road that crosses it again
+  const xings = [{ i, at: 0 }];
+  { let prev = null; for (let j = 0; j < st.N; j++) { const dx = st.X[j] - ox, dz = st.Z[j] - oz, along = dx * Dx + dz * Dz, sg = Math.sign(dx * Px + dz * Pz) || 1;
+    if (prev != null && sg !== prev && Math.abs(along) < RL - 40 && Math.abs(j - i) > 30) xings.push({ i: j, at: along }); prev = sg; } }
+  // barriers at each: a post and a striped boom on each side of the road, on both approaches; crossbuck signs and lamps
   const lampMat = new THREE.MeshBasicMaterial({ color: '#3a1410' });
-  for (const side of [1, -1]) {
-    const k = i + side * 4, [bx, bz] = st.posAt(k, side, half + 1.3), y = st.Y[k];
-    box(bx, y - 0.2, bz, 0, 0.3, 1.6, 0.3, '#e9e6dd');
-    const piv = new THREE.Group(); piv.position.set(bx, y + 1.2, bz); piv.rotation.y = st.H[k] + (side > 0 ? 0 : Math.PI);
-    const arm = new THREE.Group(); piv.add(arm);
-    for (let q = 0; q < 6; q++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(half * 0.34, 0.16, 0.12), new THREE.MeshLambertMaterial({ color: q % 2 ? '#e9e6dd' : '#c8382c' })); seg.position.set(-(q + 0.5) * half * 0.34, 0, 0); seg.castShadow = true; arm.add(seg); }
-    arm.rotation.z = -1.35; W.group.add(piv); W.booms.push(arm);
-    const [sx, sz] = st.posAt(k, side, half + 2.4); box(sx, y - 0.2, sz, 0, 0.16, 3.2, 0.16, '#3b3a37');
-    for (const r of [0.7, -0.7]) c.getB(sx, sz).add(P.box, mkMat(sx, y + 2.6, sz, st.H[k], 1.6, 0.2, 0.05, 0, r), col('#efe9dc'));
-    for (const o of [-0.35, 0.35]) { const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), lampMat.clone()); lm.rotation.x = Math.PI / 2; lm.rotation.z = st.H[k]; const [lx, lz] = st.posAt(k + o * 0.5, side, half + 2.4); lm.position.set(lx, y + 2.05, lz); W.group.add(lm); W.xLamps.push(lm.material); }
+  for (const X of xings) {
+    X.booms = []; X.lamps = [];
+    for (const side of [1, -1]) {
+      const k = X.i + side * 4, [bx, bz] = st.posAt(k, side, half + 1.3), y = st.Y[k];
+      box(bx, y - 0.2, bz, 0, 0.3, 1.6, 0.3, '#e9e6dd');
+      const piv = new THREE.Group(); piv.position.set(bx, y + 1.2, bz); piv.rotation.y = st.H[k] + (side > 0 ? 0 : Math.PI);
+      const arm = new THREE.Group(); piv.add(arm);
+      for (let q = 0; q < 6; q++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(half * 0.34, 0.16, 0.12), new THREE.MeshLambertMaterial({ color: q % 2 ? '#e9e6dd' : '#c8382c' })); seg.position.set(-(q + 0.5) * half * 0.34, 0, 0); seg.castShadow = true; arm.add(seg); }
+      arm.rotation.z = -1.35; W.group.add(piv); X.booms.push(arm);
+      const [sx, sz] = st.posAt(k, side, half + 2.4); box(sx, y - 0.2, sz, 0, 0.16, 3.2, 0.16, '#3b3a37');
+      for (const r of [0.7, -0.7]) c.getB(sx, sz).add(P.box, mkMat(sx, y + 2.6, sz, st.H[k], 1.6, 0.2, 0.05, 0, r), col('#efe9dc'));
+      for (const o of [-0.35, 0.35]) { const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), lampMat.clone()); lm.rotation.x = Math.PI / 2; lm.rotation.z = st.H[k]; const [lx, lz] = st.posAt(k + o * 0.5, side, half + 2.4); lm.position.set(lx, y + 2.05, lz); W.group.add(lm); X.lamps.push(lm.material); }
+    }
   }
-  // the train: a locomotive and four coaches, moved along the line by setpieceStep
-  const train = new THREE.Group(), cars = [], CL = 18;
+  // a train for each crossing (a locomotive and four coaches), moved along the line by setpieceStep, each due at its
+  // own crossing just as a gold-pace driver gets there; all run the same way, the second well behind the first
+  const CL = 18;
   const mkCar = (loco) => {
     const g2 = new THREE.Group(), body = loco ? '#c8382c' : '#2f5f8a', stripe = '#efe9dc';
     const m = (gw, gh, gl, colr, y, z = 0) => { const me = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gl), new THREE.MeshLambertMaterial({ color: colr })); me.position.set(0, y, z); me.castShadow = true; g2.add(me); return me; };
@@ -205,9 +217,8 @@ SETPIECES.crossing = (c) => {
     for (const z of [-CL / 2 + 2.5, CL / 2 - 2.5]) m(2.4, 0.6, 2.6, '#2a2928', 0.5, z);
     return g2;
   };
-  for (let k = 0; k < 5; k++) { const cg = mkCar(k === 0); train.add(cg); cars.push(cg); }
-  W.group.add(train);
-  W.train = { group: train, cars, CL, ox, oz, Dx, Dz, ang, railY, RL, i, n: 5 };
+  const trains = xings.map(X => { const group = new THREE.Group(), cars = []; for (let k = 0; k < 5; k++) { const cg = mkCar(k === 0); cg.rotation.order = 'YXZ'; group.add(cg); cars.push(cg); } W.group.add(group); return Object.assign(X, { group, cars }); });
+  W.train = { trains, CL, ox, oz, Dx, Dz, ang, railY, RL, i, n: 5 };
 };
 SETPIECES.crossing.reserve = (c) => { const X0 = c.st.crossing; if (!X0) return; const ang = c.st.H[X0.i] + Math.PI / 2 + X0.skew; for (let s = -260; s <= 260; s += 4) c.occAdd(c.st.X[X0.i] + Math.sin(ang) * s, c.st.Z[X0.i] + Math.cos(ang) * s, 4.5); };
 
