@@ -70,6 +70,16 @@ function ghostClear() {
   G.ghost = null;
 }
 // pose a ghost { cm, f, n } at the run clock; fade its material when it sits on top of you, with a faint flicker
+/* which ghosts show. In the Multiplayer tab and online races both start off and have their own switches (G.sel.mpGhost,
+   G.sel.mpLeaderGhost), so turning them on there doesn't touch the campaign's. On a campaign stage you have no campaign
+   time on yet, the leader's ghost starts off too (G.sel.lgFirstOn: switched on for that one stage); after your first
+   finish there it follows its usual switch (G.sel.leaderGhost) */
+function ghostMp() { return G.sel.tab === 'multi' || (typeof MP !== 'undefined' && !!MP.race); }
+function ghostFirstRun() { const id = G.st && G.st.def && G.st.def.id; return !ghostMp() && G.sel.tab === 'campaign' && !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id) && CAMP.best(id) == null; }
+function ownGhostOn() { return ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost; }
+function setOwnGhost(v) { if (ghostMp()) G.sel.mpGhost = !!v; else G.sel.ghost = !!v; saveSel(); }
+function leaderGhostOn() { if (ghostMp()) return G.sel.mpLeaderGhost === true; if (ghostFirstRun()) return G.sel.lgFirstOn === G.st.def.id; return G.sel.leaderGhost !== false; }
+function setLeaderGhost(v) { if (ghostMp()) G.sel.mpLeaderGhost = !!v; else if (ghostFirstRun()) G.sel.lgFirstOn = v ? G.st.def.id : null; else G.sel.leaderGhost = !!v; saveSel(); }
 function ghostPoseOne(g, mat, show) {
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
@@ -81,7 +91,7 @@ function ghostPoseOne(g, mat, show) {
 }
 function ghostPose() {
   const g = G.ghost; if (!g) return;
-  ghostPoseOne(g, G.holoMat, G.sel.ghost && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state));
+  ghostPoseOne(g, G.holoMat, ownGhostOn() && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state));
 }
 
 /* ---------- gymkhana gates ---------- */
