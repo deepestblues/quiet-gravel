@@ -1250,7 +1250,8 @@ function rampSides(st, terrainAt, addBox, half) {
     }
   }
 }
-function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race); }
+// never online: not in a race, and not while connected to a room (other players' cars drive through your stage too)
+function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && (MP.race || MP.r)); }
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
   const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
