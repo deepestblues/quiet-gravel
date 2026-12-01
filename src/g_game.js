@@ -942,6 +942,7 @@ window.addEventListener('touchend', firstGesture, { passive: true });
 window.addEventListener('keydown', (e) => {
   firstGesture();
   if (settingsKey(e)) return;
+  if (e.code === 'KeyL' && e.ctrlKey && !e.metaKey && G.state === 'title') { e.preventDefault(); LAB.unlock(); return; } // the Lab tab, until the next reload (gl_lab)
   if (carselKey(e)) return;
   const inField = e.target && ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'TEXTAREA');
   if (!inField && G.touchUI && !e.repeat) setTouchUI(false);

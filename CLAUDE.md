@@ -25,11 +25,11 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 ## The lab: a tab for experiments
 
 Experiments are tried in the game's Lab tab before they join it (`src/gl_lab.js`, its header says how an experiment plugs in, comes into the game or is thrown away). It is a tab of the one website (and the artifact); there is no separate lab site.
-- **Who sees it:** the Lab tab shows only with `?labor` in the address (e.g. https://rally.fstudents.workers.dev/?labor). Players without it never see it.
-- **How experiments get there:** like any change, a pull request to `main` through Hanno, one experiment each. Work on them on the `labor` branch and try them in the browser preview with `?labor` before that.
+- **Who sees it:** the Lab tab (beside Daily) is hidden until Ctrl+L on the title screen unlocks it (`LAB.unlock`), and only until the page is reloaded; nothing about the unlock is saved. It is in no key hints.
+- **How experiments get there:** like any change, a pull request to `main` through Hanno, one experiment each. Work on them on the `labor` branch and try them in the browser preview (Ctrl+L on the title) before that.
 - **What it can't touch:** in it nothing counts for the campaign, the leaderboards or online races, and its times and ghosts are kept apart (`qg:lab:*`).
 - **Into the game for good:** one pull request for that experiment alone. An experiment that changes how the cars drive changes the Cuneo, so that is Hanno's call.
-- **Keeping the normal game unchanged:** while an experiment is switched off (or without `?labor`), `cuneo_identity` must stay identical.
+- **Keeping the normal game unchanged:** while an experiment is switched off (or the lab is locked), `cuneo_identity` must stay identical.
 
 ## Website (`server/`)
 
