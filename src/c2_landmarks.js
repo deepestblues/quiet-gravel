@@ -36,7 +36,7 @@ LANDMARKS.circuit = (c) => {
     if (n.kind !== 'corner' || n.sev > 5) continue;
     for (let i = n.i0 - 3; i <= n.i1 + 3; i++) {
       const k = wrap(i);
-      for (const side of [1, -1]) { const [x, z] = st.posAt(k + 0.5, side, half + 0.55); box(x, Y[k] + 0.01, z, H[k], 1.15, 0.08, DS * 1.02, (i & 1) ? '#c8382c' : '#f1ece2'); }
+      for (const side of [1, -1]) { const [x, z] = st.posAt(k + 0.5, side, half + 0.55); box(x, Y[k] + 0.01 + (i & 1) * 0.002, z, H[k], 1.15, 0.08, DS * 1.02, (i & 1) ? '#c8382c' : '#f1ece2'); } // every other block 2 mm up: neighbours overlap by 2 % and red and white no longer share a plane at the joint
     }
     // gravel trap on the outside of the slower corners
     if (n.sev <= 3) {
