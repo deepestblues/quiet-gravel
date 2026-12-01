@@ -954,10 +954,12 @@ window.addEventListener('keydown', (e) => {
     if (KEYMAP[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') e.preventDefault();
     return;
   }
+  // online race: Cmd+Ö (Ctrl+Ö off a Mac) calls an orbital strike (g7_multi). Ö is the Semicolon key's place on a Swiss or
+  // German layout; checked before the driving keys, so nothing else sees it. A developer cheat: not in the key hints
+  if ((e.metaKey || e.ctrlKey) && (e.key === '\u00f6' || e.key === '\u00d6' || e.code === 'Semicolon')) { e.preventDefault(); if (!e.repeat && typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; }
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
-  if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; } // online race: orbital strike (not print)
   if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
@@ -965,7 +967,7 @@ window.addEventListener('keydown', (e) => {
   // R restarts the stage from the line, T puts you back on the road
   if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
   if (TUNE.isKey('reset', e.code) && s === 'run') resetToRoad();
-  else if (e.code === 'KeyP') enterPhoto();
+  else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) enterPhoto(); // Ctrl/Cmd+P stays the browser's print
   else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
   else if (e.code === 'Enter') { if (s === 'title') startCountdown(); else if (s === 'results') nextStage(); else if (s === 'paused') setState(G.pausedFrom); }
@@ -1151,7 +1153,6 @@ function renderKeyHints() {
   const rows = [['Enter', 'Start'], ['C', 'Garage'], ['O', 'Settings'],
     [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'],
     ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
-  if (typeof MP !== 'undefined' && MP.r) rows.push(['Ctrl P', 'Strike (online race)']);
   const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
   box.textContent = '';
   for (const [kk, label] of rows) { const b = document.createElement('b'); b.textContent = kk; const t = document.createElement('span'); t.textContent = label; box.append(b, t); }
