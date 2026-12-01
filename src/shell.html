@@ -76,10 +76,8 @@ body.wmap .tcols{grid-template-columns:minmax(0,1fr);grid-template-rows:auto min
 body.wmap #stageList{display:none}
 #wmBadges{position:absolute;inset:0;pointer-events:none;overflow:hidden;clip-path:inset(0 0 0 calc(min(470px,38vw) * .82))}
 .wbadge{position:absolute;left:0;top:0;pointer-events:auto;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;cursor:pointer;filter:drop-shadow(0 3px 2px rgba(0,0,0,.28));transition:filter .2s}
-.wbadge .wsh{width:48px;height:63px;transition:transform .2s;transform-origin:50% 0}
+.wbadge .wsh{width:48px;height:62px;transition:transform .2s;transform-origin:50% 0}
 .wbadge:hover .wsh,.wbadge.sel .wsh{transform:scale(1.22) translateY(-4px)}
-.wbadge .wnum{font:700 18px Jost,Futura,"Helvetica Neue",sans-serif;fill:#fff;text-anchor:middle}
-.wbadge.won .wnum{paint-order:stroke;stroke:rgba(255,255,255,.35);stroke-width:1.2px}
 .wbadge .wname{margin-top:3px;font:500 12px Jost,Futura,"Helvetica Neue",sans-serif;color:#2a2824;background:rgba(246,242,232,.92);padding:2px 7px;white-space:nowrap;opacity:0;transform:translateY(-3px);transition:opacity .2s,transform .2s}
 .wbadge:hover .wname,.wbadge.sel .wname{opacity:1;transform:none}
 .wbadge.locked{cursor:help}.wbadge.locked .wsh{opacity:.92}
@@ -93,9 +91,11 @@ body.wmap #stageList{display:none}
 @media (max-width:760px){.cmap{max-height:62vh;overflow-y:auto}.slist{flex:none}.slist:not(.cmap){max-height:50vh;overflow-y:auto}.tlist{min-height:auto}}
 .srow[aria-pressed="true"]{color:var(--ink);border-color:var(--ink)}
 .srow .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3)}
-.srow .bt{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}
-.mdot{width:8px;height:8px;border-radius:50%;display:inline-block;border:1px solid var(--ink-3);box-sizing:border-box}
-.mdot.gold{background:#c9a24f;border-color:#c9a24f}.mdot.silver{background:#a9adb1;border-color:#a9adb1}.mdot.bronze{background:#b07a4f;border-color:#b07a4f}
+.srow .bt{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}.srow .mdot{align-self:center;margin:-4px 0}
+.mdot{width:9px;height:9px;border-radius:50%;display:inline-block;border:1px solid var(--ink-3);box-sizing:border-box;flex:none}
+/* a medal (the drawing is medalSVG's, set as the background in g_game); off: one not won yet, faded */
+.mdot.gold,.mdot.silver,.mdot.bronze{width:15px;height:19px;border:0;border-radius:0;background-position:center;background-size:contain;background-repeat:no-repeat}
+.mdot.off{opacity:.38;filter:grayscale(.6)}
 .tdetail{display:flex;flex-direction:column;gap:14px;min-width:0;overflow-y:auto;min-height:0}
 .tdetail h2{font-weight:200;font-size:36px;margin:0;letter-spacing:.005em}
 .tdetail .lede{max-width:44ch}
@@ -120,7 +120,7 @@ body.wmap #stageList{display:none}
 #seedIn{font-family:var(--f-mono);font-weight:300;font-size:20px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);width:5.2em;padding:2px 0;letter-spacing:.08em}
 .best{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:12px;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.55);border:1px solid var(--hair);border-left:4px solid var(--ink-2);margin:4px 0 2px}
 .best .kicker{grid-column:1/-1;margin-bottom:2px}.best .bt{font-size:26px;color:var(--ink);display:inline-flex;align-items:center;gap:9px}.best .bl{font-size:12px;color:var(--ink-2);justify-self:end}
-.best .mdot{width:14px;height:14px}.best.gold{border-left-color:#d9a82f}.best.silver{border-left-color:#9aa3ad}.best.bronze{border-left-color:#b8733a}
+.best .mdot{width:20px;height:26px}.best.gold{border-left-color:#d9a82f}.best.silver{border-left-color:#9aa3ad}.best.bronze{border-left-color:#b8733a}
 .best.none{border-style:dashed;border-left-width:1px;background:transparent}.best.none .bt{font-size:15px;color:var(--ink-2)}
 /* split: your personal best beside the campaign's (the one that earns medals), last time and ghost underneath */
 .best.split{grid-template-columns:1fr 1fr;row-gap:2px}.best.split .bc{display:flex;flex-direction:column;gap:2px}
@@ -207,8 +207,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .card.res h2{margin:6px 0 18px}
 .medalrow{display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:end;gap:8px;margin:0 0 18px;padding:14px 0 16px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 .medal{display:flex;flex-direction:column;align-items:center;gap:6px;transition:opacity .3s}
-.medal svg{width:46px;height:58px}
-.medal.gold svg{width:60px;height:76px}
+.medal svg{width:46px;height:60px}
+.medal.gold svg{width:60px;height:78px}
 .medal b{font-weight:400;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2)}
 .medal .mono{font-size:15px;color:var(--ink)}
 .medal.miss{opacity:.42}
@@ -223,8 +223,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
    soft and sharpens as the medal comes down; on landing both squash, then settle. Name and time fade in after */
 .res .medal.hit{animation:none;opacity:1}
 .medal svg{position:relative;transform-origin:50% 100%}
-.medal .msh{position:absolute;left:50%;top:51px;width:50px;height:11px;margin-left:-25px;border-radius:50%;background:radial-gradient(closest-side,rgba(40,30,20,.42),rgba(40,30,20,0));pointer-events:none}
-.medal.gold .msh{top:69px;width:66px;margin-left:-33px}
+.medal .msh{position:absolute;left:50%;top:52px;width:46px;height:11px;margin-left:-23px;border-radius:50%;background:radial-gradient(closest-side,rgba(40,30,20,.42),rgba(40,30,20,0));pointer-events:none}
+.medal.gold .msh{top:70px;width:60px;margin-left:-30px}
 .res .medal.hit svg{animation:mdrop .95s both,mfade .3s both}
 .res .medal.hit .msh{animation:mshadow .95s both}
 .res .medal.hit b,.res .medal.hit .mono{animation:rise .32s .62s ease-out both}
@@ -236,7 +236,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 .card.res.jolt{animation:jolt .22s}
 @keyframes jolt{30%{transform:translateY(3px)}60%{transform:translateY(-1px)}}
-.medal.earned.hit::after{content:'';position:absolute;left:50%;top:28px;width:22px;height:22px;margin:-11px;border-radius:50%;border:3px solid currentColor;opacity:0;animation:burst .75s ease-out .63s forwards;pointer-events:none}
+.medal.earned.hit::after{content:'';position:absolute;left:50%;top:40px;width:22px;height:22px;margin:-11px;border-radius:50%;border:3px solid currentColor;opacity:0;animation:burst .75s ease-out .63s forwards;pointer-events:none}
+.medal.gold.earned.hit::after{top:52px}
 @keyframes burst{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(6.5)}}
 .unl{margin:0 0 20px;padding:12px;border-radius:12px;background:var(--paper-solid);border:2px solid var(--accent);box-shadow:0 0 0 4px rgba(232,116,44,.14),0 10px 30px rgba(232,116,44,.25)}
 .unl.show{animation:unlIn .55s cubic-bezier(.2,1.3,.4,1) both}
@@ -522,7 +523,9 @@ body.touch .choice{padding:9px 0 8px}
   .card.res{padding:16px 22px 14px}
   .card.res h2{margin:2px 0 8px}
   .medalrow{padding:6px 0 8px;margin-bottom:8px}
-  .medal svg{width:28px;height:36px}.medal.gold svg{width:36px;height:46px}
+  .medal svg{width:28px;height:36px}.medal.gold svg{width:36px;height:47px}
+  .medal .msh{top:30px;width:30px;height:9px;margin-left:-15px}.medal.gold .msh{top:40px;width:38px;margin-left:-19px}
+  .medal.earned.hit::after{top:24px}.medal.gold.earned.hit::after{top:31px}
   .card.res .total{padding:0 0 6px}.card.res .total .mono{font-size:28px}
   .deltas{margin-bottom:8px}.deltas .tile{padding:5px 10px 4px}.deltas .tile .mono{font-size:16px}
   .card.res .rows{gap:4px 18px;padding-bottom:8px;font-size:13px}
