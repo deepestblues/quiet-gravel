@@ -32,6 +32,7 @@ same for everyone.
 | C | garage (cars and paints) |
 | O | settings (physics, camera, sound, graphics, keys, presets) |
 | G · P · M | ghost · photo mode · sound |
+| B | something drops from the sky (online too) |
 | Esc | pause |
 
 Every key can be rebound in Settings → Controls. A gamepad works too.
