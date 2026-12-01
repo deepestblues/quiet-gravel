@@ -419,9 +419,11 @@ class Car {
           const e = TUNE.v.bounce, m = CARP.m * TUNE.v.massMul, I = CARP.I * TUNE.v.massMul;
           const j = -(1 + e) * vn / (1 / m + k * k / I);
           this.vx += j * nx / m; this.vz += j * nz / m; this.w += j * k / I;
-          // friction along the surface
-          const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz;
-          this.vx -= tx * vt * 0.18; this.vz -= tz * vt * 0.18;
+          // friction along the surface, as hard as the hit (Coulomb: at most wallMu times the impulse into it), so a car
+          // slides along a wall or barrier and loses a little; it used to lose 18% of that speed per contact per step
+          // however light the touch, and a long barrier stopped it dead
+          const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, df = Math.min(Math.abs(vt), TUNE.v.wallMu * j / m) * Math.sign(vt);
+          this.vx -= tx * df; this.vz -= tz * df;
           if (-vn > maxImp) { maxImp = -vn; hitKind = c.kind; this.lastHit = { nx, nz, vx: vx0, vz: vz0, yaw: this.yaw, t: performance.now() }; }
         }
       }
