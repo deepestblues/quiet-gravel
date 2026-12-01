@@ -281,12 +281,12 @@ function endReplay() {
   DAMAGE.restore(G.carMesh);
   const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
-  TRAFFIC.respawn(); // on the highway: a clear lane, rolling (g9t_traffic)
-  G.pen.rec++; G.pen.recS += 5;
+  TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
+  G.pen.rec++; if (!TRAFFIC.active()) G.pen.recS += 5;
   G.rp = null; GFX.bars = 0; G.rec = newRec();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z);
   setState('run');
-  showMsg(TRAFFIC.active() ? 'Back on the road · −5 s' : 'Back on the road · +5 s', 2.2);
+  showMsg(TRAFFIC.active() ? `Back on the road · ${TR.BACK} m back` : 'Back on the road · +5 s', 2.2);
   // re-call the next notes from here
   G.noteIdx = 0; while (G.noteIdx < G.st.notes.length && G.st.notes[G.noteIdx].s < ci * DS) G.noteIdx++;
 }
