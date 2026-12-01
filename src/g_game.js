@@ -1070,7 +1070,7 @@ const TOUCH = {
       this.steerId = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.steer = 0;
       this.ring.classList.remove('idle'); this.cap.style.opacity = 0;
       this.placeRing(this.ox, this.oy, 0);
-    } else if (!left) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    } else if (!left) { const h = this.padAt(e.clientX, e.clientY); this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, from: h && h.k }); } // from: the pad it came down on
     this.apply();
   },
   move(e) {
@@ -1080,7 +1080,7 @@ const TOUCH = {
       const raw = clamp(dx / this.R, -1, 1);
       this.steer = -Math.sign(raw) * Math.pow(Math.abs(raw), TUNE.v.touchCurve); // finer near centre
       this.placeRing(this.ox, this.oy, raw);
-    } else if (this.ptrs.has(e.pointerId)) this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    } else if (this.ptrs.has(e.pointerId)) { const q = this.ptrs.get(e.pointerId); q.x = e.clientX; q.y = e.clientY; }
     else if (this.aptrs.has(e.pointerId)) this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     else return;
     this.apply();
@@ -1101,11 +1101,15 @@ const TOUCH = {
   apply() {
     let gas = 0, brk = 0, hb = false;
     for (const p of this.ptrs.values()) {
-      const hit = this.padAt(p.x, p.y); if (!hit) continue;
-      const low = clamp((hit.depth - 0.2) / 0.8, 0, 1); // the lower edge of a pad is the gentle end
-      if (hit.k === 'gas') gas = Math.max(gas, 1 - low * 0.5);
-      else if (hit.k === 'brake') brk = Math.max(brk, 1 - low * 0.55);
-      else hb = true;
+      const hit = this.padAt(p.x, p.y), k = hit && hit.k;
+      // one thumb for gas and handbrake together: a thumb that came down on Gas (or Handbrake) keeps it while it
+      // slides onto the other, so rolling it from Gas up onto Handbrake holds both, and back is gas alone.
+      // Brake is never kept, and sliding onto it lets go of the gas
+      const keep = TUNE.v.touchSlide && k !== 'brake' ? p.from : null;
+      if (k === 'gas') { const low = clamp((hit.depth - 0.2) / 0.8, 0, 1); gas = Math.max(gas, 1 - low * 0.5); } // the lower edge of a pad is the gentle end
+      else if (k === 'brake') { const low = clamp((hit.depth - 0.2) / 0.8, 0, 1); brk = Math.max(brk, 1 - low * 0.55); }
+      else if (k === 'hb') hb = true;
+      if (keep === 'gas' && k !== 'gas') gas = 1; else if (keep === 'hb') hb = true;
     }
     this.pads.gas.classList.toggle('on', gas > 0); this.pads.brake.classList.toggle('on', brk > 0); this.pads.hb.classList.toggle('on', hb);
     if (this.isArrows) { // the buttons go through the keyboard's steering (its build-up and return); both held: straight on
