@@ -114,9 +114,15 @@ const TUNE_DEFS = [
   { id: 'gbGap', tab: 'graphics', group: 'Crowd', label: 'Group B gap', unit: 'm', min: 1.6, max: 4, step: 0.1, def: 2.4, dp: 1, note: 'how far from a car\u2019s line people step (its middle to theirs)' },
   { id: 'gbReact', tab: 'graphics', group: 'Crowd', label: 'Group B nerve', unit: 's', min: 0.3, max: 2, step: 0.05, def: 0.6, dp: 2, note: 'how long before a car arrives people start to step aside' },
   { id: 'crowdMul', tab: 'graphics', group: 'Crowd', label: 'Spectator density', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2, note: 'rebuilds the stage when you let go', rebuild: true },
-  { id: 'knockMinV', tab: 'graphics', group: 'Crowd', label: 'Knock-down speed', unit: 'km/h', min: 5, max: 60, step: 1, def: 15, dp: 0, note: 'a car touching someone faster than this knocks them over (visual only)' },
-  { id: 'knockFly', tab: 'graphics', group: 'Crowd', label: 'Knock-down throw', unit: 's', min: 0.05, max: 0.3, step: 0.01, def: 0.16, dp: 2, note: 'how far they fly: the car’s speed times this' },
-  { id: 'knockMax', tab: 'graphics', group: 'Crowd', label: 'Longest throw', unit: 'm', min: 2, max: 14, step: 0.5, def: 8, dp: 1 },
+  { id: 'knockMinV', tab: 'graphics', group: 'Crowd', label: 'Knock-down speed', unit: 'km/h', min: 0.5, max: 60, step: 0.5, def: 2, dp: 1, note: 'a car touching someone faster than this knocks them over (visual only)' },
+  { id: 'knockLaunch', tab: 'graphics', group: 'Crowd', label: 'Throw forward', unit: '×', min: 0.1, max: 1, step: 0.01, def: 0.35, dp: 2, note: 'they leave the car at its speed times this' },
+  { id: 'knockLift', tab: 'graphics', group: 'Crowd', label: 'Throw upward', unit: '×', min: 0, max: 0.8, step: 0.01, def: 0.28, dp: 2, note: 'upward speed: the car’s speed times this (plus a little), so faster hits fly higher' },
+  { id: 'knockGrav', tab: 'graphics', group: 'Crowd', label: 'Their gravity', unit: 'm/s²', min: 2, max: 30, step: 0.1, def: 9.81, dp: 2 },
+  { id: 'knockDrag', tab: 'graphics', group: 'Crowd', label: 'Air drag', unit: '/s', min: 0, max: 1, step: 0.01, def: 0.12, dp: 2, note: 'slows a flight so the fastest hits don’t go absurdly far' },
+  { id: 'knockSpin', tab: 'graphics', group: 'Crowd', label: 'Somersaults', unit: '', min: 0, max: 0.5, step: 0.01, def: 0.12, dp: 2, note: 'tumbling rate per m/s of the car; they still always land on their back' },
+  { id: 'knockSlide', tab: 'graphics', group: 'Crowd', label: 'Slide on landing', unit: '×', min: 0, max: 1, step: 0.01, def: 0.35, dp: 2, note: 'share of their speed kept when they hit the ground, to bounce and slide on' },
+  { id: 'knockAgain', tab: 'graphics', group: 'Crowd', label: 'Throw again from', unit: 'km/h', min: 5, max: 100, step: 1, def: 25, dp: 0, note: 'someone lying down is pushed along; a car this fast sends them flying again' },
+  { id: 'knockMax', tab: 'graphics', group: 'Crowd', label: 'Longest throw', unit: 'm', min: 2, max: 60, step: 0.5, def: 30, dp: 1 },
 
   // ---------- controls ----------
   { id: 'steerRate', tab: 'controls', group: 'Keyboard steering', label: 'Steer speed', unit: '1/s', min: 1, max: 15, step: 0.1, def: 4.5, dp: 1, note: 'at low speed' },

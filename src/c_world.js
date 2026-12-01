@@ -1215,7 +1215,7 @@ function buildWorld(st, weather) {
 }
 
 /* per-frame updates shared by world */
-const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(1.15, 1.15, 1.15), _se = new THREE.Euler();
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(1.15, 1.15, 1.15), _se = new THREE.Euler(), _stw = new THREE.Quaternion(), _sY = new THREE.Vector3(0, 1, 0); // _stw: a knocked-down body's twist about its own length
 // Group B crowds: every car on the road (yours or the replay's pose, rivals, other players), in road coordinates: how far
 // along it is (s), its line (lat) and how fast it is coming (along) and drifting across (lv). Velocity comes from the car
 // when it has one, else from how far it moved since the last frame.
@@ -1298,47 +1298,101 @@ function gbStep(W, s, cars, dt, t) {
   s.y = W.st.roadDist(s.x, s.z) < W.st.half ? W.st.heightAt(s.x, s.z, s.i) : W.st.terrainAt(s.x, s.z);
   return true;
 }
-/* ---------- knocked down: a car that touches someone faster than knockMinV throws them backwards (further the faster
-   it goes), they land on their back, sit up on the ground and stay there with stars circling their head. Visual only,
-   like the rest of the crowd: nothing here touches the physics. Every car on this screen can do it (yours, rivals,
-   other players), so each screen works it out on its own; a replay repeats the run's knock-downs from W.knockLog. */
-const KNOCK = { cap: 48, stars: 3, ringR: 0.34, carHalf: 1.6, reach: 1.25, lie: 0.45, sit: 0.5, sink: 0.5, lean: -0.28 };
+/* ---------- knocked down: any car that touches someone (faster than knockMinV, a crawl) knocks them over. A slow one
+   makes them stumble back and topple; a fast one throws them through the air on a real ballistic flight (launched at
+   the car's speed times knockLaunch, upward at knockLift times it, gravity knockGrav, drag knockDrag), tumbling
+   (knockSpin) so that they always come down on their back. They bounce once, slide a little (knockSlide) and stay
+   lying there with stars circling their head. A flight stops at walls. Visual only, like the rest of the crowd:
+   nothing here touches the physics. Every car on this screen can do it (yours, rivals, other players), so each screen
+   works it out on its own; a replay repeats the run's knock-downs (and throws of someone already down) from
+   W.knockLog, and every "random" part comes from the person's index, so the replay's flight is the same. */
+// com: the body's centre above the feet (it turns about it in the air); along/reach: where a car touches someone,
+// a capsule round its line of travel (the crowd is pushed 3 m off a car's centre, so contact is reached from there);
+// stumble: least speed backwards; bounce: below this landing speed there is no bounce; fric: sliding on the ground;
+// settle: s to turn onto the back after touching down; thick: half the body's depth (lying, it rests on its back); lift0: m/s up even from a crawl, so they go over
+const KNOCK = { cap: 48, stars: 3, ringR: 0.34, along: 2.6, reach: 1.25, com: 0.9, stumble: 1.2, lift0: 1.0, bounce: 3, bounceK: 0.25, fric: 7, settle: 0.3, twist: 0.6, thick: 0.18 };
 // the car that hits s now, if any: s within reach of its centre line (along its velocity) while it comes at s
-function knockHit(s, cars) {
-  const vmin = TUNE.v.knockMinV / 3.6;
+function knockHit(s, cars, vmin = TUNE.v.knockMinV / 3.6) {
+  const r = KNOCK.along + KNOCK.reach;
   for (const m of cars) {
     if (m.spd < vmin) continue;
-    const ex = s.x - m.x, ez = s.z - m.z; if (ex * ex + ez * ez > 9) continue;
-    const fx = m.vx / m.spd, fz = m.vz / m.spd, a = clamp(ex * fx + ez * fz, -KNOCK.carHalf, KNOCK.carHalf), qx = ex - fx * a, qz = ez - fz * a;
+    const ex = s.x - m.x, ez = s.z - m.z; if (ex * ex + ez * ez > r * r) continue;
+    const fx = m.vx / m.spd, fz = m.vz / m.spd, a = clamp(ex * fx + ez * fz, -KNOCK.along, KNOCK.along), qx = ex - fx * a, qz = ez - fz * a;
     if (qx * qx + qz * qz > KNOCK.reach * KNOCK.reach) continue;
     const e = Math.hypot(ex, ez) || 1; if ((m.vx * ex + m.vz * ez) / e < vmin * 0.5) continue; // brushing past, not coming at them
     return m;
   }
   return null;
 }
-function knockStart(W, s, m) {
-  const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez) || 1;
+// a number in [0, 1) from a person's index, the same on every screen and in every replay
+const knockHash = (i, k) => { let h = Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7, 40503); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+// the body's up direction for a pose (pitch then yaw, as the matrices are built)
+const knockUp = (p, yaw) => [Math.sin(yaw) * Math.sin(p), Math.cos(p), Math.cos(yaw) * Math.sin(p)];
+function knockStart(W, s, m, i) {
+  const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez) || 1, T = TUNE.v;
   let dx = m.vx / m.spd * 0.7 + ex / e * 0.3, dz = m.vz / m.spd * 0.7 + ez / e * 0.3; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  const D = clamp(m.spd * TUNE.v.knockFly, 1.2, TUNE.v.knockMax);
-  s.down = { t: 0, T: 0.3 + D * 0.05, x0: s.x, z0: s.z, y0: s.y, dx, dz, D, h: 0.3 + D * 0.08, ph: s.ph };
-  s.yaw = Math.atan2(-dx, -dz); s.hop = 0; s.cheer = 0; s.pitch = 0; s.sink = 0; // facing the car: they go over backwards
+  const u = Math.max(KNOCK.stumble, m.spd * T.knockLaunch), w = KNOCK.lift0 + m.spd * T.knockLift, g = T.knockGrav;
+  // where the flight starts: the body's centre, standing (or lying, when thrown again)
+  const p0 = s.pitch || 0, up = knockUp(p0, s.yaw), cx = s.x + up[0] * KNOCK.com, cy = s.y + up[1] * KNOCK.com, cz = s.z + up[2] * KNOCK.com;
+  // the time in the air, roughly (no drag, ground as at the start), so the tumbling ends on the back
+  const tf = (w + Math.sqrt(w * w + 2 * g * Math.max(0.05, cy - s.y))) / g;
+  const ws = m.spd * T.knockSpin * (0.85 + 0.3 * knockHash(i, 1)), n = Math.max(0, Math.round((ws * tf - Math.PI / 2) / (Math.PI * 2)));
+  const pitchEnd = p0 < -1 ? p0 - n * Math.PI * 2 : -Math.PI / 2 - n * Math.PI * 2; // thrown again: from lying, back onto the back
+  const tw = Math.round(ws * KNOCK.twist * tf / (Math.PI * 2)) * Math.PI * 2 * (knockHash(i, 2) < 0.5 ? -1 : 1);
+  const yaw = p0 < -1 ? s.yaw : Math.atan2(-dx, -dz); // facing the car: they go over backwards
+  s.down = { t: 0, tf, cx, cy, cz, vx: dx * u, vz: dz * u, vy: w, x0: cx, z0: cz, p0, pitchEnd, tw0: s.twist || 0, tw, yaw, land: 0, rest: false, ph: s.ph };
+  s.yaw = yaw; s.hop = 0; s.cheer = 0; s.sink = 0;
 }
 const knockGround = (W, x, z) => W.st.roadDist(x, z) < W.st.half ? W.st.heightAt(x, z) : W.st.terrainAt(x, z);
-// one step of someone who is down: the flight, the landing on their back, sitting up; and still shoved out of a car's way
-function knockStep(W, s, cars, dt) {
-  const d = s.down; d.t += dt;
-  if (d.t < d.T) {
-    const u = d.t / d.T, w = 1 - (1 - u) * (1 - u); // quick off the car, slowing in the air
-    s.x = d.x0 + d.dx * d.D * w; s.z = d.z0 + d.dz * d.D * w;
-    if (d.y1 == null) d.y1 = knockGround(W, d.x0 + d.dx * d.D, d.z0 + d.dz * d.D);
-    s.y = lerp(d.y0, d.y1, u) + 4 * d.h * u * (1 - u); s.pitch = -Math.PI / 2 * Math.min(1, u * 1.25);
-  } else {
-    const k = smoothstep(d.T + KNOCK.lie, d.T + KNOCK.lie + KNOCK.sit, d.t); // on their back, then up to sitting
-    s.pitch = lerp(-Math.PI / 2, KNOCK.lean, k); s.sink = KNOCK.sink * k;
+const _kdc = [];
+// a flight that ends inside a wall, a building or a tree: true (the step is undone)
+function knockWall(W, x, z, y) {
+  const near = W.colliders.query(x, z, 1, _kdc);
+  for (const c of near) {
+    if (c.y0 !== undefined && (y < c.y0 - 0.5 || y > c.y1 + 0.5)) continue; // another level's collider
+    if (c.t === 'c') { if (Math.hypot(x - c.x, z - c.z) < c.r + 0.2) return true; }
+    else { const dx = x - c.x, dz = z - c.z, lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c; if (Math.abs(lx) < c.hx + 0.2 && Math.abs(lz) < c.hz + 0.2) return true; }
   }
-  // hit again: pushed away as before, and they stay down
-  for (const m of cars) { const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez); if (e < 2.4) { const k = (2.4 - e) / (e || 1); s.x += ex * k; s.z += ez * k; if (d.t >= d.T) s.y = knockGround(W, s.x, s.z); } }
+  return false;
+}
+// one step of someone who is down: the flight (the body's centre on a ballistic path, turning about it), the
+// bounce and slide onto their back, then lying still; a car shoves them along, a fast one throws them again
+function knockStep(W, s, cars, dt, i, replay) {
+  const d = s.down, T = TUNE.v; d.t += dt;
+  if (!d.rest) {
+    const k = Math.exp(-T.knockDrag * dt), px = d.cx, pz = d.cz;
+    d.vx *= k; d.vz *= k; d.vy = d.vy * k - T.knockGrav * dt;
+    d.cx += d.vx * dt; d.cz += d.vz * dt; d.cy += d.vy * dt;
+    if (Math.hypot(d.cx - d.x0, d.cz - d.z0) > T.knockMax) { d.cx = px; d.cz = pz; d.vx = d.vz = 0; } // the longest throw
+    if (knockWall(W, d.cx, d.cz, d.cy)) { d.cx = px; d.cz = pz; d.vx *= -0.15; d.vz *= -0.15; } // hits the wall, drops
+    // the turn: on schedule through the flight, then onto the back on the ground
+    const a = d.land ? Math.min(1, d.land / KNOCK.settle) : Math.min(1, d.t / d.tf), ease = d.land ? smoothstep(0, 1, a) : a;
+    if (d.land) { d.land += dt; s.pitch = lerp(d.pl, d.pitchEnd, ease); s.twist = lerp(d.twl, d.tw0 + d.tw, ease); }
+    else { s.pitch = lerp(d.p0, d.pitchEnd, a); s.twist = d.tw0 + d.tw * a; }
+    const g = knockGround(W, d.cx, d.cz), up = knockUp(s.pitch, d.yaw), low = d.cy - KNOCK.com * Math.abs(up[1]) - KNOCK.thick * Math.sqrt(Math.max(0, 1 - up[1] * up[1]));
+    if (low <= g && d.vy <= 0) { // on the ground
+      d.cy += g - low;
+      if (!d.land) { d.land = dt; d.pl = s.pitch; d.twl = s.twist; d.vx *= T.knockSlide; d.vz *= T.knockSlide; }
+      if (-d.vy > KNOCK.bounce && !d.bounced) { d.vy = -d.vy * KNOCK.bounceK; d.bounced = true; } else d.vy = 0;
+      if (d.vy === 0) { const h = Math.hypot(d.vx, d.vz), f = h > 0 ? Math.max(0, h - KNOCK.fric * dt) / h : 0; d.vx *= f; d.vz *= f; }
+    }
+    s.x = d.cx - up[0] * KNOCK.com; s.y = d.cy - up[1] * KNOCK.com; s.z = d.cz - up[2] * KNOCK.com;
+    if (d.land >= KNOCK.settle && d.vy === 0 && Math.hypot(d.vx, d.vz) < 0.05) { d.rest = true; s.pitch = d.pitchEnd; s.twist = d.tw0 + d.tw; s.y = knockGround(W, s.x, s.z) + KNOCK.thick; }
+  } else {
+    // lying down: a fast car throws them again (logged, so a replay does it too), a slow one shoves them along
+    if (!replay) { const m = knockHit(s, cars, T.knockAgain / 3.6); if (m) { W.knockLog.push(knockEntry(s, m, i, true)); knockStart(W, s, m, i); return knockStep(W, s, cars, dt, i, replay); } }
+    for (const m of cars) { const ex = s.x - m.x, ez = s.z - m.z, e = Math.hypot(ex, ez); if (e < 2.4) { const k = (2.4 - e) / (e || 1); s.x += ex * k; s.z += ez * k; s.y = knockGround(W, s.x, s.z) + KNOCK.thick; } }
+  }
   if (s.gb) s.cur = s.lat + (s.x - s.hx) * s.nx + (s.z - s.hz) * s.nz;
+}
+// a replay puts someone back as they were when the run threw them: standing, or lying (thrown again)
+function knockPose(sp, k, lying) {
+  sp.x = k.x; sp.z = k.z; sp.y = k.y; sp.yaw = k.yaw; sp.sink = 0; if (sp.gb) sp.cur = k.cur;
+  sp.pitch = lying ? k.pitch : 0; sp.twist = lying ? k.twist : 0; sp.down = lying ? { t: 0, rest: true, ph: sp.ph } : null;
+}
+// what a replay needs to throw someone the same way again
+function knockEntry(s, m, i, again) {
+  return { i, again, x: s.x, z: s.z, y: s.y, yaw: s.yaw, pitch: s.pitch || 0, twist: s.twist || 0, cur: s.cur, m: { x: m.x, z: m.z, vx: m.vx, vz: m.vz, spd: m.spd }, rt: typeof G !== 'undefined' ? G.recTotal || 0 : 0 };
 }
 // the stars and ring over every head that is down (sitting up, or lying)
 const _kdh = new THREE.Vector3(), _kdq = new THREE.Quaternion(), _kde = new THREE.Euler(0, 0, 0, 'YXZ'), _kdm = new THREE.Matrix4(), _kdp = new THREE.Vector3(), _kd1 = new THREE.Vector3(1, 1, 1), _kdI = new THREE.Quaternion();
@@ -1346,7 +1400,7 @@ function knockStars(W, t) {
   if (!W.spStars) return;
   let n = 0;
   for (const i of W.downIdx || []) {
-    const s = W.spect[i]; if (!s.down || s.down.t < s.down.T || n >= KNOCK.cap) continue;
+    const s = W.spect[i]; if (!s.down || !s.down.rest || n >= KNOCK.cap) continue;
     _kde.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _kdq.setFromEuler(_kde); _kdh.set(0, 1.62 * 1.15, 0).applyQuaternion(_kdq); // the head, from the feet
     const cx = s.x + _kdh.x, cy = s.y - 0.05 - (s.sink || 0) + _kdh.y + 0.38, cz = s.z + _kdh.z;
     _kdp.set(cx, cy, cz); _kdm.compose(_kdp, _kdI, _kd1); W.spRing.setMatrixAt(n, _kdm);
@@ -1366,8 +1420,8 @@ function worldSpectUpdate(W, dt, car, t, force, replay) {
   const gbCars = gbMovers(W, car, dt); // every car on this screen, also for the knock-downs
   for (let i = 0; i < W.spect.length; i++) {
     const s = W.spect[i];
-    if (s.down) { knockStep(W, s, gbCars, dt); moved.push(i); continue; }
-    if (!replay && (W.sinceReset || 0) > 0.5) { const m = knockHit(s, gbCars); if (m) { knockStart(W, s, m); (W.downIdx || (W.downIdx = [])).push(i); W.knockLog.push({ i, x: s.x, z: s.z, y: s.y, yaw: s.yaw, cur: s.cur, m: { x: m.x, z: m.z, vx: m.vx, vz: m.vz, spd: m.spd }, rt: typeof G !== 'undefined' ? G.recTotal || 0 : 0 }); knockStep(W, s, gbCars, dt); moved.push(i); continue; } }
+    if (s.down) { knockStep(W, s, gbCars, dt, i, replay); moved.push(i); continue; }
+    if (!replay && (W.sinceReset || 0) > 0.5) { const m = knockHit(s, gbCars); if (m) { W.knockLog.push(knockEntry(s, m, i, false)); knockStart(W, s, m, i); (W.downIdx || (W.downIdx = [])).push(i); knockStep(W, s, gbCars, dt, i, replay); moved.push(i); continue; } }
   }
   W.sinceReset = (W.sinceReset || 0) + dt;
   const spd = Math.hypot(car.vx, car.vz);
@@ -1430,7 +1484,7 @@ function attachWorldMethods(W, st) {
     const n = only ? only.length : W.spect.length;
     for (let q = 0; q < n; q++) {
       const i = only ? only[q] : q, s = W.spect[i];
-      _se.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _sq.setFromEuler(_se); _sv.set(s.x, s.y + s.hop - 0.05 - (s.sink || 0), s.z); // pitch: knocked over backwards (knockStep)
+      _se.set(s.pitch || 0, s.yaw, 0, 'YXZ'); _sq.setFromEuler(_se); if (s.twist) _sq.multiply(_stw.setFromAxisAngle(_sY, s.twist)); _sv.set(s.x, s.y + s.hop - 0.05 - (s.sink || 0), s.z); // pitch: knocked over backwards (knockStep)
       _sm.compose(_sv, _sq, _ss); W.spBody.setMatrixAt(i, _sm); W.spHead.setMatrixAt(i, _sm);
     }
     W.spBody.instanceMatrix.needsUpdate = true; W.spHead.instanceMatrix.needsUpdate = true;
@@ -1444,7 +1498,7 @@ function attachWorldMethods(W, st) {
     }
     for (const mm of dirty) mm.instanceMatrix.needsUpdate = true;
     W.knockLog = []; W.downIdx = []; W.sinceReset = 0;
-    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; s.down = null; s.pitch = 0; s.sink = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
+    for (const s of W.spect) { s.x = s.hx; s.z = s.hz; s.state = 0; s.yaw = s.face; s.hop = 0; s.cheer = 0; s.down = null; s.pitch = 0; s.twist = 0; s.sink = 0; if (s.gb) { s.cur = s.lat; s.y = st.roadDist(s.x, s.z) < st.half ? st.heightAt(s.x, s.z, s.i) : st.terrainAt(s.x, s.z); } else s.y = st.terrainAt(s.x, s.z); }
     W.updateSpectMatrices();
   };
   W.dispose = () => {
