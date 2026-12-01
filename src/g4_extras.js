@@ -164,7 +164,7 @@ function rockfallClear() { if (G.rocks) for (const r of G.rocks) GFX.scene.remov
 /* ---------- cliffs: going over the edge is a crash ---------- */
 function cliffCheck() {
   const c = G.car, st = G.st; if (!st.P || !st.P.cliff || !c.prog || c.onRoad) return;
-  if (c.y < c.prog.y - 3.2 && Math.abs(c.prog.lat) > st.half + 1) crash(Math.max(16, c.speed() + 10));
+  if (c.y < c.prog.y - 3.2 && Math.abs(c.prog.lat) > st.half + 1) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
 /* ---------- canyon gaps ---------- */
@@ -173,7 +173,7 @@ const inGap = (st, i) => st.gaps && st.gaps.find(g => i >= g.a && i < g.b);
 const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.fly && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight
 function canyonCheck() {
   const c = G.car, st = G.st; if (!st.gaps || !st.gaps.length || !c.prog || G.state !== 'run') return;
-  if (inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10));
+  if (inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
 /* ---------- medals ---------- */
@@ -243,7 +243,7 @@ function trainCheck() {
   if (G.trainDue == null) G.trainDue = trainDue();
   const c = G.car, front = TRAIN_V * (G.runTime - G.trainDue), back = front - T.n * (T.CL + 1);
   const dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
-  if (along < front + 1.2 && along > back - 1.2 && Math.abs(perp) < 2.7) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5)); showMsg('Hit by the train', 2.5); }
+  if (along < front + 1.2 && along > back - 1.2 && Math.abs(perp) < 2.7) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); }
 }
 
 /* ---------- Iron Works: the yard's freight trains, the pipeline, the harbour ---------- */
@@ -281,20 +281,20 @@ function worksCheck() {
   if (W.yard) for (const tr of W.yard.trains) {
     const f = yardFront(tr, G.runTime); if (f == null) continue;
     const b = f - tr.dir * tr.len;
-    if (c.x > Math.min(f, b) - 1.2 && c.x < Math.max(f, b) + 1.2 && Math.abs(c.z - tr.tz) < 2.6 && c.y < W.yard.y + 4.3) { c.lastHit = null; crash(Math.max(18, c.speed() + tr.v * 0.5)); showMsg('Hit by a train', 2.5); return; }
+    if (c.x > Math.min(f, b) - 1.2 && c.x < Math.max(f, b) + 1.2 && Math.abs(c.z - tr.tz) < 2.6 && c.y < W.yard.y + 4.3) { c.lastHit = null; crash(Math.max(18, c.speed() + tr.v * 0.5), { kind: 'train' }); showMsg('Hit by a train', 2.5); return; }
   }
   if (W.pipes) {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     for (const p of W.pipes) for (const o of [1.6, 0, -1.6]) {
       const dx = c.x + fx * o - p.x, dz = c.z + fz * o - p.z, s = dx * p.dx + dz * p.dz; if (Math.abs(s) > p.L) continue;
       const ex = dx - p.dx * s, ez = dz - p.dz * s, ey = c.y + 0.45 - p.y;
-      if (ex * ex + ez * ez + ey * ey < (p.r + 0.5) ** 2) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg('Hit the pipeline', 2.5); return; }
+      if (ex * ex + ez * ez + ey * ey < (p.r + 0.5) ** 2) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: 'pipeline' }); showMsg('Hit the pipeline', 2.5); return; }
     }
   }
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
-  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10)); showMsg('Short of the landing', 2.5); return; }
-  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, G.runTime); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8)); showMsg(m.msg || 'Crashed', 2.5); return; } }
+  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10), { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; }
+  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, G.runTime); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
