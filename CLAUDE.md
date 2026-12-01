@@ -29,7 +29,7 @@ Experiments are tried in the game's Lab tab before they join it (`src/gl_lab.js`
 - **How experiments get there:** like any change, a pull request to `main` through Hanno, one experiment each. Work on them on the `labor` branch and try them in the browser preview (Ctrl+L on the title) before that.
 - **What it can't touch:** in it nothing counts for the campaign, the leaderboards or online races, and its times and ghosts are kept apart (`qg:lab:*`).
 - **Into the game for good:** one pull request for that experiment alone. An experiment that changes how the cars drive changes the Cuneo, so that is Hanno's call.
-- **Keeping the normal game unchanged:** while an experiment is switched off (or the lab is locked), `cuneo_identity` must stay identical.
+- **Keeping the normal game unchanged: `node tools/lab_guard.js`** (CI runs it on every pull request). In one run it drives every game car a scripted 14 s on four surfaces in three builds: main's physics (from git), this branch's, and this branch's with the lab and every `src/x_*.js` loaded, each experiment switched on, the lab locked. Loading the lab must change nothing (to 9 decimals; also the car list, rivals, handling presets and Physics/Car defaults), no experiment hook may run while locked, and the game must drive as main does. A change to how the game drives that is meant is Hanno's call: `node tools/lab_guard.js --update` writes `tools/lab_guard.json`, the hash of the physics source it approves, and that is committed (any later edit to that code needs approving again).
 
 ## Website (`server/`)
 
@@ -38,7 +38,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 ## Build and run
 
 - **Intro:** every page load opens on a black "Click to start" (Tap on phones; browsers only allow sound after a gesture), then a ~4 s animation (`#intro` and its inline script in `src/shell.html`): a rally car seen from above enters in its headlights, spins two donuts and leaves its tyre marks; "Quiet Gravel" comes in below them with a thin orange line. Its car sounds are real recordings (`sfx/`, credited in Settings and `sfx/CREDITS.md`; `build.sh` builds them in as `window.SFX`): a V8 recording cut so its idle, rev burst and drop line up with the run (played once, as recorded) and the squeal under the donuts; the whoosh and the thud (as the name lands) are synthesised, and so is the car if the recordings fail to decode. The next key, click or tap skips it (keys do nothing else); `?introhold` keeps it on the name.
-- **Tab icon:** an inline SVG data URL at the top of `src/shell.html` (a gravel-orange tyre mark round a cream car on the dark tile); a tiny script draws it into a 180 px PNG for the home-screen icon (`#touchIcon`).
+- **Tab icon:** an inline SVG data URL at the top of `src/shell.html` (a gravel-orange road winding up a dark green tile, a cream car on it; picked from six mockups); a tiny script moves it into `<head>` (the website wraps the page, so it lands in `<body>`, where browsers never read icons) and draws it into a 180 px PNG for the home-screen icon (`#touchIcon`).
 - **Build:** `./build.sh` concatenates `src/shell.html`, the three.js tag, `voice/clips.js` and the `src/*.js` files in a fixed order into `quiet-gravel.html`. It also writes `test.html`. The concatenation order is in `build.sh`.
 - **Preview:** the `game` config in `.claude/launch.json` starts a server on port 8766. Open `http://localhost:8766/quiet-gravel.html`. Characters like "·" show garbled on the local server; on the live page they render fine.
 - **Driving it from the browser console:** the game's globals are reachable, e.g. `G`, `G.st`, `G.car`, `newStage()`, `startCountdown()`, `STAGES`.
@@ -91,8 +91,8 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 Prove changes before publishing, with the checks that cover what changed and nothing else (each browser run costs minutes and usage).
 
 **What to run for what you changed:**
-- **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of the script, `cuneo_identity`, `physics_test` and `car_lab cuneo` on every pull request: don't repeat them locally unless you changed physics.
-- **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed.
+- **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of the script, `cuneo_identity`, `physics_test`, `car_lab cuneo` and `lab_guard` on every pull request: don't repeat them locally unless you changed physics.
+- **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed; `lab_guard` fails until the change is approved (`--update`, Hanno's call).
 - **A stage's layout or its jumps:**
   - `autoDrive` the Cuneo on that stage only. Its time sets the medals.
   - Run `jump_trial` on a jump you changed, over 90 to 160 km/h; that covers every car's speed range, so there's no need to drive each car.
