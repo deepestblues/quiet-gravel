@@ -37,7 +37,7 @@ const LB = {
   },
   name() { return String((typeof MP !== 'undefined' && MP.nick) || store.get('qg:nick', '') || 'Driver').slice(0, 18); },
   async finished(time) {
-    const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab') return; // the lab never posts (gl_lab)
+    const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab' || def.noBoard) return; // the lab never posts (gl_lab), nor does the highway (its score is a distance)
     if (!this.ranked()) { this.note('Not sent to the leaderboard: your Physics or Car settings differ from the defaults.'); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     let top = null; try { const rows = await this.rows(def.id); top = rows.length ? +rows[0].time : null; } catch (e) { }
@@ -96,7 +96,7 @@ const LB = {
     if (box.parentNode !== host) { if (wide) host.appendChild(box); else host.insertBefore(box, $('titleBest').nextSibling); }
   },
   // the leader's ghost: fetched once per stage key, a gold hologram posed on the run clock like your own ghost
-  wantGhost() { return this.on && G.st && G.st.def && !G.st.loop && leaderGhostOn(); }, // off by default online and on a campaign stage's first run (g4_extras)
+  wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.loop && leaderGhostOn(); }, // off by default online and on a campaign stage's first run (g4_extras)
   clearGhost() { const lg = this.lg; if (lg && lg.g) { GFX.scene.remove(lg.g.cm.root); lg.g.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); if (lg.label) { GFX.scene.remove(lg.label); lg.label.material.map.dispose(); lg.label.material.dispose(); } } this.lg = null; },
   async loadGhost() {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }
@@ -129,7 +129,7 @@ const LB = {
   note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t.length < 40 ? t : 'Leaderboard updated'); },
   async render() {
     const box = this.panel; if (!box) return;
-    const def = stageDef(); box.hidden = !def; if (!def) return;
+    const def = stageDef(); box.hidden = !def || !!def.noBoard; if (box.hidden) return;
     $('lbStage').textContent = def.name; this.loadGhost(); this.ghostLabel();
     const fl = $('lbFilter'); fl.textContent = '';
     const mineOnly = this.car !== 'all';

@@ -36,7 +36,7 @@ const CAMP = {
   next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
   // online races ignore the campaign: every car and paint is open in the Multiplayer tab
-  carUnlocked(k) { if (CARS[k] && CARS[k].lab) return typeof LAB !== 'undefined' && LAB.on(CARS[k].lab); return G.sel.tab === 'multi' || G.sel.tab === 'lab' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
+  carUnlocked(k) { if (CARS[k] && CARS[k].lab) return typeof LAB !== 'undefined' && LAB.on(CARS[k].lab); return G.sel.tab === 'multi' || G.sel.tab === 'lab' || G.sel.tab === 'traffic' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
   skinStage(sk) { return Object.keys(SKIN_FOR_GOLD).find(id => SKIN_FOR_GOLD[id] === sk); },
   // paints you have won (qg:paints): a paint is yours for good once you take its stage's gold in the campaign (Solid Gold:

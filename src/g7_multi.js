@@ -130,6 +130,7 @@ const MP = {
     const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
     const race = { id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() };
+    if (G.sel.tab === 'traffic') { const c = TRAFFIC.ownCfg(); race.stage = 'highway'; race.tr = { dens: c.dens, two: c.two, time: c.time, seed: (Math.random() * 1e9) >>> 0 }; } // the Traffic tab: everyone gets the same traffic (g9t_traffic)
     const exp = new Map(); for (const p of this.r.peers()) if (!p.sameTab) exp.set(p.peer, 'wait'); // everyone in the room now: who the start waits for
     this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
     this.begin(race, true);
@@ -139,7 +140,7 @@ const MP = {
     if (!mine) this.lead = null;
     this.race = race; this.last = null; this.pending = null; this.myFin = null; this.phase = 'load'; this.rdy = null; this.goLocal = null;
     this.sync = { s: [], u: null, one: null }; this.clearWrecks();
-    G.sel.tab = 'multi'; // online races ignore the campaign: they live in the Multiplayer tab
+    G.sel.tab = race.tr ? 'traffic' : 'multi'; // online races ignore the campaign: they live in the Multiplayer tab (the highway's in the Traffic tab)
     if (!mine) this.useHost(race.phys);
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     this.send(true);
@@ -177,6 +178,7 @@ const MP = {
       const prev = this.seen.get(p.peer);
       if (race && typeof race.id === 'number' && !ps.out && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
         const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, by: p.peer };
+        if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
         // still driving someone else's race: finish it first (the host of my race starting a new one has left mine)
         if (this.busy() && p.peer !== this.race.by) { this.pending = r; popup(this.nickOf(p.peer) + ' started a new race · finish yours to join'); }
         else this.begin(r);
@@ -254,7 +256,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null }; // jd: a ski jump's distance (c4_alpine)
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null }; // jd: a ski jump's distance (c4_alpine)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -297,7 +299,7 @@ const MP = {
     this.strikes(dt);
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
-      if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = +(G.runTime + penTotal()).toFixed(2);
+      if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
     }
     this.send();
     // other players' cars
@@ -341,7 +343,7 @@ const MP = {
       // a name tag over the car
       _mpv.set(o.position.x, o.position.y + 2.6, o.position.z).project(GFX.cam);
       const on = _mpv.z < 1 && Math.abs(_mpv.x) < 1.1 && Math.abs(_mpv.y) < 1.1;
-      R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + fmtTime(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; R.tag.style.borderLeft = '3px solid ' + colr; }
+      R.tag.hidden = !on; if (on) { R.tag.style.transform = `translate(${((_mpv.x + 1) / 2 * window.innerWidth).toFixed(0)}px,${((1 - _mpv.y) / 2 * window.innerHeight).toFixed(0)}px) translate(-50%,-100%)`; const t = String(ps.nick || 'Driver').slice(0, 18) + (ps.fin != null ? ' · ' + this.fmtFin(ps.fin) : ''); if (R.tag.textContent !== t) R.tag.textContent = t; R.tag.style.borderLeft = '3px solid ' + colr; }
     }
     if (mine && mine.col) this.collide(peers);
     this.renderDots(peers);
@@ -388,8 +390,8 @@ const MP = {
     const st = G.st, peers = this.r.peers(), ids = peers.map(p => p.peer).sort(), meP = peers.find(p => p.sameTab);
     const slot = Math.max(0, ids.indexOf(meP ? meP.peer : '')), row = slot >> 1, side = slot % 2 ? -1 : 1, lat = Math.min(st.half * 0.5, 2.3);
     placeCarAt(st.startIdx - 3 - row * 4);
-    const c = G.car, Lx = Math.cos(c.yaw), Lz = -Math.sin(c.yaw);
-    c.x += Lx * side * lat; c.z += Lz * side * lat; c.lastGy = st.heightAt(c.x, c.z, c.hint); c.y = c.lastGy;
+    const c = G.car, Lx = Math.cos(c.yaw), Lz = -Math.sin(c.yaw), off = TRAFFIC.active() ? TRAFFIC.gridLat(slot) : side * lat; // the highway: two abreast in your own lanes
+    c.x += Lx * off; c.z += Lz * off; c.lastGy = st.heightAt(c.x, c.z, c.hint); c.y = c.lastGy;
     if (heliStartOf(st)) heliHang(c, st, HELI_ORDER[slot % 5]); // a helicopter start: five places, the middle ones first
     G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw }; G.camT.set(c.x, c.y, c.z);
   },
@@ -503,6 +505,7 @@ const MP = {
       rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || G.state === 'replay' : !!ps.crashed, left: !me && !!ps.out });
     }
     if (!rows.some(r => r.me)) rows.push({ me: true, nick: this.nick, fin: this.myFin, prog: 0 });
+    if (mine.tr) { const L = this.stageLen(), far = (r) => r.fin != null ? r.fin : r.prog * L; rows.sort((a, b) => !!a.left - !!b.left || far(b) - far(a)); return rows; } // the highway: furthest first (fin is metres)
     rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : !!a.left - !!b.left || b.prog - a.prog)); // finished, then still racing, then those who left
     return rows;
   },
@@ -589,9 +592,9 @@ const MP = {
   note(t, ms = 5000) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, ms); },
   renderUI() {
     if (!$('mpBox')) return;
-    const tab = G.sel.tab === 'multi', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
+    const tab = G.sel.tab === 'multi' || G.sel.tab === 'traffic', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
     $('mpBox').style.display = tab ? '' : 'none'; $('mpRace').style.display = tab && inRoom ? '' : 'none';
-    if (tab) $('startBtn').textContent = inRoom ? 'Practice alone' : 'Start stage';
+    if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
     for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked;
     $('mpJoin').parentNode.hidden = blocked; $('mpFix').hidden = true;
     const dot = $('mpDot'), stat = $('mpStat');
@@ -617,7 +620,7 @@ const MP = {
       const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
       const car = CARS[ps.car] ? CARS[ps.car].name : '—', paint = ps.skin && ps.skin !== 'factory' && SKINS[ps.skin] ? ' · ' + SKINS[ps.skin].name : '';
       const stg = ps.race && STAGE_BY_ID[ps.race.stage] ? STAGE_BY_ID[ps.race.stage].name : '';
-      const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${fmtTime(ps.fin)}` : stg ? `racing ${stg}` : 'driving') : 'in the menu';
+      const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${this.fmtFin(ps.fin, ps.race && ps.race.tr)}` : stg ? `racing ${stg}` : 'driving') : 'in the menu';
       row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
       pe.appendChild(row);
     }
@@ -625,6 +628,7 @@ const MP = {
     $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
     $('mpStart').disabled = !!full;
   },
+  fmtFin(fin, tr = this.race && this.race.tr) { return tr ? TRAFFIC.fmtKm(fin) : fmtTime(fin); }, // a finish: a time, or on the highway a distance
   renderBoard(rows) {
     const b = $('mpBoard'), res = $('mpRes'); if (!b) return;
     const show = rows && rows.length > 1 && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
@@ -633,7 +637,7 @@ const MP = {
     const key = rows.map(r => r.nick + (r.fin ?? '') + r.out + r.left + (r.prog * 50 | 0)).join('|'); if (key === this.boardKey) return; this.boardKey = key;
     for (const el of [b, res]) {
       el.textContent = '';
-      rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + fmtTime(r.fin) : r.left ? '  left' : r.out ? '  out' : ''}`; el.appendChild(d); });
+      rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + this.fmtFin(r.fin) : r.left ? '  left' : r.out ? '  out' : this.race && this.race.tr ? '  ' + TRAFFIC.fmtKm(Math.max(0, r.prog) * this.stageLen()) : ''}`; el.appendChild(d); });
     }
   },
 };
