@@ -1,13 +1,14 @@
 /* ============================================================
    The results screen's show (RES) and the unlocks' previews (UNL, PEEK).
-   RES.play(items): the medals thump in, bronze, silver, gold (AU.medalHit: a chime over the thump for one you have, a
-   dull thud for one you haven't; a ring bursts off one just won), then the total, then each line rises in; then, if the
+   RES.play(items): the medals fall in, bronze, silver, gold, each onto its shadow (AU.medalHit: the intro's thud as it
+   lands, with a chime for one you have; a ring bursts off one just won), then the total, then each line rises in; then, if the
    run unlocked anything, the unlock panel slides up with a fanfare and shows each unlock in turn: a car spinning once on
    the turntable (a new car in its own colours, a new paint on the car you drive), or a stage's sneak peek, a little
    animated scene of its signature moment (petals off a cherry tree, a jet's fly-by, a helicopter, a tram...). A click on
    the card shows the rest at once. items: CAMP.record's [{ kind: stage | random | car | paint, key, text }]
    ============================================================ */
-const RES = { timers: [], on: false };
+// FALL: a medal's drop (s, the CSS animation's length); LAND: when it touches its shadow; GAP: from one medal to the next
+const RES = { timers: [], on: false, FALL: 0.95, LAND: 0.66, GAP: 0.75 };
 RES.at = (ms, fn) => RES.timers.push(setTimeout(fn, ms));
 RES.stop = () => { RES.timers.forEach(clearTimeout); RES.timers = []; RES.on = false; UNL.stop(); };
 RES.play = (items) => {
@@ -22,7 +23,10 @@ RES.play = (items) => {
   const jolt = () => { card.classList.remove('jolt'); void card.offsetWidth; card.classList.add('jolt'); };
   const land = (e, cls) => { for (const x of [].concat(e)) if (x) { x.classList.remove('pre'); x.classList.add(cls); } };
   let t = 300;
-  for (const m of medals) { const rank = m.classList.contains('gold') ? 0 : m.classList.contains('silver') ? 1 : 2, got = m.classList.contains('got'); RES.at(t, () => { land(m, 'hit'); jolt(); AU.medalHit && AU.medalHit(rank, got); }); t += 340; }
+  // each medal falls onto its shadow (CSS mdrop, RES.FALL s) and lands with the intro's thud; the card jolts as it lands
+  for (const m of medals) { const rank = m.classList.contains('gold') ? 0 : m.classList.contains('silver') ? 1 : 2, got = m.classList.contains('got');
+    RES.at(t, () => land(m, 'hit')); RES.at(t + RES.LAND * 1000, () => { jolt(); AU.medalHit && AU.medalHit(rank, got); }); t += RES.GAP * 1000; }
+  t += (RES.LAND - RES.GAP) * 1000 + 250;
   RES.at(t, () => { land(total, 'hit'); jolt(); AU.lineHit && AU.lineHit(); }); t += 380;
   lines.forEach((e, k) => { RES.at(t, () => { land(e, 'rise'); if (k < 4 && AU.lineHit) AU.lineHit(); }); t += 120; });
   const unlock = () => { panel.classList.remove('pre'); panel.classList.add('show'); AU.fanfare && AU.fanfare(); UNL.start(items); RES.on = false; setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120); };
