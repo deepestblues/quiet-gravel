@@ -7,8 +7,10 @@
    trams (SETPIECES.zhTrams: they run on a timetable, both ways, and touching one is a crash) past the Kantonsschule, the
    Kunsthaus and the Pfauen at Heimplatz, down to Bellevue with the opera on Sechseläutenplatz, and onto the Quaibrücke,
    where a span is missing: a jump over the Limmat into the finish (SETPIECES.zhBridge). Between the buildings: wide
-   pavements, café terraces, street furniture, and gardens, trees and hedges wherever nothing is built. Runtime: zhStep
-   (tram bells, the co-driver's tram calls).
+   pavements, café terraces, street furniture, and gardens, trees and hedges wherever nothing is built. It is autumn: the
+   trees are turning (the biome's colours, a_core), and their leaves lie on the lawns (painted into the ground textures),
+   under every tree, along the kerbs and across the road and pavements (zhLeaves). Runtime: zhStep (tram bells, the
+   co-driver's tram calls).
    ============================================================ */
 // where things are, in metres along the stage; the tram line runs along Rämistrasse between tram[0] and tram[1].
 // hg: the ETH main building's centre and yaw: on its real line, its front along the road below the hard right, 5 m further
@@ -25,17 +27,22 @@ const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -115
 const ZHL = { opera: { x: -24, z: -27, w: 42, d: 28, yaw: 0.28 }, kol: { x: 250, z: -846 }, clear: [[-52, -52, 6, 6], [218, -860, 290, -836]] };
 const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: '#7a5a48', copper: '#6f9a86', win: '#3d4650', shop: '#56636e', pave: '#d2cbbd', pave2: '#c8c1b2', kerb: '#9a958a', asph: '#66676a', rail: '#8f9295', green: '#8fae6e', green2: '#83a463', blue: '#1f5aa6', white: '#f2f2ee', red: '#d8282a',
   skin: ['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8a5a3c'], cloth: ['#2f4a6f', '#f1ede4', '#3a3836', '#c8382c', '#6f6a62', '#d8c8a8', '#1f5aa6', '#3d6b52', '#e3b23c', '#8a4a6a'],
-  umbrella: ['#f2ead8', '#c8382c', '#2f4a3a', '#e8e2d4', '#1f3f6f', '#d8b04a'], flowers: ['#d8382c', '#e88aa8', '#f2f2ee', '#e3b23c', '#9a5ab8', '#f07a3c'] };
+  umbrella: ['#f2ead8', '#c8382c', '#2f4a3a', '#e8e2d4', '#1f3f6f', '#d8b04a'], flowers: ['#c8382c', '#b8487a', '#f2f2ee', '#e3b23c', '#8a4ab0', '#e8742c'], // autumn: chrysanthemums, asters, heather
+  leaves: ['#c47b44', '#d2a04c', '#aa5b37', '#b98840', '#d8b04a', '#9a4a2e', '#8d6b3b', '#c8582c'] }; // fallen leaves
 
 // a ground surface's material: 'paving' (stone slabs with joints), 'cobble' (small setts), 'grass' or 'gravel'
 const _zhMat = {};
 function zhGroundMat(kind) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(kind.length * 7 + 3);
-  if (kind === 'grass') { x.fillStyle = '#8eab6c'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) { x.fillStyle = R() < 0.5 ? 'rgba(60,90,40,0.18)' : 'rgba(200,220,150,0.14)'; x.fillRect(R() * 256, R() * 256, 2 + R() * 5, 2 + R() * 5); } }
+  if (kind === 'grass') { x.fillStyle = '#9aa466'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) { x.fillStyle = R() < 0.5 ? 'rgba(70,90,40,0.18)' : 'rgba(220,205,140,0.16)'; x.fillRect(R() * 256, R() * 256, 2 + R() * 5, 2 + R() * 5); } }
   else if (kind === 'gravel') { x.fillStyle = '#d4c8ae'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 3000; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '90,80,60' : '255,250,235'},${0.1 + R() * 0.15})`; x.fillRect(R() * 256, R() * 256, 1 + R() * 2, 1 + R() * 2); } }
   else if (kind === 'cobble') { x.fillStyle = '#b9b3a8'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const o = r % 2 ? 8 : 0, g = 150 + Math.floor(R() * 50); x.fillStyle = `rgb(${g + 18},${g + 12},${g})`; x.fillRect(k * 16 + o + 1, r * 16 + 1, 14, 14); } }
   else { x.fillStyle = '#d4ccbb'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { const o = r % 2 ? 32 : 0; x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,110,95'},${0.04 + R() * 0.07})`; x.fillRect(k * 64 + o, r * 64, 64, 64); }
     x.fillStyle = '#ada390'; for (let r = 0; r <= 4; r++) x.fillRect(0, r * 64 - 1, 256, 2); for (let r = 0; r < 4; r++) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 + (r % 2 ? 32 : 0) - 1, r * 64, 2, 64); }
+  // fallen leaves: thick on the lawns, a few blown onto the paving and the setts (drawn wrapping round the edges, so the tile has no seam)
+  const nLeaf = { grass: 320, gravel: 50, cobble: 36 }[kind] || 44;
+  for (let k = 0; k < nLeaf; k++) { const lx = R() * 256, ly = R() * 256, a = R() * Math.PI, l = 3 + R() * 3, w = l * (0.45 + R() * 0.2); x.fillStyle = ZHC.leaves[Math.floor(R() * ZHC.leaves.length)];
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.ellipse(lx + ox, ly + oy, l, w, a, 0, Math.PI * 2); x.fill(); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // drawn over the ground it lies on
 }
 // raw triangles into a scenery batch: tri(batch, a, b, c, colour), each point [x, y, z]
@@ -70,6 +77,8 @@ LANDMARKS.zurich = (c) => {
   const sI = (s) => clamp(Math.round(s / DS), 0, N - 1), cl = (h) => col(h), rd = (x, z) => st.roadDist(x, z);
   const blocked = (x, z) => ZHL.clear.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   const gyMin = (p) => Math.min(...p.map(q => gy(q[0], q[1])));
+  // autumn: every tree planted here drops its leaves round its foot (zhLeaves; put back at the end)
+  const LF = zhLeaves(c, T), addTree0 = c.addTree; c.addTree = (x, z, s, kind) => { addTree0(x, z, s, kind); LF.tree(x, z, s); };
   /* one paved (or grass) surface over the cells where inside(x, z) holds: a grid following the ground at every vertex,
      one texture per kind, all of a kind in one mesh (paveFlush), so a square reads as a square and never flickers */
   const paveAcc = {};
@@ -388,20 +397,44 @@ LANDMARKS.zurich = (c) => {
     if (r < 0.34) c.addTree(x, z, R.range(0.9, 1.45), 'tree');
     else if (r < 0.4) c.addTree(x, z, R.range(0.8, 1.1), 'cypress');
     else if (r < 0.48) Zt.shrub(x, z);
-    else if (r < 0.54) { T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3.5), R.range(0.8, 1.3), 0.8, R.pick(['#5f7f48', '#567a44', '#668a4e']), 0.08); c.occAdd(x, z, 1.4); } // a hedge
+    else if (r < 0.54) { T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3.5), R.range(0.8, 1.3), 0.8, R.pick(['#5f7f48', '#567a44', '#8a4a2e', '#9a7a3a']), 0.08); c.occAdd(x, z, 1.4); } // a hedge: yew and box stay green, beech turns copper and brown
     else if (r < 0.6) Zt.flowers(x, z);
     else if (r < 0.62 && d > half + 10) Zt.bench(x, z, R.f() * TAU);
     else if (r < 0.64 && d > half + 14) { T.add(P.box, x, gy(x, z) - 0.1, z, R.f() * 3, 2.2, 2.2, 2.6, '#b89a72', 0.05); T.add(P.roof, x, gy(x, z) + 2.1, z, R.f() * 3, 2.6, 0.9, 3.0, '#7f5e52'); c.occAdd(x, z, 2); } // a garden shed
     else c.occAdd(x, z, 1.3);
   });
 
-  /* ---- out: the buildings in a few meshes of one material, the paving and the lawns ---- */
+  /* ---- out: the buildings in a few meshes of one material, the paving and the lawns; the leaves in the street ---- */
   for (const m of M.meshes()) W.group.add(m);
   paveFlush();
+  LF.street(); c.addTree = addTree0;
 };
 
 // a bicycle: two wheels and a frame in one colour
 function zhBike(T, c, x, z, yaw) { const y = c.gy(x, z); for (const u of [-0.55, 0.55]) { const [wx, wz] = T.at(x, z, yaw, u, 0); T.add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.04, 0.34, '#2a2a2a', 0, 0, Math.PI / 2); } T.add(P.box, x, y + 0.55, z, yaw, 0.05, 0.05, 1.0, c.R.pick(['#c8382c', '#2f4a6f', '#3a3836', '#e8e2d6', '#3d6b52'])); c.occAdd(x, z, 0.8); }
+/* fallen leaves: small flat leaves in the scenery batches, on their own random numbers so the rest of the map stays where
+   it was. tree(x, z, s): a litter round a tree's foot (off the road and pavements, out of the water); street(): leaves
+   along both kerbs, where the wind piles them, fewer across the road, where the traffic blows them off, and over the
+   pavements */
+const ZHLF = { tree: 16, road: 6, gutter: 0.7, walk: 4, len: [0.3, 0.5] };
+function zhLeaves(c, T) {
+  const { st, N, half, gy, getB } = c, Y = st.Y, R = mulberry32(9011), rr = (a, b) => a + (b - a) * R();
+  const proto = zhLeaves.g || (zhLeaves.g = prepProto(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, 0.3, 0, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 0, -0.5, -0.3, 0, 0], 3))));
+  const leaf = (x, y, z) => { const l = rr(ZHLF.len[0], ZHLF.len[1]); getB(x, z).add(proto, mkMat(x, y, z, R() * 6.283, l, 1, l, rr(-0.15, 0.15), rr(-0.15, 0.15)), col(ZHC.leaves[Math.floor(R() * ZHC.leaves.length)]), 0.12, R); };
+  return {
+    tree(x, z, s) {
+      for (let k = 0; k < ZHLF.tree; k++) { const a = R() * 6.283, r = Math.sqrt(R()) * 2.6 * s, lx = x + Math.cos(a) * r, lz = z + Math.sin(a) * r;
+        if (st.roadDist(lx, lz) < half + 2.9 || T.wet(lx, lz)) continue; leaf(lx, gy(lx, lz) + 0.13, lz); }
+    },
+    street() {
+      for (let i = 2; i < N - 2; i++) {
+        if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1)) continue;
+        for (let k = 0; k < ZHLF.road; k++) { const u = i + R(), side = R() < 0.5 ? 1 : -1, v = R() < ZHLF.gutter ? half - 0.1 - Math.pow(R(), 2) * 1.6 : R() * half, [x, z] = st.posAt(u, side, v); leaf(x, st.heightAt(x, z, i) + 0.04, z); }
+        for (const side of [1, -1]) for (let k = 0; k < ZHLF.walk; k++) { const u = R(), [x, z] = st.posAt(i + u, side, rr(half + 0.35, half + 2.6)); leaf(x, Y[i] + (Y[i + 1] - Y[i]) * u + 0.19, z); }
+      }
+    },
+  };
+}
 // the props a Zürich street is made of; T is flTools(c)
 function zhTools(c, T) {
   const { R, gy } = c, add = T.add, at = T.at, Z = {};
@@ -435,9 +468,9 @@ function zhTools(c, T) {
   Z.column = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.6, 3.0, 0.6, '#e8e2d4'); for (let k = 0; k < 3; k++) add(P.cyl8, x, y + 0.5 + k * 0.85, z, R.f() * 3, 0.62, 0.7, 0.62, R.pick(['#c8382c', '#2f6fb0', '#e3b23c', '#3d8a62', '#f2f2ee', '#8a4a6a'])); add(P.cone7c, x, y + 3.0, z, 0, 0.75, 0.45, 0.75, '#3f5a54'); c.addCircle(x, z, 0.6, 'pole'); c.occAdd(x, z, 1.1); };
   // a Zürich drinking fountain: a stone trough, a column with its spout, water in the trough
   Z.fountain = (x, z, yaw) => { const y = gy(x, z); add(P.box, x, y - 0.1, z, yaw, 1.0, 0.75, 2.2, '#b8b2a6'); add(P.box, x, y + 0.6, z, yaw, 0.8, 0.04, 2.0, '#6f9aae'); const [cx2, cz2] = at(x, z, yaw, -0.6, 0); add(P.cyl8, cx2, y, cz2, 0, 0.18, 1.8, 0.18, '#a9a39a'); add(P.ico, cx2, y + 1.9, cz2, 0, 0.22, 0.22, 0.22, '#a9a39a'); T.solid(x, z, yaw, 1.0, 2.2, 'rock'); c.occAdd(x, z, 1.5); };
-  Z.tub = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.5, 0.55, 0.5, '#9a958a'); add(P.ico, x, y + 0.75, z, R.f() * 3, 0.55, 0.45, 0.55, '#5f8a4a', 0.08); for (let k = 0; k < 4; k++) add(P.ico, x + R.range(-0.35, 0.35), y + 0.9, z + R.range(-0.35, 0.35), 0, 0.14, 0.12, 0.14, R.pick(ZHC.flowers)); c.occAdd(x, z, 0.8); };
+  Z.tub = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y, z, 0, 0.5, 0.55, 0.5, '#9a958a'); add(P.ico, x, y + 0.75, z, R.f() * 3, 0.55, 0.45, 0.55, '#6f7a44', 0.08); for (let k = 0; k < 4; k++) add(P.ico, x + R.range(-0.35, 0.35), y + 0.9, z + R.range(-0.35, 0.35), 0, 0.14, 0.12, 0.14, R.pick(ZHC.flowers)); c.occAdd(x, z, 0.8); };
   Z.bollards = (x, z, yaw) => { for (let k = -1; k <= 1; k++) { const [bx, bz] = at(x, z, yaw + Math.PI / 2, 0, k * 1.3); add(P.cyl8, bx, gy(bx, bz), bz, 0, 0.1, 0.8, 0.1, '#3a3c3f'); } c.occAdd(x, z, 1.6); };
-  Z.shrub = (x, z) => { const y = gy(x, z); for (let k = 0; k < 3; k++) add(P.ico, x + R.range(-0.6, 0.6), y + 0.35, z + R.range(-0.6, 0.6), R.f() * 3, R.range(0.6, 1.1), R.range(0.5, 0.8), R.range(0.6, 1.1), R.pick(['#5f8a4a', '#6f9a56', '#557f42', '#7a9a5a']), 0.08); c.occAdd(x, z, 1.4); };
+  Z.shrub = (x, z) => { const y = gy(x, z); for (let k = 0; k < 3; k++) add(P.ico, x + R.range(-0.6, 0.6), y + 0.35, z + R.range(-0.6, 0.6), R.f() * 3, R.range(0.6, 1.1), R.range(0.5, 0.8), R.range(0.6, 1.1), R.pick(['#a0703f', '#c47b44', '#8d7d45', '#7a8a4a']), 0.08); c.occAdd(x, z, 1.4); };
   Z.flowers = (x, z) => { const y = gy(x, z); add(P.box, x, y - 0.1, z, R.f() * 3, R.range(1.4, 2.4), 0.25, R.range(0.8, 1.4), '#6a5a48'); for (let k = 0; k < 7; k++) add(P.ico, x + R.range(-0.8, 0.8), y + 0.25, z + R.range(-0.5, 0.5), 0, 0.2, 0.18, 0.2, R.pick(ZHC.flowers)); c.occAdd(x, z, 1.3); };
   return Z;
 }

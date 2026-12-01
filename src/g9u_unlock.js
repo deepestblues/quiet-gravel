@@ -888,7 +888,7 @@ const peekDraw = (() => {
     layer('bg', () => {
       sky(['#9cc4e0', '#cadeea', '#eef0ee'], 100); clouds(4, 16, 46, 14, '#ffffff', 0, 8);
       peaks(98, [[390, 18, 26], [430, 24, 30], [470, 16, 24]], hz('#9aa4b4', 0.5), '#ffffff', 1.06, 0.5); water(96, 104, hz('#7ab0c8', 0.2), hz('#8abcd0', 0.2));
-      ridge(108, 44, 1.4, '#7fa060', 0.6, 18); for (let i = 0; i < 40; i++) tree(rnd(i, 1) * W, 80 + rnd(i, 2) * 30, 14 + rnd(i, 3) * 6, hz('#5f8a4a', 0.2));
+      ridge(108, 44, 1.4, '#9a9a5a', 0.6, 18); for (let i = 0; i < 40; i++) tree(rnd(i, 1) * W, 80 + rnd(i, 2) * 30, 14 + rnd(i, 3) * 6, hz(['#c47b44', '#d2a04c', '#aa5b37', '#8d8a4a'][i % 4], 0.2));
       // the ETH main building: the long front, the drum, the dome, the lantern
       box(150, 96, 150, 22, 16, '#e8dcc4', { top: '#b8644a', side: '#cfc2a8' }); for (let k = 0; k < 18; k++) { R(156 + k * 8, 82, 3, 5, '#6a6a70'); R(156 + k * 8, 90, 3, 4, '#6a6a70'); } R(150, 94, 150, 2, '#d0c2a8');
       R(210, 74, 30, 22, '#f0e6d0'); for (let k = 0; k < 5; k++) R(212 + k * 6, 76, 2.5, 18, '#d8ccb4'); R(214, 64, 22, 10, '#e8dcc4');
@@ -904,7 +904,7 @@ const peekDraw = (() => {
       R(0, 150, W, 6, '#c8c4bc'); R(0, 156, W, 34, '#5d5e61'); facets(156, 190, '#5d5e61', 4, 30, 0.04); for (const y of [162, 166, 178, 182]) L([[0, y], [W, y]], '#8a8a8e', 0.7); R(0, 190, W, 4, '#b8b4ac');
       for (let x = 30; x < W; x += 80) { R(x, wires - 2, 1.4, 58, '#4a4a4e'); } L([[0, wires], [W, wires]], '#3a3a3c', 0.5); L([[0, wires + 4], [W, wires + 4]], '#3a3a3c', 0.5);
       R(0, 194, W, 30, '#b8b2a6'); facets(194, H, '#b8b2a6', 6, 18, 0.05);
-      [[20, 200], [440, 202]].forEach(([x, y]) => tree(x, y + 16, 70, '#5f8a4a'));
+      [[20, 200, '#d2a04c'], [440, 202, '#c47b44']].forEach(([x, y, c]) => tree(x, y + 16, 70, c));
     });
     // the Polybahn's red car, up and down
     { const u = 0.5 - 0.5 * Math.cos(T * 0.5), x = 104 + u * 84, y = 148 - u * 40; g.save(); g.translate(x, y); g.rotate(-0.45); R(-7, -7, 14, 7, '#c8302a'); R(-5, -6, 4, 3, '#2c3a44'); R(1, -6, 4, 3, '#2c3a44'); g.restore(); }
@@ -915,6 +915,7 @@ const peekDraw = (() => {
       person(x - 13, y + 2, 13, PAL[(k * 3) % PAL.length], 0.1, k * 2); person(x + 13, y + 2, 13, PAL[(k * 3 + 4) % PAL.length], 0.1, k * 2 + 1); });
     for (let k = 0; k < 5; k++) { const x = wrap(k * 97 + T * (k % 2 ? 9 : -7), W + 20) - 10; person(x, 152 + (k % 2) * 2, 7, PAL[(k + 5) % PAL.length], 0, k); }
     for (let k = 0; k < 3; k++) bird(wrap(k * 150 + T * 14, W + 40) - 20, 30 + k * 8, 2.5, '#4a4a4e', k);
+    leaves(22, 11);
     finish(null);
   };
 
