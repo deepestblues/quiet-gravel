@@ -28,3 +28,5 @@ jobs:
           grep -q "from ~35 deg: 0.68 s" physics.txt
       - name: Car bench runs
         run: node tools/car_lab.js cuneo
+      - name: The lab leaves the game as it is (every car, every surface, lab loaded but locked)
+        run: node tools/lab_guard.js
