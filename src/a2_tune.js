@@ -135,6 +135,7 @@ const TUNE_DEFS = [
   { id: 'padDead', tab: 'controls', group: 'Gamepad and touch', label: 'Stick dead zone', unit: '', min: 0, max: 0.4, step: 0.01, def: 0.12, dp: 2 },
   { id: 'padSmooth', tab: 'controls', group: 'Gamepad and touch', label: 'Analogue steer smoothing', unit: '1/s', min: 2, max: 40, step: 0.5, def: 14, dp: 1 },
   { id: 'touchSteer', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['stick', 'Joystick'], ['arrows', 'Left / right buttons']], def: 'stick', note: 'buttons steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
+  { id: 'touchSlide', tab: 'controls', group: 'Gamepad and touch', label: 'Slide between Gas and Handbrake', kind: 'toggle', def: true, note: 'a thumb keeps Gas (or Handbrake) while it slides onto the other, so one thumb holds both; sliding onto Brake lets go of the gas' },
   { id: 'touchCurve', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steer curve', unit: '', min: 1, max: 2.5, step: 0.01, def: 1.35, dp: 2, note: 'higher = finer near centre' },
   { id: 'touchHbPull', tab: 'controls', group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
 ];
