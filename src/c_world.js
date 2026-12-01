@@ -685,13 +685,13 @@ function buildWorld(st, weather) {
   };
   /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
      car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
-  const GP = st.P || {}, GB_ON = W.gbMode = gbWanted() && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city;
+  const GP = st.P || {}, GB_K = gbWanted(), GB_ON = GB_K > 0 && GP.groupB !== false && !GP.path && !GP.landmarks && !GP.city; W.gbMode = GB_ON ? GB_K : 0;
   const gbCrowd = (i, count, spread) => {
     if (!GB_ON || i < st.startIdx + 20 || i > st.finishIdx - 10) return;
     for (const g of st.gaps || []) if (i > g.a - 40 && i < g.b + 20) return; // not over a gap or its run-up
     if (st.crossing && Math.abs(i - st.crossing.i) < 30) return; // nor on the railway
     for (const r of st.rivers || []) if (r.i != null && Math.abs(i - r.i) < 15) return; // nor in a ford
-    count = Math.round(count * CROWD_K);
+    count = Math.round(count * CROWD_K * GB_K);
     for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
       // packed thickest in the middle of the stretch, thinning out towards its ends
       const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
@@ -1156,8 +1156,15 @@ const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.V
 // Group B crowds: every car on the road (yours or the replay's pose, rivals, other players), in road coordinates: how far
 // along it is (s), its line (lat) and how fast it is coming (along) and drifting across (lv). Velocity comes from the car
 // when it has one, else from how far it moved since the last frame.
-// only in the campaign: never in the Multiplayer or Daily tab or an online race (setTab rebuilds the stage when this changes)
-function gbWanted() { return typeof TUNE !== 'undefined' && !!TUNE.v.groupB && typeof G !== 'undefined' && !!G.sel && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race); }
+// how thick the Group B crowds are here: 1 in the campaign; gbMpMul in the Multiplayer tab and in online races (fewer
+// people, so a race of several cars stays light, and there is still a crowd to knock over); none in the Daily tab.
+// setTab rebuilds the stage when this changes
+function gbWanted() {
+  if (typeof TUNE === 'undefined' || !TUNE.v.groupB || typeof G === 'undefined' || !G.sel) return 0;
+  const race = typeof MP !== 'undefined' && !!MP.race;
+  if (G.sel.tab === 'campaign' && !race) return 1;
+  return G.sel.tab === 'multi' || race ? TUNE.v.gbMpMul : 0;
+}
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
   const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
