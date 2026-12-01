@@ -520,10 +520,12 @@ function layersStep(dt) {
 }
 
 /* ---------- B: a low-poly prop the size of two cars drops from the sky beside the road ahead (also online: the drop
-   travels in presence, g7_multi, and lands in the same spot on every screen on the same stage). Scenery only: it never
+   travels in presence, g7_multi, and every other player gets one in front of their own car, where they can see it). Scenery only: it never
    touches the physics, so times and medals are unaffected. It falls tumbling, lands flat with a thud, a shake and
    dust, lies there for `stay` s and sinks away. One shared geometry and MAT.vc, so it compiles no new shader. */
-const DROP = { len: 8.6, ahead: 26, off: 5, fallH: 70, g: 26, spin: 2.2, stay: 12, sink: 2, max: 6, gap: 1, list: [], geo: null };
+// ahead: metres in front of where my car will be when it lands (its speed times the fall's time, along the road), so it
+// lands in front of me at any speed; off: metres beside the road's edge; fallH, g: the fall (about 1.6 s)
+const DROP = { len: 8.6, ahead: 22, off: 5, fallH: 60, g: 46, spin: 2.6, stay: 12, sink: 2, max: 6, gap: 1, list: [], geo: null };
 DROP.build = function () {
   if (this.geo) return this.geo;
   const b = new Batch(), skin = col('#e2b49a'), tip = col('#d4888a'), m = new THREE.Matrix4(), L = this.len, q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
@@ -544,15 +546,22 @@ DROP.spawn = function (x, z, yaw) {
   this.list.push({ mesh, x, z, yaw, gy, vy: 0, t: 0, landed: false, rx: Math.random() * TAU, rz: Math.random() * TAU, st: G.st });
 };
 DROP.remove = function (d) { GFX.scene.remove(d.mesh); this.list.splice(this.list.indexOf(d), 1); };
-// where my drop goes: beside the road ahead of my car, on the side away from the last one
-DROP.key = function () {
+// a drop beside the road in front of my car: ahead of where it will be when the drop lands, on the side away from the last
+DROP.here = function () {
   if (!G.st || !G.car || !['run', 'countdown', 'finish', 'crash'].includes(G.state)) return false;
-  if (G.time - (this.at || -9) < this.gap) return true; this.at = G.time;
-  const st = G.st, p = st.project(G.car.x, G.car.z, G.car.hint); if (!p) return true;
-  this.side = -(this.side || 1); const i = clamp(p.i + this.ahead / DS, 0, st.N - 1), hw = st.halfW ? st.halfW[Math.round(i)] : st.half;
-  const [x, z] = st.posAt(i, this.side, hw + this.off), yaw = st.H[Math.round(i)] + (Math.random() - 0.5) * 0.8;
-  this.spawn(x, z, yaw);
-  if (typeof MP !== 'undefined' && MP.dropSend) MP.dropSend(x, z, yaw);
+  const st = G.st, p = st.project(G.car.x, G.car.z, G.car.hint); if (!p) return false;
+  const tFall = Math.sqrt(2 * this.fallH / this.g), run = Math.max(0, G.car.speed()) * tFall; // how far I go while it falls
+  this.side = -(this.side || 1); const i = clamp(p.i + (this.ahead + run) / DS, 0, st.N - 1), k = Math.round(i), hw = st.halfW ? st.halfW[k] : st.half;
+  const [x, z] = st.posAt(i, this.side, hw + this.off);
+  this.spawn(x, z, st.H[k] + (Math.random() - 0.5) * 0.8);
+  return true;
+};
+// B: mine, and online one in front of every other player too (each screen drops it ahead of its own car: g7_multi)
+DROP.key = function () {
+  if (G.time - (this.at || -9) < this.gap) return true;
+  if (!this.here()) return false;
+  this.at = G.time;
+  if (typeof MP !== 'undefined' && MP.dropSend) MP.dropSend();
   return true;
 };
 DROP.step = function (dt) {
