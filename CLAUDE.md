@@ -29,7 +29,7 @@ Experiments are tried in the game's Lab tab before they join it (`src/gl_lab.js`
 - **How experiments get there:** like any change, a pull request to `main` through Hanno, one experiment each. Work on them on the `labor` branch and try them in the browser preview (Ctrl+L on the title) before that.
 - **What it can't touch:** in it nothing counts for the campaign, the leaderboards or online races, and its times and ghosts are kept apart (`qg:lab:*`).
 - **Into the game for good:** one pull request for that experiment alone. An experiment that changes how the cars drive changes the Cuneo, so that is Hanno's call.
-- **Keeping the normal game unchanged: `node tools/lab_guard.js`** (CI runs it on every pull request). It loads the lab and every `src/x_*.js` with each experiment switched on, the lab locked, and checks that every game car drives a scripted 14 s on four surfaces exactly as without the lab, that the car list, rivals, handling presets and Physics/Car defaults are untouched, and that no experiment hook runs while locked. It also compares the game against main's fingerprint (`tools/lab_guard.json`), so any edit to shared code that changes how a car drives fails too. Only Hanno decides such a change; then `node tools/lab_guard.js --update` and commit the file (its diff names the cars).
+- **Keeping the normal game unchanged: `node tools/lab_guard.js`** (CI runs it on every pull request). In one run it drives every game car a scripted 14 s on four surfaces in three builds: main's physics (from git), this branch's, and this branch's with the lab and every `src/x_*.js` loaded, each experiment switched on, the lab locked. Loading the lab must change nothing (to 9 decimals; also the car list, rivals, handling presets and Physics/Car defaults), no experiment hook may run while locked, and the game must drive as main does. A change to how the game drives that is meant is Hanno's call: `node tools/lab_guard.js --update` writes `tools/lab_guard.json`, the hash of the physics source it approves, and that is committed (any later edit to that code needs approving again).
 
 ## Website (`server/`)
 
@@ -92,7 +92,7 @@ Prove changes before publishing, with the checks that cover what changed and not
 
 **What to run for what you changed:**
 - **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of the script, `cuneo_identity`, `physics_test`, `car_lab cuneo` and `lab_guard` on every pull request: don't repeat them locally unless you changed physics.
-- **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed; `lab_guard` will fail until its fingerprint is updated (`--update`, Hanno's call).
+- **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed; `lab_guard` fails until the change is approved (`--update`, Hanno's call).
 - **A stage's layout or its jumps:**
   - `autoDrive` the Cuneo on that stage only. Its time sets the medals.
   - Run `jump_trial` on a jump you changed, over 90 to 160 km/h; that covers every car's speed range, so there's no need to drive each car.
