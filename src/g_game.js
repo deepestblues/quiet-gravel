@@ -1166,11 +1166,45 @@ function choiceGroup(boxId, items, current, onPick) {
     box.appendChild(b);
   }
 }
-// a flat medal: ribbon, rim and disc, with a star on gold
-function medalSVG(key) {
-  const C = { gold: ['#d9b25a', '#a8832f', '#f0d68e'], silver: ['#c3c8cd', '#8e949a', '#e6e9ec'], bronze: ['#bf8455', '#8c5c36', '#dcaa80'] }[key];
-  return `<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M14 0h8l4 14h-8zM34 0h-8l-4 14h8z" fill="${C[1]}" opacity=".85"/><circle cx="24" cy="36" r="20" fill="${C[1]}"/><circle cx="24" cy="36" r="16" fill="${C[0]}"/><path d="M12 30a16 16 0 0 1 22-10" stroke="${C[2]}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>${key === 'gold' ? '<path d="M24 27l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="#fff6dc" opacity=".9"/>' : ''}</svg>`;
+// the medals, drawn in the style of the medal emoji (our own drawing, not the emoji): a glossy disc of gold, silver or bronze
+// (a rim lit from the top left, a bevel, a domed face with a sheen) with its number embossed in the middle (1, 2, 3), hung
+// from a short V of ribbon, one strap blue and one red. One drawing for every medal in the game: the results screen, the
+// medal dots (.mdot.gold etc., the same SVG as a CSS background, below), the world map's badges (g9w_worldmap) and the
+// phone's flat map (g9_campaign), the last two with the stage's number and the season's ribbon.
+// viewBox 0 0 48 62: the straps from the top down to y 30, the disc's centre at (24, 41), radius 19.
+const MEDAL_METAL = { // light, mid, dark, edge, the number's face
+  gold: ['#fff4b8', '#f6c93c', '#cf8f14', '#8a5806', '#dc9e1a'],
+  silver: ['#ffffff', '#dfe3e8', '#9da5af', '#5d646d', '#aeb5bf'],
+  bronze: ['#ffd7ae', '#dc9358', '#a95c27', '#6b3713', '#c27639'],
+};
+const MEDAL_RIB = ['#2f6fdc', '#e2433b']; // the left strap, the right one
+let medalN = 0; // every drawing gets its own gradient ids
+// o: label (default the rank's number), metal (a palette like MEDAL_METAL's), rib ([left, right]), lock (a padlock instead
+// of the number), cls, attrs (extra attributes on the <svg>: x, y, width, height to nest it in another SVG)
+function medalSVG(key, o = {}) {
+  const M = o.metal || MEDAL_METAL[key], R = o.rib || MEDAL_RIB, id = 'qgm' + (++medalN);
+  const label = o.label != null ? String(o.label) : String({ gold: 1, silver: 2, bronze: 3 }[key]), fs = label.length > 1 ? 15 : 19, by = (41 + fs * 0.35).toFixed(1);
+  const num = (dx, dy, fill, op) => `<text x="${24 + dx}" y="${+by + dy}" fill="${fill}"${op ? ` fill-opacity="${op}"` : ''} font-family="Jost,Futura,Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="${fs}" text-anchor="middle">${label}</text>`;
+  const strap = (pts, col, stripe, shade) => `<polygon points="${pts}" fill="${col}"/><polygon points="${stripe}" fill="#fff" fill-opacity=".55"/><polygon points="${pts}" fill="url(#${id}s)"/>${shade ? `<polygon points="${pts}" fill="#000" fill-opacity="${shade}"/>` : ''}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 62"${o.cls ? ` class="${o.cls}"` : ''}${o.attrs ? ' ' + o.attrs : ''} aria-hidden="true"><defs>`
+    + `<linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[0]}"/><stop offset=".45" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></linearGradient>`
+    + `<linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[2]}"/><stop offset=".55" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[0]}"/></linearGradient>`
+    + `<radialGradient id="${id}f" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="${M[0]}"/><stop offset=".45" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></radialGradient>`
+    + `<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient></defs>`
+    // the ribbon: two straps meeting in a V behind the disc, the right one behind the left
+    + strap('30,0 43,0 31,30 18,30', R[1], '38.1,0 39.9,0 27.9,30 26.1,30', .12) + strap('5,0 18,0 30,30 17,30', R[0], '8.1,0 9.9,0 21.9,30 20.1,30')
+    // the disc: a dark edge, the rim lit from the top left, a bevel the other way, the domed face
+    + `<circle cx="24" cy="41" r="19.6" fill="${M[3]}"/><circle cx="24" cy="41" r="19" fill="url(#${id}r)"/><circle cx="24" cy="41" r="15.6" fill="url(#${id}b)"/><circle cx="24" cy="41" r="14.4" fill="url(#${id}f)"/>`
+    // the gloss: a bright streak on the rim, a soft sheen on the face
+    + `<path d="M7.7 35.1A17.3 17.3 0 0 1 18.1 24.7" stroke="#fff" stroke-opacity=".8" stroke-width="1.8" stroke-linecap="round" fill="none"/><ellipse cx="18.5" cy="34.5" rx="7.5" ry="3.6" transform="rotate(-38 18.5 34.5)" fill="#fff" fill-opacity=".35"/>`
+    // the number, raised: a shadow down and right, a highlight up and left
+    + (o.lock ? `<g fill="none" stroke="${M[4]}" stroke-width="2.4"><path d="M19 39v-3.5a5 5 0 0 1 10 0V39"/></g><rect x="16.5" y="38.5" width="15" height="10" rx="2" fill="${M[4]}"/>`
+      : num(0.8, 0.9, M[3], '.55') + num(-0.6, -0.7, M[0]) + num(0, 0, M[4]))
+    + '</svg>';
 }
+// the small medals (.mdot.gold, .silver, .bronze: the title's medal times and best-time card, the stage list, the
+// leaderboard's top three) are the same drawing, as a CSS background
+{ const st = document.createElement('style'); st.textContent = Object.keys(MEDAL_METAL).map(k => `.mdot.${k}{background-image:url("data:image/svg+xml,${encodeURIComponent(medalSVG(k))}")}`).join('\n'); (document.head || document.documentElement).appendChild(st); }
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1207,7 +1241,7 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot' + (best != null && best <= m[i] ? ' ' + k : ''); if (!(best != null && best <= m[i])) d.style.borderColor = ['#c9a24f', '#a9adb1', '#b07a4f'][i]; sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  if (m) { const best = G.sel.tab !== 'multi' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest();
   // what this stage opens in the campaign: the next stage and a car with bronze, a paint with gold; won ones lit
   { const rb = $('sdRewards'); rb.innerHTML = ''; const id = def && CAMPAIGN.includes(def.id) ? def.id : null, med = id ? CAMP.medal(id) : null;
