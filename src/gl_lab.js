@@ -1,6 +1,6 @@
 /* ============================================================
    The lab (Lab tab): experiments tried out before they join the game.
-   A tab of the game's own website (and the artifact), beside Daily. It is hidden until Ctrl+L on the title screen
+   A tab of the game’s own website (and the artifact), beside Traffic. It is hidden until Ctrl+L on the title screen
    unlocks it (LAB.unlock), and only until the page is loaded again: nothing about it is saved. In the Lab tab every stage,
    car and paint is open (as in the Multiplayer tab), nothing counts for the campaign, the leaderboards or online races,
    and best times, last runs and ghosts are kept apart (qg:lab:best:..., bestKey/lastKey/ghostKey), so an experiment's

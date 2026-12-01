@@ -48,13 +48,14 @@ function stageDef() { return G.sel.stageId === 'random' ? null : STAGE_BY_ID[G.s
 // build the selected stage (a catalogue stage, or a random one from seed)
 function newStage(seed) {
   const def = stageDef();
+  if (def && def.traffic) TRAFFIC.sync(def); // the highway's length follows the time limit (g9t_traffic)
   if (def) { G.opts.biome = def.biome; seed = def.seed; } else G.opts.biome = G.sel.randBiome;
   G.opts.mode = def ? def.mode : 'rally';
   const S = G.sel.set, pre = BIOMES[G.opts.biome].precip;
   G.opts.tod = S.tod === 'sig' ? (def ? def.tod : 1) : S.tod;
   const wx = S.weather === 'sig' ? (def ? def.weather : 'clear') : S.weather;
   G.opts.weather = wx === 'clear' ? 'clear' : pre;
-  G.opts.race = G.sel.race;
+  G.opts.race = def && def.traffic ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
   G.opts.seed = seed;
   const t0 = performance.now();
   let stg = null;
@@ -82,6 +83,7 @@ function newStage(seed) {
   $('seedIn').value = String(seed);
   updateTitleBest();
   $('hudStage').textContent = def ? def.name : `${G.st.biome.name} · ${seed}`;
+  if (TRAFFIC.active()) { TRAFFIC.builtFor = TRAFFIC.cfg().time; TRAFFIC.prepare((Math.random() * 1e9) >>> 0); } // the title's traffic (g9t_traffic)
   LAB.run('stage'); // an experiment's own part of building a stage (gl_lab)
 }
 // swap the player's car (mesh, physics and handling); quiet = called from newStage
@@ -176,7 +178,10 @@ function setState(s) {
   if (drive) TOUCH.orient(); // started upright on a phone: paused behind the rotate screen until it turns
 }
 function startCountdown() {
+  if (TRAFFIC.active() && TRAFFIC.builtFor !== TRAFFIC.cfg().time) newStage(); // the road was built for another time limit
   resetRun();
+  if (TRAFFIC.active()) TRAFFIC.prepare(typeof MP !== 'undefined' && MP.race && MP.race.tr ? MP.race.tr.seed : (Math.random() * 1e9) >>> 0); // a new run's traffic; online, the race's
+  if (TRAFFIC.active()) TRAFFIC.place(); // in a lane of your own
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
   $('gl').focus();
 }
@@ -276,11 +281,12 @@ function endReplay() {
   DAMAGE.restore(G.carMesh);
   const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
+  TRAFFIC.respawn(); // on the highway: a clear lane, rolling (g9t_traffic)
   G.pen.rec++; G.pen.recS += 5;
   G.rp = null; GFX.bars = 0; G.rec = newRec();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z);
   setState('run');
-  showMsg('Back on the road · +5 s', 2.2);
+  showMsg(TRAFFIC.active() ? 'Back on the road · −5 s' : 'Back on the road · +5 s', 2.2);
   // re-call the next notes from here
   G.noteIdx = 0; while (G.noteIdx < G.st.notes.length && G.st.notes[G.noteIdx].s < ci * DS) G.noteIdx++;
 }
@@ -360,12 +366,14 @@ function updateHud(dt) {
   const span = st.loop ? st.N - 1 : st.finishIdx - st.startIdx, pr = clamp((G.progIdx - st.startIdx - (st.loop ? G.lap * span : 0)) / span, 0, 1);
   const w = (pr * 100).toFixed(1) + '%'; if ($('hudProg')._w !== w) { $('hudProg')._w = w; $('hudProg').style.width = w; }
   setText('hudDist', st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`);
+  if (TRAFFIC.active()) TRAFFIC.hud(); // the clock counts down, the distance counts up (g9t_traffic)
   if (G.msgT > 0) { G.msgT -= dt; if (G.msgT <= 0) showMsg(''); }
   if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
 
 // the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
+  if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest'), mt = medalTimes();
@@ -384,7 +392,7 @@ function updateTitleBest() {
 function buildCheckpoints() {
   if (G.cpGroup) { GFX.scene.remove(G.cpGroup); G.cpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const st = G.st, a = st.startIdx, b = st.finishIdx;
-  if (st.loop) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead
+  if (st.loop || (st.def && st.def.traffic)) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead; the highway has no splits
   G.cps = [0.25, 0.5, 0.75].map(f => Math.round(a + (b - a) * f));
   const g = G.cpGroup = new THREE.Group();
   const mPole = G.cpPoleMat || (G.cpPoleMat = new THREE.MeshStandardMaterial({ color: '#3b3a37', flatShading: true, roughness: 0.8 }));
@@ -493,6 +501,7 @@ function finish() {
   AU.beep(990, 0.5, 0.14);
 }
 function showResults() {
+  if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
   const key = bestKey(), prev = store.get(key, null), isBest = prev == null || total < prev, last = store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset, the best time every run (g4_extras)
@@ -753,6 +762,7 @@ function burst(n, sp) {
 function physicsStep() {
   G.labBoost = 0; G.labSurf = null; G.labLean = 0; LAB.run('step'); // experiments, before the car moves; they set these afresh each step (gl_lab)
   const c = G.car, st = G.st;
+  TRAFFIC.step(); // the traffic's clock (g9t_traffic)
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
   if (G.fly && G.state === 'run') { G.runTime += DT; ghostRecStep(); rivalsStep(); if (!flightCarry(c, G.fly)) { G.progIdx = c.hint; G.fly = null; } G.stepN++; if (G.stepN % 2 === 0) record(); return; } // carried by helicopter (c4_alpine)
@@ -778,6 +788,7 @@ function physicsStep() {
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
       gatesCheck(); cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
+      if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
@@ -882,6 +893,7 @@ function loop(now) {
   }
   poseCar(pose); CRANE.pose(pose);
   rivalsPose(clamp(G.acc / DT, 0, 1));
+  if (s !== 'paused') TRAFFIC.frame(dt); // the highway's traffic (g9t_traffic)
   ghostPose();
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
@@ -1161,6 +1173,7 @@ function renderKeyHints() {
 function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (G.sel.stageId === 'random') newStage(randomSeed());
+  else if (G.sel.tab === 'traffic') { } // the highway again, with new traffic (startCountdown)
   else if (G.sel.tab !== 'multi' && G.sel.tab !== 'lab') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
   else { const i = CAMPAIGN.indexOf(G.sel.stageId); G.sel.stageId = CAMPAIGN[(i + 1) % CAMPAIGN.length]; saveSel(); newStage(); }
   startCountdown();
@@ -1229,15 +1242,16 @@ function renderTitle() {
   const tab = G.sel.tab;
   const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
   $('tKicker').textContent = `A slow rally · ${nw} stages`;
-  const camp = tab === 'campaign', daily = tab === 'daily';
-  $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily));
+  const camp = tab === 'campaign', daily = tab === 'daily', traffic = tab === 'traffic';
+  $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily)); $('tabTraffic').setAttribute('aria-selected', String(traffic));
   const cs = CAMP.counts();
   $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
-    : daily ? 'One stage a day, the same for everyone' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
+    : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
   LAB.render(); // the Lab tab and its switches (gl_lab)
   // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
   if (daily) DAILY.renderList(box);
+  else if (traffic) TRAFFIC.renderList(box);
   else if (camp) { CAMP.renderMap(box); } else {
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
@@ -1255,7 +1269,8 @@ function renderTitle() {
   // detail
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
   $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
-  $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = 'Start stage';
+  $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = def && def.traffic ? 'Play' : 'Start stage';
+  if (def && def.traffic) $('sdMeta').textContent = `Highway · four lanes · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
@@ -1291,12 +1306,14 @@ function wireUI() {
   const setTab = (t) => {
     if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; CAMP.scrolled = false; setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
-    if (t === 'daily') { if (!DAILY.is(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = DAILY.def().id; saveSel(); newStage(); }
-    else if (was === 'daily') { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !DAILY.is(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
+    // so does the Traffic tab with the highway (g9t_traffic)
+    const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';
+    if (own(t)) { if (!ownStage(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = t === 'daily' ? DAILY.def().id : TRAFFIC.def().id; saveSel(); newStage(); }
+    else if (own(was)) { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !ownStage(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
     else { saveSel(); if (CAMP.ensure() || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
     renderTitle();
   };
-  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabLab').onclick = () => setTab('lab');
+  $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabTraffic').onclick = () => setTab('traffic'); $('tabLab').onclick = () => setTab('lab');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
   $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
@@ -1332,8 +1349,9 @@ async function boot() {
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
   if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
+  if (G.sel.tab === 'traffic' || G.sel.stageId === 'highway') { G.sel.tab = 'traffic'; G.sel.stageId = TRAFFIC.def().id; }
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
-  if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
+  if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && G.sel.tab !== 'traffic' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
   if (!BIOMES[G.sel.randBiome] || BIOMES[G.sel.randBiome].noRandom) G.sel.randBiome = 'sierra';
   AU.muted = !!store.get('qg:muted', false); AU.musicOn = store.get('qg:music', true);
