@@ -956,7 +956,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
-  if (e.code === 'KeyG') { G.sel.ghost = !G.sel.ghost; saveSel(); showMsg(G.sel.ghost ? 'Ghost on' : 'Ghost off', 1.2); }
+  if (e.code === 'KeyG') { setOwnGhost(!ownGhostOn()); showMsg(ownGhostOn() ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
   if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
   if (TUNE.isKey('reset', e.code) && s === 'run') resetToRoad();

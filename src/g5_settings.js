@@ -161,7 +161,7 @@ function renderGameTab(grp) {
     choiceGroup('setTod', [{ v: 'sig', label: 'Stage’s own' }, { v: 0, label: 'Day' }, { v: 1, label: 'Golden' }, { v: 2, label: 'Night' }], G.sel.set.tod, (v) => { G.sel.set.tod = v; saveSel(); if (G.state === 'title') reload(); else { G.opts.tod = v === 'sig' ? (G.st.def ? G.st.def.tod : 1) : v; applyEnv(); } renderSettings(); });
     choiceGroup('setWeather', [{ v: 'sig', label: 'Stage’s own' }, { v: 'clear', label: 'Clear' }, { v: 'wet', label: 'Rain / snow' }], G.sel.set.weather, (v) => { G.sel.set.weather = v; reload(); renderSettings(); });
     choiceGroup('setRace', [{ v: 'solo', label: 'Time trial' }, { v: 'rivals', label: 'Rivals', sub: 'six-car grid, full contact' }], G.sel.race, (v) => { G.sel.race = v; G.opts.race = v; saveSel(); rivalsBuild(); if (G.state === 'title') resetRun(); renderSettings(); });
-    choiceGroup('setGhost', [{ v: true, label: 'On', sub: 'your best run on this stage' }, { v: false, label: 'Off' }], G.sel.ghost, (v) => { G.sel.ghost = v; saveSel(); renderSettings(); });
+    choiceGroup('setGhost', [{ v: true, label: 'On', sub: 'your best run on this stage' }, { v: false, label: 'Off' }], ownGhostOn(), (v) => { setOwnGhost(v); renderSettings(); });
   }, 0);
 }
 const keyName = (c) => c.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '↑ ').replace('↑ Up', '↑').replace('↑ Down', '↓').replace('↑ Left', '←').replace('↑ Right', '→');
