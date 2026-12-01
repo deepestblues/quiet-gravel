@@ -207,8 +207,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .card.res h2{margin:6px 0 18px}
 .medalrow{display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:end;gap:8px;margin:0 0 18px;padding:14px 0 16px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 .medal{display:flex;flex-direction:column;align-items:center;gap:6px;transition:opacity .3s}
-.medal svg{width:46px;height:60px}
-.medal.gold svg{width:60px;height:78px}
+.medal svg{width:80px;height:103px} /* big enough to read the stage's name round the rim */
+.medal.gold svg{width:104px;height:134px}
 .medal b{font-weight:400;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2)}
 .medal .mono{font-size:15px;color:var(--ink)}
 .medal.miss{opacity:.42}
@@ -223,8 +223,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
    soft and sharpens as the medal comes down; on landing both squash, then settle. Name and time fade in after */
 .res .medal.hit{animation:none;opacity:1}
 .medal svg{position:relative;transform-origin:50% 100%}
-.medal .msh{position:absolute;left:50%;top:52px;width:46px;height:11px;margin-left:-23px;border-radius:50%;background:radial-gradient(closest-side,rgba(40,30,20,.42),rgba(40,30,20,0));pointer-events:none}
-.medal.gold .msh{top:70px;width:60px;margin-left:-30px}
+.medal .msh{position:absolute;left:50%;top:92px;width:76px;height:13px;margin-left:-38px;border-radius:50%;background:radial-gradient(closest-side,rgba(40,30,20,.42),rgba(40,30,20,0));pointer-events:none}
+.medal.gold .msh{top:120px;width:98px;margin-left:-49px}
 .res .medal.hit svg{animation:mdrop .95s both,mfade .3s both}
 .res .medal.hit .msh{animation:mshadow .95s both}
 .res .medal.hit b,.res .medal.hit .mono{animation:rise .32s .62s ease-out both}
@@ -236,9 +236,9 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 .card.res.jolt{animation:jolt .22s}
 @keyframes jolt{30%{transform:translateY(3px)}60%{transform:translateY(-1px)}}
-.medal.earned.hit::after{content:'';position:absolute;left:50%;top:40px;width:22px;height:22px;margin:-11px;border-radius:50%;border:3px solid currentColor;opacity:0;animation:burst .75s ease-out .63s forwards;pointer-events:none}
-.medal.gold.earned.hit::after{top:52px}
-@keyframes burst{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(6.5)}}
+.medal.earned.hit::after{content:'';position:absolute;left:50%;top:68px;width:36px;height:36px;margin:-18px;border-radius:50%;border:3px solid currentColor;opacity:0;animation:burst .75s ease-out .63s forwards;pointer-events:none}
+.medal.gold.earned.hit::after{top:89px}
+@keyframes burst{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(4)}}
 .unl{margin:0 0 20px;padding:12px;border-radius:12px;background:var(--paper-solid);border:2px solid var(--accent);box-shadow:0 0 0 4px rgba(232,116,44,.14),0 10px 30px rgba(232,116,44,.25)}
 .unl.show{animation:unlIn .55s cubic-bezier(.2,1.3,.4,1) both}
 @keyframes unlIn{from{opacity:0;transform:translateY(26px) scale(.92)}}
