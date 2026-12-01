@@ -84,5 +84,6 @@ the hard way.
 - Rämistrasse's 3D buildings: © Stadt Zürich, Open Government Data.
 - Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh), CC-BY 3.0, via
   [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop); V8 engine by karlosdearma and crowd cheering
-  by voicebosch, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
+  by voicebosch, via Pixabay (Pixabay Content License).
+- Music: the Piano style plays "A melody so beautiful it doesn't feel real" by Lisztopher (YouTube). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 - Fonts: Jost and DM Mono, via Google Fonts.
