@@ -142,7 +142,7 @@ function renderSettings() {
   body.scrollTop = scroll; $('settings').scrollTop = sheet;
   $('setResume').hidden = G.state !== 'paused';
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
-  $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won goes' : 'Reset campaign';
+  $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won and your ghosts go' : 'Reset campaign';
 }
 function renderAudioExtras(g) {
   const r1 = el('div', 'trow tg'); r1.append(el('div', 'tl', 'Sound'), Object.assign(el('div', 'choices'), { id: 'setSound' })); g.appendChild(r1);
@@ -272,11 +272,13 @@ function wireSettings() {
     if (SET.confirmReset > performance.now()) { TUNE.resetAll(); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
     else { SET.confirmReset = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
   };
-  // the campaign from scratch: its medals (qg:camp:*) go, so do the stages, cars and paints they opened. Plain best
-  // times, ghosts and settings stay. A second click within 3 s confirms
+  // the campaign from scratch: its medals (qg:camp:*) go, so do the stages, cars and paints they opened, and your own
+  // ghosts on its stages (ghostsResetCampaign). Plain best times, the leader's ghost (the server's), the device id and
+  // settings stay. A second click within 3 s confirms
   $('setResetCamp').onclick = () => {
     if (SET.confirmCamp > performance.now()) {
       try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:camp:')) localStorage.removeItem(k); } catch (e) { }
+      ghostsResetCampaign();
       SET.confirmCamp = 0; renderSettings(); showMsg('Campaign reset', 1.6);
       if (typeof CAMP !== 'undefined' && CAMP.ensure && CAMP.ensure()) newStage(); else if (!CAMP.carUnlocked(G.carKey)) setCar(G.carKey);
       if (typeof renderTitle === 'function') renderTitle();

@@ -4,7 +4,12 @@
    ============================================================ */
 const penTotal = () => G.pen.recS + G.pen.cutS + (G.pen.gateS || 0);
 
-/* ---------- ghost: your best run on this stage, recorded at 20 Hz ---------- */
+/* ---------- ghost: your best run on this stage since the last campaign reset, recorded at 20 Hz ----------
+   The ghost keeps its own time (g.time) and its splits (qg:best:<id>:splits, the in-run split reference), apart from
+   your plain best time (qg:best:<id>, every run ever). Reset campaign deletes the ghosts and splits of the campaign's
+   stages but keeps the best times, so the first finished run after it saves a ghost even if it is slower than that
+   best; after that a run replaces the ghost only when it beats the ghost's time. A ghost saved before ghosts carried
+   a time was the best run, so its time is the best time. */
 const GHOST_HZ = 20, GH_F = 6;
 function ghostKey() { return 'qg:ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
@@ -28,7 +33,14 @@ function ghostEncode(a, carKey) {
   let bin = ''; const u8 = new Uint8Array(q.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return { car: carKey, ox, oz, sc, d: btoa(bin) };
 }
-function ghostSave(carKey) { const g = ghostEncode(G.ghostRec, carKey); if (g) store.set(ghostKey(), g); }
+function ghostTime() { const g = store.get(ghostKey(), null); return !g ? null : g.time != null ? +g.time : store.get(bestKey(), null); }
+// save this run as the ghost; false when there is nothing to save
+function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; store.set(ghostKey(), g); return true; }
+// Reset campaign: no ghost (or its splits) on any campaign stage until you drive it again
+function ghostsResetCampaign() {
+  try { for (const id of CAMPAIGN) { localStorage.removeItem('qg:ghost:' + id); localStorage.removeItem('qg:best:' + id + ':splits'); } } catch (e) { }
+  if (G.st) ghostLoad();
+}
 // a stored ghost back to poses, and a hologram car to show it (the leader's ghost in g8_board uses these too)
 function ghostDecode(g) {
   const bin = atob(g.d), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);

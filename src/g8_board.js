@@ -1,5 +1,7 @@
 /* ============================================================
-   Leaderboards (website only): the best time per driver and car on each stage, kept by the server (server/).
+   Leaderboards (website only): the best time per device on each stage, kept by the server (server/). A device is a
+   random id made once and kept in local storage (qg:device; Reset campaign never clears it), sent with every time, so
+   one player shows once whatever car or name they drove with; the server marks your own row (me) and never sends ids.
    Self-contained: it switches itself on only when the page is served by the Quiet Gravel server, and hooks in by
    wrapping showResults, lapDone and renderTitle. To remove it: delete this file and its entry in build.sh.
    A run counts only with the default Physics and Car settings (a 3x engine would win otherwise); a finished stage
@@ -26,6 +28,13 @@ const LB = {
   },
   stageKey(id) { return id + '@' + ((typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1); },
   ranked() { return TUNE_DEFS.every(d => (d.tab !== 'physics' && d.tab !== 'car') || TUNE.v[d.id] === d.def); },
+  // this browser's device id: 32 random hex digits, made on the first time sent
+  dev() {
+    if (this._dev) return this._dev;
+    let d = store.get('qg:device', null);
+    if (typeof d !== 'string' || !/^[0-9a-f]{32}$/.test(d)) { const a = new Uint8Array(16); crypto.getRandomValues(a); d = Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); store.set('qg:device', d); }
+    return (this._dev = d);
+  },
   name() { return String((typeof MP !== 'undefined' && MP.nick) || store.get('qg:nick', '') || 'Driver').slice(0, 18); },
   async finished(time) {
     const def = G.st && G.st.def; if (!def || !(time > 10)) return;
@@ -33,25 +42,28 @@ const LB = {
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     let top = null; try { const rows = await this.rows(def.id); top = rows.length ? +rows[0].time : null; } catch (e) { }
     try {
-      const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t }) });
+      const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
       if (r.ok) {
-        this.cache.delete(key); this.note(`On the leaderboard as ${this.name()}.`); this.render();
+        for (const k of [...this.cache.keys()]) if (k.startsWith(key + '|')) this.cache.delete(k); this.note(`On the leaderboard as ${this.name()}.`); this.render();
         // the fastest run on the board: its ghost becomes the one everyone races
         if (rec && (top == null || t < top)) {
-          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t }, rec)) });
+          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
           const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; }
         }
       }
       else this.note(r.status === 429 ? 'Leaderboard: too many times sent; try again in a minute.' : 'The leaderboard didn’t accept that time.');
     } catch (e) { this.note('The leaderboard can’t be reached right now.'); }
   },
-  async rows(id) {
-    const key = this.stageKey(id), c = this.cache.get(key);
+  // a stage's board, all cars or one (car: its key); your device goes in a header so the server can mark your row
+  async rows(id, car) {
+    const key = this.stageKey(id), ck = key + '|' + (car || ''), c = this.cache.get(ck);
     if (c && performance.now() - c.t < 20000) return c.rows;
-    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key), { cache: 'no-store' }); if (!r.ok) throw new Error('lb ' + r.status);
+    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
     const j = await r.json(), rows = Array.isArray(j.rows) ? j.rows : [];
-    this.cache.set(key, { t: performance.now(), rows }); return rows;
+    this.cache.set(ck, { t: performance.now(), rows }); return rows;
   },
+  // your row: the server marks your device's; a time from before devices (old) is yours if it has your name
+  mine(r) { const n = (s) => String(s).trim().toLowerCase(); return !!r.me || (!!r.old && n(r.name) === n(this.name())); },
   buildUI() {
     const css = document.createElement('style');
     css.textContent = `#lbPanel{display:flex;flex-direction:column;gap:10px}
@@ -126,19 +138,19 @@ const LB = {
       b.onclick = () => { this.car = v; this.render(); }; fl.appendChild(b);
     }
     const out = $('lbRows'), want = def.id;
-    let rows; try { rows = await this.rows(def.id); } catch (e) { out.textContent = 'The leaderboard can’t be reached right now.'; $('lbMine').textContent = ''; return; }
-    if (stageDef() !== def || want !== def.id) return; // the player moved on while it loaded
+    let rows; try { rows = await this.rows(def.id, mineOnly ? G.carKey : null); } catch (e) { out.textContent = 'The leaderboard can’t be reached right now.'; $('lbMine').textContent = ''; return; }
+    if (stageDef() !== def || want !== def.id || (this.car !== 'all') !== mineOnly) return; // the player moved on while it loaded
     out.textContent = '';
-    const list = mineOnly ? rows.filter(r => r.car === G.carKey) : rows, me = this.name();
+    const list = rows, me = this.name();
     if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = 'No times yet. Finish this stage to be the first.'; out.appendChild(d); $('lbMine').textContent = ''; return; }
     const cell = (txt, cls) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
     list.slice(0, 12).forEach((r, i) => {
-      const top = i < 3 ? ' top' : '', mine = r.name === me ? ' me' : '';
+      const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
       cell(String(r.name), (top + mine).trim()); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(fmtTime(+r.time), 't' + top);
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
-    const myIdx = list.findIndex(r => r.name === me);
+    const myIdx = list.findIndex(r => this.mine(r));
     $('lbMine').textContent = myIdx >= 0 ? `You (${me}): ${myIdx + 1}${['st', 'nd', 'rd'][myIdx] || 'th'} of ${list.length} · ${fmtTime(+list[myIdx].time)}` : `Finish this stage to get on the board as ${me}.`;
   },
 };
