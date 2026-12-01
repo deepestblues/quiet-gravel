@@ -116,6 +116,7 @@ const TUNE_DEFS = [
   { id: 'groupB', tab: 'graphics', group: 'Crowd', label: 'Group B crowds', kind: 'toggle', def: true, note: 'on the campaign\u2019s rally stages, crowds pack the road and part just in front of the car; rebuilds the stage', rebuild: true },
   { id: 'gbGap', tab: 'graphics', group: 'Crowd', label: 'Group B gap', unit: 'm', min: 1.6, max: 4, step: 0.1, def: 2.4, dp: 1, note: 'how far from a car\u2019s line people step (its middle to theirs)' },
   { id: 'gbReact', tab: 'graphics', group: 'Crowd', label: 'Group B nerve', unit: 's', min: 0.3, max: 2, step: 0.05, def: 0.6, dp: 2, note: 'how long before a car arrives people start to step aside' },
+  { id: 'gbMpMul', tab: 'graphics', group: 'Crowd', label: 'Group B online', unit: '×', min: 0, max: 1, step: 0.05, def: 0.3, dp: 2, note: 'how thick the Group B crowds are in the Multiplayer tab and online races (the campaign has them in full); rebuilds the stage', rebuild: true },
   { id: 'crowdMul', tab: 'graphics', group: 'Crowd', label: 'Spectator density', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2, note: 'rebuilds the stage when you let go', rebuild: true },
 
   // ---------- controls ----------

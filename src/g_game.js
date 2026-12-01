@@ -1187,7 +1187,7 @@ function wireUI() {
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     if (t === 'daily') { if (!DAILY.is(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = DAILY.def().id; saveSel(); newStage(); }
     else if (was === 'daily') { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !DAILY.is(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
-    else { saveSel(); if (CAMP.ensure() || (G.W && !!G.W.gbMode !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
+    else { saveSel(); if (CAMP.ensure() || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
     renderTitle();
   };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily');
