@@ -9,7 +9,7 @@ The terrain, trees and gravel spray come from a fixed seed, so a rerun draws the
 import math, random, subprocess, os
 
 W, H = 1600, 520
-TOP, BOTTOM = 'QUIET', 'RALLY'
+TOP, BOTTOM = 'QUIET', 'GRAVEL'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'docs')
 rnd = random.Random(7)
 
@@ -208,7 +208,7 @@ x0 = 120
 svg.append(f'<text x="{x0}" y="228" {font} font-weight="200" font-size="128" letter-spacing="26" fill="#f1ede4">{TOP}</text>')
 svg.append(f'<text x="{x0}" y="370" {font} font-weight="600" font-size="128" letter-spacing="26" fill="#f1ede4">{BOTTOM}</text>')
 svg.append(f'<rect x="{x0 + 4}" y="262" width="120" height="3" fill="#e07a3c"/>')
-svg.append(f'<text x="{x0 + 4}" y="430" {font} font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">25 STAGES · SIX CARS · ONE HTML FILE</text>')
+svg.append(f'<text x="{x0 + 4}" y="430" {font} font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">25 STAGES · SIX CARS · PLAYS IN YOUR BROWSER</text>')
 svg.append('</svg>')
 
 os.makedirs(OUT, exist_ok=True)
