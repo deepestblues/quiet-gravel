@@ -91,7 +91,7 @@ const TUNE_DEFS = [
   { id: 'volSfx', tab: 'audio', group: 'Mix', label: 'Effects', unit: '', min: 0, max: 1.5, step: 0.01, def: 0.8, dp: 2, apply: () => AU.applyMix && AU.applyMix() },
   { id: 'volSurface', tab: 'audio', group: 'Mix', label: 'Tyres and gravel', unit: '×', min: 0, max: 3, step: 0.01, def: 1, dp: 2 },
   { id: 'volAmb', tab: 'audio', group: 'Mix', label: 'Ambience', unit: '', min: 0, max: 1.5, step: 0.01, def: 0.5, dp: 2, apply: () => AU.applyMix && AU.applyMix() },
-  { id: 'medalThud', tab: 'audio', group: 'Mix', label: 'Medal thump', unit: '×', min: 0, max: 1.5, step: 0.01, def: 0.5, dp: 2, note: 'the intro\u2019s thud as each medal lands on the results screen' },
+  { id: 'medalThud', tab: 'audio', group: 'Mix', label: 'Medal thump', unit: '×', min: 0, max: 1.5, step: 0.01, def: 1, dp: 2, note: 'the intro\u2019s thud as each medal lands on the results screen' },
   { id: 'volCrowd', tab: 'audio', group: 'Mix', label: 'Crowd cheering', unit: '×', min: 0, max: 3, step: 0.01, def: 1.4, dp: 2 },
   { id: 'volMusic', tab: 'audio', group: 'Mix', label: 'Music', unit: '', min: 0, max: 1, step: 0.01, def: 0.28, dp: 2, apply: () => AU.applyMix && AU.applyMix() },
   { id: 'volVoice', tab: 'audio', group: 'Mix', label: 'Co-driver', unit: '', min: 0, max: 1.5, step: 0.01, def: 0.55, dp: 2, apply: () => AU.applyMix && AU.applyMix() },
