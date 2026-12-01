@@ -371,7 +371,7 @@ function updateTitleBest() {
     : `<span class="kicker">${lap ? 'Best lap' : 'Your best'}</span><span class="bt mono">${md ? `<i class="mdot ${md}"></i>` : ''}${fmtTime(b)}</span><span class="bl">last ${fmtTime(l)}${!lap && store.get(ghostKey(), null) ? ' · ghost saved' : ''}</span>`;
 }
 
-/* ---------- checkpoints: splits against your best run on this seed ---------- */
+/* ---------- checkpoints: splits against your ghost's run on this seed ---------- */
 function buildCheckpoints() {
   if (G.cpGroup) { GFX.scene.remove(G.cpGroup); G.cpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const st = G.st, a = st.startIdx, b = st.finishIdx;
@@ -486,7 +486,10 @@ function finish() {
 function showResults() {
   const total = G.runTime + penTotal();
   const key = bestKey(), prev = store.get(key, null), isBest = prev == null || total < prev, last = store.get(lastKey(), null);
-  if (isBest) { store.set(key, total); store.set(key + ':splits', G.splits); ghostSave(G.carKey); }
+  // the ghost and its splits follow your best run since the last campaign reset, the best time every run (g4_extras)
+  const gPrev = ghostTime(), newGhost = (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  if (isBest) store.set(key, total);
+  if (newGhost) store.set(key + ':splits', G.splits);
   store.set(lastKey(), total);
   // deltas to your best (before this run) and your last run, green when faster
   const dBox = $('resDelta'); dBox.innerHTML = '';
@@ -522,14 +525,14 @@ function showResults() {
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
-  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}`;
+  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
   const camp = G.sel.tab !== 'multi' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
-  if (isBest) ghostLoad();
+  if (newGhost) ghostLoad();
   setState('results');
   RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
   setTimeout(() => { $('resNext').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50); // no scroll: the medals at the top are about to land; a card taller than a phone's screen opens at its top

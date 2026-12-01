@@ -1,8 +1,8 @@
 /* Quiet Gravel server (Cloudflare Worker).
    /ws/<room>        WebSocket into a race room (Durable Object `Room`)
    /api/health       { ok: true }: the game uses it to know it's hosted
-   /api/lb           GET ?stage=<id@ver>[&car=<key>] -> best times;  POST { stage, car, name, time } -> saves one
-   /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, ox, oz, sc, d } -> keeps it if fastest
+   /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> saves one
+   /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -20,34 +20,52 @@ export default {
       return env.ROOMS.getByName(name).fetch(req); // one object per room name
     }
     if (path === '/api/health') return json({ ok: true });
-    if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(url, env);
+    if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
     if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
     return env.ASSETS.fetch(req);
   },
 };
 
-// best time per driver and car on a stage, fastest first
-async function board(url, env) {
+// a device: a random id the game makes once (32 hex digits). Missing (a game from before devices) is null; malformed is
+// undefined, which the caller rejects
+const DEV_RE = /^[0-9a-f]{32}$/;
+const devOf = (v) => v == null || v === '' ? null : DEV_RE.test(String(v)) ? String(v) : undefined;
+
+// the board: one row per device, its best time on the stage (with the name and car of that run), fastest first.
+// Times from before devices (dev NULL) are grouped by their name, ignoring case and spaces, and join the device that
+// used that name on this stage, if exactly one did. ?car= limits it to one car. The x-qg-dev header says who is asking:
+// that device's row comes back with me: true. Device ids themselves never leave the server
+async function board(req, url, env) {
   const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
   if (!STAGE_RE.test(stage) || (car && !CAR_RE.test(car))) return json({ error: 'bad query' }, 400);
-  const q = car
-    ? env.DB.prepare('SELECT name, car, MIN(time) AS time FROM times WHERE stage = ? AND car = ? GROUP BY name, car ORDER BY time LIMIT 20').bind(stage, car)
-    : env.DB.prepare('SELECT name, car, MIN(time) AS time FROM times WHERE stage = ? GROUP BY name, car ORDER BY time LIMIT 20').bind(stage);
-  const { results } = await q.all();
-  return json({ stage, rows: results });
+  const me = devOf(req.headers.get('x-qg-dev')) || null;
+  // each device's best per name and car, and each name's best per car among the runs without a device (a handful of
+  // rows per player); which device used which name counts over every car
+  const { results } = await env.DB.prepare('SELECT dev, lower(trim(name)) AS nk, name, car, MIN(time) AS time FROM times WHERE stage = ? GROUP BY dev, nk, car').bind(stage).all();
+  const groups = new Map(), owners = new Map(); // group key -> best row; name key -> devices that used it
+  const keep = (k, dev, r) => { const g = groups.get(k); if (!g || r.time < g.time) groups.set(k, { dev, name: r.name, car: r.car, time: r.time }); };
+  for (const r of results) if (r.dev) (owners.get(r.nk) || owners.set(r.nk, new Set()).get(r.nk)).add(r.dev);
+  for (const r of results) {
+    if (car && r.car !== car) continue;
+    const o = !r.dev && owners.get(r.nk), dev = r.dev || (o && o.size === 1 ? [...o][0] : null);
+    keep(dev ? 'd:' + dev : 'n:' + r.nk, dev, r);
+  }
+  const rows = [...groups.values()].sort((a, b) => a.time - b.time).slice(0, 20)
+    .map(g => ({ name: g.name, car: g.car, time: g.time, me: !!me && g.dev === me, old: !g.dev }));
+  return json({ stage, rows });
 }
 
 async function submit(req, env) {
   let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
-  const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time);
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time), dev = devOf(b.dev);
   const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18);
   // the game is client-side, so this can't prove a time is real; it only keeps out nonsense and floods
-  if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600)) return json({ error: 'rejected' }, 400);
+  if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
   const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now();
   const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM times WHERE ip = ? AND created > ?').bind(ip, now - 60000).first();
   if (recent && recent.n >= 12) return json({ error: 'slow down' }, 429);
-  await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip) VALUES (?, ?, ?, ?, ?, ?)').bind(stage, car, name, Math.round(time * 100) / 100, now, ip).run();
+  await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, Math.round(time * 100) / 100, now, ip, dev).run();
   return json({ ok: true });
 }
 
@@ -65,11 +83,11 @@ async function ghostPut(req, env) {
   const len = Number(req.headers.get('content-length') || 0); if (len > GHOST_MAX + 2000) return json({ error: 'too big' }, 413);
   let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
   const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
-  const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18);
-  if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600) || !isFinite(ox) || !isFinite(oz) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
+  const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18), dev = devOf(b.dev);
+  if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || dev === undefined || !(time > 10 && time < 3600) || !isFinite(ox) || !isFinite(oz) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
   // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
   if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
-  const run = await env.DB.prepare('SELECT 1 AS ok FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ?').bind(stage, car, name, time).first();
+  const run = await env.DB.prepare('SELECT 1 AS ok FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ? AND dev IS ?').bind(stage, car, name, time, dev).first();
   if (!run) return json({ error: 'no such time' }, 400);
   const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now();
   const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time')
