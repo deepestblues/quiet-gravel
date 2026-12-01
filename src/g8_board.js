@@ -84,7 +84,7 @@ const LB = {
     document.head.appendChild(css);
     const box = document.createElement('div'); box.id = 'lbPanel';
     box.innerHTML = '<div><div class="kicker">Leaderboard</div><h3 id="lbStage"></h3></div><div class="lbfilter" id="lbFilter"></div><div class="lbrows" id="lbRows"></div><div class="lbmine" id="lbMine"></div><button class="choice lbghost" id="lbGhost"></button><div class="lbnote" id="lbNote"></div>';
-    box.querySelector('#lbGhost').onclick = () => { G.sel.leaderGhost = G.sel.leaderGhost === false; saveSel(); this.loadGhost(); this.ghostLabel(); };
+    box.querySelector('#lbGhost').onclick = () => { setLeaderGhost(!leaderGhostOn()); this.loadGhost(); this.ghostLabel(); };
     this.panel = box; this.place();
     window.addEventListener('resize', () => this.place());
   },
@@ -96,7 +96,7 @@ const LB = {
     if (box.parentNode !== host) { if (wide) host.appendChild(box); else host.insertBefore(box, $('titleBest').nextSibling); }
   },
   // the leader's ghost: fetched once per stage key, a gold hologram posed on the run clock like your own ghost
-  wantGhost() { return this.on && G.sel.leaderGhost !== false && G.st && G.st.def && !G.st.loop; },
+  wantGhost() { return this.on && G.st && G.st.def && !G.st.loop && leaderGhostOn(); }, // off by default online and on a campaign stage's first run (g4_extras)
   clearGhost() { const lg = this.lg; if (lg && lg.g) { GFX.scene.remove(lg.g.cm.root); lg.g.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); if (lg.label) { GFX.scene.remove(lg.label); lg.label.material.map.dispose(); lg.label.material.dispose(); } } this.lg = null; },
   async loadGhost() {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }
@@ -122,9 +122,9 @@ const LB = {
     if (show) { const p = lg.g.cm.root.position; lg.label.position.set(p.x, p.y + 3.2, p.z); }
   },
   ghostLabel() {
-    const b = $('lbGhost'); if (!b) return; const lg = this.lg, on = G.sel.leaderGhost !== false;
+    const b = $('lbGhost'); if (!b) return; const lg = this.lg, on = leaderGhostOn();
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = !on ? 'Leader’s ghost: off' : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
+    b.textContent = !on ? (ghostFirstRun() ? 'Leader’s ghost: off for your first run' : ghostMp() ? 'Leader’s ghost: off online' : 'Leader’s ghost: off') : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
   },
   note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t.length < 40 ? t : 'Leaderboard updated'); },
   async render() {
