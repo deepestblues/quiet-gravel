@@ -1232,7 +1232,7 @@
 <rect width="1600" height="520" fill="url(#fade)"/>
 <rect width="1600" height="520" fill="url(#vig)"/>
 <text x="120" y="228" font-family="'Avenir Next', Avenir, Futura, 'Helvetica Neue', sans-serif" font-weight="200" font-size="128" letter-spacing="26" fill="#f1ede4">QUIET</text>
-<text x="120" y="370" font-family="'Avenir Next', Avenir, Futura, 'Helvetica Neue', sans-serif" font-weight="600" font-size="128" letter-spacing="26" fill="#f1ede4">RALLY</text>
+<text x="120" y="370" font-family="'Avenir Next', Avenir, Futura, 'Helvetica Neue', sans-serif" font-weight="600" font-size="128" letter-spacing="26" fill="#f1ede4">GRAVEL</text>
 <rect x="124" y="262" width="120" height="3" fill="#e07a3c"/>
-<text x="124" y="430" font-family="'Avenir Next', Avenir, Futura, 'Helvetica Neue', sans-serif" font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">25 STAGES · SIX CARS · ONE HTML FILE</text>
+<text x="124" y="430" font-family="'Avenir Next', Avenir, Futura, 'Helvetica Neue', sans-serif" font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">25 STAGES · SIX CARS · PLAYS IN YOUR BROWSER</text>
 </svg>

@@ -19,7 +19,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (private). Hanno owns it; collabora
 - Before opening a pull request: `sh build.sh` and play what you changed in the browser preview (CI runs `cuneo_identity` and `physics_test` on the pull request; run them yourself only when you changed physics, see Testing). Fill in the pull request template.
 - **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
 - Keep pull requests to one feature each so they are easy to review and to revert.
-- `README.md` is the repo's front page (pitch, keys, build, tests, contributing, credits); its screenshots are compressed JPGs in `docs/screens/` (under ~250 KB each). Keep its keys and credits in step with the game's.
+- `README.md` is the repo's front page, written for players (pitch, play link, modes, keys, credits; no build or dev notes); building, tests and how to contribute are in `CONTRIBUTING.md`. Its banner is drawn by `tools/banner.py`; its screenshots are compressed JPGs in `docs/screens/` (under ~250 KB each). Keep its keys and credits in step with the game's.
 - Reviewing (Hanno's Claude): `gh pr checkout <n>`, build, run the tests, read the diff against the rules below, play it, then report. Approve or merge only when Hanno says so.
 
 ## The lab: a tab for experiments
