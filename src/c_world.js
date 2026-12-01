@@ -1195,6 +1195,24 @@ function buildWorld(st, weather) {
     im.instanceMatrix.needsUpdate = true;
     W.group.add(im); W.kinds[kind] = im;
   }
+  /* a very few people standing right at the roadside who never step back (STILL): they don't flee, cheer or hop, and
+     a car that runs wide knocks them over. On their own random numbers, after everything else is placed, so the rest
+     of the scenery is the same with them or without */
+  {
+    const SR = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), a = (st.startIdx || 0) + STILL.after / DS, b = (st.finishIdx != null ? st.finishIdx : N - 1) - STILL.before / DS;
+    const want = Math.min(STILL.max, Math.max(STILL.min, Math.round((b - a) * DS / STILL.per)));
+    for (let n = 0, placed = 0; n < want * 12 && placed < want && b > a; n++) {
+      const i = Math.round(SR.range(a, b)), side = SR.chance(0.5) ? 1 : -1, hw = st.halfW ? st.halfW[i] : half, d = hw + SR.range(STILL.d0, STILL.d1);
+      if ((st.gaps || []).some(g => i > g.a - 30 && i < g.b + 20) || (st.crossing && Math.abs(i - st.crossing.i) < 30)) continue;
+      if (W.spect.some(q => q.still && Math.abs(q.i - i) * DS < STILL.space)) continue;
+      const [x, z] = st.posAt(i, side, d);
+      if (!occFree(x, z, 0.5) || underWater(st.water, gy(x, z), -0.15, x, z) || st.roadDist(x, z) < hw + 0.3) continue;
+      const face = Math.atan2(X[i] - x, Z[i] - z);
+      W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + SR.range(-0.3, 0.3), face, side, i, state: 0, t: 0, ph: SR.f() * 10, vx: 0, vz: 0,
+        col: SR.pick(B.spect), skin: SR.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0, still: true });
+      occAdd(x, z, 0.6); W.stats.spect++; placed++;
+    }
+  }
   /* spectators */
   if (W.spect.length) {
     const bb = new Batch(), hb = new Batch();
@@ -1327,6 +1345,9 @@ function gbStep(W, s, cars, dt, t) {
 // a capsule round its line of travel (the crowd is pushed 3 m off a car's centre, so contact is reached from there);
 // stumble: least speed backwards; bounce: below this landing speed there is no bounce; fric: sliding on the ground;
 // settle: s to turn onto the back after touching down; thick: half the body's depth (lying, it rests on its back); lift0: m/s up even from a crawl, so they go over
+// the people who stand still at the roadside: one per `per` metres of stage (min..max), d0..d1 m beyond the road's
+// edge, at least `space` m apart, none within `after` m of the start or `before` m of the finish
+const STILL = { per: 700, min: 2, max: 5, d0: 0.3, d1: 0.9, space: 250, after: 120, before: 80 };
 const KNOCK = { cap: 48, stars: 3, ringR: 0.34, along: 2.6, reach: 1.25, com: 0.9, stumble: 1.2, lift0: 1.0, bounce: 3, bounceK: 0.25, fric: 7, settle: 0.3, twist: 0.6, thick: 0.18 };
 // the car that hits s now, if any: s within reach of its centre line (along its velocity) while it comes at s
 function knockHit(s, cars, vmin = TUNE.v.knockMinV / 3.6) {
@@ -1447,6 +1468,7 @@ function worldSpectUpdate(W, dt, car, t, force, replay) {
     const s = W.spect[i];
     if (s.down) continue; // knocked down: knockStep moved them above
     if (s.gb) { if (gbStep(W, s, gbCars, dt, t) || force) moved.push(i); continue; }
+    if (s.still) { if (force) moved.push(i); continue; } // stands where it is: only a car knocks it over (knockHit above)
     const dx = s.x - car.x, dz = s.z - car.z, dist = Math.hypot(dx, dz);
     if (dist > 90 && s.state === 0 && !force) continue;
     const prevX = s.x, prevZ = s.z, prevY = s.hop, prevYaw = s.yaw;
