@@ -11,7 +11,7 @@ const penTotal = () => G.pen.recS + G.pen.cutS + (G.pen.gateS || 0);
    best; after that a run replaces the ghost only when it beats the ghost's time. A ghost saved before ghosts carried
    a time was the best run, so its time is the best time. */
 const GHOST_HZ = 20, GH_F = 6;
-function ghostKey() { return 'qg:ghost:' + G.stageKey; }
+function ghostKey() { return 'qg:' + labPre() + 'ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
 function ghostRecStep() {
   if (!G.ghostRec || G.st.loop) return;
