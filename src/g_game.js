@@ -150,7 +150,7 @@ function resetRun() {
   placeCarAt(G.st.startIdx - 3);
   if (G.opts.race === 'rivals') placePlayerOnGrid();
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
-  G.hornDone = false; G.trainDue = null; G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
+  G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
   G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;

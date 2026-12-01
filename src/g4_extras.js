@@ -192,22 +192,33 @@ function medalFor(t, m) { if (!m || t == null) return null; return t <= m[0] ? '
 
 /* ---------- set pieces at run time: the gallery's gloom and echo, the train's timetable ---------- */
 const TRAIN_V = 24; // m/s along the line
-// when the train's nose reaches the crossing: TUNE.v.trainLead seconds after an even gold-medal pace would get there.
-// At the default (0) a driver on gold pace is through by a fraction of a second; at silver pace you wait for it.
-function trainDue() {
+// when a train's nose reaches its crossing (road sample i): TUNE.v.trainLead seconds after an even gold-medal pace would
+// get there. At the default (0) a driver on gold pace is through by a fraction of a second; at silver pace you wait for it
+function trainDue(i) {
   const st = G.st, m = MEDALS[st.def && st.def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[0] : 33;
-  return (st.crossing.i - st.startIdx) * DS / vAvg + TUNE.v.trainLead;
+  return (i - st.startIdx) * DS / vAvg + TUNE.v.trainLead;
+}
+// a train's nose and tail, metres along the line, at run time t (each train runs towards +s and meets its crossing, tr.at,
+// when it is due)
+function trainSpan(T, tr, t) {
+  if (tr.due == null) tr.due = trainDue(tr.i);
+  const front = tr.at + TRAIN_V * (t - tr.due); return { front, back: front - T.n * (T.CL + 1) };
 }
 function trainPose(t) {
   const T = G.W.train; if (!T) return null;
-  const front = TRAIN_V * (t - G.trainDue), back = front - T.n * (T.CL + 1);
-  const show = front > -T.RL - 60 && back < T.RL + 60;
-  T.group.visible = show;
-  if (show) for (let k = 0; k < T.n; k++) {
-    const s = front - T.CL / 2 - k * (T.CL + 1), cg = T.cars[k], sc = clamp(s, -T.RL, T.RL);
-    cg.position.set(T.ox + T.Dx * s, T.railY(sc) + 0.2, T.oz + T.Dz * s); cg.rotation.y = T.ang;
+  const out = [];
+  for (const tr of T.trains) {
+    const p = trainSpan(T, tr, t), show = p.front > -T.RL - 60 && p.back < T.RL + 60;
+    tr.group.visible = show;
+    if (show) for (let k = 0; k < T.n; k++) {
+      const s = p.front - T.CL / 2 - k * (T.CL + 1), cg = tr.cars[k], sc = clamp(s, -T.RL, T.RL), h = T.CL * 0.4;
+      // each coach on the rails under it, tilted with them, so they stay coupled over a rise or a dip
+      const yF = T.railY(clamp(s + h, -T.RL, T.RL)), yB = T.railY(clamp(s - h, -T.RL, T.RL));
+      cg.position.set(T.ox + T.Dx * s, (yF + yB) / 2 + 0.2, T.oz + T.Dz * s); cg.rotation.set(-Math.atan2(yF - yB, 2 * h), T.ang, 0);
+    }
+    out.push(p);
   }
-  return { front, back };
+  return out;
 }
 function setpieceStep(dt) {
   const W = G.W, c = G.car, st = G.st; if (!W || !st) return;
@@ -232,28 +243,30 @@ function setpieceStep(dt) {
   iceStep(dt); // frozen lakes: cracks spreading as the car comes near, the thin ice breaking up behind it (c1_ice)
   sakuraStep(dt); // cherry petals drifting round the car on Sakura Pass (c5_japan)
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
-  // the train
+  // the trains, one due at each crossing (its barriers, lamps and bell; the horn as its own train nears it)
   if (W.train) {
-    if (G.trainDue == null) G.trainDue = trainDue();
     const t = G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : -999;
-    const p = trainPose(t); if (!p) return;
-    const down = p.front > -TRAIN_V * 8 && p.back < 18, blink = down && Math.floor(G.time * 2.4) % 2;
-    for (const b of W.booms) b.rotation.z = damp(b.rotation.z, down ? 0 : -1.35, 2.2, dt);
-    W.xLamps.forEach((m, k) => m.color.set(down && (k % 2 === (blink ? 0 : 1)) ? '#ff4a30' : '#3a1410'));
-    const dCar = Math.hypot(c.x - W.train.ox, c.z - W.train.oz);
-    if (G.state === 'run') {
-      if (down && dCar < 180 && G.time - (G.bellT || -9) > 0.55) { G.bellT = G.time; AU.bell && AU.bell(clamp(1 - dCar / 180, 0.1, 1)); }
-      if (!G.hornDone && p.front > -TRAIN_V * 6) { G.hornDone = true; AU.horn && AU.horn(clamp(1 - dCar / 400, 0.25, 1)); }
-    }
+    const ps = trainPose(t); if (!ps) return;
+    // each crossing's barriers come down for any train near it (a slow driver can meet the second train at the first)
+    W.train.trains.forEach((tr, n) => {
+      const near = (q) => q.front - tr.at > -TRAIN_V * 8 && q.back - tr.at < 18, down = ps.some(near), blink = down && Math.floor(G.time * 2.4) % 2, f = ps[n].front - tr.at;
+      for (const bm of tr.booms) bm.rotation.z = damp(bm.rotation.z, down ? 0 : -1.35, 2.2, dt);
+      tr.lamps.forEach((m, k) => m.color.set(down && (k % 2 === (blink ? 0 : 1)) ? '#ff4a30' : '#3a1410'));
+      const cx = W.train.ox + W.train.Dx * tr.at, cz = W.train.oz + W.train.Dz * tr.at, dCar = Math.hypot(c.x - cx, c.z - cz);
+      if (G.state === 'run') {
+        if (down && dCar < 180 && G.time - (tr.bellT || -9) > 0.55) { tr.bellT = G.time; AU.bell && AU.bell(clamp(1 - dCar / 180, 0.1, 1)); }
+        const horns = G.trainHorns || (G.trainHorns = new Set());
+        if (!horns.has(n) && f > -TRAIN_V * 6) { horns.add(n); AU.horn && AU.horn(clamp(1 - dCar / 400, 0.25, 1)); }
+      }
+    });
   }
 }
-// in the physics step: touching the train is a crash
+// in the physics step: touching a train is a crash
 function trainCheck() {
   const T = G.W && G.W.train; if (!T || G.state !== 'run') return;
-  if (G.trainDue == null) G.trainDue = trainDue();
-  const c = G.car, front = TRAIN_V * (G.runTime - G.trainDue), back = front - T.n * (T.CL + 1);
-  const dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
-  if (along < front + 1.2 && along > back - 1.2 && Math.abs(perp) < 2.7) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); }
+  const c = G.car, dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
+  if (Math.abs(perp) >= 2.7) return;
+  for (const tr of T.trains) { const p = trainSpan(T, tr, G.runTime); if (along < p.front + 1.2 && along > p.back - 1.2) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); return; } }
 }
 
 /* ---------- Iron Works: the yard's freight trains, the pipeline, the harbour ---------- */
