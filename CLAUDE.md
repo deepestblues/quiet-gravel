@@ -12,14 +12,14 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 
 ## Working together (GitHub)
 
-Repo: `github.com/deepestblues/quiet-gravel` (public since 2026-12-02). Hanno owns it; collaborators (Max `Uziton`, Amin `theBigC07`, write access) propose changes, and only Hanno merges them.
+Repo: `github.com/deepestblues/quiet-gravel` (public since 2026-12-02). Hanno owns it; collaborators (Max `Uziton`, Amin `theBigC07`, write access) propose changes; anyone may merge a pull request once its tests pass.
 
-- **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` without asking again (Hanno's standing instruction) with `gh pr merge <n> --merge --admin --delete-branch` (the rules below block every merge without the admin bypass; Hanno allowed this command in Claude Code's settings); the deploy workflow ships it, so check that its run passed. Collaborators' pull requests still wait for Hanno.
+- **Hanno's own sessions: always merge and deploy directly.** Once the tests pass, merge the pull request into `main` without asking again (Hanno's standing instruction); the deploy workflow ships it, so check that its run passed. Collaborators' pull requests still wait for Hanno.
 - **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`.
 - **Repository rules** (GitHub rulesets, Settings → Rules; repository admins bypass them, and Hanno is the only admin):
-  - `main: only Hanno merges`: nobody else can update `main` (merge, push), delete it or force-push it; a change comes in through a pull request with the `test` check passing.
+  - `main: pull requests with passing tests`: a change reaches `main` only through a pull request whose `test` check (CI, incl. `lab_guard`) passed; nobody can push to it directly, delete it or force-push it. Anyone may merge once that holds.
   - `branches: only Hanno deletes`: nobody else can delete any branch (Hanno's `gh pr merge --delete-branch` still does).
-  Collaborators can still open, comment on and close pull requests and push their own branches.
+  Collaborators open, merge (once `test` passes), comment on and close pull requests and push their own branches.
 - Before opening a pull request: `sh build.sh` and play what you changed in the browser preview (CI runs `cuneo_identity` and `physics_test` on the pull request; run them yourself only when you changed physics, see Testing). Fill in the pull request template.
 - **Don't publish the live page from a branch.** Only Hanno publishes, from `main`, after a merge (the Artifact tool, `url` as above).
 - Keep pull requests to one feature each so they are easy to review and to revert.
