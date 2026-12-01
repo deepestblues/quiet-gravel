@@ -2,7 +2,7 @@
 cd "$(dirname "$0")"
 {
   # the real recordings (sfx/, credits in sfx/CREDITS.md): the intro's engine and squeal, the crowd's cheers; built in as data URLs ahead of the page so the intro has them
-  echo '<script>'; printf 'window.SFX = { engine: "data:audio/mpeg;base64,%s", squeal: "data:audio/mpeg;base64,%s", crowd: "data:audio/mpeg;base64,%s" };\n' "$(base64 < sfx/engine.mp3 | tr -d '\n')" "$(base64 < sfx/squeal.mp3 | tr -d '\n')" "$(base64 < sfx/crowd.mp3 | tr -d '\n')"; echo '</script>'
+  echo '<script>'; printf 'window.SFX = { engine: "data:audio/mpeg;base64,%s", squeal: "data:audio/mpeg;base64,%s", crowd: "data:audio/mpeg;base64,%s", piano: "data:audio/mpeg;base64,%s" };\n' "$(base64 < sfx/engine.mp3 | tr -d '\n')" "$(base64 < sfx/squeal.mp3 | tr -d '\n')" "$(base64 < sfx/crowd.mp3 | tr -d '\n')" "$(base64 < sfx/piano.mp3 | tr -d '\n')"; echo '</script>'
   cat src/shell.html
   echo '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>'
   echo '<script>'
