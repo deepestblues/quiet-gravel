@@ -20,7 +20,8 @@ friends and leaderboards.
 - **Multiplayer:** race friends in a room. Send them the invite link; every car is open there.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
-  way or both ways, alone or with a room, and see how far you get.
+  way or both ways, alone or with a room, and see how far you get. Flash your lights and the cars ahead move over;
+  catch a car transporter with its ramp down and you can jump the traffic.
 
 Your best run on each stage comes back as a ghost to race, and the fastest player's ghost can join you in gold.
 
@@ -36,12 +37,13 @@ Your best run on each stage comes back as a ghost to race, and the fastest playe
 | C | garage (cars and paints) |
 | O | settings (physics, camera, sound, graphics, keys, presets) |
 | G · P · M | ghost · photo mode · sound |
+| F | flash your headlights (Traffic) |
 | Esc | pause |
 
 Every key can be rebound in Settings → Controls. A gamepad works too.
 
 **On a phone or tablet**, turn it sideways: the left thumb steers (a floating pad, or the arrow buttons), the right
-thumb has gas, brake and the handbrake. Pressing low on gas or brake gives part throttle or part brake.
+thumb has gas, brake and the handbrake (and in Traffic a Flash button). Pressing low on gas or brake gives part throttle or part brake.
 
 **If it runs slowly**, turn on Auto resolution or lower the Resolution limit and the shadows in Settings → Graphics.
 
