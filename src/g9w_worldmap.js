@@ -1,13 +1,13 @@
 /* ============================================================
    The campaign as a little 3D world (wide screens): a sea with an island per season, Summer to Florida, the stages
-   on stone pedestals along a dotted road, a medal over each (on a ribbon in the season's colour; the disc gold, silver or bronze once won, with the stage's number; a padlock while locked).
+   on stone pedestals along a dotted road, a medal over each (medalSVG's drawing on a ribbon in the season's colour; the disc gold, silver or bronze once won, white enamel until then, with the stage's number; grey with a padlock while locked).
    It is built once into the game's own scene, far from any stage (WM_O), and on the title screen the camera looks
    at it instead of the stage, so it gets the same light and tilt-shift. Drag, scroll or the arrow keys move along
    it; a badge picks its stage. Phones keep the flat map in the panel (g9_campaign).
    ============================================================ */
 const WM_O = new THREE.Vector3(60000, 0, 0);
-// the medal metals: light, mid and dark for the disc's sheen, and the number's colour
-const WM_METAL = { gold: ['#fff0a8', '#f2c230', '#c8901e', '#6b4a0c'], silver: ['#ffffff', '#d6d9de', '#9aa0a8', '#44484f'], bronze: ['#f3c08a', '#d08a4c', '#9a5a2a', '#4a2a12'] };
+// a stage's medal before it is won (white enamel, the number in the season's colour) and while it is locked (grey stone), in MEDAL_METAL's order: light, mid, dark, edge, the number
+const WM_ENAMEL = ['#ffffff', '#f7f3ea', '#d6cfbf', '#8f887a'], WM_LOCKED = ['#c4bfb4', '#a7a296', '#837d71', '#5e594f', '#ffffff'];
 const WM_SEASON = {
   summer: { shield: '#e0982f', ground: ['#e2c98c', '#d8bd7a', '#d2c386', '#cbb06e'], beach: '#efe0b8', ped: '#d8c49a' },
   autumn: { shield: '#c8582c', ground: ['#8f7a45', '#a0703f', '#7d7348', '#9a6538'], beach: '#c9b58a', ped: '#b58a5a' },
@@ -149,8 +149,9 @@ const WMAP = {
     if (G.W) G.W.group.visible = true; if (G.carMesh) G.carMesh.root.visible = true; if (GFX.blob) GFX.blob.visible = true;
     applyEnv();
   },
-  // medals: a disc on a ribbon in the season's colour. The disc is gold, silver or bronze once you have that medal on the
-  // stage, plain enamel with the number in the season's colour until then, grey with a padlock while locked; the stage's number on it; the next stop bounces
+  // medals: medalSVG's medal (g_game) on a ribbon in the season's colour, with the stage's number embossed. The disc is gold,
+  // silver or bronze once you have that medal on the stage, white enamel with the number in the season's colour until
+  // then, grey with a padlock while locked; the next stop bounces
   badges() {
     const cur = CAMP.current();
     for (const n of this.nodes) {
@@ -159,17 +160,9 @@ const WMAP = {
       const key = [open, md, sel, n.id === cur].join(); if (n.key === key) continue; n.key = key;
       n.el.className = 'wbadge' + (open ? '' : ' locked') + (sel ? ' sel' : '') + (n.id === cur && open && !md ? ' cur' : '') + (md ? ' won' : '');
       n.el.setAttribute('aria-label', `${name}${open ? (md ? ', ' + md : '') : ', locked'}`);
-      const M = md ? WM_METAL[md] : null, rib = open ? S.shield : '#8d887d', disc = M ? `url(#wm-${md})` : open ? '#f6f2e8' : '#9a958a', ink = M ? M[3] : open ? S.shield : '#fff';
-      n.el.innerHTML = `<svg viewBox="0 0 44 58" class="wsh">`
-        + (M ? `<defs><linearGradient id="wm-${md}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M[0]}"/><stop offset=".55" stop-color="${M[1]}"/><stop offset="1" stop-color="${M[2]}"/></linearGradient></defs>` : '')
-        // the ribbon: two straps meeting behind the disc, a white stripe down each
-        + `<path d="M8 1h11l7 22h-11z" fill="${rib}"/><path d="M36 1H25l-7 22h11z" fill="${rib}" style="filter:brightness(.82)"/>`
-        + `<path d="M12.5 1h2.6l7 22h-2.6z" fill="#fff" opacity=".85"/><path d="M31.5 1h-2.6l-7 22h2.6z" fill="#fff" opacity=".85"/>`
-        // the disc, a white rim, a fine inner ring
-        + `<circle cx="22" cy="38" r="17" fill="${disc}" stroke="#fff" stroke-width="2.6"/><circle cx="22" cy="38" r="12.6" fill="none" stroke="${ink}" stroke-width="1" opacity=".55"/>`
-        + (open ? `<text x="22" y="44.5" class="wnum" style="fill:${ink}">${n.id === 'random' ? '?' : n.n}</text>`
-          : `<g transform="translate(0 7)"><path d="M17 30v-3.5a5 5 0 0 1 10 0V30" fill="none" stroke="#fff" stroke-width="2.4"/><rect x="14.5" y="29.5" width="15" height="11" rx="2" fill="#fff"/></g>`)
-        + '</svg>' + `<span class="wname">${name}${md ? ' · ' + md : ''}</span>`;
+      const rib = open ? S.shield : '#8d887d';
+      n.el.innerHTML = medalSVG(md || 'gold', { metal: md ? null : open ? WM_ENAMEL.concat(S.shield) : WM_LOCKED, rib: [rib, rib], label: n.id === 'random' ? '?' : n.n, lock: !open, cls: 'wsh' })
+        + `<span class="wname">${name}${md ? ' · ' + md : ''}</span>`;
     }
   },
   // each frame on the title screen: the camera glides to its target, the world stays hidden, the badges follow
