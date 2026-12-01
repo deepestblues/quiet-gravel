@@ -198,7 +198,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .medal b{font-weight:400;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2)}
 .medal .mono{font-size:15px;color:var(--ink)}
 .medal.miss{opacity:.42}
-.medal.miss svg{filter:grayscale(1)}
+.medal.miss svg,.medal.miss .msh{visibility:hidden} /* a medal you missed: only its time */
 .medal.got b{color:var(--ink)}
 /* the results screen's show (g9u_unlock): medals thump in bronze to gold, then the total, the lines, the unlocks */
 .medal{position:relative}

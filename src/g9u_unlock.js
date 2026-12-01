@@ -14,9 +14,11 @@ RES.stop = () => { RES.timers.forEach(clearTimeout); RES.timers = []; RES.on = f
 RES.play = (items) => {
   RES.stop(); RES.on = true;
   const card = $('results').querySelector('.card.res'), panel = $('resUnl');
-  const medals = ['bronze', 'silver', 'gold'].map(k => $('resMedals').querySelector('.medal.' + k)).filter(Boolean);
+  // only the medals you got fall in; a missed one shows just its time, rising in with the lines
+  const medals = ['bronze', 'silver', 'gold'].map(k => $('resMedals').querySelector('.medal.got.' + k)).filter(Boolean);
   const total = card.querySelector('.total'), rows = [...$('resRows').children];
   const lines = [...$('resDelta').children, ...rows.filter((e, k) => k % 2 === 0).map((e, k) => [e, rows[k * 2 + 1]]), $('resBest')].concat($('resRace').hidden ? [] : [$('resRace')]);
+  lines.unshift(...$('resMedals').querySelectorAll('.medal.miss'));
   const all = [...medals, total, ...lines.flat(), panel].filter(Boolean);
   all.forEach(e => { e.classList.remove('hit', 'rise'); e.classList.add('pre'); });
   panel.hidden = !items.length; panel.classList.remove('show');
