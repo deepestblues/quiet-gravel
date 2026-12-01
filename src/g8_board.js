@@ -74,7 +74,7 @@ const LB = {
 .lbrows .t{font-family:var(--f-mono);color:var(--ink);text-align:right}.lbrows .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3);text-align:center}
 .lbrows .c{font-size:11px;color:var(--ink-3)}.lbrows .me{color:var(--accent)}
 .lbrows .top{font-size:18px;color:var(--ink)}.lbrows .top.t{font-size:18px}
-.lbrows .mdot{width:16px;height:16px;justify-self:center}
+.lbrows .mdot{width:18px;height:23px;justify-self:center}
 .lbrows .sep{grid-column:1/-1;border-top:1px solid var(--hair);margin:2px 0}
 .lbfilter{display:flex;gap:4px 16px;flex-wrap:wrap}.lbfilter .choice{font-size:12.5px;padding:2px 0}
 .lbmine{font-size:12px;color:var(--ink-2)}

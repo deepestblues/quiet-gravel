@@ -112,15 +112,19 @@ const CAMP = {
     const cur = this.current();
     for (const n of nodes) {
       const open = this.unlocked(n.id), md = n.id === 'random' ? null : this.medal(n.id), sel = G.sel.stageId === n.id, name = n.id === 'random' ? 'Random stage' : STAGE_BY_ID[n.id].name;
-      const fill = md ? { gold: '#c9a24f', silver: '#a9adb1', bronze: '#b07a4f' }[md] : open ? '#f6f2e8' : '#cfcac0';
+      const fill = open ? '#f6f2e8' : '#cfcac0';
       const left = n.x > 160, tx = left ? n.x - 20 : n.x + 20;
       s += `<g class="cnode${open ? '' : ' locked'}${sel ? ' sel' : ''}" data-id="${n.id}" tabindex="0" role="button" aria-label="${name}${open ? (md ? ', ' + md : '') : ', locked'}">`;
       { const tw = name.length * 6.4 + 6, x0 = left ? tx - tw : n.x - 22, x1 = left ? n.x + 22 : tx + tw; s += `<rect x="${x0.toFixed(1)}" y="${n.y - 24}" width="${(x1 - x0).toFixed(1)}" height="48" fill="#000" fill-opacity="0"/>`; } // the whole pin and its name: a 44 px target even where the map is drawn a little smaller
       if (n.id === cur && open && !md) s += `<circle class="cpulse" cx="${n.x}" cy="${n.y}" r="15" fill="none" stroke="#e07a3c" stroke-width="2"/>`;
       if (sel) s += `<circle cx="${n.x}" cy="${n.y}" r="18.5" fill="none" stroke="#2a2824" stroke-width="2"/>`;
-      s += `<circle cx="${n.x}" cy="${n.y}" r="13" fill="${fill}" stroke="${open ? '#2a2824' : '#9a958a'}" stroke-width="1.4"/>`;
-      if (!open) s += `<g fill="none" stroke="#6f6b63" stroke-width="1.6"><path d="M${n.x - 3.4},${n.y - 1}v-2.4a3.4,3.4 0 0 1 6.8,0v2.4"/><rect x="${n.x - 5}" y="${n.y - 1}" width="10" height="7.5" rx="1.2" fill="#6f6b63" stroke="none"/></g>`;
-      else s += `<text x="${n.x}" y="${n.y + 3.6}" class="cnum">${n.id === 'random' ? '?' : n.n}</text>`;
+      // a won stage: its medal (medalSVG, as on the world map: the stage's number, the season's ribbon), the disc where the pin was
+      if (md) { const k = 0.76, rib = WM_SEASON[n.season].shield; s += medalSVG(md, { label: n.n, rib: [rib, rib], attrs: `x="${(n.x - 24 * k).toFixed(1)}" y="${(n.y - 41 * k).toFixed(1)}" width="${(48 * k).toFixed(1)}" height="${(62 * k).toFixed(1)}"` }); }
+      else {
+        s += `<circle cx="${n.x}" cy="${n.y}" r="13" fill="${fill}" stroke="${open ? '#2a2824' : '#9a958a'}" stroke-width="1.4"/>`;
+        if (!open) s += `<g fill="none" stroke="#6f6b63" stroke-width="1.6"><path d="M${n.x - 3.4},${n.y - 1}v-2.4a3.4,3.4 0 0 1 6.8,0v2.4"/><rect x="${n.x - 5}" y="${n.y - 1}" width="10" height="7.5" rx="1.2" fill="#6f6b63" stroke="none"/></g>`;
+        else s += `<text x="${n.x}" y="${n.y + 3.6}" class="cnum">${n.id === 'random' ? '?' : n.n}</text>`;
+      }
       s += `<text x="${tx}" y="${n.y + 4}" class="clabel${open ? '' : ' off'}" text-anchor="${left ? 'end' : 'start'}">${name}</text></g>`;
     }
     return s + '</svg>';
