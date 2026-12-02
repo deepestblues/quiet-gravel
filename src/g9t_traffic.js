@@ -69,7 +69,7 @@ const TRAFFIC = {
   TIMES: [60, 90, 120, 150, 180, 240, 300],
   own: null, sim: null, t: 0, demoT: 0, fin: null,
   // my own settings (saved); in an online race the race's (race.tr)
-  ownCfg() { if (!this.own) { const o = store.get('qg:traffic', {}) || {}; this.own = { dens: clamp(+o.dens >= 0 ? +o.dens : 0.5, 0, 1), two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } return this.own; },
+  ownCfg() { if (!this.own) { const o = store.get('qg:traffic', {}) || {}; this.own = { dens: Math.round(clamp(+o.dens >= 0 ? +o.dens : 0.5, 0, 1) * 10) / 10, two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } return this.own; },
   cfg() { const r = typeof MP !== 'undefined' && MP.race && MP.race.tr; return r ? { dens: clamp(+r.dens || 0, 0, 1), two: !!r.two, time: this.TIMES.includes(+r.time) ? +r.time : 120, seed: r.seed | 0 } : this.ownCfg(); },
   setOwn(k, v) { const o = this.ownCfg(); o[k] = v; store.set('qg:traffic', { dens: o.dens, two: o.two, time: o.time }); },
   active() { return !!(G.st && G.st.def && G.st.def.traffic); },
@@ -448,7 +448,7 @@ const TRAFFIC = {
   renderList(box) {
     const c = this.ownCfg(), card = el('div', 'trCard');
     card.innerHTML = `<div class="kicker">Highway</div><h3>How far in <span id="trT"></span>?</h3>
-<label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="0" max="1" step="0.05" aria-label="Traffic density"><span class="mono" id="trDensV"></span></label>
+<label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="0" max="1" step="0.1" aria-label="Traffic density"><span class="mono" id="trDensV"></span></label>
 <div class="trRow choices" role="group" aria-label="Traffic direction"><span class="hint">Lanes</span><button class="choice" id="trOne">One way</button><button class="choice" id="trTwo">Both ways</button></div>
 <label class="trRow"><span class="hint">Time</span><input type="range" id="trTime" min="0" max="${this.TIMES.length - 1}" step="1" aria-label="Time limit"><span class="mono" id="trTimeV"></span></label>
 <p class="trBests" id="trBests"></p>`;
