@@ -66,7 +66,7 @@ const TR = {
   PAINTS: ['#e63946', '#ff7b2e', '#ffbe0b', '#f2e14c', '#8ac926', '#2bc48a', '#1fb5c9', '#3a86ff', '#4361ee', '#8338ec', '#c03fd1', '#ff4d9d', '#f4f1ea', '#ff5d5d'], // bright
 };
 const TRAFFIC = {
-  TIMES: [60, 90, 120, 150, 180, 240, 300],
+  TIMES: [120, 300],
   own: null, sim: null, t: 0, demoT: 0, fin: null,
   // my own settings (saved); in an online race the race's (race.tr)
   ownCfg() { if (!this.own) { const o = store.get('qg:traffic', {}) || {}; this.own = { dens: Math.round(clamp(+o.dens >= 0 ? +o.dens : 0.5, 0, 1) * 10) / 10, two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } return this.own; },
@@ -450,13 +450,14 @@ const TRAFFIC = {
     card.innerHTML = `<div class="kicker">Highway</div><h3>How far in <span id="trT"></span>?</h3>
 <label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="0" max="1" step="0.1" aria-label="Traffic density"><span class="mono" id="trDensV"></span></label>
 <div class="trRow choices" role="group" aria-label="Traffic direction"><span class="hint">Lanes</span><button class="choice" id="trOne">One way</button><button class="choice" id="trTwo">Both ways</button></div>
-<label class="trRow"><span class="hint">Time</span><input type="range" id="trTime" min="0" max="${this.TIMES.length - 1}" step="1" aria-label="Time limit"><span class="mono" id="trTimeV"></span></label>
+<div class="trRow choices" role="group" aria-label="Time limit"><span class="hint">Time</span>${this.TIMES.map(s => `<button class="choice" data-time="${s}">${s / 60} min</button>`).join('')}</div>
 <p class="trBests" id="trBests"></p>`;
     box.appendChild(card);
+    const times = card.querySelectorAll('[data-time]');
     const show = () => {
-      const o = this.ownCfg(), ft = (s) => s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`;
-      $('trT').textContent = ft(o.time).replace(/^(\d+):(\d+)$/, '$1:$2 min'); $('trDens').value = o.dens; $('trDensV').textContent = o.dens ? Math.round(o.dens * 100) + '%' : 'none';
-      $('trTime').value = this.TIMES.indexOf(o.time); $('trTimeV').textContent = ft(o.time);
+      const o = this.ownCfg(), ft = (s) => `${s / 60} min`;
+      $('trT').textContent = ft(o.time); $('trDens').value = o.dens; $('trDensV').textContent = o.dens ? Math.round(o.dens * 100) + '%' : 'none';
+      for (const b of times) b.setAttribute('aria-pressed', String(+b.dataset.time === o.time));
       $('trOne').setAttribute('aria-pressed', String(!o.two)); $('trTwo').setAttribute('aria-pressed', String(o.two));
       const b = [false, true].map(two => { const d = store.get(this.bestKey(two, o.time), null); return d ? `${two ? 'Both ways' : 'One way'} ${this.fmtKm(d)}` : null; }).filter(Boolean);
       $('trBests').textContent = b.length ? `Your best in ${ft(o.time)}: ${b.join(' · ')}` : 'No distance set in this time yet.';
@@ -466,8 +467,7 @@ const TRAFFIC = {
     $('trDens').onchange = demo;
     $('trOne').onclick = () => { this.setOwn('two', false); show(); demo(); updateTitleBest(); };
     $('trTwo').onclick = () => { this.setOwn('two', true); show(); demo(); updateTitleBest(); };
-    $('trTime').oninput = () => { this.setOwn('time', this.TIMES[+$('trTime').value]); show(); };
-    $('trTime').onchange = () => withLoader(() => { newStage(); renderTitle(); }); // a longer road for a longer run
+    for (const b of times) b.onclick = () => { const v = +b.dataset.time; if (v === this.ownCfg().time) return; this.setOwn('time', v); show(); withLoader(() => { newStage(); renderTitle(); }); }; // a longer road for a longer run
     show();
   },
   bestKey(two, time) { return `qg:traffic:best:${two ? 'two' : 'one'}:${time}`; },
