@@ -6,6 +6,7 @@
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
+import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const STAGE_RE = /^[a-z0-9-]{1,40}@\d{1,4}$/;
 const CAR_RE = /^[a-z0-9]{1,20}$/;
@@ -40,6 +41,15 @@ export default {
 const DEV_RE = /^[0-9a-f]{32}$/;
 const devOf = (v) => v == null || v === '' ? null : DEV_RE.test(String(v)) ? String(v) : undefined;
 
+// a name as it is kept: tidied, and one that isn't allowed (an old copy of the game still sends it) becomes the name this
+// device was given (table renames), else 'Driver NN', the same for one device
+async function nameOf(v, dev, req, env) {
+  const name = String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18);
+  if (!NAMES.bad(name)) return name;
+  const r = dev ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(dev).first() : null;
+  return r ? r.name : NAMES.clean(name, dev || req.headers.get('CF-Connecting-IP'));
+}
+
 // the board: one row per device, its best time on the stage (with the name and car of that run), fastest first.
 // Times from before devices (dev NULL) are grouped by their name, ignoring case and spaces, and join the device that
 // used that name on this stage, if exactly one did. ?car= limits it to one car. The x-qg-dev header says who is asking:
@@ -61,13 +71,15 @@ async function board(req, url, env) {
   }
   const rows = [...groups.values()].sort((a, b) => a.time - b.time).slice(0, 20)
     .map(g => ({ name: g.name, car: g.car, time: g.time, me: !!me && g.dev === me, old: !g.dev }));
-  return json({ stage, rows });
+  // a device that was given another name: the game takes it over once (g8_board)
+  const rn = me ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(me).first() : null;
+  return json(rn ? { stage, rows, rename: rn.name } : { stage, rows });
 }
 
 async function submit(req, env) {
   let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
   const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time), dev = devOf(b.dev);
-  const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18);
+  const name = await nameOf(b.name, dev, req, env);
   // the game is client-side, so this can't prove a time is real; it only keeps out nonsense and floods
   if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
   const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now();
@@ -91,7 +103,7 @@ async function ghostPut(req, env) {
   const len = Number(req.headers.get('content-length') || 0); if (len > GHOST_MAX + 2000) return json({ error: 'too big' }, 413);
   let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
   const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
-  const name = String(b.name || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 18), dev = devOf(b.dev);
+  const dev = devOf(b.dev), name = await nameOf(b.name, dev, req, env);
   if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || dev === undefined || !(time > 10 && time < 3600) || !isFinite(ox) || !isFinite(oz) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
   // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
   if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
@@ -107,7 +119,7 @@ async function ghostPut(req, env) {
    each change to everyone else, introduces newcomers to everyone present, and announces who left. It uses the
    hibernation API, so an idle room costs nothing. */
 export class Room extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.rate = new Map(); } // nothing durable: presence lives on the sockets
+  constructor(ctx, env) { super(ctx, env); this.rate = new Map(); this.nicks = new Map(); } // nothing durable: presence lives on the sockets
   async fetch(req) {
     const sockets = this.ctx.getWebSockets();
     if (sockets.length >= 12) return json({ error: 'room full' }, 429);
@@ -128,8 +140,15 @@ export class Room extends DurableObject {
     if (now - r.t > 1000) { r.t = now; r.n = 0; } if (++r.n > 75) return; this.rate.set(att.peer, r);
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
+    if (m.p.nick != null) m.p.nick = this.nickOf(String(m.p.nick).slice(0, 18), att.peer);
     att.presence = m.p; ws.serializeAttachment(att);
     this.broadcast({ t: 'p', peer: att.peer, presence: m.p }, ws);
+  }
+  // a player's name, checked once per name (presence comes ~50 times a second)
+  nickOf(n, peer) {
+    const k = peer + ' ' + n; let v = this.nicks.get(k);
+    if (v == null) { if (this.nicks.size > 200) this.nicks.clear(); this.nicks.set(k, v = NAMES.clean(n, peer)); }
+    return v;
   }
   webSocketClose(ws) { this.gone(ws); }
   webSocketError(ws) { this.gone(ws); }

@@ -85,6 +85,7 @@ const MP = {
     const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
     if (!artifact && !site) return;
     this.nick = String(store.get('qg:nick', '') || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
+    if (NAMES.bad(this.nick)) { this.nick = NAMES.clean(this.nick); store.set('qg:nick', this.nick); } // a name that isn't allowed any more (a3_names)
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
     this.buildUI(); this.status = 'checking'; this.renderUI();
     const inv = new URLSearchParams(location.search).get('room');
@@ -193,6 +194,7 @@ const MP = {
     for (const p of ch.left) { this.seen.delete(p.peer); this.dropRemote(p.peer); }
     this.renderUI();
   },
+  setNick(n) { this.nick = n; store.set('qg:nick', n); if ($('mpNick')) $('mpNick').value = n; this.send(true); this.renderUI(); },
   nickOf(peer) { const p = this.r && this.r.peers().find(q => q.peer === peer); return p && p.presence && p.presence.nick ? String(p.presence.nick).slice(0, 18) : 'another driver'; },
   /* ---------- the start ---------- */
   // the lead: wait for everyone to load (or drop out), then set GO MP_LEAD ms ahead on my clock
@@ -593,7 +595,7 @@ const MP = {
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
-    $('mpNick').onchange = () => { this.nick = $('mpNick').value.trim().slice(0, 18) || this.nick; $('mpNick').value = this.nick; store.set('qg:nick', this.nick); this.send(true); this.renderUI(); };
+    $('mpNick').onchange = () => { const n = $('mpNick').value.trim().slice(0, 18); if (NAMES.bad(n)) { $('mpNick').value = this.nick; this.note('That name isn’t allowed. Pick another one.'); popup('That name isn’t allowed'); return; } this.setNick(n || this.nick); };
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
