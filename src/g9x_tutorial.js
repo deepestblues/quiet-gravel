@@ -1,12 +1,11 @@
 /* ============================================================
-   For a brand new player: one choice, the Tutorial stage (the T in front of stage 1 on the campaign map), and a menu tour.
-   - The choice (TUT.choose): straight into the tutorial, the menu tour first, or neither. It comes once, after the first username
-     (due, from ACCT.submit), or on the next opening if it was cut short or the player came by an invite link (boot, from
-     MP.init): qg:tut is 'due' until then, 'done' after. Players from before it have neither and never see it by themselves.
-     The stage is built behind it, so driving starts without a wait, and without a 3-2-1.
+   For a brand new player. The very first opening goes from the intro straight into the Tutorial stage (isNew, opening: built
+   behind the intro, no 3-2-1). Back in the menu, however they get there (land): the username (ACCT), then the menu tour is
+   offered (choose). qg:tut: 'first' until then, 'due' until the tour is taken or skipped, 'done' after; with nothing on the
+   device yet it isn't set. An invite link (?room=) puts the tutorial off to the next opening.
    - The tour (TUT.begin, TUT.STOPS): a ring, a pointer and a card go round the menu on one eased clock, and the player does it
      themselves: the part pointed at takes presses (a hole in .tutblk), nothing else does. Opening a window hides it until it is
-     closed. A change of tab happens behind a wipe (TUT.wipe). It is under the Tutorial stage's details too (Menu tour).
+     closed. A change of tab happens behind a wipe (TUT.wipe). It and the tutorial are in the settings too (TUT.setting).
    - The driving lessons (TUT.lessons): the game slows almost to a stop (TUT.k, the factor on the game's own time in loop) at
      each until the player does what it says, and comes back at once. Each comes once a run. Skip leaves for stage 1.
    - Hidden help (TUT.assist, in physicsStep): through the corners the car is steered and slowed towards the line, so doing
@@ -76,9 +75,23 @@ const TUT = {
   k: 1, cur: null, seen: new Set(), touring: false, choosing: false, sink: 0,
   active() { return !!(G.st && G.st.def && G.st.def.tutorial); },
   invited() { return new URLSearchParams(location.search).has('room'); },
-  due() { store.set('qg:tut', 'due'); this.boot(); },
+  // the very first opening: nothing of this player's on the device yet, or the tutorial cut short ('first')
+  isNew() { const t = store.get('qg:tut', null); return !this.invited() && (t === 'first' || t == null && !store.get('qg:nick', '') && !store.get('qg:acct', null)); },
+  // it goes from the intro straight onto the road (boot in g_game has built the stage behind it)
+  opening() {
+    if (!this.isNew()) return; this.first = 1; store.set('qg:tut', 'first');
+    const H = document.documentElement, go = () => { this.build(); this.first = 2; startCountdown(); }; if (!H.classList.contains('intro')) return go();
+    const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); go(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
+  },
+  // back in the menu for the first time, the tutorial driven or skipped: the username, then the menu tour is offered
+  land() {
+    this.first = 0; store.set('qg:tut', 'due'); if (G.sel.stageId === 'tutorial') pickStage(CAMPAIGN[0]);
+    if (!this.ready) return; // MP.init, when it gets there
+    if (this.noName) ACCT.opening(true); this.boot();
+  },
+  due() { store.set('qg:tut', this.invited() ? 'first' : 'due'); this.boot(); }, // by an invite link: the tutorial on the next opening
   boot() {
-    if (store.get('qg:tut', null) !== 'due' || this.invited() || ACCT.asking) return;
+    if (this.first || store.get('qg:tut', null) !== 'due' || this.invited() || ACCT.asking) return;
     const H = document.documentElement; if (!H.classList.contains('intro')) return this.choose();
     const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); this.choose(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
   },
@@ -98,13 +111,12 @@ const TUT = {
     splat() { if (!AU.ready) return; AU.thump(5); AU.splash(0.7); },
   },
 
-  /* ---------- the first choice ---------- */
-  // one card after the username: drive at once, see the menu first, or neither. The tutorial's stage is built behind it, so driving starts without a wait
+  /* ---------- the offer of the menu tour ---------- */
+  // one card after the username: the menu tour, or skip it
   choose() {
     if (this.choosing || this.touring || G.state !== 'title') return;
-    this.build(); this.choosing = true; $('tsH').textContent = `Welcome, ${MP.nick || 'driver'}`;
+    this.build(); this.choosing = true; $('tsH').textContent = `${this.fin ? 'Well done' : 'Welcome'}, ${MP.nick || 'driver'}!`;
     this.start.hidden = false; $('title').inert = true; this.snd.bowl(); setTimeout(() => $('tsTour').focus({ preventScroll: true }), 60);
-    setTimeout(() => { if (!this.choosing || this.active()) return; this.prebuilt = true; G.sel.stageId = 'tutorial'; newStage(); renderTitle(); }, 900);
   },
   chosen(f) { if (!this.choosing) return; this.choosing = false; this.start.hidden = true; $('title').inert = false; f(); },
 
@@ -122,9 +134,7 @@ const TUT = {
     { tab: 'daily', go: 'press', at: () => $('tabTraffic'), head: 'Traffic', text: 'A highway full of cars: get as far as you can before the time runs out.', do: 'Press Traffic' },
     { tab: 'traffic', go: 'use', at: () => $('stageList').firstElementChild, head: 'Your traffic', text: 'How dense it is, whether some of it comes towards you, and for how long.', do: 'Try the options' },
     { tab: 'campaign', go: 'open', at: () => $('setBtn'), open: () => !$('settings').hidden, head: 'Settings', text: 'Controls, sound, graphics and your account.', do: 'Open the settings', out: () => $('setClose'), there: 'Look round. Close it when you’re done.' },
-    { tab: 'campaign', focus: 'tutorial', at: () => WMAP.on && WMAP.nodes.find(n => n.id === 'tutorial').el, head: 'Now drive', text: 'The T is the Tutorial: one minute to learn the controls.', next: 'Let’s drive' },
   ],
-  stops() { return this.STOPS.length - (WMAP.tutGone() ? 1 : 0); }, // the last one points at the T, which goes off the map with stage 1
   build() {
     if (this.el) return;
     const css = document.createElement('style'); css.textContent = `
@@ -170,12 +180,12 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const q = (s) => this.el.querySelector(s); this.ring = q('.tutring'); this.ptr = q('.tutptr'); this.card = q('.tutcard'); this.blk = q('.tutblk'); this.drag = q('.tutdrag'); this.body = q('.tutbody');
     $('tutNext').onclick = () => this.go(this.at + 1, 1); $('tutBack').onclick = () => this.go(this.at - 1, -1); $('tutSkip').onclick = () => this.end();
     this.there = document.createElement('div'); this.there.id = 'tutThere'; $('ui').appendChild(this.there);
-    this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>How do you want to start?</p><div class="tutopt"><button class="go" id="tsTour">Show me the menu first<small>Recommended</small></button><button id="tsGo">Learn by driving</button><button class="sk" id="tsSkip">Skip everything</button></div></div>`);
-    $('tsGo').onclick = () => this.chosen(() => { firstGesture(); this.drive(); }); $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
+    this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>Want a quick look round the menu? It’s in Settings, next to your account, if you need it later.</p><div class="tutopt"><button class="go" id="tsTour">Take the menu tour<small>Recommended</small></button><button id="tsSkip">Skip</button></div></div>`);
+    $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
-    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay here if you want, or go back to the main menu.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv">Replay</button></div></div>');
-    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneT = 0; withLoader(() => RV.open(), 'Replay'); } }; $('tdMenu').onclick = () => this.menu();
+    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay under Playback if you want, or go back to the main menu.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv">Playback</button></div></div>');
+    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneT = 0; withLoader(() => RV.open(), 'Playback'); } }; $('tdMenu').onclick = () => this.menu();
     this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>If you need it, the menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
     $('twGo').onclick = () => { this.well.hidden = true; $('title').inert = false; this.el.classList.remove('on', 'lesson', 'calm'); this.el.hidden = true; };
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
@@ -215,7 +225,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // a stop (and, going that way, past the ones that have nothing to point at)
   go(i, dir) {
     if (this.busy || this.wiping) return;
-    const s = this.STOPS[i]; if (i >= this.stops()) return WMAP.tutGone() ? this.end() : this.drive(); if (!s) return;
+    const s = this.STOPS[i]; if (i >= this.STOPS.length) return this.end(); if (!s) return;
     let tries = 0;
     const show = () => {
       this.busy = false; if (!this.touring) return;
@@ -225,7 +235,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       const first = this.at < 0; this.at = i; this.ok1 = false; if (t.scrollIntoView) t.scrollIntoView({ block: 'center', inline: 'nearest' });
       this.from = this.was; this.u = first ? 1 : 0; this.map0 = { x: WMAP.D.x, z: WMAP.D.z }; $('title').inert = !s.go;
       const fill = () => {
-        $('tutN').textContent = `${i + 1} / ${this.stops()}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
+        $('tutN').textContent = `${i + 1} / ${this.STOPS.length}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
         const N = $('tutNext'); N.textContent = s.next || (s.go ? 'Not now' : 'Next'); N.classList.toggle('low', !!s.go); $('tutBack').hidden = i < 1;
         this.body.classList.remove('sw');
         (s.go ? this.card : $('tutNext')).focus({ preventScroll: true }); this.snd.bowl();
@@ -296,7 +306,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   end() {
     if (this.busy && this.touring || this.wiping) return; store.set('qg:tut', 'done'); if (this.touring) this.close();
     if (G.sel.tab !== 'campaign') return $('tabCamp').onclick();
-    if (this.prebuilt && G.sel.stageId === 'tutorial') { this.prebuilt = false; pickStage(CAMPAIGN[0]); } else if (WMAP.on) WMAP.focus(G.sel.stageId);
+    if (WMAP.on) WMAP.focus(G.sel.stageId);
   },
   drive() {
     if (this.touring) { this.el.classList.remove('on'); this.close(); }
@@ -346,7 +356,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   ok() { if (this.well && !this.well.hidden) return $('twGo').click(); if (this.choosing) return $('tsTour').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
   // each frame: the next lesson once the car gets there; the game's time held until the player does it, and back at once when they do
   frame(dt) {
-    const s = G.state;
+    const s = G.state; if (this.first === 2 && s === 'title' && !this.wiping) this.land();
     if (this.el && !this.done.hidden && s !== 'results') { this.done.hidden = true; this.hide(); this.el.classList.remove('calm'); }
     if (this.active() && s === 'results') return this.doneFrame();
     if (!this.active() || !this.list) { this.k = 1; this.sink = 0; return; }
@@ -428,20 +438,21 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // the crane (resetToRoad): out of the mud, it sets the car down past it
   unstick() { const B = G.st.bog; if (!this.active() || !B || !(this.bogT > 0) || this.freed) return; this.freed = true; this.bogT = 0; const i = Math.round((B.s1 + TUT_BOG.past) / DS); G.car.hint = i; G.progIdx = Math.max(G.progIdx, i); },
 
-  // over the line (showResults): no times; the Replay button pointed out for a moment, and the way back to the menu
-  results() { this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); AU.fanfare(); this.doneT = performance.now(); },
+  // over the line (showResults): no times; the Playback button pointed out for a moment, and the way back to the menu
+  results() { this.build(); this.fin = true; setState('results'); AU.fanfare(); this.doneT = performance.now(); },
   doneFrame() {
     if (this.done.hidden) { this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); }
-    const on = !WIPE.busy && performance.now() - this.doneT < 2000; this.el.hidden = !on; if (!on) return; // the Replay button, pointed out for 2 s
+    const on = !WIPE.busy && performance.now() - this.doneT < 2000; this.el.hidden = !on; if (!on) return; // the Playback button, pointed out for 2 s
     this.el.classList.add('lesson', 'on', 'calm'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); this.ptrAt($('tdRv'), true);
   },
   // back in the menu after the tutorial
   menu() {
-    store.set('qg:tut', 'done'); this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
+    this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
+      if (this.first) return; // the username comes next (land)
       $('twH').textContent = `Well done, ${MP.nick || 'driver'}!`; this.well.hidden = false; $('title').inert = true; this.el.hidden = false; this.el.classList.add('lesson', 'on', 'calm'); this.ptrAt($('setBtn')); this.snd.bowl(); setTimeout(() => $('twGo').focus({ preventScroll: true }), 60);
     });
   },
-  leave() { store.set('qg:tut', 'done'); this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
+  leave() { this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
   // the menu tour's button in the settings (beside the account; in the Game tab where there are no accounts)
   setting(grp) {
     const g = grp('New here?'), l = el('div', 'pline'), off = G.state !== 'title'; l.style.marginBottom = '22px';

@@ -85,14 +85,17 @@ function planStage(seed) {
   $('seedIn').value = String(seed);
   return stg;
 }
-// a stage picked on the campaign's map: its details at once, no build and no loading screen. The map hides the stage, so its
-// world is built only when it is driven (startStage, behind the loading screen). Until then G.pend is its road and G.st, G.W are
-// still the last one built; anything that builds (newStage) clears it
+// a stage picked on the title: its details at once, no loading screen. On the campaign's map, which hides the stage, its world is
+// built only when it is driven (startStage, behind the loading screen); where the stage shows behind the list (Multiplayer, the
+// lab) it fades out, is built once the picking has stopped for a moment, and fades in. Until then G.pend is its road and G.st, G.W
+// are still the last one built; anything that builds (newStage) clears it
 function pickStage(id, seed) {
   G.sel.stageId = id; saveSel();
-  if (!WMAP.on) return withLoader(() => { newStage(seed); renderTitle(); });
   const p = planStage(seed); if (p) G.pend = p.def && G.st.def === p.def ? null : p;
-  renderTitle(); WMAP.focus(id);
+  renderTitle(); if (WMAP.on) { WMAP.focus(id); return; }
+  const c = $('gl'), back = () => { c.style.opacity = ''; }; clearTimeout(pickStage.t); if (!G.pend) return back();
+  c.style.transition = 'opacity .22s'; c.style.opacity = 0;
+  pickStage.t = setTimeout(() => { if (G.pend && G.state === 'title' && !WIPE.busy && !WMAP.on) { newStage(G.opts.seed); c.style.opacity = 0; renderTitle(); } WIPE.soon().then(() => { if (!G.pend || WMAP.on || G.state !== 'title') back(); }); }, 280);
 }
 const shownSt = () => G.pend || G.st; // the stage the title shows
 function startStage() {
@@ -100,6 +103,7 @@ function startStage() {
   if (G.pend) withLoader(() => newStage(G.opts.seed), G.pend.def ? G.pend.def.name : 'Random stage', startCountdown); else startCountdown();
 }
 function newStage(seed) {
+  $('gl').style.opacity = ''; // a pick's fade (pickStage)
   const t0 = performance.now(), stg = planStage(seed); if (!stg) return;
   const def = stg.def; seed = def ? def.seed : stg.seed; G.pend = null;
   if (G.W) { GFX.scene.remove(G.W.group); G.W.dispose(); }
@@ -1390,7 +1394,7 @@ function renderTitle() {
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
     const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
     b.append(nn, nm, dot, bt);
-    b.onclick = () => { if (G.sel.stageId === d.id) return; withLoader(() => { G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); }, d.name); };
+    b.onclick = () => { if (G.sel.stageId !== d.id) pickStage(d.id, d.id === 'random' ? randomSeed() : undefined); };
     box.appendChild(b);
   });
   }
@@ -1401,7 +1405,7 @@ function renderTitle() {
   if (def && def.traffic) $('sdMeta').textContent = `Highway · six lanes · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
-  if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); if (WMAP.on) pickStage('random', G.opts.seed); else { newStage(G.opts.seed); renderTitle(); } });
+  if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); pickStage('random', G.opts.seed); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
   if (m) { const best = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && stageDef() ? CAMP.best(stageDef().id) : medalBest(bestKey()); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest(); medalBanner();
@@ -1429,7 +1433,7 @@ function renderTitle() {
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startStage(); };
-  $('seedDice').onclick = () => { if (WMAP.on) pickStage('random', randomSeed()); else withLoader(() => { newStage(randomSeed()); renderTitle(); }, 'New stage'); };
+  $('seedDice').onclick = () => pickStage('random', randomSeed());
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t), { campaign: 'Campaign', multi: 'Multiplayer', daily: 'Daily', traffic: 'Traffic', lab: 'Lab' }[t]); }; // most tab switches build a stage
   const setTab1 = (t) => {
@@ -1478,6 +1482,7 @@ async function boot() {
   if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
   if (G.sel.tab === 'traffic' || G.sel.stageId === 'highway') { G.sel.tab = 'traffic'; G.sel.stageId = TRAFFIC.def().id; }
   if (G.sel.stageId === 'tutorial') G.sel.stageId = CAMPAIGN[0]; // an opening starts on the campaign
+  if (TUT.isNew()) { G.sel.tab = 'campaign'; G.sel.stageId = 'tutorial'; } // the very first one with the tutorial (g9x_tutorial)
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
   if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && G.sel.tab !== 'traffic' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();
@@ -1489,7 +1494,7 @@ async function boot() {
   if (window.matchMedia && matchMedia('(pointer:coarse)').matches) setTouchUI(true);
   newStage(G.opts.seed);
   renderTitle(); syncAudioLabels();
-  setState('title');
+  setState('title'); TUT.opening();
   if (typeof MP !== 'undefined') MP.init(); // online races (g7_multi.js, optional)
   if (typeof LB !== 'undefined') LB.init(); // leaderboards on the hosted website (g8_board.js, optional)
   requestAnimationFrame((t) => { G.last = t; loop(t); });
