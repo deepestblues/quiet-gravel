@@ -9,8 +9,8 @@ const STAGES = [
     blurb: 'An alpine pass on a cliff shelf. Guardrails have gaps, the valley is a long way down, and halfway up a rock gallery opens its windows onto the drop.',
     gen: { tunnel: 80, setpieces: ['tunnel'], cliff: true, clearRoad: true, half: 3.96, minSep: 24, relief: 3.2, w: { hp: 0.4, tight: 0.3, med: 0.22, fast: 0.08 }, hpR: [9, 12.5], jumps: 0, crests: 1, surfaces: [['tarmac', 3], ['gravel', 1]], villages: 0, len: [2000, 2400] } },
   { id: 'harbour-gymkhana', name: 'Harbour Gymkhana', mode: 'rally', biome: 'vale', seed: 2718, tod: 2, weather: 'clear',
-    blurb: 'Square city blocks, containers on the corners, a slalom of gates, and a jump off a container ramp across the harbour basin. Too slow and you swim.',
-    gen: { city: true, gates: true, longStraight: 240, canyons: 1, canyonGap: 10, canyonDepth: 4.5, setpieces: ['containerJump'], surfaces: [['tarmac', 1]], jumps: 0, crests: 0, relief: 0.15, half: 4.2, len: [1300, 1600] } },
+    blurb: 'Square city blocks, a slalom of gates, two loops that cross their own road round stacks of containers, and a jump off a container ramp across the harbour basin. Too slow and you swim.',
+    gen: { city: true, gates: true, loops: [{ at: 0.12, r: 24 }, { at: 0.7, r: 12 }], longStraight: 240, canyons: 1, canyonGap: 10, canyonDepth: 4.5, setpieces: ['containerJump', 'loopIslands'], surfaces: [['tarmac', 1]], jumps: 0, crests: 0, relief: 0.15, half: 4.2, len: [1700, 1950] } },
   { id: 'kuusi-jumps', name: 'Kuusi Jumps', mode: 'rally', biome: 'vale', seed: 7313, tod: 0, weather: 'clear',
     blurb: 'Long, fast gravel through birch-coloured woods, with more jumps than is sensible.',
     gen: { w: { hp: 0.02, tight: 0.08, med: 0.35, fast: 0.55 }, straight: [60, 160], jumps: 7, jumpP: 0.95, crests: 6, surfaces: [['gravel', 1]], villages: 1 } },
@@ -231,7 +231,7 @@ const STAGES = [
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
   'col-du-ciel': [128, 143, 171],
-  'harbour-gymkhana': [72, 80, 96], // version 30 layout with the container jump: autodrive Cuneo 95 s incl. missed gates
+  'harbour-gymkhana': [90, 100, 120], // the two loops' layout: autodrive Cuneo 103.5 s without its missed gates, the same share of it as before (83.1 s: 72, 80, 96)
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
   'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)

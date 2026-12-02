@@ -29,7 +29,8 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 2, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
+const LOOP_SKIP = 15; // seconds for turning off at a loop's crossing instead of driving round it (more than the loop takes)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
@@ -310,7 +311,11 @@ function endReplay() {
 }
 
 /* ---------- pace notes UI ---------- */
-function arrowSVG(dir, sev, hairpin) {
+function arrowSVG(dir, sev, hairpin, loop) {
+  if (loop) { // up, three quarters of a circle, and out across the way it came in
+    const t = dir === 'L' ? '' : ' transform="translate(48 0) scale(-1 1)"';
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><g${t}><path d="M28 45 L28 18 A 10 10 0 1 0 18 28 L36 28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><polygon points="43,28 36,23.8 36,32.2" fill="currentColor"/></g></svg>`;
+  }
   const ang = hairpin ? Math.PI : [2.25, 1.8, 1.38, 1.02, 0.72, 0.44][sev - 1];
   const r = hairpin ? 7.5 : [8.5, 10.5, 12.5, 15.5, 19.5, 26][sev - 1];
   const y0 = hairpin ? 27 : 29;
@@ -325,7 +330,7 @@ function arrowSVG(dir, sev, hairpin) {
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><polygon points="${head}" fill="currentColor"/></svg>`;
 }
 function iconSVG(n) {
-  if (n.kind === 'corner') return arrowSVG(n.dir, n.sev, n.hairpin);
+  if (n.kind === 'corner') return arrowSVG(n.dir, n.sev, n.hairpin, n.loop);
   if (n.kind === 'crest') return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 36 Q24 10 43 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 41 L43 41" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
   if (n.kind === 'tram') { // a tram seen from above in its lane, its windscreen at the end that leads: towards you if it is oncoming
     const x = n.dir === 'L' ? 11 : 27, on = n.mods.includes('oncoming'), wy = on ? 34 : 8;
@@ -338,12 +343,12 @@ function iconSVG(n) {
 function noteCard(n) {
   const el = document.createElement('div'); el.className = 'note';
   let label, word = false;
-  if (n.kind === 'corner') { if (n.hairpin) { label = n.dir === 'L' ? 'Hairpin L' : 'Hairpin R'; word = true; } else label = `${n.sev}`; }
+  if (n.kind === 'corner') { if (n.loop) { label = n.dir === 'L' ? 'Loop L' : 'Loop R'; word = true; } else if (n.hairpin) { label = n.dir === 'L' ? 'Hairpin L' : 'Hairpin R'; word = true; } else label = `${n.sev}`; }
   else { label = n.kind === 'crest' ? 'Crest' : n.kind === 'jump' ? 'Jump' : n.kind === 'tram' ? 'Tram' : 'Finish'; word = true; }
   const mods = n.mods.map(m => `<span class="${m === "don't cut" ? 'warn' : ''}">${m}</span>`);
   if (n.link) mods.push(`<span>${n.link}</span>`);
   if (n.kind === 'tram') mods.unshift(`<span>${n.dir === 'L' ? 'left' : 'right'}</span>`);
-  if (n.kind === 'corner' && !n.hairpin) mods.unshift(`<span>${n.dir === 'L' ? 'left' : 'right'}</span>`);
+  if (n.kind === 'corner' && !n.hairpin && !n.loop) mods.unshift(`<span>${n.dir === 'L' ? 'left' : 'right'}</span>`);
   el.innerHTML = `${iconSVG(n)}<div><div class="nsev${word ? ' word' : ''}">${label}</div><div class="nmods">${mods.join('')}</div></div>`;
   return el;
 }
@@ -411,7 +416,7 @@ function buildCheckpoints() {
   if (G.cpGroup) { GFX.scene.remove(G.cpGroup); G.cpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const st = G.st, a = st.startIdx, b = st.finishIdx;
   if (st.loop || (st.def && st.def.traffic)) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead; the highway has no splits
-  G.cps = [0.25, 0.5, 0.75].map(f => Math.round(a + (b - a) * f));
+  G.cps = [0.25, 0.5, 0.75].map(f => { const i = Math.round(a + (b - a) * f), lp = st.loops.find(l => i > l.a - 12 && i < l.b + 14); return lp ? lp.b + 16 : i; }); // never at a loop's crossing
   const g = G.cpGroup = new THREE.Group();
   const mPole = G.cpPoleMat || (G.cpPoleMat = new THREE.MeshStandardMaterial({ color: '#3b3a37', flatShading: true, roughness: 0.8 }));
   const mBan = G.cpBanMat || (G.cpBanMat = new THREE.MeshStandardMaterial({ color: '#efe6d2', flatShading: true, roughness: 0.7 }));
@@ -798,7 +803,8 @@ function physicsStep() {
       if (st.loop) lapStep(p);
       else if (side) G.progIdx = Math.max(G.progIdx, side.main);
       else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
+        if (p.i - G.progIdx > 14 && st.loops.some(lp => G.progIdx < lp.b - 14 && p.i > lp.b - 10)) { G.pen.cuts++; G.pen.cutS += LOOP_SKIP; popup(`+${LOOP_SKIP} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+        else if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
       }
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
