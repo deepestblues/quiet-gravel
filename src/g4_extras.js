@@ -188,6 +188,33 @@ function canyonCheck() {
 
 /* ---------- medals ---------- */
 function medalTimes() { const d = G.st && G.st.def; return d && MEDALS[d.id] ? MEDALS[d.id] : null; }
+/* Medals are won only on the default Physics and Car settings and in the stage's own weather (the hour is only a look).
+   medalWhy: what is off ('' when a medal can be won), medalWatch: kept through the run or lap (G.medalOff), so putting it
+   back before the finish doesn't help. The plain best time still counts every run; the medal it shows comes from medalBest,
+   the best run that counted: the plain best itself until a run that doesn't count beats it (then key + ':medal', 0 = none). */
+function medalWhy(wx = G.opts.weather) {
+  const off = (tab) => TUNE_DEFS.some(d => d.tab === tab && TUNE.v[d.id] !== d.def), def = stageDef(), out = [];
+  if (off('physics')) out.push('Physics settings');
+  if (off('car')) out.push('Car settings');
+  if (def && wx !== weatherOf('sig', def)) out.push('weather');
+  return out.length > 1 ? out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1] : out[0] || '';
+}
+function weatherOf(w, def) { const x = w === 'sig' ? (def ? def.weather : 'clear') : w; return x === 'clear' ? 'clear' : BIOMES[def ? def.biome : G.opts.biome].precip; }
+function medalWatch() { const w = medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
+const medalMsg = (w) => `No medal: you changed the ${w}`;
+function medalBest(key) { const v = store.get(key + ':medal', null); return v == null ? store.get(key, null) : v || null; }
+// before a finished run's time t becomes the plain best
+function medalNote(key, t, counts) {
+  const own = store.get(key + ':medal', null), prev = store.get(key, null);
+  if (counts) { if (own != null && (!own || t < own)) store.set(key + ':medal', t); }
+  else if (own == null && (prev == null || t < prev)) store.set(key + ':medal', prev || 0);
+}
+// what is off now, stated in the settings and under the title's medals (the weather as set, not yet driven)
+function medalBanner() {
+  const def = stageDef(), host = typeof MP !== 'undefined' ? MP.hostEnv() : null, w = medalWhy(weatherOf((host || G.sel.set).weather, def));
+  const say = w ? `No medals while the ${w} ${/and|settings/.test(w) ? 'are' : 'is'} changed.` : '';
+  for (const id of ['setMedal', 'sdNoMedal']) { const e = $(id); if (e) { e.hidden = !say || !def || !MEDALS[def.id]; e.textContent = say; } }
+}
 function medalFor(t, m) { if (!m || t == null) return null; return t <= m[0] ? 'gold' : t <= m[1] ? 'silver' : t <= m[2] ? 'bronze' : null; }
 
 /* ---------- set pieces at run time: the gallery's gloom and echo, the train's timetable ---------- */

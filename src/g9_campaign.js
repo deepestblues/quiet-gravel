@@ -12,15 +12,14 @@ const SKIN_FOR_GOLD = {
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
-  // campaign progress keeps its own best time per stage, set only by runs on the default Physics and Car settings
+  // campaign progress keeps its own best time per stage, set only by runs on the default Physics and Car settings in the stage's own weather (medalWatch)
   // (a 3x engine would make every gold easy). Your plain best time (qg:best) still counts every run
   best(id) { return store.get('qg:camp:' + id, null); },
   medal(id) { return medalFor(this.best(id), MEDALS[id]); },
-  ranked() { return TUNE_DEFS.every(d => (d.tab !== 'physics' && d.tab !== 'car') || TUNE.v[d.id] === d.def); },
   // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count
   record(id, t) {
     if (G.sel.tab === 'multi' || G.sel.tab === 'lab' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
-    if (!this.ranked()) return { lines: [], counted: false, why: 'Not counted for the campaign: your Physics or Car settings differ from the defaults.' };
+    const why = medalWatch(); if (why) return { lines: [], counted: false, why: medalMsg(why) };
     const prev = this.best(id), items = this.afterRun(id, prev, t);
     if (prev == null || t < prev) store.set('qg:camp:' + id, t);
     this.paints(); // a gold just won: its paint is yours for good
