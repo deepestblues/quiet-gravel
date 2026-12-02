@@ -206,7 +206,8 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .csskrow{display:flex;flex-wrap:wrap;gap:6px}
 .csskin{width:24px;height:24px;border-radius:50%;border:1px solid var(--hair);box-shadow:inset 0 0 0 2px var(--paper);padding:0;cursor:pointer}
 .csskin.on{outline:2px solid var(--ink);outline-offset:1px}
-.csskin.locked{background:#d8d3c8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 11V8.6a3 3 0 016 0V11' fill='none' stroke='%236f6b63' stroke-width='1.6'/%3E%3Crect x='7.5' y='11' width='9' height='7' rx='1' fill='%236f6b63'/%3E%3C/svg%3E") center/100% no-repeat;cursor:help}
+.csskin.locked{position:relative}.csskin.locked:after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(24,22,18,.42) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 11V8.6a3 3 0 016 0V11' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Crect x='7.5' y='11' width='9' height='7' rx='1' fill='%23fff'/%3E%3C/svg%3E") center/100% no-repeat}
+#csLock{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:rgba(20,18,14,.62);display:flex;align-items:center;justify-content:center;pointer-events:none}#csLock[hidden]{display:none}#csLock svg{width:28px;height:28px;color:#fff}
 .csrow.cur b::after{content:" ·  in use";font-size:11px;color:var(--accent)}
 .csstage{position:relative;min-height:0}
 #csCv{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -668,18 +669,14 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
    tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
-/* the loader (withLoader in g_game): a rally car doing donuts while a stage builds. Its spin is a CSS transform, which
-   the compositor runs, so it keeps turning while the page is busy building; it fades in late, so a quick build never shows it */
-#loader{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;visibility:hidden}
-#loader.on{visibility:visible;animation:ldIn .25s .12s both}
-@keyframes ldIn{from{opacity:0}to{opacity:1}}
-.ldBox{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 22px 12px;background:var(--paper-solid);border:1px solid var(--hair);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.ldSpin{position:relative;width:104px;height:104px}
-.ldSpin>svg{position:absolute;inset:0}
-.ldCar{position:absolute;inset:0;animation:ldDonut .95s linear infinite;will-change:transform}
-.ldCar svg{position:absolute;left:41px;top:-1px;width:22px;height:36px;transform:rotate(-122deg)}
-@keyframes ldDonut{to{transform:rotate(-360deg)}}
-.ldBox .kicker{font-size:10px;letter-spacing:.24em}
+/* the loading screen (WIPE and withLoader in g_game): two sheets sweep in, the name of what is loading and a car driving on
+   a road; transforms only, so the compositor keeps them moving while the page is busy building */
+#wipe{position:fixed;inset:0;z-index:45;pointer-events:none;overflow:hidden;visibility:hidden}#wipe.on{visibility:visible;pointer-events:auto}
+#wipe i{position:absolute;inset:0 -14vw;transform:translateX(-130%) skewX(-8deg);will-change:transform}#wipe i:first-child{background:var(--accent)}#wipe i+i{background:#26231e}
+.wipet{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#f6f2e8;opacity:0;will-change:opacity}.wipet h3{font:600 clamp(36px,7vw,84px)/1.05 var(--f-sans);margin:0 20px 26px}
+.wiper{position:relative;height:40px;margin:0 auto;width:min(520px,70vw);border-top:2px solid rgba(246,242,232,.25);border-bottom:2px solid rgba(246,242,232,.25);overflow:hidden}.wiper:before{content:"";position:absolute;left:-60px;right:-60px;top:19px;height:2px;background:repeating-linear-gradient(90deg,rgba(246,242,232,.5) 0 22px,transparent 22px 60px);animation:wiperoad .35s linear infinite;will-change:transform}@keyframes wiperoad{to{transform:translateX(-60px)}}
+.wiper svg{position:absolute;left:calc(50% - 10px);top:3px;width:20px;height:34px;animation:wipecar .9s ease-in-out infinite alternate;will-change:transform}@keyframes wipecar{from{transform:translate(-26px,3px) rotate(86deg)}to{transform:translate(26px,-3px) rotate(95deg)}}
+#wipe:not(.on) *{animation:none!important}
 /* absolute, not fixed: Safari tints its bar with a fixed element at the top edge, and stayed black after the intro had gone */
 #intro{position:absolute;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
 #intro.out{opacity:0;pointer-events:none}
@@ -703,10 +700,7 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;padding:3px 12px;border-radius:999px;background:#7a4fd0;color:#fff;font:600 11px/1.4 var(--f-mono,monospace);letter-spacing:.3em;pointer-events:none}
 </style>
 
-<div id="loader" aria-hidden="true"><div class="ldBox"><div class="ldSpin">
-  <svg viewBox="0 0 104 104"><g fill="none" stroke="var(--ink)" stroke-opacity=".22"><circle cx="52" cy="52" r="29" stroke-width="2.6"/><circle cx="52" cy="52" r="40" stroke-width="2.6"/></g></svg>
-  <div class="ldCar"><svg viewBox="0 0 20 34"><g fill="#26292c"><rect x="0" y="5" width="3" height="7" rx="1"/><rect x="17" y="5" width="3" height="7" rx="1"/><rect x="0" y="23" width="3" height="7" rx="1"/><rect x="17" y="23" width="3" height="7" rx="1"/></g><rect x="2" y="1" width="16" height="32" rx="5" fill="var(--accent)"/><path d="M5 11h10l-1.6 5H6.6z" fill="#26292c"/><rect x="6" y="25" width="8" height="3" rx="1" fill="#26292c"/><rect x="9" y="1" width="2" height="32" fill="#f4efe4" opacity=".85"/></svg></div>
-</div><span class="kicker">Loading</span></div></div>
+<div id="wipe" aria-hidden="true"><i></i><i></i><div class="wipet"><h3></h3><div class="wiper"><svg viewBox="0 0 20 34"><g fill="#26292c"><rect x="0" y="5" width="3" height="7" rx="1"/><rect x="17" y="5" width="3" height="7" rx="1"/><rect x="0" y="23" width="3" height="7" rx="1"/><rect x="17" y="23" width="3" height="7" rx="1"/></g><rect x="2" y="1" width="16" height="32" rx="5" fill="var(--accent)"/><path d="M5 11h10l-1.6 5H6.6z" fill="#26292c"/><rect x="6" y="25" width="8" height="3" rx="1" fill="#26292c"/><rect x="9" y="1" width="2" height="32" fill="#f4efe4" opacity=".85"/></svg></div></div></div>
 <script>document.documentElement.classList.add('intro');</script>
 <div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
@@ -921,7 +915,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <header class="cshead"><div><div class="kicker">Garage</div><h2 id="csTitle">Choose a car</h2></div><button class="linkbtn" id="csBack">Back <span class="konly hint">Esc</span></button></header>
     <div class="csgrid">
       <div class="cslist" id="csList" role="listbox" aria-label="Cars"></div>
-      <div class="csstage"><canvas id="csCv"></canvas><div class="csname"><div class="kicker" id="csRole"></div><h3 id="csName"></h3><div class="hint" id="csHomage"></div></div></div>
+      <div class="csstage"><canvas id="csCv"></canvas><div id="csLock" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="5.5" y="11" width="13" height="9.5" rx="1.5" fill="currentColor"/></svg></div><div class="csname"><div class="kicker" id="csRole"></div><h3 id="csName"></h3><div class="hint" id="csHomage"></div></div></div>
       <div class="csstats">
         <div id="csBars"></div>
         <p class="feel" id="csFeel"></p>

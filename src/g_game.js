@@ -101,15 +101,41 @@ function newStage(seed) {
   if (TRAFFIC.active()) { TRAFFIC.builtFor = TRAFFIC.cfg().time; TRAFFIC.prepare((Math.random() * 1e9) >>> 0); } // the title's traffic (g9t_traffic)
   LAB.run('stage'); // an experiment's own part of building a stage (gl_lab)
 }
-// a stage takes a moment to build (the highway about half a second): the loader (#loader, a rally car doing donuts)
-// goes up first and fn runs once it is on screen, so the page shows it instead of just freezing. Calls queue up in order.
-function withLoader(fn) {
-  const L = $('loader'), soon = (cb) => { let done = false; const go = () => { if (!done) { done = true; cb(); } }; requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 120); }; // two frames: painted; the timer covers a hidden tab, where frames stop
-  withLoader.q = (withLoader.q || Promise.resolve()).then(() => new Promise((res) => {
-    L.classList.add('on');
-    soon(() => { try { fn(); } catch (e) { console.error(e); } soon(() => { L.classList.remove('on'); res(); }); });
-  }));
+// a stage takes a moment to build (the highway about half a second): withLoader sweeps a sheet over the screen with the
+// name of what is loading and a car driving (WIPE, #wipe in shell.html; its motion is transforms the compositor runs, so it keeps moving while the
+// page is busy), runs fn behind it, then after, and sweeps it off. Calls queue up in order under the one sheet; keys do nothing under it
+const WIPE = {
+  n: 0, up: false, busy: false, q: Promise.resolve(), an: [],
+  soon() { return new Promise(res => { const go = () => res(); requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 160); }); },
+  wait: (ms) => new Promise(r => setTimeout(r, ms)),
+  still: () => matchMedia('(prefers-reduced-motion:reduce)').matches,
+  async cover(name) {
+    const W = $('wipe'); if (name) W.querySelector('h3').textContent = name;
+    if (this.up) return; this.up = true; this.k = (this.k || 0) + 1; W.classList.add('on'); AU.whoosh && AU.whoosh(0.6, 0.5); this.t = performance.now();
+    const [a, b] = W.querySelectorAll('i'), w = W.querySelector('.wipet'), X = (v) => `translateX(${v}%) skewX(-8deg)`, d = this.still() ? 1 : 340;
+    for (const q of this.an) q.cancel();
+    const go = (e, delay) => e.animate([{ transform: X(-130) }, { transform: X(0) }], { duration: d, delay: d > 1 ? delay : 0, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' });
+    this.an = [go(a, 0), go(b, 70), w.animate([{ opacity: 0, transform: 'translateY(-50%) translateX(-40px)' }, { opacity: 1, transform: 'translateY(-50%)' }], { duration: 220, delay: d > 1 ? 230 : 0, easing: 'ease-out', fill: 'both' })];
+    await this.wait(d > 1 ? 480 : 40);
+  },
+  async off() {
+    const W = $('wipe'), k = this.k, [a, b] = W.querySelectorAll('i'), w = W.querySelector('.wipet'), X = (v) => `translateX(${v}%) skewX(-8deg)`, d = this.still() ? 1 : 360;
+    this.up = this.busy = false; W.style.pointerEvents = 'none'; AU.whoosh && AU.whoosh(0.45, 0.5);
+    const go = (e, delay) => e.animate([{ transform: X(0) }, { transform: X(130) }], { duration: d, delay: d > 1 ? delay : 0, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' });
+    this.an.push(w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: d > 1 ? 140 : 1, fill: 'both' }), go(b, 40), go(a, 110));
+    await this.wait(d > 1 ? 520 : 20); if (this.k !== k || this.up) return;
+    W.classList.remove('on'); W.style.pointerEvents = ''; for (const q of this.an) q.cancel(); this.an = [];
+  },
+};
+function withLoader(fn, name, after) {
+  WIPE.n++; WIPE.busy = true;
+  const nm = name || (WIPE.n > 1 ? '' : (STAGE_BY_ID[G.sel.stageId] || {}).name || 'Loading'), run = (f) => { try { f && f(); } catch (e) { console.error(e); } };
+  return withLoader.q = WIPE.q = WIPE.q.then(async () => {
+    await WIPE.cover(nm); run(fn); await WIPE.soon(); if (!WIPE.still()) await WIPE.wait(Math.max(0, 760 - (performance.now() - WIPE.t))); // long enough to read
+    run(after); if (--WIPE.n === 0) WIPE.off();
+  });
 }
+window.addEventListener('keydown', (e) => { if (WIPE.busy && !e.metaKey && !e.ctrlKey) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 // swap the player's car (mesh, physics and handling); quiet = called from newStage
 function setCar(key, quiet) {
   if (!CARS[key] || !CAMP.carUnlocked(key)) key = CARS_BY_MODE[G.opts.mode][0];
@@ -1250,11 +1276,16 @@ function renderKeyHints() {
 }
 function syncAudioLabels() { if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
-  if (G.sel.stageId === 'random') newStage(randomSeed());
-  else if (G.sel.tab === 'traffic') { if (MP.again()) return; } // the highway again, with new traffic (startCountdown)
-  else if (G.sel.tab !== 'multi' && G.sel.tab !== 'lab') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
-  else { const i = CAMPAIGN.indexOf(G.sel.stageId); G.sel.stageId = CAMPAIGN[(i + 1) % CAMPAIGN.length]; saveSel(); newStage(); }
-  startCountdown();
+  if (WIPE.busy) return;
+  const t = G.sel.tab, id = G.sel.stageId;
+  if (t === 'traffic') { if (!MP.again()) startCountdown(); return; } // the highway again, with new traffic
+  let nx = null; // the stage to build; none: run this one again (the next is locked)
+  if (id === 'random') nx = id;
+  else if (t !== 'multi' && t !== 'lab') { nx = CAMP.next(id); if (nx && !CAMP.unlocked(nx)) nx = null; }
+  else nx = CAMPAIGN[(CAMPAIGN.indexOf(id) + 1) % CAMPAIGN.length];
+  if (!nx) return startCountdown();
+  const build = () => { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); };
+  if (MP.race) { build(); startCountdown(); } else withLoader(build, nx === 'random' ? 'New stage' : STAGE_BY_ID[nx].name, startCountdown);
 }
 
 /* ---------- title UI ---------- */
@@ -1340,7 +1371,7 @@ function renderTitle() {
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
     const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
     b.append(nn, nm, dot, bt);
-    b.onclick = () => { if (G.sel.stageId === d.id) return; withLoader(() => { G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); }); };
+    b.onclick = () => { if (G.sel.stageId === d.id) return; withLoader(() => { G.sel.stageId = d.id; saveSel(); newStage(d.id === 'random' ? randomSeed() : undefined); renderTitle(); }, d.name); };
     box.appendChild(b);
   });
   }
@@ -1379,9 +1410,9 @@ function renderTitle() {
 }
 function wireUI() {
   $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
-  $('seedDice').onclick = () => withLoader(() => { newStage(randomSeed()); renderTitle(); });
+  $('seedDice').onclick = () => withLoader(() => { newStage(randomSeed()); renderTitle(); }, 'New stage');
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
-  const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t)); }; // most tab switches build a stage
+  const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t), { campaign: 'Campaign', multi: 'Multiplayer', daily: 'Daily', traffic: 'Traffic', lab: 'Lab' }[t]); }; // most tab switches build a stage
   const setTab1 = (t) => {
     if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial'; G.sel.tab = t; if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign */ setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
