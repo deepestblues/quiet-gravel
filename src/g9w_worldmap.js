@@ -23,9 +23,10 @@ const WMAP = {
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
   sync() { const w = this.want(); if (w && !this.on) this.enter(); else if (!w && this.on) this.leave(); else if (this.on) this.badges(); },
   /* ---------- the world ---------- */
+  tutGone: () => CAMP.beaten(CAMPAIGN[0]), // the tutorial is done with: it stays in the settings (TUT.setting)
   layout() {
     const nodes = []; let x = 0, num = 0;
-    nodes.push({ id: 'tutorial', season: SEASONS[0].key, n: 'T', x: -34, z: 20 * Math.sin(-1.25) }); // the stage before stage 1 (g9x_tutorial): not in CAMPAIGN
+    nodes.push({ id: 'tutorial', season: SEASONS[0].key, n: 'T', x: -34, z: 20 * Math.sin(-1.25) }); // the stage before stage 1 (g9x_tutorial): not in CAMPAIGN; off the map once stage 1 is won (tutGone)
     SEASONS.forEach((S, si) => {
       const n = S.stages.length;
       S.stages.forEach((id, k) => nodes.push({ id, season: S.key, n: ++num, x: x + k * 34, z: 20 * Math.sin(k * 1.25 + si * 1.7) }));
@@ -36,7 +37,8 @@ const WMAP = {
   },
   build() {
     const nodes = this.nodes = this.layout(), g = this.group = new THREE.Group(); g.position.copy(WM_O);
-    const R = rngTools(mulberry32(2026)), b = new Batch(), add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx, rz) => b.add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, rz || 0), col(cl), vary || 0, R.f);
+    const R = rngTools(mulberry32(2026)), b = new Batch(), bT = new Batch(); let into = b; // bT: the tutorial's stop and its road, which go
+    const add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx, rz) => into.add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, rz || 0), col(cl), vary || 0, R.f);
     // which season's land a point is, and how high: the land hugs the road through each season's stops
     const segD = (px, pz, a, c) => { const dx = c.x - a.x, dz = c.z - a.z, L2 = dx * dx + dz * dz || 1, t = clamp(((px - a.x) * dx + (pz - a.z) * dz) / L2, 0, 1); return Math.hypot(px - a.x - t * dx, pz - a.z - t * dz); };
     const groups = {}; for (const n of nodes) (groups[n.season] = groups[n.season] || []).push(n);
@@ -78,14 +80,15 @@ const WMAP = {
         dots.push([x, z, k]);
       }
     }
-    for (const [x, z] of dots) add(P.cyl8, x, Math.max(hAt(x, z), -0.25) + 0.05, z, 0, 0.6, 0.18, 0.6, '#f6f4ee');
+    for (const [x, z, k] of dots) { into = k ? b : bT; add(P.cyl8, x, Math.max(hAt(x, z), -0.25) + 0.05, z, 0, 0.6, 0.18, 0.6, '#f6f4ee'); }
     this.dots = dots;
     // pedestals: a block of the season's stone under each stop, a small flag on it
     for (const n of nodes) {
-      const S = WM_SEASON[n.season], y = Math.max(hAt(n.x, n.z), -0.3);
+      const S = WM_SEASON[n.season], y = Math.max(hAt(n.x, n.z), -0.3); into = n.id === 'tutorial' ? bT : b;
       add(P.cyl8, n.x, y - 1, n.z, 0.3, 4.6, 2.4, 4.6, S.ped, 0.04); add(P.cyl8, n.x, y + 1.35, n.z, 0.1, 4.0, 0.25, 4.0, S.ped, 0.02);
       n.y = y + 1.6;
     }
+    into = b;
     // what grows and stands on each island; nothing on the road or the pedestals
     const free = (x, z, r) => !nodes.some(n => Math.hypot(n.x - x, n.z - z) < r + 6) && !dots.some(d => Math.hypot(d[0] - x, d[1] - z) < r + 1.5);
     const tree = (x, z, s, cl) => { const y = hAt(x, z); add(P.cyl5, x, y - 0.2, z, 0, 0.3 * s, 2 * s, 0.3 * s, '#7a6a55'); add(P.ico, x, y + 2.6 * s, z, R.f() * 3, 1.7 * s, 1.5 * s, 1.7 * s, cl, 0.08); };
@@ -110,6 +113,7 @@ const WMAP = {
     { const n = at('everglades'); if (n) for (let k = 0; k < 3; k++) { const x = n.x - 12 + k * 4, z = n.z + 22; add(P.box, x, -0.35, z, 1.2 + k, 0.8, 0.35, 3, '#4a5233'); } }
     for (const n of nodes.filter(q => q.season === 'florida')) { const x = n.x, z = n.z - 40; add(P.box, x, -1.4, z, Math.PI / 2, 4, 3.2, 26, '#8e979c'); add(P.box, x, 1.8, z, Math.PI / 2, 2.6, 3, 6, '#8e979c'); }
     const props = new THREE.Mesh(b.geometry(), MAT.vc); props.castShadow = true; props.receiveShadow = true; g.add(props);
+    this.tutMesh = new THREE.Mesh(bT.geometry(), MAT.vc); this.tutMesh.castShadow = this.tutMesh.receiveShadow = true; g.add(this.tutMesh);
     g.visible = false; GFX.scene.add(g); this.built = true;
     // the badges: one HTML shield per stop, positioned each frame
     const box = document.createElement('div'); box.id = 'wmBadges'; box.hidden = true; $('ui').appendChild(box); this.box = box;
@@ -127,7 +131,7 @@ const WMAP = {
     window.addEventListener('keydown', (e) => {
       if (!this.on || !$('carsel').hidden || !$('settings').hidden || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
       if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
-      const ids = nodes.map(n => n.id).filter(id => CAMP.unlocked(id)), i = ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
+      const ids = nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone())), i = ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
       if (ids[j] && ids[j] !== G.sel.stageId) this.pick(ids[j]); e.preventDefault(); e.stopPropagation();
     }, true);
   },
@@ -139,7 +143,7 @@ const WMAP = {
     return [Math.round((this.small(w, h) ? w * 0.46 : clamp(w * 0.4, 410, 500)) / 2), 0];
   },
   mpp() { return (2 * Math.tan(THREE.MathUtils.degToRad(GFX.cam.fov / 2)) * this.dist) / Math.max(1, window.innerHeight); }, // metres per pixel at the focus
-  clampD() { this.D.x = clamp(this.D.x, this.nodes[0].x - 30, this.nodes[this.nodes.length - 1].x + 30); this.D.z = clamp(this.D.z, -40, 40); },
+  clampD() { this.D.x = clamp(this.D.x, this.nodes[this.tutGone() ? 1 : 0].x - 30, this.nodes[this.nodes.length - 1].x + 30); this.D.z = clamp(this.D.z, -40, 40); },
   focus(id) { const n = this.nodes.find(q => q.id === id); if (n) { const sm = this.small(window.innerWidth, window.innerHeight); this.D.set(n.x + (sm ? 8 : 18), 0, n.z * (sm ? 1 : 0.6)); this.clampD(); } },
   pick(id) {
     if (!CAMP.unlocked(id)) { const i = CAMPAIGN.indexOf(id), prev = i > 0 ? STAGE_BY_ID[CAMPAIGN[i - 1]].name : null; CAMP.note(id === 'random' ? 'Beat every stage to open the random stage.' : `Locked: get bronze on ${prev} first.`); this.flash(id); return; }
@@ -152,6 +156,7 @@ const WMAP = {
     if (!this.built) this.build();
     this.on = true; this.group.visible = true; this.box.hidden = false; document.body.classList.add('wmap');
     this.focus(G.sel.stageId); this.T.copy(this.D); this.look(); this.badges();
+    if (G.sel.stageId === 'tutorial' && this.tutGone()) setTimeout(() => { if (this.on && G.sel.stageId === 'tutorial' && !WIPE.busy) pickStage(CAMPAIGN[0]); }, 0); // back from the tutorial, which isn't on the map
   },
   leave() {
     this.on = false; this.group.visible = false; this.box.hidden = true; document.body.classList.remove('wmap');
@@ -162,7 +167,7 @@ const WMAP = {
   // the middle. The disc is gold, silver or bronze once you have that medal on the stage, white enamel with the number in
   // the season's colour until then, grey with a padlock while locked; the next stop bounces
   badges() {
-    const cur = CAMP.current();
+    const cur = CAMP.current(); this.tutMesh.visible = !this.tutGone();
     for (const n of this.nodes) {
       const open = CAMP.unlocked(n.id), md = n.id === 'random' ? null : CAMP.medal(n.id), S = WM_SEASON[n.season];
       const name = n.id === 'random' ? 'Random stage' : STAGE_BY_ID[n.id].name, sel = G.sel.stageId === n.id;
@@ -184,7 +189,7 @@ const WMAP = {
     cam.updateMatrixWorld(); const W2 = window.innerWidth, H2 = window.innerHeight, v = _wmv;
     for (const n of this.nodes) {
       v.set(WM_O.x + n.x, n.y + 6, WM_O.z + n.z).project(cam);
-      const show = v.z < 1 && v.x > -1.2 && v.x < 1.2 && v.y > -1.2 && v.y < 1.2; n.el.hidden = !show;
+      const show = !(n.id === 'tutorial' && !this.tutMesh.visible) && v.z < 1 && v.x > -1.2 && v.x < 1.2 && v.y > -1.2 && v.y < 1.2; n.el.hidden = !show;
       if (show) n.el.style.transform = `translate(${((v.x + 1) / 2 * W2).toFixed(1)}px,${((1 - v.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
     }
   },
