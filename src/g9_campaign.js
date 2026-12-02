@@ -12,8 +12,8 @@ const SKIN_FOR_GOLD = {
 };
 const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
 const CAMP = {
-  // campaign progress keeps its own best time per stage, set only by runs on the default Physics and Car settings in the stage's own weather (medalWatch)
-  // (a 3x engine would make every gold easy). Your plain best time (qg:best) still counts every run
+  // campaign progress keeps its own best time per stage, set only by runs that count (medalWhy in g4_extras)
+  // (a 3x engine would make every gold easy). 
   best(id) { return store.get('qg:camp:' + id, null); },
   medal(id) { return medalFor(this.best(id), MEDALS[id]); },
   // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count

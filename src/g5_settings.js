@@ -3,31 +3,20 @@
    Presets live in localStorage; when the page's shared database is available they are also kept in the
    `presets` collection, so everyone who can open (and write to) the artifact shares one list live.
    ============================================================ */
-// shipped presets: "Reset" on these brings back exactly these values
-const SHIPPED_PRESETS = {
-  hanno: { name: 'Hanno', note: 'The version 29 feel: loose, drifty, a high distant camera.', values: {} },
-  amin: { name: 'Amin', note: 'Grippier and punchier, a closer, wider camera, FPS shown.', values: {
-    gripMul: 1.08, engineMul: 1.12, brakeMul: 1.12, driftUp: 0.85, driftHb: 0.85, carryMul: 1.2,
-    steerRate: 5.4, steerRateHi: 2.6, steerReturn: 5.2, fov: 34, camDist: 58, camZoom: 0.42, camPitch: 0.92,
-    camLead: 0.6, shakeMul: 0.6, volMusic: 0.2, volEngine: 1.25, tiltShift: 0.8, showFps: true,
-  } },
-};
 const PRESET_FMT = 'quiet-gravel/preset@1';
 const SET = {
   tab: 'account', open: false, db: null, user: null, canWrite: null, sync: 'local', remote: {}, writing: {},
   local: {}, cur: null, msg: '', confirmReset: 0, confirmCamp: 0, waitKey: null,
 };
 const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'preset';
-function shippedBody(id) { const s = SHIPPED_PRESETS[id]; return { name: s.name, values: Object.assign(TUNE.defaults(), s.values), binds: TUNE.defaultBinds() }; }
-// the merged list: shipped, then local, then the shared copy; the newest edit of each id wins
+// the merged list: local, then the shared copy; the newest edit of each id wins
 function presetList() {
   const out = {};
-  for (const id in SHIPPED_PRESETS) out[id] = Object.assign(shippedBody(id), { id, builtin: true, updatedAt: 0 });
-  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, builtin: !!SHIPPED_PRESETS[id], where }); };
+  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, where }); };
   for (const id in SET.local) take(id, SET.local[id], 'local');
   for (const id in SET.remote) take(id, SET.remote[id], 'shared');
-  for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) { if (SHIPPED_PRESETS[id]) out[id] = Object.assign(shippedBody(id), { id, builtin: true, updatedAt: 0 }); else delete out[id]; }
-  return Object.values(out).sort((a, b) => (b.builtin - a.builtin) || a.name.localeCompare(b.name));
+  for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) delete out[id];
+  return Object.values(out).sort((a, b) => a.name.localeCompare(b.name));
 }
 // two-click confirmation: arm(key), and armed(key) is true for 4 s
 const arm = (key) => { SET.arm = { key, until: performance.now() + 4000 }; renderSettings(); setTimeout(renderSettings, 4050); };
@@ -138,7 +127,7 @@ function renderSettings() {
   { const t = tabs.querySelector('[aria-selected=true]'); if (t) tabs.scrollLeft = t.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - t.offsetWidth) / 2; } // phones: the open tab in view
   const cur = presetList().find(p => p.id === SET.cur);
   const mod = cur && TUNE_DEFS.some(d => cur.values[d.id] != null && cur.values[d.id] !== TUNE.v[d.id]);
-  $('setPreset').textContent = cur ? 'Preset: ' + cur.name + (mod ? ' · modified' : '') : 'Custom values'; $('setPreset').hidden = SET.tab === 'account' || SET.tab === 'game'; // the preset is about the sliders
+  $('setPreset').textContent = cur ? 'Preset: ' + cur.name + (mod ? ' · modified' : '') : TUNE_DEFS.some(d => TUNE.changed(d.id)) ? 'Custom settings' : 'Default settings'; $('setPreset').hidden = SET.tab === 'account' || SET.tab === 'game'; // the preset is about the sliders
   const body = $('setBody'), scroll = body.scrollTop, sheet = $('settings').scrollTop; body.innerHTML = ''; // phones scroll the whole sheet
   const grp = (name) => { const g = el('div', 'setgrp'); g.appendChild(el('div', 'kicker', name)); body.appendChild(g); return g; };
   if (SET.tab === 'account') ACCT.tab(grp);
@@ -209,11 +198,12 @@ function renderPresets(body, grp) {
   const g = grp('Presets');
   const st = { local: 'Saved on this device only.', connecting: 'Connecting to the shared presets…', offline: 'Shared presets can’t be reached right now; showing this device’s copies.', shared: 'Shared live with everyone who can edit this page.' }[SET.sync];
   g.appendChild(el('div', 'pnote', st + (SET.canWrite === false && SET.db ? ' You can load them, but your changes stay on this device.' : '')));
+  if (!list.length) g.appendChild(el('div', 'pnote', 'None yet. Change the settings as you like them and save them here under a name.'));
   for (const p of list) {
     const r = el('div', 'prow' + (p.id === SET.cur ? ' cur' : ''));
     const n = el('div', 'pn', p.name);
-    const when = p.updatedAt ? 'edited ' + new Date(p.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'as shipped';
-    n.appendChild(el('small', null, (p.builtin ? 'built-in · ' : '') + when + (p.id === SET.cur ? ' · in use' : '')));
+    const when = p.updatedAt ? 'edited ' + new Date(p.updatedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '';
+    n.appendChild(el('small', null, when + (p.id === SET.cur ? ' · in use' : '') + (tuneOff(p.values).length ? ' · times don’t count with it' : '')));
     const a = el('div', 'pa');
     const btn = (t, f, title) => { const b = el('button', 'linkbtn', t); if (title) b.title = title; b.onclick = f; a.appendChild(b); return b; };
     // the viewer has no confirm() or prompt(): a risky action asks for a second click instead, and renaming happens in the row
@@ -232,9 +222,8 @@ function renderPresets(body, grp) {
     }
     btn('Load', () => presetLoad(p));
     sure('ow:' + p.id, 'Overwrite', () => { SET.cur = p.id; store.set('qg:presetCur', p.id); presetWrite(p.id, Object.assign(TUNE.snapshot(), { name: p.name })); }, 'Save the current settings into this preset');
-    if (!p.builtin) btn('Rename', () => { SET.renaming = p.id; renderSettings(); });
-    if (p.builtin) sure('rs:' + p.id, 'Reset', () => { presetWrite(p.id, { deleted: true }); }, 'Back to the shipped values');
-    else sure('del:' + p.id, 'Delete' + (SET.sync === 'shared' ? ' for everyone' : ''), () => presetWrite(p.id, { deleted: true }));
+    btn('Rename', () => { SET.renaming = p.id; renderSettings(); });
+    sure('del:' + p.id, 'Delete' + (SET.sync === 'shared' ? ' for everyone' : ''), () => presetWrite(p.id, { deleted: true }));
     btn('Export', async () => { const ok = await copyText(presetExportText(p), $('presetText')); SET.msg = ok ? `${p.name} copied to the clipboard as JSON.` : 'Copy the JSON from the box below.'; SET.pasteDraft = presetExportText(p); renderSettings(); });
     r.append(n, a); g.appendChild(r);
   }

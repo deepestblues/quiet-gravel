@@ -501,11 +501,12 @@ const TRAFFIC = {
   },
   // the results card: the distance is the score
   results() {
-    const c = this.cfg(), d = this.finalDist(), key = this.bestKey(c.two, c.time), prev = store.get(key, null), isBest = prev == null || d > prev, last = store.get('qg:traffic:last', null);
+    const c = this.cfg(), d = this.finalDist(), key = this.bestKey(c.two, c.time), prev = store.get(key, null), off = medalWatch(), isBest = !off && (prev == null || d > prev), last = store.get('qg:traffic:last', null);
     if (isBest) store.set(key, d); store.set('qg:traffic:last', d);
     // cars overtaken: your way, ahead of you at GO, behind you now
     const t = Math.min(this.clock(), c.time), s1 = G.st.startIdx * DS + d; let passed = 0;
     for (const car of this.sim ? this.sim.cars : []) { if (car.dir < 0) continue; const a = this.at(car, 0, _trA).s, b = this.at(car, t, _trA).s; if (a > G.st.startIdx * DS && b < s1) passed++; }
+    $('resNoMedal').hidden = !off; $('resNoMedal').textContent = off ? medalMsg(off).replace('Time', 'Distance') + ' from the default.' : '';
     const dBox = $('resDelta'); dBox.innerHTML = '';
     for (const [label, ref] of [['vs best', prev], ['vs last', last]]) {
       const tl = el('div', 'tile'), v = el('span', 'mono', ref == null ? '—' : `${d >= ref ? '+' : '−'}${(Math.abs(d - ref) / 1000).toFixed(2)} km`); tl.append(el('span', 'kicker', label), v); if (ref != null) tl.classList.add(d >= ref ? 'good' : 'bad'); dBox.append(tl);
@@ -517,7 +518,7 @@ const TRAFFIC = {
     $('resRows').innerHTML = `<span>Time</span><span class="mono">${fmtTime(c.time)}</span><span>Average speed</span><span class="mono">${Math.round(d / drove * 3.6)} km/h</span>`
       + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes</span><span class="mono">${G.pen.rec}${G.pen.rec ? ` · ${TR.BACK} m back each` : ''}</span>`;
     $('resTotal').textContent = this.fmtKm(d);
-    $('resBest').innerHTML = isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : `Best: ${this.fmtKm(prev)}`;
+    $('resBest').innerHTML = isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : prev == null ? 'No best yet' : `Best: ${this.fmtKm(prev)}`;
     $('resNext').hidden = true;
     setState('results'); RES.play([]);
     setTimeout(() => { $('resRetry').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50);
