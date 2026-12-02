@@ -124,6 +124,7 @@ const TUT = {
     { tab: 'campaign', go: 'open', at: () => $('setBtn'), open: () => !$('settings').hidden, head: 'Settings', text: 'Controls, sound, graphics and your account.', do: 'Open the settings', out: () => $('setClose'), there: 'Look round. Close it when you’re done.' },
     { tab: 'campaign', focus: 'tutorial', at: () => WMAP.on && WMAP.nodes.find(n => n.id === 'tutorial').el, head: 'Now drive', text: 'The T is the Tutorial: one minute to learn the controls.', next: 'Let’s drive' },
   ],
+  stops() { return this.STOPS.length - (WMAP.tutGone() ? 1 : 0); }, // the last one points at the T, which goes off the map with stage 1
   build() {
     if (this.el) return;
     const css = document.createElement('style'); css.textContent = `
@@ -214,7 +215,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // a stop (and, going that way, past the ones that have nothing to point at)
   go(i, dir) {
     if (this.busy || this.wiping) return;
-    const s = this.STOPS[i]; if (i >= this.STOPS.length) return this.drive(); if (!s) return;
+    const s = this.STOPS[i]; if (i >= this.stops()) return WMAP.tutGone() ? this.end() : this.drive(); if (!s) return;
     let tries = 0;
     const show = () => {
       this.busy = false; if (!this.touring) return;
@@ -224,7 +225,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       const first = this.at < 0; this.at = i; this.ok1 = false; if (t.scrollIntoView) t.scrollIntoView({ block: 'center', inline: 'nearest' });
       this.from = this.was; this.u = first ? 1 : 0; this.map0 = { x: WMAP.D.x, z: WMAP.D.z }; $('title').inert = !s.go;
       const fill = () => {
-        $('tutN').textContent = `${i + 1} / ${this.STOPS.length}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
+        $('tutN').textContent = `${i + 1} / ${this.stops()}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
         const N = $('tutNext'); N.textContent = s.next || (s.go ? 'Not now' : 'Next'); N.classList.toggle('low', !!s.go); $('tutBack').hidden = i < 1;
         this.body.classList.remove('sw');
         (s.go ? this.card : $('tutNext')).focus({ preventScroll: true }); this.snd.bowl();
@@ -443,7 +444,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   leave() { store.set('qg:tut', 'done'); this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
   // the menu tour's button in the settings (beside the account; in the Game tab where there are no accounts)
   setting(grp) {
-    const g = grp('New here?'), l = el('div', 'pline'), b = el('button', 'primary', 'Take the menu tour'); b.disabled = G.state !== 'title'; l.style.marginBottom = '22px'; g.appendChild(el('div', 'pnote', b.disabled ? 'Go back to the menu to take the tour.' : 'A short walk round the menu. The tutorial is the T on the campaign map.'));
-    b.onclick = () => { closeSettings(); this.begin(); }; l.appendChild(b); g.appendChild(l);
+    const g = grp('New here?'), l = el('div', 'pline'), off = G.state !== 'title'; l.style.marginBottom = '22px';
+    g.appendChild(el('div', 'pnote', off ? 'Go back to the menu first.' : 'A short walk round the menu, or the one-minute driving tutorial again.'));
+    const b = (t, f) => { const q = el('button', 'primary', t); q.disabled = off; q.style.margin = '0 10px 10px 0'; q.onclick = () => { closeSettings(); f(); }; l.appendChild(q); };
+    b('Take the menu tour', () => this.begin()); b('Drive the tutorial', () => { firstGesture(); this.drive(); }); g.appendChild(l);
   },
 };
