@@ -2,9 +2,9 @@
 const BASE = process.argv[2] || 'http://127.0.0.1:8787', rnd = (n) => require('crypto').randomBytes(n).toString('hex');
 if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(BASE)) throw new Error('local servers only');
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? 'ok   ' : 'FAIL ') + m); };
-const device = () => ({ dev: rnd(16), jar: '',
+const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => Math.random() * 255 | 0).join('.'), // an address each: floods are counted by it
   async req(path, body) {
-    const r = await fetch(BASE + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-qg-dev': this.dev, cookie: this.jar, ...(body ? { 'content-type': 'application/json' } : {}) } });
+    const r = await fetch(BASE + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'x-qg-dev': this.dev, 'cf-connecting-ip': this.ip, cookie: this.jar, ...(body ? { 'content-type': 'application/json' } : {}) } });
     const sc = r.headers.get('set-cookie'); if (sc) { this.jar = sc.split(';')[0]; this.set = sc; }
     return { s: r.status, j: await r.json() };
   },
@@ -29,6 +29,28 @@ const device = () => ({ dev: rnd(16), jar: '',
   await C.drive(n, 70, st); rows = await board(C); ok(rows.some(x => x.me && x.name === n + ' (2)'), 'a guest under that name shows as (2)');
   r = await A.a('rename', { name: n + 'x', dev: A.dev }); rows = await board(B); ok(r.j.name === n + 'x' && rows[0].name === n + 'x', 'rename shows on the board');
   ok((await A.a('rename', { name: 'hitler', dev: A.dev })).j.error === 'bad', 'a bad name is refused');
+  // one best per player, stage and car; names; places
+  { const st = 'best-' + rnd(4) + '@1', D = device(), E = device(), dn = 'De' + rnd(4), en = 'En' + rnd(4);
+    let r = (await D.drive(dn, 60, st)).j; ok(r.kept && r.lead, 'a first time is kept and leads');
+    r = (await D.drive(dn, 70, st)).j; ok(r.ok && !r.kept, 'a slower one isn’t kept');
+    r = (await D.drive(dn, 58, st)).j; ok(r.kept && r.lead, 'a faster one is');
+    const b = async (d) => (await d.req('/api/lb?stage=' + st)).j;
+    ok((await D.req('/api/ghost', { stage: st, car: 'cuneo', name: dn, time: 58, dev: D.dev, ox: 0, oz: 0, sc: 20, d: 'A'.repeat(64) })).j.kept, 'the leader’s ghost');
+    let x = await b(D); ok(x.total === 1 && x.rows[0].time === 58 && x.you.rank === 1, 'one row, the best');
+    r = await D.req('/api/lb/name', { name: dn + 'x', dev: D.dev }); x = await b(D); ok(r.s === 200 && x.rows[0].name === dn + 'x', 'a guest’s new name shows on the board');
+    ok((await D.req('/api/ghost?stage=' + st)).j.name === dn + 'x', 'and on the ghost');
+    await E.drive(en, 80, st); x = await b(E); ok(x.you.rank === 2 && x.you.name === en && x.total === 2, 'your place');
+    ok((await E.req('/api/lb/name', { name: dn + 'x', dev: E.dev })).j.error === 'board', 'not a name that is someone else’s');
+    ok((await E.req('/api/lb/name', { name: 'hitler', dev: E.dev })).s === 400, 'nor a bad one');
+    await E.drive(en + 'y', 90, st); x = await b(E); ok(x.rows[1].name === en + 'y' && x.rows[1].time === 80, 'a run under a new name renames too');
+    // times from before devices follow a rename only if nobody else drove under that name
+    const L = device(), M = device(), ln = 'Le' + rnd(4), s2 = 'old-' + rnd(4) + '@1', s3 = 'old-' + rnd(4) + '@1', bd = async (s) => (await L.req('/api/lb?stage=' + s)).j.rows;
+    const old = (s, name) => L.req('/api/lb', { stage: s, car: 'cuneo', name, time: 50 });
+    await old(s2, ln); await L.drive(ln, 60, s3); await L.req('/api/lb/name', { name: ln + 'z', dev: L.dev });
+    ok((await bd(s2))[0].name === ln + 'z', 'an old time follows its only driver');
+    const mn = 'Mn' + rnd(4); await old(s2, mn); await M.drive(mn, 60, s3); await L.drive(mn, 61, s3); await M.req('/api/lb/name', { name: mn + 'z', dev: M.dev });
+    ok((await bd(s2)).some(x => x.name === mn), 'but not if two drove under it');
+    let last; for (let i = 0; i < 13; i++) last = await E.drive(en, 95, st); ok(last.s === 429, 'floods are stopped'); }
   // saves
   r = await A.a('sync', { camp: { s1: 50, s2: 70 }, best: { 's1@1': { t: 49, m: 50 } }, traffic: { 'one:120@2': 900 }, paints: ['p1'], ghosts: { 's1@1': 50, 's9@1': 9 } });
   ok(r.j.epoch === 0 && r.j.want.length === 2, 'first sync, ghosts wanted');
