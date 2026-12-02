@@ -35,6 +35,11 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
+// the highway's distances from before its shoulders went (you could pass all the traffic along the barrier): wiped once
+if (store.get('qg:ver:highway', 1) < 2) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
+  store.set('qg:ver:highway', 2);
+}
 const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
 const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
 const lastKey = () => `qg:${labPre()}last:${G.stageKey}`;
@@ -45,14 +50,16 @@ try { if (window.claude && window.claude.use) window.claude.use('downloads').the
 
 /* ---------- stage lifecycle ---------- */
 function stageDef() { return G.sel.stageId === 'random' ? null : STAGE_BY_ID[G.sel.stageId]; }
+const todOf = (set, def) => set.tod === 'sig' ? (def ? def.tod : 1) : set.tod;
 // build the selected stage (a catalogue stage, or a random one from seed)
 function newStage(seed) {
   const def = stageDef();
   if (def && def.traffic) TRAFFIC.sync(def); // the highway's length follows the time limit (g9t_traffic)
   if (def) { G.opts.biome = def.biome; seed = def.seed; } else G.opts.biome = G.sel.randBiome;
   G.opts.mode = def ? def.mode : 'rally';
-  const S = G.sel.set, pre = BIOMES[G.opts.biome].precip;
-  G.opts.tod = S.tod === 'sig' ? (def ? def.tod : 1) : S.tod;
+  const host = typeof MP !== 'undefined' ? MP.hostEnv() : null, S = host || G.sel.set, pre = BIOMES[G.opts.biome].precip; // an online race has its host's weather and hour (g7_multi)
+  G.envHost = !!host;
+  G.opts.tod = todOf(S, def);
   const wx = S.weather === 'sig' ? (def ? def.weather : 'clear') : S.weather;
   G.opts.weather = wx === 'clear' ? 'clear' : pre;
   G.opts.race = def && def.traffic ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
@@ -203,7 +210,7 @@ function startCountdown() {
   if (TRAFFIC.active() && !(typeof MP !== 'undefined' && MP.race)) { G.cd = 0; G.cdShown = 0; setState('run'); } // the highway alone: no 3-2-1, you just drive off (online keeps the shared start)
   $('gl').focus();
 }
-function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); }
+function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); if (typeof MP !== 'undefined') MP.restoreEnv(); }
 
 /* ---------- events from physics ---------- */
 const EV = {

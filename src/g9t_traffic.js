@@ -31,7 +31,7 @@
    updateHud (hud), updateTitleBest (renderBest), the F key and the Flash pad (flash), and g7_multi for rooms.
    ============================================================ */
 const TR = {
-  LANES: 6, LANE: 3.6, HALF: 12.2, // six lanes of 3.6 m; the road's half-width (three lanes and a shoulder each side)
+  LANES: 6, LANE: 3.6, HALF: 10.8, // six lanes of 3.6 m; the road's half-width: the barriers stand right at the outer lanes' edge, so no car fits between one and the traffic
   V: [60, 165], // km/h: each car wants a speed of its own in this range, whatever its lane
   SLOW: 0.08, VS: [45, 75], // this share of the cars are slow ones (km/h), which hold a lane up
   VCHG: [3, 9], // s between a car's changes of mind about its speed
@@ -611,7 +611,7 @@ SETPIECES.highway = (c) => {
   for (let s = 0; s < L - 2; s += 12) for (let k = 1; k < TR.LANES / 2; k++) for (const sd of [-1, 1]) q(lines.dash, s, s + 4.5, sd * k * TR.LANE, 0.15);
   for (let s = 0; s < L - 2; s += 12) q(lines.mid, s, s + 4.5, 0, 0.15);
   for (let s = 0; s < L - 2; s += 20) for (const lat of [-0.17, 0.17]) q(lines.dbl, s, Math.min(L, s + 20), lat, 0.13);
-  for (let s = 0; s < L - 2; s += 20) for (const lat of [-(TR.LANE * TR.LANES / 2 + 0.5), TR.LANE * TR.LANES / 2 + 0.5]) q(lines.dash, s, Math.min(L, s + 20), lat, 0.2); // edge lines
+  for (let s = 0; s < L - 2; s += 20) for (const lat of [-(TR.LANE * TR.LANES / 2 - 0.15), TR.LANE * TR.LANES / 2 - 0.15]) q(lines.dash, s, Math.min(L, s + 20), lat, 0.2); // edge lines
   const mat = new THREE.MeshLambertMaterial({ color: '#ece8dc', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; W.group.add(m); return m; };
   mk(lines.dash); W.hw = { mid: mk(lines.mid), dbl: mk(lines.dbl) }; TRAFFIC.marks(TRAFFIC.cfg().two);
