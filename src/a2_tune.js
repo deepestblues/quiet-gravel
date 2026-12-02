@@ -8,9 +8,9 @@
    ============================================================ */
 const RAD = 180 / Math.PI;
 const TUNE_TABS = [
-  { key: 'physics', name: 'Physics' }, { key: 'car', name: 'Car' }, { key: 'camera', name: 'Camera' },
-  { key: 'audio', name: 'Audio' }, { key: 'graphics', name: 'Graphics' }, { key: 'controls', name: 'Controls' },
-  { key: 'game', name: 'Game' }, { key: 'presets', name: 'Presets' },
+  { key: 'account', name: 'Account' }, { key: 'game', name: 'Game' }, { key: 'audio', name: 'Audio' }, { key: 'graphics', name: 'Graphics' },
+  { key: 'controls', name: 'Controls' }, { key: 'camera', name: 'Camera' }, { key: 'car', name: 'Car' }, { key: 'physics', name: 'Physics' },
+  { key: 'presets', name: 'Presets' },
 ];
 const TUNE_DEFS = [
   // ---------- game: stage set pieces ----------
