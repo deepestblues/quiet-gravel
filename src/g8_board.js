@@ -34,6 +34,8 @@ const LB = {
     if (typeof d !== 'string' || !/^[0-9a-f]{32}$/.test(d)) { const a = new Uint8Array(16); crypto.getRandomValues(a); d = Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); store.set('qg:device', d); }
     return (this._dev = d);
   },
+  // the server gave this device another name (its old one isn't allowed): taken over once, then the player may pick their own
+  renamed(n) { if (!n || store.get('qg:renamed', null) === n || typeof MP === 'undefined' || !$("mpNick")) return; store.set('qg:renamed', n); MP.setNick(String(n).slice(0, 18)); },
   name() { return String((typeof MP !== 'undefined' && MP.nick) || store.get('qg:nick', '') || 'Driver').slice(0, 18); },
   // off: what was changed on that run ('' = nothing): only runs that can win a medal are sent (medalWatch, g4_extras)
   async finished(time, off) {
@@ -59,7 +61,7 @@ const LB = {
     const key = this.stageKey(id), ck = key + '|' + (car || ''), c = this.cache.get(ck);
     if (c && performance.now() - c.t < 20000) return c.rows;
     const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
-    const j = await r.json(), rows = Array.isArray(j.rows) ? j.rows : [];
+    const j = await r.json(); this.renamed(j.rename); const rows = Array.isArray(j.rows) ? j.rows : [];
     this.cache.set(ck, { t: performance.now(), rows }); return rows;
   },
   // your row: the server marks your device's; a time from before devices (old) is yours if it has your name
