@@ -255,7 +255,7 @@ function record() {
   const c = G.car, R_ = G.rec, o = R_.head * REC_F, b = R_.buf;
   const roll = c.tumble ? c.roll : c.gRoll + c.visRoll, pitch = c.tumble ? c.pitch : c.gPitch + c.visPitch;
   b[o] = c.x; b[o + 1] = c.y; b[o + 2] = c.z; b[o + 3] = c.yaw; b[o + 4] = roll; b[o + 5] = pitch;
-  b[o + 6] = c.delta || 0; b[o + 7] = c.wheelAng; b[o + 8] = c.susp; b[o + 9] = c.speed(); b[o + 10] = c.brake; b[o + 11] = c.rpm;
+  b[o + 6] = c.delta || 0; b[o + 7] = c.wheelAng; b[o + 8] = c.susp; b[o + 9] = c.speed(); b[o + 10] = c.brake; b[o + 11] = G.revs || c.rpm; // the revs you heard (AU.revs)
   R_.head = (R_.head + 1) % REC_N; R_.count = Math.min(REC_N, R_.count + 1); G.recTotal = (G.recTotal || 0) + 1;
 }
 function startReplay() {
@@ -977,7 +977,8 @@ function loop(now) {
   updateSun(G.camT);
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
-  AU.update({ rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : c.rpm, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || s === 'replay', shift: c.shiftT > 0 });
+  G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
+  AU.update({ rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || s === 'replay', shift: c.shiftT > 0 });
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   renderFrame(G.time);
 }
