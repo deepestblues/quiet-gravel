@@ -84,10 +84,11 @@ const MP = {
     // two homes: inside the Claude artifact (its `room` capability) or on the hosted website (our own server)
     const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
     if (!artifact && !site) return;
+    if (site) await ACCT.init(); // the account this device is logged in to (g8a_account)
     const own = String(store.get('qg:nick', '') || '').trim(), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
     this.nick = String((!ask && own) || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
-    this.buildUI(); this.status = 'checking'; this.renderUI(); if (ask) this.askName();
+    this.buildUI(); this.status = 'checking'; this.renderUI(); ACCT.opening(ask);
     const inv = new URLSearchParams(location.search).get('room');
     if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
     if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); if (inv) this.join(this.code); return; }
@@ -195,23 +196,7 @@ const MP = {
     for (const p of ch.left) { this.seen.delete(p.peer); this.dropRemote(p.peer); }
     this.renderUI();
   },
-  // the first time the game is opened (no username saved): a username before anything else, over the title once the intro is done
-  askName() {
-    const box = $('askName'), inp = $('anIn'); box.hidden = false; $('title').inert = true;
-    const keys = (e) => { if (!document.documentElement.classList.contains('intro')) e.stopImmediatePropagation(); }; // none of the game's keys while it is up
-    for (const k of ['keydown', 'keyup']) window.addEventListener(k, keys, true);
-    this.named = () => { this.named = null; box.hidden = true; $('title').inert = false; for (const k of ['keydown', 'keyup']) window.removeEventListener(k, keys, true); mo.disconnect(); inp.blur(); };
-    const mo = new MutationObserver(() => { if (!document.documentElement.classList.contains('intro')) inp.focus(); });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); inp.focus();
-    inp.oninput = () => { $('anErr').textContent = ''; };
-    box.querySelector('form').onsubmit = (e) => {
-      e.preventDefault(); const n = NAMES.tidy(inp.value);
-      $('anErr').textContent = n.length < 2 ? 'Type a name of at least 2 letters.' : NAMES.bad(n) ? 'That name isn’t allowed. Pick another one.' : '';
-      if ($('anErr').textContent) { inp.focus(); return; }
-      this.setNick(n);
-    };
-  },
-  setNick(n) { if (this.named) this.named(); this.nick = n; store.set('qg:nick', n); if ($('mpNick')) $('mpNick').value = n; this.send(true); this.renderUI(); },
+  setNick(n) { this.nick = n; store.set('qg:nick', n); if ($('mpNick')) $('mpNick').value = n; this.send(true); this.renderUI(); },
   nickOf(peer) { const p = this.r && this.r.peers().find(q => q.peer === peer); return p && p.presence && p.presence.nick ? String(p.presence.nick).slice(0, 18) : 'another driver'; },
   /* ---------- the start ---------- */
   // the lead: wait for everyone to load (or drop out), then set GO MP_LEAD ms ahead on my clock
@@ -615,7 +600,7 @@ const MP = {
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
-    $('mpNick').onchange = () => { const n = NAMES.tidy($('mpNick').value); if (NAMES.bad(n)) { $('mpNick').value = this.nick; this.note('That name isn’t allowed. Pick another one.'); popup('That name isn’t allowed'); return; } this.setNick(n || this.nick); };
+    $('mpNick').onchange = () => { const n = NAMES.tidy($('mpNick').value); if (NAMES.bad(n)) { $('mpNick').value = this.nick; this.note('That name isn’t allowed. Pick another one.'); popup('That name isn’t allowed'); return; } if (n && n !== this.nick) ACCT.rename(n).then(v => this.setNick(v), e => { $('mpNick').value = this.nick; this.note(ACCT.err(e)); popup(ACCT.err(e)); }); else $('mpNick').value = this.nick; };
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();

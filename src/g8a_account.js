@@ -1,0 +1,182 @@
+/* ============================================================
+   Accounts (website only): the username prompt, and an optional password that keeps your progress across devices
+   (server/src/accounts.js). Logged in by an HttpOnly cookie; the browser stretches the password (PBKDF2) and never sends
+   or stores it. What is shared: campaign times (qg:camp), paints, best times, ghosts with their splits, traffic bests.
+   Settings and what you picked stay per device. Every saved value is a best, so two devices merge by the better one
+   (sync: send ours, the server merges, take what comes back; ghosts one by one, only the faster). A campaign reset counts
+   the account's epoch up: a device with an older epoch drops its campaign before it merges. A sync runs on opening, on
+   logging in, when the page comes back and 1.5 s after a save (store.set is wrapped for that). Logging out clears the
+   progress here (it stays in the account) and takes a new device id, so the next player on this device starts clean.
+   qg:acct: { id, name, epoch, reset } of the account this device's progress belongs to. qg:acctAsked: prompted once.
+   ============================================================ */
+const ACCT = {
+  on: false, user: null, busy: null, again: false, applying: false, t: 0,
+  SHARED: /^qg:(camp:|paints$|best:|ghost:|traffic:best:)/, ITER: 200000,
+  get own() { return store.get('qg:acct', null); },
+  put(o) { store.set('qg:acct', Object.assign(this.own || {}, o)); },
+  async req(path, body, opt) {
+    const o = Object.assign({ cache: 'no-store', headers: { 'x-qg-dev': LB.dev() } }, opt);
+    if (body) { o.method = 'POST'; o.body = JSON.stringify(body); o.headers['content-type'] = 'application/json'; }
+    if (!o.keepalive && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) o.signal = AbortSignal.timeout(15000);
+    const r = await fetch('/api/account/' + path, o), j = await r.json();
+    if (!r.ok) throw Object.assign(new Error(j.error || 'http ' + r.status), { code: j.error || 'http', status: r.status });
+    return j;
+  },
+  // on the hosted website, before anything else asks for a name
+  async init() {
+    this.on = true;
+    const set = store.set; store.set = (k, v) => { set.call(store, k, v); if (!this.applying && this.SHARED.test(k)) this.soon(); };
+    document.addEventListener('visibilitychange', () => { if (this.user) { if (document.hidden) { if (this.t) this.sync(true); } else this.soon(); } });
+    $('setAcct').onclick = () => this.settingsClick(); $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
+    const o = this.own;
+    try { const j = await this.req('me'); this.user = j.none ? null : j; }
+    catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name }; } // the server can't be reached: as it was
+    if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name }); store.set('qg:nick', this.user.name); this.soon(0); }
+    this.label();
+  },
+  // the prompt on opening: without a name, once for those who have one, or when this device's login has run out
+  opening(noName) { if (!this.user && this.on && this.own) this.ask('login', !noName); else if (noName || (this.on && !this.user && !store.get('qg:acctAsked', false))) this.ask('new', false); },
+  soon(ms = 1500) { if (!this.user) return; clearTimeout(this.t); this.t = setTimeout(() => this.sync(), ms); },
+
+  /* ---------- the prompt ---------- */
+  ask(mode, closable) {
+    const box = $('askName'), inp = $('anIn'); box.hidden = false; $('title').inert = $('settings').inert = true; this.closable = closable; this.asking = true;
+    if (!this.keys) this.keys = (e) => { if (document.documentElement.classList.contains('intro')) return; e.stopImmediatePropagation(); if (e.type === 'keydown' && e.code === 'Escape' && this.closable) this.close(); }; // none of the game's keys while it is up
+    for (const k of ['keydown', 'keyup']) window.addEventListener(k, this.keys, true);
+    this.mo = new MutationObserver(() => { if (!document.documentElement.classList.contains('intro')) inp.focus(); });
+    this.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const nick = store.get('qg:nick', '') || ''; inp.value = NAMES.bad(nick) ? '' : nick; $('anPw').value = '';
+    inp.oninput = $('anPw').oninput = () => { $('anErr').textContent = ''; };
+    box.querySelector('form').onsubmit = (e) => { e.preventDefault(); this.submit(); };
+    this.mode(mode); inp.focus();
+  },
+  mode(m) {
+    this.m = m; const login = m === 'login', had = !!store.get('qg:nick', '');
+    $('anKick').textContent = login ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = login ? 'Log in' : this.on && had ? 'Play on every device' : 'Choose a username';
+    $('anText').textContent = login ? (this.own && !this.user ? 'You’ve been logged out. Log in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
+      : this.on ? 'Others see your name on the leaderboards and online. Add a password to save your progress across devices.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
+    $('anPwBox').hidden = !this.on; $('anPwHint').hidden = login; $('anPw').placeholder = login ? 'Password' : 'Password (optional)'; $('anPw').autocomplete = login ? 'current-password' : 'new-password';
+    $('anGo').textContent = login ? 'Log in' : 'Continue'; $('anSwap').hidden = !this.on; $('anSwap').textContent = login ? 'New here' : 'I have an account'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
+  },
+  close() {
+    if (!this.asking) return; this.asking = false;
+    $('askName').hidden = true; $('title').inert = $('settings').inert = false; for (const k of ['keydown', 'keyup']) window.removeEventListener(k, this.keys, true);
+    this.mo.disconnect(); $('anIn').blur(); $('anPw').blur(); $('anPw').value = ''; this.label();
+  },
+  async stretch(pw, salt) {
+    const enc = new TextEncoder(), k = await crypto.subtle.importKey('raw', enc.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+    return Array.from(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: this.ITER }, k, 256)), x => x.toString(16).padStart(2, '0')).join('');
+  },
+  why: {
+    account: 'That name has an account. If it’s yours, log in.', board: 'Another device has times under that name. Add the password there first, then log in here, or pick another name.',
+    bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re logged out. Log in again in Settings.',
+  },
+  err(e) { return this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
+  async submit() {
+    if (this.sending) return;
+    const n = NAMES.tidy($('anIn').value), pw = this.on ? $('anPw').value : '', login = this.m === 'login';
+    const bad = n.length < 2 ? 'Type a name of at least 2 letters.' : NAMES.bad(n) ? this.why.bad : login && !pw ? 'Type your password.' : !login && pw && pw.length < 6 ? 'Use a password of at least 6 characters.' : '';
+    if (bad) { $('anErr').textContent = bad; $(/password/.test(bad) ? 'anPw' : 'anIn').focus(); return; }
+    this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
+    try {
+      if (!pw) { // a name only
+        if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free && f.why !== 'board') throw { code: f.why }; }
+        store.set('qg:acctAsked', true); this.close(); MP.setNick(n);
+      } else {
+        const salt = login ? (await this.req('salt?name=' + encodeURIComponent(n))).salt : Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+        const key = await this.stretch(pw, salt);
+        this.enter(await this.req(login ? 'login' : 'create', { name: n, salt, key, dev: LB.dev() }));
+      }
+    } catch (e) { $('anErr').textContent = this.err(e); }
+    this.sending = false; $('anGo').disabled = false;
+  },
+  enter(u) {
+    const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
+    this.user = u; this.put({ id: u.id, name: u.name }); store.set('qg:acctAsked', true);
+    this.close(); MP.setNick(u.name); LB.cache.clear(); this.label(); popup(`Logged in as ${u.name}`); this.soon(0);
+  },
+  clear() { try { for (const k of Object.keys(localStorage)) if (this.SHARED.test(k) || /^qg:(last:|traffic:last$|acct$)/.test(k)) localStorage.removeItem(k); } catch (e) { } },
+  label() { const b = $('setAcct'); b.hidden = !this.on || G.state !== 'title'; b.textContent = !this.user ? 'Save across devices' : this.outAt > performance.now() ? 'Click again to log out' : `Log out ${this.user.name}`; },
+  async settingsClick() {
+    if (!this.user) { this.ask(this.own ? 'login' : 'new', true); return; }
+    if (!(this.outAt > performance.now())) { this.outAt = performance.now() + 3000; this.label(); setTimeout(() => this.label(), 3050); return; }
+    this.outAt = 0;
+    if (!await this.sync()) { if (this.user) { popup('Not logged out: your progress couldn’t be saved'); this.label(); return; } }
+    try { await this.req('logout', {}); } catch (e) { popup(this.err(e)); this.label(); return; }
+    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:acctAsked', 'qg:renamed']) localStorage.removeItem(k); } catch (e) { }
+    location.reload();
+  },
+  // the name field in the Multiplayer tab: resolves to the name to use, or throws why not
+  async rename(n) {
+    if (!this.on) return n;
+    if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free && f.why === 'account') throw { code: 'account' }; return n; }
+    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); this.label(); return u.name;
+  },
+  resetCampaign() { if (this.user) { this.put({ reset: Date.now() }); this.soon(0); } },
+
+  /* ---------- the save ---------- */
+  ids(pre) { let a = []; try { a = Object.keys(localStorage).filter(k => k.startsWith(pre)).map(k => k.slice(pre.length)); } catch (e) { } return a; },
+  stageOk(id) { if (!DAILY.is(id)) return !!STAGE_BY_ID[id]; return id.slice(6) >= new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, ''); },
+  // "<stage>@<version>" back to the stage, if that is the layout this game has
+  idOf(k) { const id = k.split('@')[0]; return LB.stageKey(id) === k && this.stageOk(id) ? id : null; },
+  bestOf(id) { const t = store.get('qg:best:' + id, null); return { t, m: medalBest('qg:best:' + id) || null }; },
+  ghTime(id) { const g = store.get('qg:ghost:' + id, null); return !g || !g.d ? null : g.time != null ? +g.time : store.get('qg:best:' + id, null); },
+  collect() {
+    const out = { camp: {}, best: {}, traffic: {}, ghosts: {}, paints: [...CAMP.paints()] }, tv = store.get('qg:ver:highway', 1);
+    for (const id of this.ids('qg:camp:')) out.camp[id] = store.get('qg:camp:' + id, null);
+    for (const id of this.ids('qg:best:')) if (this.stageOk(id)) out.best[LB.stageKey(id)] = this.bestOf(id);
+    for (const id of this.ids('qg:ghost:')) if (this.stageOk(id)) { const t = this.ghTime(id); if (t) out.ghosts[LB.stageKey(id)] = t; }
+    for (const k of this.ids('qg:traffic:best:')) out.traffic[k + '@' + tv] = store.get('qg:traffic:best:' + k, null);
+    return out;
+  },
+  // what came back, into what is here now (it may have changed meanwhile: the better one stays). True if anything did
+  apply(j) {
+    let ch = false; const put = (k, v) => { store.set(k, v); ch = true; }, less = (k, v) => { const o = store.get(k, null); if (o == null || v < o) put(k, v); };
+    if (j.stale) { try { for (const id of this.ids('qg:camp:')) localStorage.removeItem('qg:camp:' + id); } catch (e) { } ghostsResetCampaign(); ch = true; }
+    for (const [id, t] of Object.entries(j.camp)) less('qg:camp:' + id, t);
+    for (const [k, v] of Object.entries(j.best)) {
+      const id = this.idOf(k); if (!id) continue;
+      const key = 'qg:best:' + id, o = this.bestOf(id), t = o.t == null ? v.t : Math.min(o.t, v.t), m = o.m == null ? v.m : v.m == null ? o.m : Math.min(o.m, v.m);
+      if (t !== o.t) put(key, t);
+      if (m !== o.m || t !== o.t) { if (m === t) { try { localStorage.removeItem(key + ':medal'); } catch (e) { } } else put(key + ':medal', m || 0); ch = true; }
+    }
+    const tv = store.get('qg:ver:highway', 1);
+    for (const [k, d] of Object.entries(j.traffic)) { const [p, v] = k.split('@'); if (+v === tv && d > (store.get('qg:traffic:best:' + p, null) || 0)) put('qg:traffic:best:' + p, d); }
+    const own = new Set(store.get('qg:paints', []) || []), n = own.size; for (const p of j.paints) own.add(p); if (own.size !== n) put('qg:paints', [...own]);
+    return ch;
+  },
+  // one at a time; a call while one runs makes another afterwards. Resolves to whether it all went through
+  sync(leaving) {
+    clearTimeout(this.t); this.t = 0;
+    if (!this.user) return Promise.resolve(false);
+    if (this.busy) { if (!this.next) this.next = this.busy.then(() => { this.next = null; return this.sync(); }); return this.next; }
+    return (this.busy = this.run(leaving).catch(e => { if (e.status === 401) { this.user = null; this.label(); } return false; }).then(ok => { this.busy = null; return ok; }));
+  },
+  async run(leaving) {
+    const u = this.user, o = this.own || {}, mine = this.collect(), j = await this.req('sync', Object.assign({ epoch: o.epoch, reset: !!o.reset }, mine), leaving ? { keepalive: true } : null);
+    const now = this.own || {}; if (this.user !== u) return false;
+    if (now.reset && now.reset !== o.reset) { this.put({ epoch: j.epoch }); this.soon(0); return false; } // reset again meanwhile: what came back is from before it
+    let ch = false; this.applying = true;
+    try { ch = this.apply(j); this.put({ epoch: j.epoch, reset: 0 }); } finally { this.applying = false; }
+    const fresh = () => this.user === u && !(this.own || {}).reset;
+    // their faster ghosts, then ours
+    for (const [k, t] of Object.entries(j.ghosts)) {
+      const id = this.idOf(k), m = id && this.ghTime(id); if (!id || (m != null && m <= t)) continue;
+      const r = await this.req('ghost?key=' + encodeURIComponent(k)); if (!fresh()) return false; if (r.none) continue;
+      const m2 = this.ghTime(id); if (m2 != null && m2 <= r.time) continue;
+      this.applying = true; try { store.set('qg:ghost:' + id, Object.assign(r.g, { time: r.time })); if (r.splits) store.set('qg:best:' + id + ':splits', r.splits); else localStorage.removeItem('qg:best:' + id + ':splits'); ch = true; } finally { this.applying = false; }
+    }
+    if (ch) this.refresh();
+    for (const k of j.want) {
+      const id = this.idOf(k), g = id && store.get('qg:ghost:' + id, null), t = id && this.ghTime(id); if (!g || !t || !fresh()) continue;
+      await this.req('ghost', { key: k, camp: CAMPAIGN.includes(id), epoch: j.epoch, time: t, g: { car: g.car, ox: g.ox, oz: g.oz, sc: g.sc, d: g.d }, splits: store.get('qg:best:' + id + ':splits', null) });
+    }
+    return true;
+  },
+  refresh() {
+    if (this.user && this.user.name !== MP.nick) MP.setNick(this.user.name);
+    if (G.state !== 'title') return;
+    if (CAMP.ensure()) newStage(); else { ghostLoad(); if (!CAMP.carUnlocked(G.carKey)) setCar(G.carKey); }
+    renderTitle(); if (typeof WMAP !== 'undefined' && WMAP.sync) WMAP.sync();
+  },
+};
