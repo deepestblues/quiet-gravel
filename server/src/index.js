@@ -3,12 +3,18 @@
    /api/health       { ok: true }: the game uses it to know it's hosted
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> saves one
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
+   /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const STAGE_RE = /^[a-z0-9-]{1,40}@\d{1,4}$/;
 const CAR_RE = /^[a-z0-9]{1,20}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+// the web app (added to a phone's home screen): full screen, landscape; its icon is the tab's (src/shell.html), square so the phone rounds it
+const MANIFEST = { id: '/', name: 'Quiet Gravel', short_name: 'Quiet Gravel', description: 'A low-poly, top-down rally game.', start_url: '/', scope: '/', display: 'fullscreen', orientation: 'landscape', background_color: '#000000', theme_color: '#000000',
+  icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }] };
+const ICON = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='512' height='512'><rect width='64' height='64' fill='#2f4a36'/><path d='M14 62 C14 44 50 46 50 30 S20 16 24 2' fill='none' stroke='#e8742c' stroke-width='11' stroke-linecap='round'/><rect x='42' y='26' width='13' height='8' rx='2.5' transform='rotate(-70 48 30)' fill='#f6f2ea'/></svg>";
 
 export default {
   async fetch(req, env) {
@@ -23,6 +29,8 @@ export default {
     if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
     if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
+    if (path === '/icon.svg') return new Response(ICON, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
     return env.ASSETS.fetch(req);
   },
 };

@@ -1,9 +1,10 @@
 /* ============================================================
-   The campaign as a little 3D world (wide screens): a sea with an island per season, Summer to Florida, the stages
+   The campaign as a little 3D world (every screen): a sea with an island per season, Summer to Florida, the stages
    on stone pedestals along a dotted road, a medal over each (medalSVG's drawing on its blue and red ribbon, the stage's number in the middle and its name round the rim; the disc gold, silver or bronze once won, white enamel until then; grey with a padlock while locked).
    It is built once into the game's own scene, far from any stage (WM_O), and on the title screen the camera looks
    at it instead of the stage, so it gets the same light and tilt-shift. Drag, scroll or the arrow keys move along
-   it; a badge picks its stage. Phones keep the flat map in the panel (g9_campaign).
+   it; a badge picks its stage. On a phone the panel with the
+   stage's details is on the left half (landscape) or a sheet at the bottom (upright), and a finger drags the map.
    ============================================================ */
 const WM_O = new THREE.Vector3(60000, 0, 0);
 // a stage's medal before it is won (white enamel, the number in the season's colour) and while it is locked (grey stone), in MEDAL_METAL's order: light, mid, dark, the inner ring's line, the ink
@@ -19,7 +20,7 @@ const WM_SEASON = {
 };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null,
-  want() { return G.state === 'title' && G.sel.tab === 'campaign' && window.innerWidth > 900; },
+  want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
   sync() { const w = this.want(); if (w && !this.on) this.enter(); else if (!w && this.on) this.leave(); else if (this.on) this.badges(); },
   /* ---------- the world ---------- */
   layout() {
@@ -113,14 +114,14 @@ const WMAP = {
     const box = document.createElement('div'); box.id = 'wmBadges'; box.hidden = true; $('ui').appendChild(box); this.box = box;
     for (const n of nodes) {
       const e = document.createElement('button'); e.className = 'wbadge'; e.dataset.id = n.id; n.el = e;
-      e.onclick = (ev) => { ev.stopPropagation(); this.pick(n.id); };
+      e.onclick = (ev) => { ev.stopPropagation(); if (this.moved) return; this.pick(n.id); };
       box.appendChild(e);
     }
     // move along the map: drag, wheel, arrow keys
-    const cv = $('gl');
-    cv.addEventListener('pointerdown', (e) => { if (!this.on) return; this.drag = { x: e.clientX, y: e.clientY, dx: this.D.x, dz: this.D.z }; });
-    window.addEventListener('pointermove', (e) => { if (!this.on || !this.drag) return; const k = this.mpp(); this.D.x = this.drag.dx - (e.clientX - this.drag.x) * k; this.D.z = this.drag.dz - (e.clientY - this.drag.y) * k * 1.3; this.clampD(); });
-    window.addEventListener('pointerup', () => { this.drag = null; });
+    const cv = $('gl'), grab = (e) => { this.moved = false; if (!this.on || !e.isPrimary) return; this.drag = { x: e.clientX, y: e.clientY, dx: this.D.x, dz: this.D.z }; };
+    cv.addEventListener('pointerdown', grab); box.addEventListener('pointerdown', grab); // a drag can start on a badge too: the badges cover much of a phone's map
+    window.addEventListener('pointermove', (e) => { if (!this.on || !this.drag || !e.isPrimary) return; if (Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > 8) this.moved = true; const k = this.mpp(); this.D.x = this.drag.dx - (e.clientX - this.drag.x) * k; this.D.z = this.drag.dz - (e.clientY - this.drag.y) * k * 1.3; this.clampD(); });
+    for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, (e) => { if (e.isPrimary) this.drag = null; });
     cv.addEventListener('wheel', (e) => { if (!this.on) return; this.D.x += (e.deltaX + e.deltaY) * this.mpp() * 0.8; this.clampD(); e.preventDefault(); }, { passive: false });
     window.addEventListener('keydown', (e) => {
       if (!this.on || !$('carsel').hidden || !$('settings').hidden || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
@@ -129,9 +130,16 @@ const WMAP = {
       if (ids[j] && ids[j] !== G.sel.stageId) this.pick(ids[j]); e.preventDefault(); e.stopPropagation();
     }, true);
   },
+  small(w, h) { return w <= 900 || h <= 520; },
+  upright(w, h) { return w <= 760 && h > 520; },
+  // how far the map's middle sits right of and above the screen's (px), so it is in the middle of what the panel leaves free
+  offset(w, h) {
+    if (this.upright(w, h)) { const a = $('title').querySelector('.tlist').getBoundingClientRect().bottom, b = $('title').querySelector('.tdetail').getBoundingClientRect().top; return [0, Math.round((h - a - b) / 2)]; }
+    return [Math.round((this.small(w, h) ? w * 0.46 : clamp(w * 0.4, 410, 500)) / 2), 0];
+  },
   mpp() { return (2 * Math.tan(THREE.MathUtils.degToRad(GFX.cam.fov / 2)) * this.dist) / Math.max(1, window.innerHeight); }, // metres per pixel at the focus
   clampD() { this.D.x = clamp(this.D.x, this.nodes[0].x - 30, this.nodes[this.nodes.length - 1].x + 30); this.D.z = clamp(this.D.z, -40, 40); },
-  focus(id) { const n = this.nodes.find(q => q.id === id); if (n) { this.D.set(n.x + 18, 0, n.z * 0.6); this.clampD(); } },
+  focus(id) { const n = this.nodes.find(q => q.id === id); if (n) { const sm = this.small(window.innerWidth, window.innerHeight); this.D.set(n.x + (sm ? 8 : 18), 0, n.z * (sm ? 1 : 0.6)); this.clampD(); } },
   pick(id) {
     if (!CAMP.unlocked(id)) { const i = CAMPAIGN.indexOf(id), prev = i > 0 ? STAGE_BY_ID[CAMPAIGN[i - 1]].name : null; CAMP.note(id === 'random' ? 'Beat every stage to open the random stage.' : `Locked: get bronze on ${prev} first.`); this.flash(id); return; }
     if (G.sel.stageId === id) return; withLoader(() => { G.sel.stageId = id; saveSel(); newStage(id === 'random' ? randomSeed() : undefined); renderTitle(); this.focus(id); });
@@ -169,8 +177,8 @@ const WMAP = {
     if (G.W && G.W.group.visible) G.W.group.visible = false; if (G.carMesh) G.carMesh.root.visible = false; if (GFX.blob) GFX.blob.visible = false;
     if (this.stFor !== G.st) this.look();
     this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt);
-    const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z; this.dist = 300;
-    cam.fov = 30; cam.position.set(tx, 225, tz + 198); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);
+    const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
+    cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);
     G.camT.set(tx, 0, tz);
     cam.updateMatrixWorld(); const W2 = window.innerWidth, H2 = window.innerHeight, v = _wmv;
     for (const n of this.nodes) {
