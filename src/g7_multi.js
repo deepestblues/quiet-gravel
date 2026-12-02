@@ -91,6 +91,7 @@ const MP = {
     this.buildUI(); this.status = 'checking'; this.renderUI(); ACCT.opening(ask);
     const inv = new URLSearchParams(location.search).get('room');
     if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
+    TUT.boot(); // the tour, if a new player hasn't had it yet (g9x_tutorial)
     if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); if (inv) this.join(this.code); return; }
     await this.connect();
   },
