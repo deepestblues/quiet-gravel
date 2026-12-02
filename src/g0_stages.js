@@ -231,7 +231,7 @@ const STAGES = [
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
   'col-du-ciel': [128, 143, 171],
-  'harbour-gymkhana': [90, 100, 120], // the two loops' layout: autodrive Cuneo 103.5 s without its missed gates, the same share of it as before (83.1 s: 72, 80, 96)
+  'harbour-gymkhana': [95, 105, 120], // gold and silver set by hand (Hanno); autodrive Cuneo 103.5 s without its missed gates
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
   'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)
