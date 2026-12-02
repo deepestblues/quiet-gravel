@@ -120,6 +120,7 @@ const RV = {
     DAMAGE.restore(G.carMesh);
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = false;
     G.rp = { full: true, f: 0, n: 1, t: 9, rate: 1 };
+    RVL.on(); // its own light (g9r_light)
     const any = document.activeElement; if (any && any.blur) any.blur();
     breakSkid(); setState('replay');
     $('rvCar').hidden = this.list.length < 2; $('rvSlide').max = String(this.t1() - this.t0());
@@ -128,7 +129,7 @@ const RV = {
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
   close(back) {
     if (!this.on) return;
-    this.on = false; document.body.classList.remove('rv');
+    RVL.off(); this.on = false; document.body.classList.remove('rv');
     for (const T of this.list) {
       if (T.id === 'me' || T.own) DAMAGE.restore(T.mesh);
       if (T.crane) { CRANE.drop(T.crane); T.crane = null; }
@@ -292,6 +293,7 @@ const RV = {
     if (kind !== 'drive' && kind !== 'bonnet') { const g = st.terrainAt(cam.position.x, cam.position.z) + 0.6; if (cam.position.y < g) cam.position.y = g; }
     if (cam.fov !== fov && GFX.dust) GFX.dust.material.uniforms.uScale.value = (GFX.H || 600) / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
     cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(look);
+    RVL.k = RVL.K[kind] != null ? RVL.K[kind] : 1;
     G.camT.copy(this.fpos); G.camLook = 0;
     GFX.post.strength = damp(GFX.post.strength, blur * TV.tiltShift, 4, dt); GFX.post.width = damp(GFX.post.width, 0.17, 2, dt);
   },
@@ -316,7 +318,7 @@ const RV = {
   },
   wire() {
     const on = (id, fn) => { $(id).onclick = (e) => { fn(); if (e.detail) $(id).blur(); }; };
-    on('resReplay', () => this.open()); on('pReplay', () => this.open());
+    const open = () => withLoader(() => this.open()); /* its light takes a moment to build */ on('resReplay', open); on('pReplay', open);
     on('rvPlay', () => this.toggle()); on('rvSpeed', () => this.nextSpeed()); on('rvCam', () => this.nextCam()); on('rvCar', () => this.nextCar()); on('rvExit', () => this.close(true));
     const s = $('rvSlide'); s.onpointerdown = () => { this.drag = true; }; s.oninput = () => { if (this.on) this.seek(this.t0() + +s.value); };
     const up = () => { if (this.drag) { this.drag = false; s.blur(); } }; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
