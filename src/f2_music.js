@@ -1,5 +1,5 @@
 /* ============================================================
-   Generative music: one style per stage, rotating
+   Generative music: one style for the menu, one per stage driven, rotating (musicFor in g_game)
    jazz trio (swung ii-V walking bass, ride, comping, vibes)
    piano (a recording, sfx/piano.mp3: "A melody so beautiful it doesn't feel real" by Lisztopher, looped)
    ambient (the original biome pads)
@@ -150,10 +150,9 @@ const MUSIC = {
 
   /* ---------- ambient: the original biome pads and plucks ---------- */
   ambient(a, t, s) {
-    const M = { sierra: { root: 50, beat: 0.86, prog: [[0, 7, 16, 21], [-2, 5, 14, 17], [5, 12, 16, 21], [0, 7, 14, 19]] },
+    const T = { sierra: { root: 50, beat: 0.86, prog: [[0, 7, 16, 21], [-2, 5, 14, 17], [5, 12, 16, 21], [0, 7, 14, 19]] },
       taiga: { root: 45, beat: 0.95, prog: [[0, 7, 15, 19], [-4, 3, 12, 15], [3, 10, 14, 19], [-2, 5, 14, 17]] },
-      vale: { root: 52, beat: 0.9, prog: [[0, 7, 15, 22], [5, 12, 15, 21], [-2, 5, 14, 17], [0, 10, 15, 19]] } }[a.env.biome] || null;
-    if (!M) return 0.4;
+      vale: { root: 52, beat: 0.9, prog: [[0, 7, 15, 22], [5, 12, 15, 21], [-2, 5, 14, 17], [0, 10, 15, 19]] } }, M = T[G.musicKey === 'menu' ? 'sierra' : a.env.biome] || T.sierra; // the menu keeps to one, and so do the regions without pads of their own
     const stp = s.step;
     if (stp % 16 === 0) { if (stp > 0) a.chord = (a.chord + (Math.random() < 0.7 ? 1 : 2)) % M.prog.length; a.pad(t, M.root, M.prog[a.chord], M.beat * 8); }
     const ch = M.prog[a.chord];
