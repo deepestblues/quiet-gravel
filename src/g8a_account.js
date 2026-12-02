@@ -58,7 +58,7 @@ const ACCT = {
     this.m = m; const login = m === 'login', hint = m === 'hint'; if (hint) store.set('qg:acctHint', true);
     $('anKick').textContent = login || hint ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = hint ? 'Play on every device' : login ? 'Sign in' : 'Choose a username'; $('anIn').hidden = hint;
     $('anText').textContent = hint ? `New: your progress can follow you to other devices, with one name on the leaderboards. Make an account for ${MP.nick} in Settings.` : login ? (this.own && !this.user ? 'You’ve been signed out. Sign in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
-      : this.on ? 'For leaderboards. For cross-device transfer, create a password in Settings.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
+      : this.on ? 'This is needed for leaderboards. For cross-device transfer, create a password in Settings.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
     $('anPwBox').hidden = !login; $('anGo').textContent = hint ? 'Open settings' : login ? 'Sign in' : 'Continue';
     $('anSwap').hidden = !this.on || hint; $('anSwap').textContent = login ? 'New here' : 'Sign in'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
   },
