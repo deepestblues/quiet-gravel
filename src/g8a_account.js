@@ -99,7 +99,7 @@ const ACCT = {
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
-        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n);
+        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n); TUT.due(); // a new player: the menu tour and the tutorial (g9x_tutorial)
       }
     } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;
@@ -161,7 +161,7 @@ const ACCT = {
   async logout() {
     if (!await this.sync() && this.user) throw { code: 'unsaved' };
     await this.req('logout', {});
-    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:renamed']) localStorage.removeItem(k); } catch (e) { }
+    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:renamed', 'qg:tut']) localStorage.removeItem(k); } catch (e) { }
     location.reload();
   },
   // the name field in the Multiplayer tab: resolves to the name to use, or throws why not
