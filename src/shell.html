@@ -95,6 +95,7 @@ body.wmap #stageList{display:none}
 }
 @media (min-width:901px) and (min-height:521px) and (max-height:760px){ body.wmap .tpanel{padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:14px;gap:12px} body.wmap .tdetail{gap:8px} body.wmap .carpick .kicker,body.wmap .feel{display:none} }
 @media (min-width:901px) and (min-height:521px) and (max-height:640px){ body.wmap .thead .kicker,body.wmap .best>.kicker{display:none} body.wmap .tpanel{gap:6px} body.wmap .tpanel h1{font-size:36px;margin:0} body.wmap .tdetail h2{font-size:27px} body.wmap .startrow{padding-top:2px} body.wmap .startrow .primary{padding:10px 22px} }
+@media (min-width:761px) and (max-height:520px){.slist{flex:none;overflow:visible}} /* a phone on its side: the column scrolls (the room card left the list no height at all) */
 @media (max-width:760px){.slist{flex:none}.slist{max-height:50vh;overflow-y:auto}.tlist{min-height:auto}}
 .srow[aria-pressed="true"]{color:var(--ink);border-color:var(--ink)}
 .srow .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3)}

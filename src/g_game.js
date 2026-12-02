@@ -73,7 +73,7 @@ function newStage(seed) {
   G.envHost = !!host;
   G.opts.tod = todOf(S, def);
   G.opts.weather = weatherOf(S.weather, def);
-  G.opts.race = def && def.traffic ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
+  G.opts.race = def && (def.traffic || def.tutorial) ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
   G.opts.seed = seed;
   const t0 = performance.now();
   let stg = null;
@@ -183,6 +183,7 @@ function resetRun() {
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
+  TUT.reset(); // the tutorial's lessons come again (g9x_tutorial)
   $('hudPen').textContent = '';
 }
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
@@ -417,6 +418,7 @@ function updateHud(dt) {
 
 // the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
+  TUT.title(); $('titleBest').hidden = TUT.active(); if (TUT.active()) return; // the tutorial keeps no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
@@ -439,7 +441,7 @@ function updateTitleBest() {
 function buildCheckpoints() {
   if (G.cpGroup) { GFX.scene.remove(G.cpGroup); G.cpGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const st = G.st, a = st.startIdx, b = st.finishIdx;
-  if (st.loop || (st.def && st.def.traffic)) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead; the highway has no splits
+  if (st.loop || (st.def && (st.def.traffic || st.def.tutorial))) { G.cps = []; G.cpGroup = null; return; } // a circuit times whole laps instead; the highway has no splits
   G.cps = [0.25, 0.5, 0.75].map(f => { const i = Math.round(a + (b - a) * f), lp = st.loops.find(l => i > l.a - 12 && i < l.b + 14); return lp ? lp.b + 16 : i; }); // never at a loop's crossing
   const g = G.cpGroup = new THREE.Group();
   const mPole = G.cpPoleMat || (G.cpPoleMat = new THREE.MeshStandardMaterial({ color: '#3b3a37', flatShading: true, roughness: 0.8 }));
@@ -558,6 +560,7 @@ function finish() {
   AU.beep(990, 0.5, 0.14);
 }
 function showResults() {
+  if (TUT.active()) return TUT.results(); // no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
   const key = bestKey(), prev = store.get(key, null), isBest = prev == null || total < prev, last = store.get(lastKey(), null);
@@ -904,7 +907,8 @@ function pollPad() {
   G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
-  edge(9, () => { if (G.state === 'title') startCountdown(); else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
+  edge(9, () => { if (G.state === 'title') { if (TUT.touring) TUT.go(TUT.at + 1, 1); else startCountdown(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
+  edge(0, () => TUT.ok()); // a lesson that is only to read (g9x_tutorial)
   edge(1, () => { if (G.state === 'replay') endReplay(); });
   G.padPrev = gp.buttons.map(b => b.pressed);
 }
@@ -921,7 +925,8 @@ function autoResolution() {
 function loop(now) {
   requestAnimationFrame(loop);
   pollPad();
-  let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt;
+  let dt = (now - G.last) / 1000; if (!(dt > 0)) dt = 1 / 60; dt = Math.min(dt, 0.1); G.last = now; G.time += dt * TUT.k; // TUT.k: slow motion in the tutorial's lessons (g9x_tutorial)
+ 
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
   if (!G.st) return;
   LAB.run('frame', dt); // experiments, each frame (gl_lab)
@@ -931,7 +936,7 @@ function loop(now) {
   const s = G.state;
   let pose;
   if (['run', 'countdown', 'crash', 'finish'].includes(s)) {
-    G.acc += dt; let n = 0;
+    G.acc += dt * TUT.k; let n = 0;
     while (G.acc >= DT && n < 14) { physicsStep(); G.acc -= DT; n++; if (G.state === 'replay') break; }
     if (n >= 14) G.acc = 0;
   }
@@ -955,7 +960,7 @@ function loop(now) {
     GFX.bars = damp(GFX.bars, 0, 6, dt);
     if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, (s === 'title' ? 0.6 : 1.0) * TUNE.v.tiltShift, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
   }
-  const wdt = RV.dtR = RV.on ? dt * RV.rate : dt; // the world's time step: the replay's speed, none while it stands
+  const wdt = RV.dtR = RV.on ? dt * RV.rate : dt * TUT.k; // the world's time step: the replay's speed, none while it stands
   poseCar(pose); CRANE.pose(pose);
   rivalsPose(clamp(G.acc / DT, 0, 1)); if (RV.on) RV.others(dt);
   if (s !== 'paused') TRAFFIC.frame(dt); // the highway's traffic (g9t_traffic)
@@ -997,7 +1002,7 @@ function loop(now) {
   if (s === 'finish') { G.finishT -= dt; if (G.finishT <= 0) showResults(); }
   if (['run', 'countdown', 'finish'].includes(s)) { updateNotes(); updateHud(dt); }
   if (s !== 'photo' && s !== 'paused') {
-    if (['run', 'finish', 'crash', 'countdown'].includes(s)) emitCarFx(dt);
+    if (['run', 'finish', 'crash', 'countdown'].includes(s)) emitCarFx(dt * TUT.k);
     updateDust(wdt);
     worldKnockUpdate(G.W, wdt);
     if (s === 'replay' && G.rp && G.rp.knocks) for (const q of G.rp.knocks) if (!q.done && G.rp.f >= q.f) { q.done = true; const sp = G.W.spect[q.k.i]; knockPose(sp, q.k, !!sp.down); knockStart(G.W, sp, q.k.m, q.k.i); if (!G.W.downIdx.includes(q.k.i)) G.W.downIdx.push(q.k.i); } // the run's knock-downs, on cue
@@ -1011,6 +1016,7 @@ function loop(now) {
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
   AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || (s === 'replay' && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
+  TUT.frame(dt); // the tutorial's lessons (g9x_tutorial)
   RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
   if (RV.on) RVL.lit();
   renderFrame(G.time);
@@ -1375,13 +1381,13 @@ function wireUI() {
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t)); }; // most tab switches build a stage
   const setTab1 = (t) => {
-    if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; setCar(G.sel.cars.rally, true);
+    if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial'; G.sel.tab = t; if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign */ setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     // so does the Traffic tab with the highway (g9t_traffic)
     const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';
     if (own(t)) { if (!ownStage(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = t === 'daily' ? DAILY.def().id : TRAFFIC.def().id; saveSel(); newStage(); }
     else if (own(was)) { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !ownStage(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
-    else { saveSel(); if (CAMP.ensure() || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
+    else { saveSel(); if (CAMP.ensure() || tut || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
     renderTitle();
   };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabTraffic').onclick = () => setTab('traffic'); $('tabLab').onclick = () => setTab('lab');
@@ -1419,6 +1425,7 @@ async function boot() {
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
   if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
   if (G.sel.tab === 'traffic' || G.sel.stageId === 'highway') { G.sel.tab = 'traffic'; G.sel.stageId = TRAFFIC.def().id; }
+  if (G.sel.stageId === 'tutorial') G.sel.stageId = CAMPAIGN[0]; // an opening starts on the campaign
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
   if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && G.sel.tab !== 'traffic' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;
   CAMP.ensure();

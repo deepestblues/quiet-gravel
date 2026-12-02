@@ -32,7 +32,7 @@ const CAMP = {
   },
   // the stage to play next: the first one without a medal (or the last one when everything is done)
   current() { return CAMPAIGN.find(s => !this.beaten(s)) || CAMPAIGN[CAMPAIGN.length - 1]; },
-  next(id) { const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
+  next(id) { if (id === 'tutorial') return CAMPAIGN[0]; const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
   counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
   // online races ignore the campaign: every car and paint is open in the Multiplayer tab
   carUnlocked(k) { if (CARS[k] && CARS[k].lab) return typeof LAB !== 'undefined' && LAB.on(CARS[k].lab); return G.sel.tab === 'multi' || G.sel.tab === 'lab' || G.sel.tab === 'traffic' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
