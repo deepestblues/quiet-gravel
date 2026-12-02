@@ -12,7 +12,7 @@
    - Check: the id's form, a LAB.add with that id, and top-level names that would collide with the game's own globals
      once the file sits in the one big script of the real build (there a duplicate const stops the whole game).
    - Drafts are kept on this device (qg:modes:drafts). Submit writes the mode to the artifact's db, collection `modes`,
-     doc <id>: { id, name, desc, code, by, updatedAt, status: 'submitted' }. A Claude session picks it up (tools/mode_add.js
+     doc <id>: { id, name, desc, code, by, updatedAt, status: 'submitted' } (shown as "Ready for the game"). Nothing is picked up on its own: when the user asks, a Claude session takes it (tools/mode_add.js
      writes src/x_<id>.js and its build.sh line), opens a pull request and writes back status 'pr' and `pr` (its URL);
      'merged' once Hanno merges it. The builder shows that status beside each mode.
    ============================================================ */
@@ -280,11 +280,11 @@ LAB.add({
   async submit(d) {
     const res = this.check(d);
     if (res.some(r => r[0] === 'err')) { this.note('Fix the problems under Check first.', true); this.showCheck(res); return; }
-    if (!this.db) { this.note(this.sync === 'offline' ? 'Could not reach the shared store just now. Your draft is saved on this device.' : 'Submitting needs the page open on claude.ai while signed in. Your draft is saved on this device.', true); return; }
+    if (!this.db) { this.note(this.sync === 'offline' ? 'Could not reach the shared store just now. Your draft is saved on this device.' : 'Marking it ready needs the page open on claude.ai while signed in. Your draft is saved on this device.', true); return; }
     try {
       const prev = this.remote[d.id];
       await this.db.collection('modes').doc(d.id).set({ id: d.id, name: d.name, desc: this.descOf(d.code), code: d.code, by: this.uid || null, updatedAt: Date.now(), status: 'submitted', pr: (prev && prev.pr) || null });
-      this.note(`Submitted "${d.name}". It becomes a pull request for src/x_${d.id}.js; Hanno reviews it before it joins the game.`);
+      this.note(`"${d.name}" is marked ready. Tell Claude to put it in the game: it becomes src/x_${d.id}.js through a pull request and a merge.`);
     } catch (e) {
       this.note(e && e.code === 'invalid_argument' || e && e.code === 'permission_denied' ? 'This page only lets you read the shared modes (ask the owner for Editor access).' : 'Could not submit just now: ' + (e && e.message || e), true);
     }
@@ -296,7 +296,7 @@ LAB.add({
     if (r.status === 'merged') return { k: 'merged', t: changed ? 'In the game · edited since' : 'In the game', pr: r.pr };
     if (r.status === 'pr') return { k: 'pr', t: changed ? 'Pull request open · edited since (submit again to update it)' : 'Pull request open', pr: r.pr };
     if (r.status === 'rejected') return { k: 'rej', t: 'Not taken' + (r.note ? ': ' + r.note : ''), pr: r.pr };
-    return { k: 'sub', t: changed ? 'Submitted · edited since' : 'Submitted, waiting for a pull request' };
+    return { k: 'sub', t: changed ? 'Ready · edited since (click Done again to update it)' : 'Ready for the game' };
   },
 
   /* ---------- the window ---------- */
@@ -358,8 +358,8 @@ LAB.add({
     <div class="mbed"><div class="mbgut" id="mbGut">1</div><textarea id="mbCode" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></div>
     <div class="mbcon" id="mbCon"></div>
   </section>
-  <aside class="mbapi"><h3>HOW IT WORKS</h3><p>A mode is one file that calls <b>LAB.add</b>. Run it here and drive: it is switched on in the Lab tab. Submit it and it becomes a pull request for <code>src/x_&lt;id&gt;.js</code>; Hanno reviews it, then it is in the game's Lab for everyone.</p><h3>WHAT YOUR CODE CAN USE</h3><dl id="mbApi"></dl></aside>
-  <footer><button class="go" id="mbRun">Run and drive</button><button id="mbCheck">Check</button><button id="mbCopy">Copy file</button><button id="mbDel">Delete draft</button><span class="note" id="mbNote"></span><button class="sub" id="mbSubmit">Submit for the game</button></footer>
+  <aside class="mbapi"><h3>HOW IT WORKS</h3><p>A mode is one file that calls <b>LAB.add</b>. Run it here and drive: it is switched on in the Lab tab. Experiment as long as you like: nothing leaves this page. When it is finished, <b>Done: put it in the game</b> marks it ready; then ask Claude to put it in, and it becomes <code>src/x_&lt;id&gt;.js</code> through a pull request and a merge.</p><h3>WHAT YOUR CODE CAN USE</h3><dl id="mbApi"></dl></aside>
+  <footer><button class="go" id="mbRun">Run and drive</button><button id="mbCheck">Check</button><button id="mbCopy">Copy file</button><button id="mbDel">Delete draft</button><span class="note" id="mbNote"></span><button class="sub" id="mbSubmit">Done: put it in the game</button></footer>
   <div class="mbtpl" id="mbTpl"></div>
 </div>`;
     document.body.appendChild(w); this.el = w;
@@ -402,11 +402,15 @@ LAB.add({
     $$('mbCopy').onclick = async () => { this.store(); if (!this.cur) return; const ok = await copyText(this.cur.code); this.note(ok ? `Copied: paste it into src/x_${this.cur.id}.js.` : 'Could not copy here: select the code and copy it yourself.', !ok); };
     $$('mbDel').onclick = () => {
       if (!this.cur) return;
-      if (!this.delArm || this.delArm !== this.cur.id) { this.delArm = this.cur.id; this.note('Click Delete draft again to delete it from this device (a submitted copy stays submitted).', true); setTimeout(() => { this.delArm = null; }, 4000); return; }
+      if (!this.delArm || this.delArm !== this.cur.id) { this.delArm = this.cur.id; this.note('Click Delete draft again to delete it from this device (a copy marked ready stays ready).', true); setTimeout(() => { this.delArm = null; }, 4000); return; }
       delete this.drafts[this.cur.id]; this.save(); this.delArm = null; this.cur = null;
       this.open(Object.keys(this.drafts)[0]); this.note('Draft deleted.');
     };
-    $$('mbSubmit').onclick = () => { this.store(); if (this.cur) this.submit(this.cur); };
+    $$('mbSubmit').onclick = () => {
+      this.store(); if (!this.cur) return;
+      if (this.doneArm !== this.cur.id) { this.doneArm = this.cur.id; this.note(`Is "${this.cur.name}" finished? Click Done again to mark it ready for the game.`); setTimeout(() => { this.doneArm = null; }, 5000); return; }
+      this.doneArm = null; this.submit(this.cur);
+    };
     document.addEventListener('pointerdown', (e) => { const t = $$('mbTpl'); if (t && t.classList.contains('on') && !t.contains(e.target)) t.classList.remove('on'); });
   },
   tplMenu() {
@@ -484,7 +488,7 @@ LAB.add({
     const others = Object.keys(this.remote).filter(id => !this.drafts[id]);
     const item = (id, name, sub, st, cls) => `<button class="mbitem${cls || ''}" data-id="${mbEsc(id)}"><b>${mbEsc(name)}</b><small>${mbEsc(sub)}</small>${st ? `<span class="mbst ${st.k}">${mbEsc(st.t)}</span>` : ''}</button>`;
     L.innerHTML = '<h3>YOUR MODES</h3>' + (ids.length ? ids.map(id => item(id, this.drafts[id].name, 'x_' + id + '.js', this.status(id), this.cur && this.cur.id === id ? ' cur' : '')).join('') : '<p style="margin:4px;font-size:12px;color:var(--ink-2)">None yet: New mode, top right.</p>')
-      + (others.length ? '<h3>SUBMITTED BY OTHERS</h3>' + others.map(id => item(id, this.remote[id].name || id, 'open a copy to read and run it', this.status(id), ' other')).join('') : '');
+      + (others.length ? '<h3>READY, BY OTHERS</h3>' + others.map(id => item(id, this.remote[id].name || id, 'open a copy to read and run it', this.status(id), ' other')).join('') : '');
     L.querySelectorAll('.mbitem').forEach(b => b.onclick = () => {
       const id = b.dataset.id;
       if (b.classList.contains('other')) { const r = this.remote[id]; this.drafts[id] = { id, name: r.name || id, code: r.code, updatedAt: Date.now() }; this.save(); this.note('A copy is in your modes now. Read it before you run it: it is someone else\'s code.'); }
@@ -493,7 +497,7 @@ LAB.add({
   },
   render() {
     const s = document.getElementById('mbSync'); if (!s) return;
-    s.textContent = { local: 'drafts on this device · submitting needs claude.ai', connecting: 'connecting to the shared store…', shared: 'connected · submissions on', offline: 'shared store unreachable · drafts on this device' }[this.sync];
+    s.textContent = { local: 'drafts on this device', connecting: 'connecting to the shared store…', shared: 'drafts on this device · connected', offline: 'shared store unreachable · drafts on this device' }[this.sync];
     const st = this.cur && this.status(this.cur.id), b = document.getElementById('mbStatus');
     b.hidden = !st; if (st) { b.className = 'mbst ' + st.k; b.textContent = st.t; }
     if (st && st.pr && /^https:\/\/github\.com\//.test(st.pr)) { b.innerHTML = ''; const a = document.createElement('a'); a.href = st.pr; a.target = '_blank'; a.rel = 'noopener'; a.textContent = st.t + ' ↗'; a.style.color = 'inherit'; b.append(a); }
