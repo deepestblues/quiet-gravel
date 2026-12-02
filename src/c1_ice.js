@@ -275,7 +275,7 @@ function iceStep(dt) {
   // a car going down in the water: bubbles
   const cr = G.car; if (G.state === 'crash' && cr && cr.tumble && cr.tumble.sink != null && cr.tumble.t < 2.6 && R2.f() < dt * 9) splash(cr.x + (R2.f() - 0.5) * 2, cr.tumble.sink, cr.z + (R2.f() - 0.5) * 2, 0, 0, 2, 0.35);
   const ti = st.thinIce, K = W.iceCracks; if (!(ti && ti.S) && !K) return;
-  const t = worksTime(), car = flCarPos(), p = st.project(car.x, car.z, G.state === 'replay' ? -1 : G.car.hint), s = p ? p.s : null;
+  const t = worksTime(), car = RV.on ? G.carMesh.root.position : flCarPos(), p = st.project(car.x, car.z, G.state === 'replay' ? -1 : G.car.hint), s = p ? p.s : null;
   // the clock went back: a new run (all whole again), or a replay, which rebuilds the ice on the live run's own timeline
   if (t < (iceStep.lastT || 0) - 0.5) { if (G.state === 'replay') iceReplayStart(ti); else iceReset(); }
   iceStep.lastT = t;

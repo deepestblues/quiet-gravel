@@ -251,7 +251,7 @@ function setpieceStep(dt) {
   const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state);
   // the gallery: darker and echoing inside; the roof fades so the camera above can still see the car
   if (W.tunnel) {
-    const T = W.tunnel, i = G.state === 'replay' && G.rp ? (st.project(G.carMesh.root.position.x, G.carMesh.root.position.z) || { i: -1 }).i : c.hint;
+    const T = W.tunnel, fp = RV.on ? RV.fpos : G.carMesh && G.carMesh.root.position, i = G.state === 'replay' && G.rp ? (st.project(fp.x, fp.z, RV.on ? RV.fhint : undefined) || { i: -1 }).i : c.hint;
     const inside = i > T.a && i < T.b && (G.state === 'replay' || Math.abs(c.lat) < st.half + 3) ? 1 : 0;
     const near = i > T.a - 18 && i < T.b + 6 ? 1 : 0;
     G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt);
@@ -500,7 +500,7 @@ function safeSpot(idx, t) {
 const AIR = { startPass: -0.6, startH: 18, startV: 75, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320 }, _airQ = [];
 function airStep() {
   const A = G.W && G.W.air; if (!A) return;
-  const st = G.st, c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? G.carMesh.root.position : c, CR = A.CR;
+  const st = G.st, c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? flCarPos() : c, CR = A.CR;
   const t = G.state === 'countdown' ? -G.cd : worksTime();
   if (t < A.lastT - 0.5) { A.ev = null; A.heard.clear(); } // a restart or a replay: the clock went back
   A.lastT = t;
@@ -548,8 +548,8 @@ function airStep() {
 // camera above still sees the car
 function layersStep(dt) {
   const W = G.W, st = G.st; if (!W || !W.decks || !W.decks.length) return;
-  const c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? G.carMesh.root.position : c;
-  const i = rp ? (st.project(pos.x, pos.z, c.hint) || { i: -1 }).i : c.hint;
+  const c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? flCarPos() : c;
+  const i = rp ? (st.project(pos.x, pos.z, RV.on ? RV.fhint : c.hint) || { i: -1 }).i : c.hint;
   for (const d of W.decks) {
     if (d.ymin == null) { d.ymin = 1e9; for (let k = d.a; k <= d.b; k++) d.ymin = Math.min(d.ymin, st.Y[k]); }
     const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5;
