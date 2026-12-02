@@ -21,13 +21,12 @@ const LB = {
     const sr = showResults, ld = lapDone, rt = renderTitle, ns = newStage, gp = ghostPose;
     newStage = function () { const r = ns.apply(this, arguments); LB.loadGhost(); return r; };
     ghostPose = function () { const r = gp.apply(this, arguments); LB.poseGhost(); return r; };
-    showResults = function () { const r = sr.apply(this, arguments); LB.finished(G.runTime + penTotal()); return r; };
-    lapDone = function () { const before = G.bestLap, valid = G.lapValid, r = ld.apply(this, arguments); if (valid && G.bestLap != null && G.bestLap !== before) LB.finished(G.bestLap); return r; };
+    showResults = function () { const r = sr.apply(this, arguments); LB.finished(G.runTime + penTotal(), medalWatch()); return r; };
+    lapDone = function () { const before = G.bestLap, valid = G.lapValid, off = medalWatch(), r = ld.apply(this, arguments); if (valid && G.bestLap != null && G.bestLap !== before) LB.finished(G.bestLap, off); return r; };
     renderTitle = function () { const r = rt.apply(this, arguments); LB.render(); return r; };
     this.render();
   },
   stageKey(id) { return id + '@' + ((typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1); },
-  ranked() { return TUNE_DEFS.every(d => (d.tab !== 'physics' && d.tab !== 'car') || TUNE.v[d.id] === d.def); },
   // this browser's device id: 32 random hex digits, made on the first time sent
   dev() {
     if (this._dev) return this._dev;
@@ -36,9 +35,10 @@ const LB = {
     return (this._dev = d);
   },
   name() { return String((typeof MP !== 'undefined' && MP.nick) || store.get('qg:nick', '') || 'Driver').slice(0, 18); },
-  async finished(time) {
+  // off: what was changed on that run ('' = nothing): only runs that can win a medal are sent (medalWatch, g4_extras)
+  async finished(time, off) {
     const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab' || def.noBoard) return; // the lab never posts (gl_lab), nor does the highway (its score is a distance)
-    if (!this.ranked()) { this.note('Not sent to the leaderboard: your Physics or Car settings differ from the defaults.'); return; }
+    if (off) { this.note(`Not sent to the leaderboard: you changed the ${off}.`); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     let top = null; try { const rows = await this.rows(def.id); top = rows.length ? +rows[0].time : null; } catch (e) { }
     try {
@@ -135,7 +135,7 @@ const LB = {
     b.setAttribute('aria-pressed', String(on));
     b.textContent = !on ? (ghostFirstRun() ? 'Leader’s ghost: off for your first run' : ghostMp() ? 'Leader’s ghost: off online' : 'Leader’s ghost: off') : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
   },
-  note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t.length < 40 ? t : 'Leaderboard updated'); },
+  note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t); },
   async render() {
     const box = this.panel; if (!box) return;
     const def = stageDef(); box.hidden = !def || !!def.noBoard; if (box.hidden) return;
