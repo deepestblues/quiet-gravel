@@ -220,6 +220,7 @@ function startCountdown() {
   if (TRAFFIC.active()) TRAFFIC.place(); // in a lane of your own
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
   if (TRAFFIC.active() && !(typeof MP !== 'undefined' && MP.race)) { G.cd = 0; G.cdShown = 0; setState('run'); } // the highway alone: no 3-2-1, you just drive off (online keeps the shared start)
+  if (TUT.active()) { G.cd = 0; G.cdShown = 0; setState('run'); } // the tutorial: no 3-2-1, its first prompt is up at once
   $('gl').focus();
 }
 function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); if (typeof MP !== 'undefined') MP.restoreEnv(); }
@@ -230,11 +231,11 @@ const EV = {
   land(imp, air) {
     if (imp > 2.2) AU.thump(imp);
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
-    if (imp > TUNE.v.crashImpact && G.state === 'run') crash(imp, { kind: 'ground' });
+    if (imp > TUNE.v.crashImpact && G.state === 'run' && !TUT.safe()) crash(imp, { kind: 'ground' });
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
-    if (v > TUNE.v.wallCrash && G.state === 'run') { crash(v, { kind }); return; }
+    if (v > TUNE.v.wallCrash && G.state === 'run' && !TUT.safe()) { crash(v, { kind }); return; }
     if (v > 2.5) { AU.bump(v, kind); G.shake = Math.max(G.shake, v * 0.04); }
   },
   knock(k) {
@@ -767,7 +768,7 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 function poseCar(pose) {
   const cm = G.carMesh;
   cm.root.visible = !(G.safeT > 0 && G.state === 'run' && (G.time * 8) % 1 < 0.3); // blinks while movers can't touch it (safeSpot)
-  cm.root.position.set(pose.x, pose.y, pose.z);
+  cm.root.position.set(pose.x, pose.y - TUT.sink, pose.z); // TUT.sink: in the tutorial's mud
   _e.set(pose.pitch, pose.yaw, pose.roll, 'YXZ'); cm.root.rotation.copy(_e);
   cm.body.position.y = pose.susp * 0.6;
   cm.pivots.forEach(pv => { pv.rotation.y = pose.steer; });
@@ -834,9 +835,10 @@ function physicsStep() {
     if (c.stepTumble(DT, st, EV)) { if (G.stepN % 2 === 0) record(); startReplay(); return; }
   } else {
     const live = G.state === 'run';
-    const inp = live || G.state === 'countdown' ? G.input : {};
+    const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     if (live) {
+      if (TUT.active()) TUT.bog(); // the tutorial's mud (g9x_tutorial)
       G.runTime += DT; if (G.safeT > 0) G.safeT -= DT; // just back on the road: movers can't touch the car yet (safeSpot)
       const p = c.prog;
       // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
@@ -892,7 +894,7 @@ function lapDone() {
 }
 function resetToRoad() {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
-  CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
+  TUT.unstick(); CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
 }
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -907,8 +909,8 @@ function pollPad() {
   G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
-  edge(9, () => { if (G.state === 'title') { if (TUT.touring) TUT.go(TUT.at + 1, 1); else startCountdown(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
-  edge(0, () => TUT.ok()); // a lesson that is only to read (g9x_tutorial)
+  edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else startCountdown(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
+  edge(0, () => TUT.ok()); // the first choice, the tour, or a lesson that is only to read (g9x_tutorial)
   edge(1, () => { if (G.state === 'replay') endReplay(); });
   G.padPrev = gp.buttons.map(b => b.pressed);
 }
