@@ -84,12 +84,12 @@ const MP = {
     if (!MP_ENABLED) return;
     // two homes: inside the Claude artifact (its `room` capability) or on the hosted website (our own server)
     const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
-    if (!artifact && !site) return;
+    if (!artifact && !site) { TUT.ready = true; TUT.boot(); return; }
     if (site) await ACCT.init(); // the account this device is logged in to (g8a_account)
     const own = String(store.get('qg:nick', '') || '').trim(), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
     this.nick = String((!ask && own) || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
     this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
-    this.buildUI(); this.status = 'checking'; this.renderUI(); ACCT.opening(ask);
+    this.buildUI(); this.status = 'checking'; this.renderUI(); TUT.ready = true; TUT.noName = ask; if (!TUT.first) ACCT.opening(ask); // a first opening: after the tutorial (TUT.land)
     const inv = new URLSearchParams(location.search).get('room');
     if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
     TUT.boot(); // the tour, if a new player hasn't had it yet (g9x_tutorial)
