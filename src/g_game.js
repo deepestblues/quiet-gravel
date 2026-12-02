@@ -1088,7 +1088,6 @@ const TOUCH = {
   // joystick or two buttons (TUNE touchSteer); switching lets go of the steering, also mid-stage
   mode() {
     if (!this.el) return;
-    $('pSteer').textContent = TUNE.v.touchSteer === 'arrows' ? 'Steering · arrows' : 'Steering · joystick'; // the pause card's switch
     const a = TUNE.v.touchSteer === 'arrows'; if (a === this.isArrows) return;
     this.isArrows = a; this.el.classList.toggle('arrows', a); this.clear();
   },
@@ -1356,13 +1355,11 @@ function wireUI() {
   $('pRestart').onclick = () => startCountdown();
   $('pMenu').onclick = () => toTitle();
   $('pSnd').onclick = () => toggleMute();
-  $('pSteer').onclick = () => { TUNE.set('touchSteer', TUNE.v.touchSteer === 'arrows' ? 'stick' : 'arrows'); };
   $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
   $('tPhoto').onclick = () => enterPhoto();
   // touch: Photo and New stage live in the pause card (the HUD keeps only Reset and Pause); the rotate screen can leave
   $('pPhoto').onclick = () => enterPhoto();
-  $('pNew').onclick = () => nextStage();
   $('rotMenu').onclick = () => toTitle();
   $('pfBlur').oninput = (e) => { GFX.post.strength = +e.target.value; $('pfBlurV').textContent = GFX.post.strength.toFixed(2); };
   $('pfFocus').oninput = (e) => { GFX.post.focus = +e.target.value; };
