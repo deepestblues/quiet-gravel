@@ -81,20 +81,21 @@ const TUT = {
   },
 
   /* ---------- sounds ---------- */
-  // ding: a new card; tick: the key it asked for; whoosh: something sweeps past; slow: the game's time runs down (or back up); chime: done
+  // bowl: a new prompt, and nothing else (Hanno's call: no sound on a click or a key): a singing bowl, struck softly. Its partials are a bowl's
+  // (not a chord's), each a pair a little apart so it beats slowly, the high ones gone first; every prompt is the next note of a pentatonic
   snd: {
-    ding() { if (AU.ready) AU.bell3([1174.7, 1760], 0.07, AU.ctx.currentTime, 0.55); },
-    soft() { if (AU.ready) AU.bell3([880, 1318.5], 0.04, AU.ctx.currentTime, 0.4); },
-    tick() { if (!AU.ready) return; const t = AU.ctx.currentTime; AU.bell3([784], 0.07, t, 0.18); AU.bell3([1046.5, 1568], 0.08, t + 0.075, 0.45); },
-    chime() { if (AU.ready) [659.3, 784, 987.8, 1318.5].forEach((f, k) => AU.bell3([f, f * 2], 0.06, AU.ctx.currentTime + k * 0.07, 0.5)); },
+    n: 0,
+    bowl() {
+      if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, f0 = [174.6, 196, 220, 196, 261.6, 220][this.n++ % 6], lp = c.createBiquadFilter(), out = c.createGain();
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(1500, t); lp.frequency.exponentialRampToValueAtTime(420, t + 2.2); out.gain.value = 0.8; lp.connect(out); out.connect(AU.sfx);
+      for (const [r, v, d] of [[1, 0.1, 4.5], [2.71, 0.035, 2.6], [5.1, 0.009, 1.1]]) for (const q of [-0.5, 0.5]) {
+        const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f0 * r + q * (0.7 + r * 0.25); AU.env1(g, t, 0.07, v, d); o.connect(g); g.connect(lp); o.start(t); o.stop(t + d + 0.2);
+      }
+    },
     whoosh(k = 1, d = 0.5) {
       if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, n = AU.noise(), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.Q.value = 0.9;
       bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(1500, t + d * 0.5); bp.frequency.exponentialRampToValueAtTime(260, t + d);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * k, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d); n.connect(bp); bp.connect(g); g.connect(AU.sfx); n.start(t); n.stop(t + d + 0.05);
-    },
-    slow(up) {
-      if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), d = up ? 0.3 : 0.6; o.type = 'sine';
-      o.frequency.setValueAtTime(up ? 70 : 210, t); o.frequency.exponentialRampToValueAtTime(up ? 260 : 48, t + d); AU.env1(g, t, 0.03, up ? 0.1 : 0.2, d); o.connect(g); g.connect(AU.sfx); o.start(t); o.stop(t + d + 0.1);
     },
     splat() { if (!AU.ready) return; AU.thump(5); AU.splash(0.7); },
   },
@@ -104,7 +105,7 @@ const TUT = {
   choose() {
     if (this.choosing || this.touring || G.state !== 'title') return;
     this.build(); this.choosing = true; $('tsH').textContent = `Welcome, ${MP.nick || 'driver'}`;
-    this.start.hidden = false; $('title').inert = true; this.snd.ding(); setTimeout(() => $('tsGo').focus({ preventScroll: true }), 60);
+    this.start.hidden = false; $('title').inert = true; this.snd.bowl(); setTimeout(() => $('tsGo').focus({ preventScroll: true }), 60);
     setTimeout(() => { if (!this.choosing || this.active()) return; this.prebuilt = true; G.sel.stageId = 'tutorial'; newStage(); renderTitle(); }, 900);
   },
   chosen(f) { if (!this.choosing) return; this.choosing = false; this.start.hidden = true; $('title').inert = false; f(); },
@@ -202,8 +203,8 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       if (!this.touring || this.visiting || e.target.closest('#tut,#tutWipe') || document.documentElement.classList.contains('intro')) return;
       const s = this.STOPS[this.at], t = s && s.go && s.at(), inside = t && t.contains && t.contains(e.target), stop = () => { e.stopImmediatePropagation(); e.preventDefault(); };
       if (!inside || this.busy) return stop();
-      if (s.go === 'press') { stop(); this.snd.tick(); this.mark(); this.busy = true; setTimeout(() => { this.busy = false; this.go(this.at + 1, 1); }, 260); }
-      else if (s.go === 'use') { if (!this.ok1) this.snd.tick(); this.mark(); }
+      if (s.go === 'press') { stop(); this.mark(); this.busy = true; setTimeout(() => { this.busy = false; this.go(this.at + 1, 1); }, 260); }
+      else if (s.go === 'use') { this.mark(); }
     }, true);
   },
   // a coloured sheet sweeps over the screen with the section's name and a car driving on the spot (CSS transforms: they keep
@@ -248,9 +249,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
         $('tutN').textContent = `${i + 1} / ${this.STOPS.length}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
         const N = $('tutNext'); N.textContent = s.next || (s.go ? 'Not now' : 'Next'); N.classList.toggle('low', !!s.go); $('tutBack').hidden = i < 1;
         this.body.classList.remove('sw');
-        (s.go ? this.card : $('tutNext')).focus({ preventScroll: true }); this.snd.ding();
+        (s.go ? this.card : $('tutNext')).focus({ preventScroll: true }); this.snd.bowl();
       };
-      this.ring.classList.toggle('do', !!s.go); if (first) fill(); else { this.body.classList.add('sw'); this.snd.whoosh(0.35, 0.45); clearTimeout(this.ft); this.ft = setTimeout(() => this.touring && fill(), 150); }
+      this.ring.classList.toggle('do', !!s.go); if (first) fill(); else { this.body.classList.add('sw'); clearTimeout(this.ft); this.ft = setTimeout(() => this.touring && fill(), 150); }
     };
     const tabs = { campaign: 'tabCamp', multi: 'tabMulti', daily: 'tabDaily', traffic: 'tabTraffic' }, turn = s.tab && G.sel.tab !== s.tab, pick = s.stage && G.sel.stageId !== s.stage;
     if (!turn && !pick) return show();
@@ -264,9 +265,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // each frame of the tour: has the player done it
   watch() {
     const s = this.STOPS[this.at]; if (!s || this.busy) return;
-    if (s.go === 'drag' && !this.ok1 && Math.hypot(WMAP.D.x - this.map0.x, WMAP.D.z - this.map0.z) > 30) { this.snd.tick(); this.mark(); }
+    if (s.go === 'drag' && !this.ok1 && Math.hypot(WMAP.D.x - this.map0.x, WMAP.D.z - this.map0.z) > 30) { this.mark(); }
     if (s.go === 'open') {
-      const o = s.open(); if (o && !this.visiting) { this.visiting = true; this.snd.tick(); this.el.classList.add('away'); this.there.textContent = s.there; this.there.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.there.classList.remove('on'), 5000); }
+      const o = s.open(); if (o && !this.visiting) { this.visiting = true; this.el.classList.add('away'); this.there.textContent = s.there; this.there.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.there.classList.remove('on'), 5000); }
       else if (!o && this.visiting) { this.visiting = false; this.there.classList.remove('on'); this.el.classList.remove('away'); this.mark(); this.go(this.at + 1, 1); }
     }
   },
@@ -357,7 +358,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const K = $('tcK'); K.innerHTML = '';
     (l.key || []).forEach((a, i) => { if (i) { const s = document.createElement('span'); s.textContent = '+'; K.append(s); } const b = document.createElement('b'); b.textContent = this.label(a); b.dataset.k = a; K.append(b); this.was1[a] = this.pressed(a); });
     K.style.display = K.children.length ? '' : 'none'; this.coach.classList.remove('good'); this.coach.hidden = false; void this.coach.offsetWidth; this.coach.classList.add('on'); this.pads(l.key || []);
-    this.snd.ding(); if (l.hold == null) this.snd.slow(false);
+    this.snd.bowl();
     if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
   },
   ok() { if (this.choosing) return $('tsGo').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
@@ -376,12 +377,12 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       if (l.at) this.ptrAt(l.at());
       if (l.info) { if (this.t > TUT_K.info) this.did = true; }
       else {
-        let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); if (p && this.t > 0.05) AU.ready && AU.click(AU.ctx.currentTime); } }
+        let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); } }
         this.held = all ? this.held + dt : 0; if (all && (fresh || this.held > TUT_K.held)) this.did = true;
         for (const a of l.key) if (!this.pressed(a)) this.was1[a] = false; // let go and pressed again counts as new
       }
       want = l.hold == null ? TUT_K.hold : l.hold;
-      if (this.did) { this.cur = null; if (l.key) { this.snd.tick(); this.coach.classList.add('good'); } if (want < 1) this.snd.slow(true); this.hide(); want = 1; }
+      if (this.did) { this.cur = null; if (l.key) { this.coach.classList.add('good'); } this.hide(); want = 1; }
     }
     this.k += (want - this.k) * (1 - Math.exp(-dt * (want > this.k ? TUT_K.up : TUT_K.down))); if (Math.abs(this.k - want) < 0.005) this.k = want;
   },
