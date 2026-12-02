@@ -417,6 +417,17 @@ body.night .tsil .stud{fill:#3a3f4a} body.night .tsil path.stud{stroke:#3a3f4a}
 #tRight{left:calc(max(16px,env(safe-area-inset-left,0px)) + 104px)}
 /* on the stick, the knob pulled down is the handbrake */
 #tKnob.hb{background:var(--ink)}
+/* a tablet: bigger, and out of the corners, where the thumbs of hands holding it reach (the arrows stay inside the left 42 %, TOUCH.down) */
+@media (min-width:701px) and (min-height:521px) {
+  #touch{--cx:max(48px,calc(env(safe-area-inset-left,0px) + 32px));--cr:max(48px,calc(env(safe-area-inset-right,0px) + 32px));--cb:max(72px,calc(env(safe-area-inset-bottom,0px) + 52px))}
+  .tarr{width:116px;height:106px;bottom:var(--cb)}
+  #tLeft{left:var(--cx)}#tRight{left:calc(var(--cx) + 130px)}
+  #tGas{width:92px;height:136px;right:var(--cr);bottom:var(--cb)}
+  #tBrake{width:120px;height:90px;right:calc(var(--cr) + 110px);bottom:var(--cb)}
+  #tHb{width:82px;height:77px;right:calc(var(--cr) + 5px);bottom:calc(var(--cb) + 150px)}
+  #tFlash{width:72px;height:56px;right:calc(var(--cr) + 134px);bottom:calc(var(--cb) + 112px)}
+  #tSteer{width:136px;height:136px;margin:-68px 0 0 -68px}#tKnob{width:50px;height:50px;margin:-25px 0 0 -25px}#tSteerCap{transform:translate(-50%,76px)}
+}
 body.touch .hud-links{gap:6px 18px;flex-wrap:wrap;max-width:46vw}
 body.touch .hud-links .linkbtn{padding:9px 0 7px}
 body.touch .hud-bl{left:auto;right:max(28px,env(safe-area-inset-right,0px));bottom:auto;top:calc(max(22px,env(safe-area-inset-top,0px)) + 58px);text-align:right}
