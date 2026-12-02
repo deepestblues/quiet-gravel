@@ -2,7 +2,7 @@
    Traffic (the Traffic tab, beside Daily): a time trial on a straight six-lane highway full of traffic. You have
    TRAFFIC.cfg().time seconds (2 min unless you set it) and the score is how far you get. Concrete barriers line
    both sides; the traffic is the game's own cars in road paint (the F1 seldom, no lab cars), lorries in the two lanes
-   by the verge and car transporters in your way's verge lane (VEH), each at a speed of its own whatever its lane,
+   by the verge and, your way, car transporters in the same two (VEH), each at a speed of its own whatever its lane,
    changing it now and then, overtaking and moving back to the right, blinking first (TR.BLINK). One way: all six lanes
    go your way. Both ways: the three left lanes come towards you, thinner (TR.ONC). At night (Settings, Time of day)
    the light is the vehicles' own: a soft cone on the road ahead of each, head and tail lights (the F1 has none);
@@ -56,13 +56,13 @@ const TR = {
   ONC: 0.45, // the oncoming lanes carry this share of the traffic your way does
   F1: 0.12, // the F1's weight among the cars (every other car 1): a rare sight on a highway
   TRUCK: [0.2, 0.1], // the share of lorries in the lane by the verge and the one beside it (never further over)
-  CARRIER: 0.07, // the share of car transporters in your way's verge lane: their ramp is down, drive up it and jump
+  CARRIER: [0.05, 0.05], // the share of car transporters in the same two lanes, your way only: their ramp is down, drive up it and jump
   VT: [70, 86], // km/h a lorry or a transporter wants
   AHEAD: 1.3, // the simulation runs this far ahead of the clock (s), so a blinker can come on before its lane change
   BLINK: 1.1, BLINKHZ: 1.5, // a blinker comes on this long (s) before a lane change, flashing at this rate
   FLASH: { REACT: 2.4, D: 170, TRY: 6, HOLD: 10, LC: 3.6, CD: 0.6 }, // flashing your lights: the cars in your lane up to D m ahead move over, REACT s later (online: everyone's screen has it by then), trying for TRY s, slowly (LC s), and stay over HOLD s; one flash every CD s
   RAMPV: 28, // a transporter's ramp lifts a car as if it closed in at no more than this (m/s): every jump off it lands softly (under ~8.7)
-  CONE: [14, 6.5, 0.3], // a headlight cone on the road at night: length, width at its end (m), brightness
+  CONE: [10, 8, 0.3], // a headlight cone on the road at night: length, width at its end (m), brightness
   PAINTS: ['#e63946', '#ff7b2e', '#ffbe0b', '#f2e14c', '#8ac926', '#2bc48a', '#1fb5c9', '#3a86ff', '#4361ee', '#8338ec', '#c03fd1', '#ff4d9d', '#f4f1ea', '#ff5d5d'], // bright
 };
 const TRAFFIC = {
@@ -89,10 +89,10 @@ const TRAFFIC = {
   wish(R, slow, big) { const r = big ? TR.VT : slow ? TR.VS : TR.V; return R.range(r[0], r[1]) / 3.6; },
   // a lane's place counted from the verge its traffic keeps to (0: the verge lane)
   rank(L, k) { return L[k].dir > 0 ? k : L.length - 1 - k; },
-  // what drives in a lane: now and then a lorry by the verge, a transporter in your way's verge lane, else a car
+  // what drives in a lane: now and then a lorry by the verge, a transporter (your way only), else a car
   // (the F1 seldom)
   pick(R, ln, rank, cars) {
-    const u = R.f(), pc = ln.dir > 0 && rank === 0 ? TR.CARRIER : 0, pt = rank < TR.TRUCK.length ? TR.TRUCK[rank] : 0;
+    const u = R.f(), pc = ln.dir > 0 && rank < TR.CARRIER.length ? TR.CARRIER[rank] : 0, pt = rank < TR.TRUCK.length ? TR.TRUCK[rank] : 0;
     if (u < pc) return 'carrier';
     if (u < pc + pt) return 'truck';
     const w = cars.map(k => CARS[k].shape.f1 ? TR.F1 : 1); let x = R.f() * w.reduce((a, b) => a + b, 0);
@@ -161,10 +161,10 @@ const TRAFFIC = {
         for (let k = 0; k < NL; k++) if (occ(car, k)) { const o = ahead(k, car.s, car.dir, car); acc = Math.min(acc, idm(car.v, car.v0, gapTo(car, o), o ? car.v - o.v : 0)); }
         car.acc = Math.max(-9, acc === 1e9 ? idm(car.v, car.v0, 1e9, 0) : acc);
         if (t < car.tapEnd) car.acc = Math.min(car.acc, -TR.TAPB);
-        // lane changes: a lorry keeps to the two lanes by the verge, a transporter to its own; a car flashed at moves
+        // lane changes: lorries and transporters keep to the two lanes by the verge; a car flashed at moves
         // over (either way, slowly), and then stays there a while
         const tryLane = (k, need, back = 10, dur = TR.LC) => {
-          if (k < 0 || (car.big && this.rank(L, k) > (car.carrier ? 0 : 1))) return false;
+          if (k < 0 || (car.big && this.rank(L, k) > 1)) return false;
           const la = ahead(k, car.s, car.dir, car), fo = behind(k, car.s, car.dir, car), gl = gapTo(car, la), gf = fo ? (car.s - fo.s) * car.dir - (fo.len + car.len) / 2 : 1e9;
           if (gl < need || gf < back + Math.max(0, (fo ? fo.v : 0) - car.v) * 2.6) return false;
           car.ev.push([t, car.lane, k, dur]); car.from = car.lane; car.lane = k; car.lc = t; car.lcd = dur; return true;
@@ -420,6 +420,7 @@ const TRAFFIC = {
     // the lights: a small glow at each head and tail light, and after dark a soft cone of light on the road ahead
     const glow = (c, n, tex = GFX.glowTex) => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, color: c, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), n); im.frustumCulled = false; im.count = 0; im.visible = false; im.renderOrder = 2; GFX.scene.add(im); R.list.push(im); return im; };
     R.gHead = glow('#ffe7bf', TR.GLOW * 2); R.gTail = glow('#ff3a22', TR.GLOW * 2); R.gCone = glow('#ffe2b8', TR.GLOW, coneTex());
+    Object.assign(R.gCone.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }); // the road's crown is only a little under a cone: without this it pokes through and cuts the cone off
     R.gBlinkG = glow('#ff9a1f', TR.GLOW * 2); R.gBlinkG.material.opacity = 0.9;
     // a blinker: a small orange lamp at the front and back corner of that side, lit by day as well
     R.gBlink = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.6, 0.36), new THREE.MeshBasicMaterial({ color: '#ffae1a' }), TR.GLOW * 2); R.gBlink.frustumCulled = false; R.gBlink.count = 0; R.gBlink.visible = false; GFX.scene.add(R.gBlink); R.list.push(R.gBlink);
@@ -430,7 +431,7 @@ const TRAFFIC = {
     const R = this.R, hz = S.L / 2, hy = S.hy != null ? S.hy : S.bodyY + S.bodyH * 0.18, ty = S.ty != null ? S.ty : S.bodyY + S.bodyH * 0.25, hx = S.hx != null ? S.hx : 0.62, [cl, cw] = TR.CONE;
     const put = (im, n, x, y, z, sx, sz) => { _trL.makeScale(sx, 1, sz); _trL.setPosition(x, y, z); _trN.multiplyMatrices(M, _trL); im.setMatrixAt(n, _trN); };
     for (const sd of [-1, 1]) { put(R.gHead, k * 2 + (sd > 0 ? 1 : 0), sd * hx, hy + 0.05, hz + 0.1, 0.8, 0.8); put(R.gTail, k * 2 + (sd > 0 ? 1 : 0), sd * (hx + 0.04), ty + 0.05, -hz - 0.12, 0.9, 0.9); }
-    put(R.gCone, k, 0, 0.07, hz + 0.2 + cl / 2, cw, cl); // the cone's tip at the lamps, opening forward
+    put(R.gCone, k, 0, 0.13, hz + 0.2 + cl / 2, cw, cl); // the cone's tip at the lamps, opening forward
   },
   // a blinker on side sd (+1: the car's +x) at its front and back corners
   blinker(M, S, sd, k, lit) {
@@ -573,8 +574,8 @@ function coneTex() {
   const W = 64, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d'), im = g.createImageData(W, H);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const v = (j + 0.5) / H, u = ((i + 0.5) / W) * 2 - 1, half = 0.14 + 0.86 * v; // v: 0 at the lamps (the texture's top row: -z once the plane lies flat), 1 at the far end
-    const a = smoothstep(1, 0.45, Math.abs(u) / half) * smoothstep(0, 0.08, v) * Math.pow(1 - v, 1.5);
+    const v = (j + 0.5) / H, u = ((i + 0.5) / W) * 2 - 1, half = 0.22 + 0.78 * v; // v: 0 at the lamps (the texture's top row: -z once the plane lies flat), 1 at the far end
+    const e = Math.min(1, Math.abs(u) / half), a = Math.pow(1 - e * e, 2) * smoothstep(0, 0.15, v) * Math.pow(1 - v, 1.6); // no edge anywhere: it fades to the sides and to the end
     const o = (j * W + i) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = 255 * a; im.data[o + 3] = 255;
   }
   g.putImageData(im, 0, 0);
