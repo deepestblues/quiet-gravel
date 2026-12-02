@@ -552,7 +552,7 @@ function showResults() {
   };
   dl('vs best', prev); dl('vs last', last);
   // medals: silver left, gold in the middle, bronze right; the ones you reached are in colour
-  $('resNoMedal').hidden = !noMedal || !medalTimes(); $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + '.' + (camp0 ? ' Not counted for the campaign.' : '') : '';
+  $('resNoMedal').hidden = !noMedal || !medalTimes(); $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + '.' + (camp0 ? ' Not counted for the campaign.' : '') + (typeof LB !== 'undefined' && LB.on ? ' Not sent to the leaderboard.' : '') : '';
   const m = medalTimes(), mBox = $('resMedals'); mBox.innerHTML = ''; mBox.hidden = !m;
   if (m) {
     const prevMedal = medalFor(prevMed, m), rank = { gold: 0, silver: 1, bronze: 2 };
