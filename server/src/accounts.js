@@ -30,11 +30,26 @@ export async function accountOf(req, env) {
 export const accountNamed = (env, name) => env.DB.prepare('SELECT id, name FROM accounts WHERE nk = ?').bind(nkOf(name)).first();
 
 // why a name can't be claimed by this device (and account), or ''. A name on the board belongs to the devices that drove under it
-async function claimWhy(env, name, dev, acc) {
+export async function claimWhy(env, name, dev, acc) {
   const nk = nkOf(name), a = await accountNamed(env, name);
   if (a && a.id !== acc) return 'account';
   const r = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN dev = ?1 OR acc = ?2 THEN 1 ELSE 0 END) AS own FROM times WHERE lower(trim(name)) = ?3 AND dev IS NOT NULL').bind(dev || '', acc || -1, nk).first();
   return r && r.n && !r.own ? 'board' : '';
+}
+// the leader's ghosts of a player's rows (w: which, e.g. 't.dev = ?2') take their name
+export const ghostNames = (env, name, w, id) => env.DB.prepare(`UPDATE ghosts SET name = ?1 WHERE name <> ?1 AND EXISTS (SELECT 1 FROM times t WHERE ${w} AND t.stage = ghosts.stage AND t.car = ghosts.car AND t.time = ghosts.time)`).bind(name, id);
+// times from before devices under name key nk become this player's (set: 'dev = ?1' or 'acc = ?1'), if nobody else drove
+// under that name: after a rename the name no longer ties them together
+const adopt = (env, set, id, dev, acc, nk) => env.DB.prepare(`UPDATE times SET ${set} WHERE dev IS NULL AND acc IS NULL AND lower(trim(name)) = ?2 AND NOT EXISTS (SELECT 1 FROM times u WHERE lower(trim(u.name)) = ?2 AND (u.dev IS NOT NULL OR u.acc IS NOT NULL) AND NOT (COALESCE(u.dev = ?3, 0) OR COALESCE(u.acc = ?4, 0)))`).bind(id, nk, dev, acc);
+// a device without an account is called name now: its rows and the ghosts it left
+export async function rename(env, name, dev) {
+  const { results } = await env.DB.prepare('SELECT DISTINCT lower(trim(name)) AS nk FROM times WHERE dev = ? AND acc IS NULL AND name <> ?').bind(dev, name).all();
+  if (!results.length) return;
+  await env.DB.batch([
+    ...results.filter(r => r.nk !== nkOf(name)).map(r => adopt(env, 'dev = ?1', dev, dev, null, r.nk)),
+    env.DB.prepare('UPDATE times SET name = ?1 WHERE dev = ?2 AND acc IS NULL AND name <> ?1').bind(name, dev),
+    ghostNames(env, name, 't.dev = ?2 AND t.acc IS NULL', dev),
+  ]);
 }
 // at most max tries in min minutes under each key; counts this one
 async function limited(env, keys) {
@@ -49,7 +64,7 @@ async function enter(req, env, a, dev) {
   const token = rnd(32), old = tokenOf(req);
   const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created) VALUES (?, ?, ?)').bind(await sha(token), a.id, Date.now())];
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
-  if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev)); // what this device drove before counts for the account
+  if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
   await env.DB.batch(st);
   return json({ name: a.name, id: a.id }, 200, { 'set-cookie': cookie(req, token, YEAR) });
 }
@@ -109,6 +124,7 @@ export async function account(req, url, env) {
     const name = NAMES.tidy(b.name); if (!okName(name)) return json({ error: 'bad' }, 400);
     const why = await claimWhy(env, name, dev, a.id); if (why) return json({ error: why }, 409);
     try { await env.DB.prepare('UPDATE accounts SET name = ?, nk = ? WHERE id = ?').bind(name, nkOf(name), a.id).run(); } catch (e) { return json({ error: 'account' }, 409); }
+    await env.DB.batch([...(nkOf(name) === a.nk ? [] : [adopt(env, 'acc = ?1', a.id, null, a.id, a.nk)]), ghostNames(env, name, 't.acc = ?2', a.id)]);
     return json({ name, id: a.id });
   }
   if (op === 'password') { // a new one; the other devices sign in again

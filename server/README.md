@@ -32,6 +32,14 @@ account's merged progress, `save_ghosts` its ghosts. A new time carries `times.a
 device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
 `node ../tools/reset_password.js <name>` prints the SQL that sets a new one.
 
+## What is kept
+
+One row per player, stage and car: a faster run takes the row's place, a slower one isn't kept (`submit`), so a board's
+reads grow with its players, not with its runs. Older rows from before stay; the board takes the best. Floods are
+counted in `hits` (12 a minute per address). A GET also returns `you` (your place on the whole board) and `total`.
+A new username reaches the board: an account's name is read from `accounts`; without one the game POSTs `/api/lb/name`
+(and any run under another name does the same), which renames that device's rows and its ghosts.
+
 ## Names
 
 Names that aren't allowed (`../src/a3_names.js`, shared with the game) are replaced on every time, ghost and online player:

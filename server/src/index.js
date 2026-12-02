@@ -1,13 +1,14 @@
 /* Quiet Gravel server (Cloudflare Worker).
    /ws/<room>        WebSocket into a race room (Durable Object `Room`)
    /api/health       { ok: true }: the game uses it to know it's hosted
-   /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> saves one
+   /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
+   /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
    /api/account/  accounts and saves across devices (accounts.js)
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
-import { account, accountOf, accountNamed } from './accounts.js';
+import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 const STAGE_RE = /^[a-z0-9-]{1,40}@\d{1,4}$/;
@@ -30,6 +31,7 @@ export default {
     }
     if (path === '/api/health') return json({ ok: true });
     if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
+    if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
     if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
     if (path.startsWith('/api/account/')) return account(req, url, env);
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
@@ -75,11 +77,14 @@ async function board(req, url, env) {
     if (!g || r.time < g.time) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
   const mine = acc ? 'a:' + acc.id : me ? 'd:' + me : null;
-  const rows = [...groups.values()].sort((a, b) => a.time - b.time).slice(0, 20)
-    .map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p }));
+  const all = [...groups.values()].sort((a, b) => a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
+  const rows = all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p }));
+  const out = { stage, rows, total: all.length };
+  if (at >= 0) out.you = { rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
   // a device that was given another name: the game takes it over once (g8_board)
   const rn = me && !acc ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(me).first() : null;
-  return json(rn ? { stage, rows, rename: rn.name } : { stage, rows });
+  if (rn) out.rename = rn.name;
+  return json(out);
 }
 
 async function submit(req, env) {
@@ -88,11 +93,35 @@ async function submit(req, env) {
   const acc = await accountOf(req, env), name = await nameOf(b.name, dev, req, env, acc);
   // the game is client-side, so this can't prove a time is real; it only keeps out nonsense and floods
   if (!STAGE_RE.test(stage) || !CAR_RE.test(car) || !name || !(time > 10 && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
-  const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now();
-  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM times WHERE ip = ? AND created > ?').bind(ip, now - 60000).first();
-  if (recent && recent.n >= 12) return json({ error: 'slow down' }, 429);
-  await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, Math.round(time * 100) / 100, now, ip, dev, acc && acc.id).run();
-  return json({ ok: true });
+  if (await flooded(req, env)) return json({ error: 'slow down' }, 429);
+  const ip = req.headers.get('CF-Connecting-IP') || 'local', now = Date.now(), t = Math.round(time * 100) / 100;
+  if (dev && !acc) await rename(env, name, dev); // a name changed since (an old copy of the game doesn't say so)
+  // the player's best row with this car: a faster run takes its place, a slower one isn't kept
+  const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
+  const top = await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first();
+  const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time LIMIT 1').bind(stage, car, id).first();
+  if (best && best.time <= t) return json({ ok: true, kept: false, lead: false });
+  if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time > ?').bind(name, t, now, ip, dev, best.id, t).run();
+  else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
+  return json({ ok: true, kept: true, lead: top.t == null || t < top.t }); // lead: the fastest on the stage, the game sends its ghost
+}
+// more than 12 a minute from one address
+async function flooded(req, env) {
+  const now = Date.now(), old = now - 60000;
+  const r = await env.DB.prepare('INSERT INTO hits (ip, t, n) VALUES (?1, ?2, 1) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN t > ?3 THEN n + 1 ELSE 1 END, t = CASE WHEN t > ?3 THEN t ELSE ?2 END RETURNING n')
+    .bind(req.headers.get('CF-Connecting-IP') || 'local', now, old).first();
+  if (Math.random() < 0.002) await env.DB.prepare('DELETE FROM hits WHERE t < ?').bind(old).run(); // now and then, the addresses that are done
+  return r.n > 12;
+}
+// a player without an account took another name (one with an account: /api/account/rename)
+async function renamed(req, env) {
+  let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+  const dev = devOf(b && b.dev), raw = NAMES.tidy(b && b.name); if (!dev || raw.length < 2 || NAMES.bad(raw)) return json({ error: 'rejected' }, 400);
+  if (await accountOf(req, env)) return json({ error: 'account' }, 409);
+  if (await flooded(req, env)) return json({ error: 'slow down' }, 429);
+  const why = await claimWhy(env, raw, dev, null); if (why) return json({ error: why }, 409);
+  await rename(env, raw, dev);
+  return json({ ok: true, name: raw });
 }
 
 // the leader's ghost on a stage

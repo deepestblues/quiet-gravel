@@ -11,7 +11,7 @@
    ============================================================ */
 const LB_ENABLED = true;
 const LB = {
-  on: false, cache: new Map(), car: 'all', panel: null,
+  on: false, cache: new Map(), car: 'all', panel: null, TOP: 5, // TOP: how many are shown, and your own row below them
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
     try { const r = await fetch('/api/health', { cache: 'no-store' }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
@@ -42,13 +42,13 @@ const LB = {
     const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab' || def.noBoard) return; // the lab never posts (gl_lab), nor does the highway (its score is a distance)
     if (off) { this.note(`Not sent to the leaderboard: you changed the ${off}.`); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
-    let top = null; try { const rows = await this.rows(def.id); top = rows.length ? +rows[0].time : null; } catch (e) { }
     try {
       const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
       if (r.ok) {
-        for (const k of [...this.cache.keys()]) if (k.startsWith(key + '|')) this.cache.delete(k); this.note(`On the leaderboard as ${this.name()}.`); this.render();
+        for (const k of [...this.cache.keys()]) if (k.startsWith(key + '|')) this.cache.delete(k);
+        const a = await r.json(); this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
         // the fastest run on the board: its ghost becomes the one everyone races
-        if (rec && (top == null || t < top)) {
+        if (rec && a.lead) {
           const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
           const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; }
         }
@@ -59,10 +59,15 @@ const LB = {
   // a stage's board, all cars or one (car: its key); your device goes in a header so the server can mark your row
   async rows(id, car) {
     const key = this.stageKey(id), ck = key + '|' + (car || ''), c = this.cache.get(ck);
-    if (c && performance.now() - c.t < 20000) return c.rows;
+    if (c && performance.now() - c.t < 20000) return c.rows; // rows.you: your place on the whole board, if you have one
     const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
-    const j = await r.json(); this.renamed(j.rename); const rows = Array.isArray(j.rows) ? j.rows : [];
+    const j = await r.json(); this.renamed(j.rename); const rows = Array.isArray(j.rows) ? j.rows : []; rows.you = j.you || null; rows.total = j.total || rows.length;
     this.cache.set(ck, { t: performance.now(), rows }); return rows;
+  },
+  // a new username without an account: your rows on the boards and the ghosts you left take it
+  async rename(name) {
+    if (!this.on || ACCT.user) return;
+    try { const r = await fetch('/api/lb/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, dev: this.dev() }) }); if (r.ok) { this.cache.clear(); this.lg = null; this.render(); } } catch (e) { } // the next run tells the server anyway
   },
   // your row: the server marks your device's; a time from before devices (old) is yours if it has your name
   mine(r) { const n = (s) => String(s).trim().toLowerCase(); return !!r.me || (!!r.old && n(r.name) === n(this.name())); },
@@ -154,13 +159,19 @@ const LB = {
     const list = rows, me = this.name();
     if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = 'No times yet. Finish this stage to be the first.'; out.appendChild(d); $('lbMine').textContent = ''; return; }
     const cell = (txt, cls) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
-    list.slice(0, 12).forEach((r, i) => {
+    list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
       cell(String(r.name), (top + mine).trim()); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(fmtTime(+r.time), 't' + top);
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
-    const myIdx = list.findIndex(r => this.mine(r));
-    $('lbMine').textContent = myIdx >= 0 ? `You (${me}): ${myIdx + 1}${['st', 'nd', 'rd'][myIdx] || 'th'} of ${list.length} · ${fmtTime(+list[myIdx].time)}` : `Finish this stage to get on the board as ${me}.`;
+    // not among them: your place, time and what is missing to the last one shown
+    if (list.you && !ACCT.user && list.you.name !== me && !this.told) { this.told = true; this.rename(me); } // a name changed before the server was told
+    const myIdx = list.findIndex(r => this.mine(r)), you = myIdx >= 0 ? { rank: myIdx + 1, car: list[myIdx].car, time: list[myIdx].time, name: list[myIdx].name } : list.you;
+    if (you && you.rank > this.TOP) {
+      const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep);
+      cell(String(you.rank), 'n me'); cell(String(you.name), 'me'); const gap = Math.max(0.01, you.time - list[this.TOP - 1].time); // a tie doesn't get in
+      cell(`${gap.toFixed(2)} s to top ${this.TOP}`, 'c'); cell(fmtTime(+you.time), 't'); $('lbMine').textContent = '';
+    } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${fmtTime(+you.time)}` : `Finish this stage to get on the board as ${me}.`;
   },
 };
