@@ -158,6 +158,7 @@ function placeCarAt(idx, lat = 0) {
   breakSkid();
 }
 function resetRun() {
+  RV.reset(); // a new run: the last one's replay goes (g9r_replay)
   G.medalOff = '';
   CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
@@ -191,7 +192,8 @@ function setState(s) {
   soundSync();
   $('title').hidden = s !== 'title';
   $('hud').classList.toggle('on', ['countdown', 'run', 'finish', 'crash'].includes(s));
-  $('replayUi').classList.toggle('on', s === 'replay');
+  $('replayUi').classList.toggle('on', s === 'replay' && !RV.on);
+  $('rv').hidden = !(s === 'replay' && RV.on); // the full replay's bar (g9r_replay)
   $('photoUi').classList.toggle('on', s === 'photo');
   $('results').hidden = s !== 'results';
   $('pause').hidden = s !== 'paused';
@@ -229,7 +231,7 @@ const EV = {
   knock(k) {
     if (G.state !== 'run' && G.state !== 'finish' && G.state !== 'crash') return;
     // no time penalty: hitting hay, cones or fences only costs the speed the car loses
-    G.pen.knocks++;
+    G.pen.knocks++; RV.knock(k);
     AU.knock(k.kind);
   },
 };
@@ -243,6 +245,7 @@ function crash(imp, o) {
   if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
   G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
+  RV.crash('me', dmg, imp, G.crash.mat);
   AU.crash(imp, dmg.sev, G.crash.mat);
   DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene);
   G.shake = 0.8;
@@ -257,6 +260,7 @@ function record() {
   b[o] = c.x; b[o + 1] = c.y; b[o + 2] = c.z; b[o + 3] = c.yaw; b[o + 4] = roll; b[o + 5] = pitch;
   b[o + 6] = c.delta || 0; b[o + 7] = c.wheelAng; b[o + 8] = c.susp; b[o + 9] = c.speed(); b[o + 10] = c.brake; b[o + 11] = G.revs || c.rpm; // the revs you heard (AU.revs)
   R_.head = (R_.head + 1) % REC_N; R_.count = Math.min(REC_N, R_.count + 1); G.recTotal = (G.recTotal || 0) + 1;
+  RV.step(); // the full replay's recording (g9r_replay)
 }
 function startReplay() {
   G.rpEndTime = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); // the clock at the last replay frame (set pieces replay on it)
@@ -304,6 +308,8 @@ function frameAt(f) {
   return o;
 }
 function endReplay() {
+  if (RV.on) return RV.close(true);
+  RV.repair('me');
   DAMAGE.restore(G.carMesh);
   const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
@@ -749,7 +755,7 @@ function poseCar(pose) {
   cm.tailGlow.forEach(s => { s.material.opacity = nf * 0.7 + pose.brake * (0.35 + nf * 0.5); });
   cm.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; });
   // blob shadow
-  const g = G.st.heightAt(pose.x, pose.z, G.car.hint);
+  const g = G.st.heightAt(pose.x, pose.z, RV.on ? pose.hint : G.car.hint);
   const hgt = Math.max(0, pose.y - g);
   GFX.blob.position.set(pose.x, g + 0.05, pose.z);
   GFX.blob.rotation.y = pose.yaw;
@@ -908,7 +914,8 @@ function loop(now) {
     if (n >= 14) G.acc = 0;
   }
   const c = G.car;
-  if (G.state === 'replay') {
+  if (G.state === 'replay' && RV.on) { pose = RV.play(dt); GFX.bars = 0; } // the full replay (g9r_replay)
+  else if (G.state === 'replay') {
     const rp = G.rp; const u = rp.f / Math.max(1, rp.n - 1);
     const rate = u < 0.45 ? 0.8 : u < 0.78 ? 0.62 : 0.45; rp.rate = rate;
     rp.f += dt * 60 * rate; rp.t += dt;
@@ -926,8 +933,9 @@ function loop(now) {
     GFX.bars = damp(GFX.bars, 0, 6, dt);
     if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, (s === 'title' ? 0.6 : 1.0) * TUNE.v.tiltShift, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
   }
+  const wdt = RV.dtR = RV.on ? dt * RV.rate : dt; // the world's time step: the replay's speed, none while it stands
   poseCar(pose); CRANE.pose(pose);
-  rivalsPose(clamp(G.acc / DT, 0, 1));
+  rivalsPose(clamp(G.acc / DT, 0, 1)); if (RV.on) RV.others(dt);
   if (s !== 'paused') TRAFFIC.frame(dt); // the highway's traffic (g9t_traffic)
   ghostPose();
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
@@ -949,12 +957,13 @@ function loop(now) {
   if (offKey !== (G.viewOff || '')) { G.viewOff = offKey; if (offKey) GFX.cam.setViewOffset(iw, ih, -off[0], off[1], iw, ih); else GFX.cam.clearViewOffset(); }
   if (s === 'title') { if (WMAP.on) WMAP.update(dt); else updateTitleCam(dt); } // the campaign's world map, or the stage
   else if (s === 'photo') updatePhotoCam(dt);
+  else if (RV.on) RV.cam(dt);
   else if (s !== 'replay' && s !== 'results' && s !== 'paused') { updateGameCam(dt, pose); LAB.run('camera', dt); } // an experiment may move the camera after it (gl_lab)
   else if (s === 'results' || s === 'paused') updateGameCam(dt * 0.3, pose);
   // tilt-shift focus tracks the car on screen
   if (s !== 'photo') {
     // sharp band sits on the car, sliding toward the look-ahead point as speed rises so the road ahead stays readable
-    _v.set(pose.x, pose.y + 0.8, pose.z).project(GFX.cam); let fy = _v.y * 0.5 + 0.5;
+    { const q = RV.on ? RV.fpose : pose; _v.set(q.x, q.y + 0.8, q.z); } _v.project(GFX.cam); let fy = _v.y * 0.5 + 0.5;
     if (s === 'run' || s === 'finish') { _v.copy(G.camT).project(GFX.cam); fy = lerp(fy, _v.y * 0.5 + 0.5, clamp(c.speed() / 30, 0, 1) * 0.55); }
     GFX.post.focus = damp(GFX.post.focus, WMAP.on && s === 'title' ? 0.5 : clamp(fy, 0.2, 0.8), 6, dt);
   }
@@ -967,10 +976,10 @@ function loop(now) {
   if (['run', 'countdown', 'finish'].includes(s)) { updateNotes(); updateHud(dt); }
   if (s !== 'photo' && s !== 'paused') {
     if (['run', 'finish', 'crash', 'countdown'].includes(s)) emitCarFx(dt);
-    updateDust(dt);
-    worldKnockUpdate(G.W, dt);
+    updateDust(wdt);
+    worldKnockUpdate(G.W, wdt);
     if (s === 'replay' && G.rp && G.rp.knocks) for (const q of G.rp.knocks) if (!q.done && G.rp.f >= q.f) { q.done = true; const sp = G.W.spect[q.k.i]; knockPose(sp, q.k, !!sp.down); knockStart(G.W, sp, q.k.m, q.k.i); if (!G.W.downIdx.includes(q.k.i)) G.W.downIdx.push(q.k.i); } // the run's knock-downs, on cue
-    worldSpectUpdate(G.W, dt, s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false, s === 'replay');
+    worldSpectUpdate(G.W, wdt, RV.on ? pose : s === 'replay' ? { x: pose.x, z: pose.z, vx: 0, vz: 0 } : c, G.time, false, s === 'replay');
   }
   { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); const sk = GFX.storm || 0; GFX.scene.fog.near = Math.max(1, cd + lerp(GFX.fogN * TUNE.v.fogMul - 30, -35, sk)); GFX.scene.fog.far = cd + lerp(GFX.fogF * TUNE.v.fogMul - 30, 40, sk); /* a sandstorm (c7_desert) closes the fog in round the car */ const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
   updateWeather(s === 'photo' || s === 'paused' ? 0 : dt, G.camT);
@@ -978,8 +987,9 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  AU.update({ rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || s === 'replay', shift: c.shiftT > 0 });
+  AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || (s === 'replay' && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
+  RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
   renderFrame(G.time);
 }
 
@@ -997,6 +1007,7 @@ window.addEventListener('keydown', (e) => {
   if (!inField && G.touchUI && !e.repeat) setTouchUI(false);
   if (inField) { if (e.code === 'Enter' && e.target.id === 'seedIn') { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) newStage(v); } else $('seedIn').value = String(G.opts.seed); e.target.blur(); } return; }
   const s = G.state;
+  if (RV.on) { RV.key(e); return; } // the full replay's keys (g9r_replay)
   if (s === 'photo') {
     G.photo.keys[e.code] = true;
     if (e.code === 'KeyP' || e.code === 'Escape') exitPhoto();
@@ -1037,6 +1048,7 @@ document.addEventListener('visibilitychange', () => {
   const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
   let pinch = null;
   cv.addEventListener('pointerdown', (e) => {
+    if (RV.on) return;
     if (G.state === 'replay') { if (!G.rp || G.rp.t > 0.6) endReplay(); return; }
     if (G.state !== 'photo') return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { cv.setPointerCapture(e.pointerId); } catch (err) { }
@@ -1354,6 +1366,7 @@ function wireUI() {
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
   $('menuBtn').onclick = () => { toTitle(); };
   $('resNext').onclick = () => nextStage();
+  RV.wire();
   $('resRetry').onclick = () => startCountdown();
   $('resMenu').onclick = () => toTitle();
   $('pResume').onclick = () => setState(G.pausedFrom || 'run');

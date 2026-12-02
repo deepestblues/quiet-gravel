@@ -450,7 +450,7 @@ SETPIECES.keyLargo = () => { }; SETPIECES.seaBattle = () => { }; SETPIECES.keyWe
 /* ============================================================ runtime ============================================================ */
 const _flRed = new THREE.Color('#ffb347'), _flSmoke = new THREE.Color('#8f8c86'), _flFoam = new THREE.Color('#f4f8f8'), _flShell = new THREE.Color('#ffd27a');
 const FLX = { shells: [], splashes: [], flashes: [] };
-function flCarPos() { const rp = G.state === 'replay' && G.rp; return rp ? G.carMesh.root.position : G.car; }
+function flCarPos() { if (RV.on) return RV.fpos; /* the car the full replay follows (g9r_replay) */ const rp = G.state === 'replay' && G.rp; return rp ? G.carMesh.root.position : G.car; }
 function floridaStep(dt) {
   const W = G.W, st = G.st; if (!W || !st) return;
   if (!W.flGators && !W.fleet) { if (FLX.shells.length || FLX.splashes.some(o => o.on)) fleetStep(dt, false, G.car, 0, G.car); return; }
