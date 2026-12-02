@@ -8,7 +8,7 @@
    ============================================================ */
 const RVL = {
   K: { drive: 0.45, heli: 0.6 }, // the other cameras: 1
-  HEMI: 1.32, UP: 3.8, SUN: 0.96, EXP: 1.03, LIFT: 0.01, CON: 0.96, SAT: 1.08, VIG: 0.35, // at k = 1 (LIFT: the blacks; CON: less contrast, or bright paving clips; UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
+  HEMI: 1.42, UP: 3.2, SUN: 0.85, TILT: 0.8, GAM: 0.8, EXP: 0.97, LIFT: 0.01, CON: 0.96, SAT: 1.14, VIG: 0.35, // at k = 1 (TILT: the sky light leans away from the sun, so the side in shade gets it; GAM: opens the shadows; LIFT: the blacks; CON: less contrast, or bright paving clips; UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
   PAINT: { rough: 0.18, metal: 0.55, env: 0.68 }, GLASS: { rough: 0.06, metal: 0.6, env: 1.6 }, ROAD: { rough: 0.78, env: 0.06, wet: 0.45 },
   dome: null, env: null, saved: [], k: 1,
   build() {
@@ -68,12 +68,13 @@ const RVL = {
   environment(tex) { GFX.scene.environment = tex; GFX.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial) m.needsUpdate = true; }); },
   lit() {
     if (!this.env) return; this.sky(); this.dome.position.copy(GFX.cam.position);
-    const k = this.k, day = 1 - GFX.nightF * 0.5, q = this.base = { gc: GFX.hemi.groundColor.clone(), h: GFX.hemi.intensity, s: GFX.sun.intensity, lg: GFX.lightGrade, g: GFX.grade }, lg = q.lg, K = (v) => 1 + (v - 1) * k;
+    const k = this.k, day = 1 - GFX.nightF * 0.5, q = this.base = { hp: GFX.hemi.position.clone(), gc: GFX.hemi.groundColor.clone(), h: GFX.hemi.intensity, s: GFX.sun.intensity, lg: GFX.lightGrade, g: GFX.grade }, lg = q.lg, K = (v) => 1 + (v - 1) * k;
     GFX.hemi.intensity = q.h * K(1 + (this.HEMI - 1) * day); GFX.sun.intensity = q.s * K(this.SUN);
+    const t = this.TILT * k; GFX.hemi.position.set(-Math.sin(GFX.sunAz) * t, 1, -Math.cos(GFX.sunAz) * t); GFX.hemi.updateMatrixWorld();
     GFX.hemi.groundColor.multiplyScalar(K(this.UP));
-    GFX.lightGrade = Object.assign({}, lg, { bright: lg.bright * K(this.EXP), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
+    GFX.lightGrade = Object.assign({}, lg, { bright: lg.bright * K(this.EXP), gam: 1 + (this.GAM - 1) * k * (1 - GFX.nightF * 0.4), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
     GFX.grade = Object.assign({}, q.g, { vig: q.g.vig * K(this.VIG) });
   },
-  unlit() { const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  unlit() { const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
 };
 const _rvBlue = new THREE.Color();

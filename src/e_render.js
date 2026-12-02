@@ -48,11 +48,11 @@ function initRenderer(canvas) {
   GFX.compMat = new THREE.ShaderMaterial({
     uniforms: {
       tSharp: { value: null }, tBlur: { value: null }, strength: { value: 1 }, focus: { value: 0.45 }, width: { value: 0.16 },
-      sat: { value: 0.92 }, con: { value: 1.02 }, vig: { value: 0.32 }, grain: { value: 0.025 }, time: { value: 0 }, bright: { value: 1 },
+      sat: { value: 0.92 }, con: { value: 1.02 }, vig: { value: 0.32 }, grain: { value: 0.025 }, time: { value: 0 }, bright: { value: 1 }, gam: { value: 1 },
       tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, bars: { value: 0 },
     },
     vertexShader: vs,
-    fragmentShader: `uniform sampler2D tSharp, tBlur; uniform float strength, focus, width, sat, con, vig, grain, time, bright, bars; uniform vec3 tint, lift; uniform vec2 res; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tSharp, tBlur; uniform float strength, focus, width, sat, con, vig, grain, time, bright, gam, bars; uniform vec3 tint, lift; uniform vec2 res; varying vec2 vUv;
       void main(){ vec3 s = texture2D(tSharp,vUv).rgb; vec3 b = texture2D(tBlur,vUv).rgb;
         float m = smoothstep(width, width+0.3, abs(vUv.y-focus)); m = clamp(m*min(strength*1.15,1.0),0.0,1.0);
         vec3 c = mix(s,b,m);
@@ -60,7 +60,7 @@ function initRenderer(canvas) {
         float l = dot(c, vec3(0.299,0.587,0.114)); c = mix(vec3(l), c, sat);
         vec2 q = vUv-0.5; q.x *= res.x/res.y*0.75; c *= 1.0 - vig*smoothstep(0.32, 0.95, length(q));
         float n = fract(sin(dot(vUv*res + time*61.7, vec2(12.9898,78.233)))*43758.5453); c += (n-0.5)*grain;
-        c *= bright;
+        c *= bright; if (gam != 1.0) c = pow(max(c, vec3(0.0)), vec3(gam));
         float bb = step(vUv.y, bars) + step(1.0-bars, vUv.y); c = mix(c, vec3(0.06,0.06,0.065), clamp(bb,0.0,1.0));
         gl_FragColor = vec4(clamp(c,0.0,1.0),1.0); }`,
     depthTest: false, depthWrite: false,
@@ -109,6 +109,7 @@ function renderFrame(t) {
   cu.sat.value = g.sat * lg.sat; cu.con.value = g.con * (lg.con || 1); cu.vig.value = g.vig; cu.grain.value = g.grain;
   cu.tint.value.set(g.tint[0] * lg.tint[0], g.tint[1] * lg.tint[1], g.tint[2] * lg.tint[2]);
   cu.lift.value.set(g.lift[0] + lg.lift[0], g.lift[1] + lg.lift[1], g.lift[2] + lg.lift[2]);
+  cu.gam.value = lg.gam || 1; // opens the shadows (the replay's light, g9r_light)
   cu.bright.value = lg.bright * (GFX.dark || 1); // a set piece (the gallery) can darken the frame
   cu.time.value = t % 100; cu.bars.value = GFX.bars; // the grain moves each frame; the replay's letterbox
   r.setRenderTarget(null); r.render(GFX.postScene, GFX.postCam);
