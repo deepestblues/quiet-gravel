@@ -1060,8 +1060,8 @@ const TOUCH = {
   ptrs: new Map(), aptrs: new Map(), R: 58, // aptrs: thumbs on the left/right buttons (touchSteer 'arrows')
   init() {
     const el = this.el = $('touch');
-    this.pads = { gas: $('tGas'), brake: $('tBrake'), hb: $('tHb') }; // hb: a small one by Gas (slide onto it from Gas); the left thumb has one too (the stick pulled down, or the button above the arrows)
-    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap'); this.arr = { left: $('tLeft'), right: $('tRight') }; this.hbL = $('tHbL'); this.afrom = new Map(); // afrom: the button each left thumb came down on
+    this.pads = { gas: $('tGas'), brake: $('tBrake'), hb: $('tHb') }; // hb: a small one by Gas (slide onto it from Gas); on the stick, pulling it down is one too
+    this.ring = $('tSteer'); this.knob = $('tKnob'); this.cap = $('tSteerCap'); this.arr = { left: $('tLeft'), right: $('tRight') };
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
@@ -1079,14 +1079,12 @@ const TOUCH = {
     const a = TUNE.v.touchSteer === 'arrows'; if (a === this.isArrows) return;
     this.isArrows = a; this.el.classList.toggle('arrows', a); this.clear();
   },
-  // the button under (or nearest to) a thumb on the left: sliding across switches without lifting
+  // how far a thumb is from a control's box (px, 0 on it): a near miss still counts, the nearest one wins
+  off(el, x, y) { const r = el.getBoundingClientRect(); return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); },
+  // the arrow under (or nearest to) a thumb on the left: sliding across switches without lifting
   arrowAt(x, y) {
-    let best = null, bd = 1e9;
-    const all = Object.assign({ hb: this.hbL }, this.arr); // the handbrake's button above the arrows too
-    for (const k in all) {
-      const r = all[k].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = Math.hypot(x - cx, y - cy) - r.width / 2;
-      if (d < 40 && d < bd) { bd = d; best = k; }
-    }
+    let best = null, bd = 70;
+    for (const k in this.arr) { const d = this.off(this.arr[k], x, y); if (d < bd) { bd = d; best = k; } }
     return best;
   },
   // a phone turned upright mid-stage shows the "turn your phone sideways" screen: the clock stops while it does
@@ -1103,12 +1101,8 @@ const TOUCH = {
     this.cap.style.left = x + 'px'; this.cap.style.top = y + 'px';
   },
   padAt(x, y) {
-    let best = null, bd = 1e9;
-    for (const k in this.pads) {
-      const r = this.pads[k].getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
-      const d = Math.hypot(x - cx, y - cy) - rad;
-      if (d < 18 && d < bd) { bd = d; best = { k, depth: clamp((y - cy) / rad, -1, 1) }; }
-    }
+    let best = null, bd = 40;
+    for (const k in this.pads) { const d = this.off(this.pads[k], x, y); if (d < bd) { const r = this.pads[k].getBoundingClientRect(); bd = d; best = { k, depth: clamp((y - r.top - r.height / 2) / (r.height / 2), -1, 1) }; } }
     return best;
   },
   down(e) {
@@ -1118,7 +1112,7 @@ const TOUCH = {
     if (fr && e.clientX >= fr.left - 6 && e.clientX <= fr.right + 6 && e.clientY >= fr.top - 6 && e.clientY <= fr.bottom + 6) { TRAFFIC.flash(); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 160); return; }
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { }
     const left = e.clientX < window.innerWidth * 0.42;
-    if (left && this.isArrows) { this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.afrom.set(e.pointerId, this.arrowAt(e.clientX, e.clientY)); }
+    if (left && this.isArrows) { this.aptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
     else if (left && this.steerId == null) {
       this.steerId = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.steer = 0; this.sy = 0;
       this.ring.classList.remove('idle'); this.cap.style.opacity = 0;
@@ -1146,7 +1140,7 @@ const TOUCH = {
   },
   clear() {
     if (this.steerId == null && !this.ptrs.size && !this.aptrs.size) return;
-    this.steerId = null; this.steer = 0; this.sy = 0; this.ptrs.clear(); this.aptrs.clear(); if (this.afrom) this.afrom.clear(); if (this.hbL) this.hbL.classList.remove('on');
+    this.steerId = null; this.steer = 0; this.sy = 0; this.ptrs.clear(); this.aptrs.clear();
     for (const k in this.arr || {}) this.arr[k].classList.remove('on');
     if (this.ring) { this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     for (const k in this.pads || {}) this.pads[k].classList.remove('on');
@@ -1167,13 +1161,11 @@ const TOUCH = {
     }
     this.pads.gas.classList.toggle('on', gas > 0); this.pads.brake.classList.toggle('on', brk > 0); this.pads.hb.classList.toggle('on', hb);
     if (this.isArrows) { // the buttons go through the keyboard's steering (its build-up and return); both held: straight on
-      // a thumb keeps the button it came down on while it slides onto
-      // another: from an arrow up onto the handbrake steers and pulls it at once (and the other way round)
-      const on = { left: false, right: false, hb: false };
-      for (const [id, p] of this.aptrs) { const k = this.arrowAt(p.x, p.y), f = this.afrom.get(id); if (k) on[k] = true; if (k && f && f !== k && (f === 'hb' || k === 'hb')) on[f] = true; }
-      for (const k of ['left', 'right']) this.arr[k].classList.toggle('on', on[k]); this.hbL.classList.toggle('on', on.hb);
+      const on = { left: false, right: false };
+      for (const p of this.aptrs.values()) { const k = this.arrowAt(p.x, p.y); if (k) on[k] = true; }
+      for (const k of ['left', 'right']) this.arr[k].classList.toggle('on', on[k]);
       const both = on.left && on.right;
-      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || on.hb };
+      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
       return;
     }
     // the handbrake on the stick: pull the steering thumb down past touchHbPull; the knob follows it down
