@@ -168,11 +168,19 @@ function resetRun() {
   resetFx();
   $('hudPen').textContent = '';
 }
+// sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
+// (a phone's browser drops the focus without the player going anywhere)
+const PHONE = window.matchMedia('(pointer: coarse)').matches;
+function soundSync() {
+  if (!AU.ctx) return;
+  if (G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus())) AU.ctx.suspend();
+  else if (AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { });
+}
 function setState(s) {
   if (s !== 'results' && typeof RES !== 'undefined') RES.stop(); // the results screen's show and its previews
   G.state = s;
   if (WMAP.on && s !== 'title') WMAP.leave(); else if (s === 'title') WMAP.sync();
-  if (AU.ctx) { const quiet = s === 'paused' || document.hidden; if (quiet) AU.ctx.suspend(); else if (!quiet && AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { }); }
+  soundSync();
   $('title').hidden = s !== 'title';
   $('hud').classList.toggle('on', ['countdown', 'run', 'finish', 'crash'].includes(s));
   $('replayUi').classList.toggle('on', s === 'replay');
@@ -957,7 +965,7 @@ function loop(now) {
 }
 
 /* ---------- input ---------- */
-function firstGesture() { AU.init(); AU.setMuted(AU.muted); }
+function firstGesture() { AU.init(); AU.setMuted(AU.muted); if (!PHONE && !document.hasFocus()) soundSync(); } // (the intro's end calls this too, whoever has the focus by then)
 window.addEventListener('pointerdown', (e) => { firstGesture(); if (e.pointerType === 'touch') setTouchUI(true); }, { passive: true });
 window.addEventListener('pointerup', firstGesture, { passive: true });
 window.addEventListener('touchend', firstGesture, { passive: true });
@@ -997,10 +1005,11 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Enter') { if (s === 'title') startCountdown(); else if (s === 'results') nextStage(); else if (s === 'paused') setState(G.pausedFrom); }
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
-window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } });
+window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
+window.addEventListener('focus', soundSync);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); }
-  if (AU.ctx) { if (document.hidden) AU.ctx.suspend(); else if (G.state !== 'paused') AU.ctx.resume(); }
+  soundSync();
 });
 // photo-mode orbit
 {
