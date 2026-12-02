@@ -4,6 +4,7 @@
 /* Stage parameters (all optional; defaults are the original random-stage generator):
    len [min,max] m · w corner mix {hp,tight,med,fast} · hpR [min,max] hairpin radius · straightP / straight [min,max]
    jumps / jumpP / crests / crestP / crestAmp · surfaces [[name,w]] · villages n · relief × · half road half-width
+   loops [{ at, r }] (a corner that turns 270 degrees and crosses its own road on the level, at that share of the length) ·
    city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · gates (slalom) · crowd × */
 function generateStage(seed, biomeKey, P = {}, depth = 0) {
   if (P.path) return tryStage(seed, biomeKey, 0, P); // a drawn stage is the same every time
@@ -61,6 +62,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   const commit = (pts) => { for (const p of pts) push(p[0], p[1], p[2], p[3]); const l = pts[pts.length - 1]; x = l[0]; z = l[1]; h = l[2]; };
 
+  const loops = []; // P.loops: { i0, i1 } the whole piece, { t0, t1 } its bend, { a, b } where its road crosses itself (first and second pass), { cx, cz, r, dir }
   if (P.path && P.path2) {
     // a drawn map in two pieces joined by a helicopter flight (P.at.flight): the second piece's samples follow straight on
     // from the first's last one, so the one step between them (flyIdx) spans the whole flight and has no road
@@ -73,6 +75,25 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   const TARGET = R.range((P.len || [2100])[0], (P.len || [0, 2600])[1]);
   let len = 84, lastCorner = true, guard = 0, didLong = !P.longStraight;
   while (len < TARGET && guard++ < 600) {
+    // a looping corner: straight on past the crossing, three quarters of a circle the long way round, and straight across
+    // the road you came in on. It leaves at a right angle to the way it came, like any street corner here
+    const lo = P.loops && loops.length < P.loops.length && !lastCorner && len > TARGET * P.loops[loops.length].at ? P.loops[loops.length] : null;
+    if (lo) {
+      const dev = wrapA(h - goal), lead = lo.r + 24, lt = 6, arc = lo.r * Math.PI * 1.5 - lt;
+      for (const dir of [1, -1]) { // a left one if the road may then go on that way
+        if (Math.abs(wrapA(dev - dir * Math.PI / 2)) > 1.7) continue;
+        const kk = dir / lo.r, pts = sim([[lead, 0, 0], [lt, 0, kk], [arc, kk, kk], [lt, kk, 0], [lo.r + 38, 0, 0]]);
+        if (!clearOf(pts)) continue;
+        const i0 = X.length; commit(pts); len += pts.length * DS; lastCorner = true;
+        // where it crosses itself: the closest pair of samples far apart along it
+        let best = 1e9, a = 0, b = 0;
+        for (let p = i0; p < i0 + lead / DS; p++) for (let q = p + 20; q < X.length; q++) { const d = Math.hypot(X[p] - X[q], Z[p] - Z[q]); if (d < best) { best = d; a = p; b = q; } }
+        const m = i0 + Math.round((lead + lt) / DS) + 2;
+        loops.push({ i0, i1: X.length - 1, a, b, t0: i0 + (lead >> 1), t1: X.length - 1 - ((lo.r + 38) >> 1), r: lo.r, dir, cx: X[m] + Math.cos(H[m]) * dir * lo.r, cz: Z[m] - Math.sin(H[m]) * dir * lo.r });
+        break;
+      }
+      if (lastCorner) continue;
+    }
     if (lastCorner && R.chance(P.city ? 1 : (P.straightP != null ? P.straightP : 0.7))) {
       let L = P.city ? R.range(26, 62) : R.range((P.straight || [24])[0], (P.straight || [0, 120])[1]);
       // one long straight once the stage is under way (the harbour's container jump needs the run-up and landing)
@@ -109,6 +130,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     }
   }
   }
+  if (P.loops && !P.path && loops.length < P.loops.length) return null; // every loop or another try
   const runStart = P.path ? X.length - (P.loop ? 0 : Math.round((P.runout || 90) / DS)) : X.length;
   if (!P.path) {
     const pts = sim([[120, 0, 0]]);
@@ -226,6 +248,11 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       Y[k] += add;
     }
   }
+  // a loop lies level from one crossing to the other (both passes meet at one height), easing back to the road's own after
+  for (const lp of loops) {
+    const a = lp.a - 8, b = lp.b + 8, E = 24; let m = 0; for (let k = a; k <= b; k++) m += yb[k]; m /= b - a + 1;
+    for (let k = Math.max(0, a - E); k <= Math.min(N - 1, b + E); k++) { const w = 1 - smooth(0, E, Math.max(a - k, k - b, 0)); yb[k] = lerp(yb[k], m, w); Y[k] = lerp(Y[k], m, w); }
+  }
   // a drawn map can shape its own road by distance along the path (P.at): decks, kickers and gaps
   const atGaps = P.path && P.at ? pathShapes(P.at, Y, N) : [];
   // over a canyon the road line runs straight from lip to deck (the camera and progress use it; there is no road there)
@@ -319,7 +346,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       for (let k = i; k < i + third; k++) k1 += Math.abs(ks[k]);
       for (let k = j - third; k < j; k++) k3 += Math.abs(ks[k]);
       if (!hairpin && arc > 30) { if (k3 > k1 * 1.35) mods.push('tightens'); else if (k1 > k3 * 1.35) mods.push('opens'); }
-      notes.push({ kind: 'corner', s: i * DS, len: arc, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin, ang, R: Rm, mods });
+      const loop = loops.some(lp => i > lp.a && j < lp.b + 4 && Math.abs(ang) > 4);
+      if (loop) mods.length = 0; // "Loop left" says it all
+      notes.push({ kind: 'corner', s: i * DS, len: arc, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin: hairpin && !loop, loop, ang, R: Rm, mods });
     }
     i = j;
   }
@@ -346,7 +375,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   /* ---- gymkhana: slalom gates every ~44 m, alternating sides (none on the run-up, over or after a jump) ---- */
   if (P.gates) {
     let sd2 = 1;
-    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { if (gaps.some(g => i > g.a - 40 && i < g.b + 70)) continue; gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
+    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { if (gaps.some(g => i > g.a - 40 && i < g.b + 70) || loops.some(lp => i > lp.a - 8 && i < lp.b + 8)) continue; gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
   }
   /* ---- set pieces placed on the finished road (they never move it) ---- */
   // a rock gallery over a gentle stretch in the middle of the stage: the window with the least curvature
@@ -386,7 +415,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
   const st = {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
-    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loop: !!P.loop, tunnel, crossing, flyIdx: fly,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loops, loop: !!P.loop, tunnel, crossing, flyIdx: fly,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
     sea: null,
   };
@@ -442,6 +471,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     // on a road that crosses itself, stay on your own stretch: look further along it before taking the nearest road
     let stay = false;
     if (over && hint != null && hint >= 0 && (bi < 0 || best > 100)) { const pb = best, pi = bi, pt = bt; scan(hint - 60, hint + 60); if (best <= 900) stay = true; else { best = pb; bi = pi; bt = pt; } }
+    // the same round a loop's crossing: running wide there must not put a car on the other pass (within 20 m it keeps its own)
+    if (!stay && bi >= 0 && best <= 400 && loops.length && loops.some(lp => hint >= lp.a - 24 && hint <= lp.b + 24)) stay = true;
     if (!stay && (bi < 0 || best > 100)) {
       const q = st.nearestIdx(px, pz, 4);
       if (q >= 0) { const pb = best; scan(q - 4, q + 4); if (best > pb && bi >= 0) { /* keep */ } }
