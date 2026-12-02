@@ -494,6 +494,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     const Lx = Math.cos(hh), Lz = -Math.sin(hh);
     return [lerp(X[i0], X[i1], t) + Lx * side * d, lerp(Z[i0], Z[i1], t) + Lz * side * d];
   };
+  // the gate at the far side of a loop, from inside its bend to well outside the road: nobody who drives the loop can miss it
+  for (const lp of loops) { const m = (lp.t0 + lp.t1) >> 1; lp.gate = [...st.posAt(m, lp.dir, st.half + 1.2), ...st.posAt(m, -lp.dir, st.half + 5)]; }
   st.pads = P.path && P.at ? pathPads(P.at, st) : [];
   if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); }
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
