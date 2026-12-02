@@ -38,7 +38,7 @@ const ACCT = {
     if (!this.on) { if (noName) this.ask('new', false); return; }
     if (this.user) return;
     if (this.own || noName) { this.ask(this.own ? 'login' : 'new', !noName); return; }
-    this.req('free?name=' + encodeURIComponent(MP.nick)).then(f => { if (f.why === 'account' && G.state === 'title' && !this.user) { this.ask('login', true); $('anErr').textContent = this.why.account; } }, () => { });
+    this.req('free?name=' + encodeURIComponent(MP.nick)).then(f => { if (G.state !== 'title' || this.user || this.asking) return; if (f.why === 'account') { this.ask('login', true); $('anErr').textContent = this.why.account; } else if (!store.get('qg:acctHint', false)) this.ask('hint', true); }, () => { }); // a player from before accounts: told about them once
   },
   soon(ms = 1500) { if (!this.user) return; clearTimeout(this.t); this.t = setTimeout(() => this.sync(), ms); },
 
@@ -47,20 +47,20 @@ const ACCT = {
     const box = $('askName'), inp = $('anIn'); box.hidden = false; $('title').inert = $('settings').inert = true; this.closable = closable; this.asking = true;
     if (!this.keys) this.keys = (e) => { if (document.documentElement.classList.contains('intro')) return; e.stopImmediatePropagation(); if (e.type === 'keydown' && e.code === 'Escape' && this.closable) this.close(); }; // none of the game's keys while it is up
     for (const k of ['keydown', 'keyup']) window.addEventListener(k, this.keys, true);
-    this.mo = new MutationObserver(() => { if (!document.documentElement.classList.contains('intro')) inp.focus(); });
+    this.mo = new MutationObserver(() => { if (!document.documentElement.classList.contains('intro')) (this.m === 'hint' ? $('anGo') : inp).focus(); });
     this.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const nick = store.get('qg:nick', '') || ''; inp.value = NAMES.bad(nick) ? '' : nick; $('anPw').value = '';
     inp.oninput = $('anPw').oninput = () => { $('anErr').textContent = ''; };
     box.querySelector('form').onsubmit = (e) => { e.preventDefault(); this.submit(); };
-    this.mode(mode); inp.focus();
+    this.eye($('anPw')); this.mode(mode); (mode === 'hint' ? $('anGo') : inp).focus();
   },
   mode(m) {
-    this.m = m; const login = m === 'login';
-    $('anKick').textContent = login ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = login ? 'Sign in' : 'Choose a username';
-    $('anText').textContent = login ? (this.own && !this.user ? 'You’ve been signed out. Sign in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
-      : this.on ? 'For the leaderboards. Want your progress on other devices too? Create a password in Settings.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
-    $('anPwBox').hidden = !login; $('anGo').textContent = login ? 'Sign in' : 'Continue';
-    $('anSwap').hidden = !this.on; $('anSwap').textContent = login ? 'New here' : 'Sign in'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
+    this.m = m; const login = m === 'login', hint = m === 'hint'; if (hint) store.set('qg:acctHint', true);
+    $('anKick').textContent = login || hint ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = hint ? 'Play on every device' : login ? 'Sign in' : 'Choose a username'; $('anIn').hidden = hint;
+    $('anText').textContent = hint ? `New: your progress can follow you to other devices, with one name on the leaderboards. Make an account for ${MP.nick} in Settings.` : login ? (this.own && !this.user ? 'You’ve been signed out. Sign in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
+      : this.on ? 'For leaderboards. For cross-device transfer, create a password in Settings.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
+    $('anPwBox').hidden = !login; $('anGo').textContent = hint ? 'Open settings' : login ? 'Sign in' : 'Continue';
+    $('anSwap').hidden = !this.on || hint; $('anSwap').textContent = login ? 'New here' : 'Sign in'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
   },
   close() {
     if (!this.asking) return; this.asking = false;
@@ -91,6 +91,7 @@ const ACCT = {
   },
   async submit() {
     if (this.sending) return;
+    if (this.m === 'hint') { this.close(); openSettings('account'); return; }
     const n = NAMES.tidy($('anIn').value); this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
     try {
       if (n.length < 2) throw { code: 'short' };
@@ -98,7 +99,7 @@ const ACCT = {
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
-        this.close(); MP.setNick(n);
+        store.set('qg:acctHint', true); this.close(); MP.setNick(n);
       }
     } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;
@@ -106,9 +107,18 @@ const ACCT = {
 
   /* ---------- the Account tab of the settings ---------- */
   draft: {}, msg: '',
+  // an eye at the end of a password field shows what is typed; hidden again each time
+  eye(i) {
+    i.type = 'password';
+    let b = i.parentNode.classList.contains('pwbox') && i.parentNode.querySelector('.eye');
+    if (!b) { const w = el('div', 'pwbox'); i.replaceWith(w); b = el('button', 'eye'); b.type = 'button'; b.disabled = i.disabled; w.append(i, b); }
+    const set = () => { const on = i.type === 'text'; b.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); b.setAttribute('aria-pressed', String(on));
+      b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 12c3-5 6.3-7 10-7s7 2 10 7c-3 5-6.3 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>${on ? '<path d="M4 20 20 4"/>' : ''}</svg>`; };
+    b.onclick = () => { i.type = i.type === 'text' ? 'password' : 'text'; set(); i.focus(); }; set();
+  },
   tab(grp) {
     const u = this.user, d = this.draft, menu = G.state === 'title';
-    const field = (g, k, o) => { const i = Object.assign(el('input', 'pinput acin'), o); i.value = d[k] != null ? d[k] : ''; i.setAttribute('aria-label', o.placeholder); i.oninput = () => { d[k] = i.value; if (o.min) ok(i); }; if (o.min) ok(i); i.disabled = !menu; g.appendChild(i); return i; };
+    const field = (g, k, o) => { const i = Object.assign(el('input', 'pinput acin'), o); i.value = d[k] != null ? d[k] : ''; i.setAttribute('aria-label', o.placeholder); i.oninput = () => { d[k] = i.value; if (o.min) ok(i); }; if (o.min) ok(i); i.disabled = !menu; g.appendChild(i); if (o.type === 'password') this.eye(i); return i; };
     const ok = (i) => i.classList.toggle('ok', i.value.length >= this.MIN); // green once it is long enough
     const go = (g, label, f, inputs) => { // a button and its message; Enter in a field does it too
       const l = el('div', 'pline'), b = el('button', 'primary', label), m = el('div', 'pnote acmsg'); m.setAttribute('role', 'alert'); b.disabled = !menu;
@@ -128,6 +138,7 @@ const ACCT = {
     }, [ni]);
     const g2 = grp(u ? 'Change password' : 'Play on every device');
     if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
+    if (u) g2.appendChild(el('div', 'pnote', 'Changing your password signs you out on all your other devices.'));
     const pi = field(g2, 'pw', { placeholder: u ? 'New password' : 'Password', type: 'password', maxLength: 72, autocomplete: 'new-password', min: 5 });
     g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. Make it simple, as you can’t reset it.`));
     go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value); d.pw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, [pi]);
