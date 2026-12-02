@@ -136,6 +136,7 @@ const ACCT = {
       const n = NAMES.tidy(ni.value); if (n.length < 2) throw { code: 'short' }; if (NAMES.bad(n)) throw { code: 'bad' };
       if (n !== MP.nick) MP.setNick(await this.rename(n)); d.nick = null; return 'Username saved.';
     }, [ni]);
+    TUT.setting(grp);
     const g2 = grp(u ? 'Change password' : 'Play on every device');
     if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
     if (u) g2.appendChild(el('div', 'pnote', 'Changing your password signs you out on all your other devices.'));
