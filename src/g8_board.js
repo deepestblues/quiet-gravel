@@ -81,14 +81,13 @@ const LB = {
 .lbfilter{display:flex;gap:4px 16px;flex-wrap:wrap}.lbfilter .choice{font-size:12.5px;padding:2px 0}
 .lbmine{font-size:12px;color:var(--ink-2)}
 .lbnote{font-size:12px;color:var(--accent);min-height:1em}
-.lbghost{align-self:flex-start;font-size:12.5px;padding:2px 0;text-align:left}
-/* narrow screens: a section of its own at the end of the stage details; the ghost's switch is at its top, above the times */
+/* the leader's ghost: a switch at the panel's top, above the times. Narrow screens: the panel is a section of its own at the end of the stage details */
 #lbPanel.sect{flex:none;box-sizing:border-box;margin-top:14px;padding:16px 16px 12px;background:var(--paper);border:1px solid var(--hair);gap:12px}
 #lbPanel.sect h3{font-size:24px;margin-top:2px}
-#lbPanel.sect .lbghost{order:-1;align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;font-size:14px;color:var(--ink);border:0;border-bottom:1px solid var(--hair);padding:0}
-#lbPanel.sect .lbhead{order:-2}
-#lbPanel.sect .lbghost::after{content:'';flex:none;width:40px;height:22px;border-radius:11px;background:radial-gradient(circle at 11px 11px,#fff 8px,transparent 8.5px) var(--ink-3);transition:none}
-#lbPanel.sect .lbghost[aria-pressed=true]::after{background:radial-gradient(circle at 29px 11px,#fff 8px,transparent 8.5px) var(--accent)}
+#lbPanel .lbghost{order:-1;align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;font-size:14px;text-align:left;color:var(--ink);border:0;border-bottom:1px solid var(--hair);padding:0}
+#lbPanel .lbhead{order:-2}
+#lbPanel .lbghost::after{content:'';flex:none;width:40px;height:22px;border-radius:11px;background:radial-gradient(circle at 11px 11px,#fff 8px,transparent 8.5px) var(--ink-3);transition:none}
+#lbPanel .lbghost[aria-pressed=true]::after{background:radial-gradient(circle at 29px 11px,#fff 8px,transparent 8.5px) var(--accent)}
 #lbPanel.sect .lbfilter .choice{min-height:44px}
 #lbPanel.sect .lbnote:empty{display:none}
 #lbPanel[hidden]{display:none}`;
