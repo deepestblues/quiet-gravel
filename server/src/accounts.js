@@ -1,0 +1,169 @@
+/* Accounts: an optional username and password, so one player's progress and times are shared by their devices.
+   GET  /api/account/me                    -> { name, id } of the cookie's account, or { none: true }
+   GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
+   GET  /api/account/salt?name=            -> { salt } to stretch the password with (a made-up one for a name with no account)
+   POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id } and the cookie
+   POST /api/account/logout, /rename { name }
+   POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
+   GET/POST /api/account/ghost             one of your own ghosts
+   The session is an HttpOnly cookie for a year. The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
+import NAMES from '../../src/a3_names.js';
+const json = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
+const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
+const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/;
+const COOKIE = 'qg_session';
+const hex = (buf) => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+// a name as it is compared: as SQLite's lower(trim(name)) does (ASCII only)
+export const nkOf = (n) => NAMES.tidy(n).replace(/[A-Z]/g, c => c.toLowerCase());
+const okName = (n) => n.length >= 2 && !NAMES.bad(n);
+const cookie = (req, token, age) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}`;
+const tokenOf = (req) => { const m = /(?:^|;\s*)qg_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') || ''); return m && m[1]; };
+
+// the account the request's cookie is logged in to, or null
+export async function accountOf(req, env) {
+  const t = tokenOf(req); if (!t) return null;
+  return await env.DB.prepare('SELECT a.id, a.name, a.nk, a.epoch FROM sessions s JOIN accounts a ON a.id = s.acc WHERE s.token = ? AND s.created > ?').bind(await sha(t), Date.now() - 400 * 86400e3).first();
+}
+// the account that has this name, or null
+export const accountNamed = (env, name) => env.DB.prepare('SELECT id, name FROM accounts WHERE nk = ?').bind(nkOf(name)).first();
+
+// why a name can't be claimed by this device (and account), or ''. A name on the board belongs to the devices that drove under it
+async function claimWhy(env, name, dev, acc) {
+  const nk = nkOf(name), a = await accountNamed(env, name);
+  if (a && a.id !== acc) return 'account';
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN dev = ?1 OR acc = ?2 THEN 1 ELSE 0 END) AS own FROM times WHERE lower(trim(name)) = ?3 AND dev IS NOT NULL').bind(dev || '', acc || -1, nk).first();
+  return r && r.n && !r.own ? 'board' : '';
+}
+// at most max tries in min minutes under each key; counts this one
+async function limited(env, keys) {
+  const now = Date.now();
+  await env.DB.prepare('DELETE FROM attempts WHERE created < ?').bind(now - 3600e3).run();
+  let over = false;
+  for (const [k, max, min] of keys) { const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND created > ?').bind(k, now - min * 60e3).first(); if (r.n >= max) over = true; }
+  if (!over) await env.DB.batch(keys.map(([k]) => env.DB.prepare('INSERT INTO attempts (k, created) VALUES (?, ?)').bind(k, now)));
+  return over;
+}
+async function enter(req, env, a, dev) {
+  const token = rnd(32), old = tokenOf(req);
+  const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created) VALUES (?, ?, ?)').bind(await sha(token), a.id, Date.now())];
+  if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
+  if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev)); // what this device drove before counts for the account
+  await env.DB.batch(st);
+  return json({ name: a.name, id: a.id }, 200, { 'set-cookie': cookie(req, token, YEAR) });
+}
+
+export async function account(req, url, env) {
+  const op = url.pathname.slice('/api/account/'.length), ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (req.method === 'GET') {
+    if (op === 'me') {
+      const a = await accountOf(req, env); if (!a) return json({ none: true });
+      const t = tokenOf(req); await env.DB.prepare('UPDATE sessions SET created = ? WHERE token = ?').bind(Date.now(), await sha(t)).run();
+      return json({ name: a.name, id: a.id }, 200, { 'set-cookie': cookie(req, t, YEAR) }); // a year from the last visit
+    }
+    if (op === 'free') {
+      const name = NAMES.tidy(url.searchParams.get('name')); if (!okName(name)) return json({ free: false, why: 'bad' });
+      const a = await accountOf(req, env), why = await claimWhy(env, name, req.headers.get('x-qg-dev'), a && a.id);
+      return json({ free: !why, why });
+    }
+    if (op === 'salt') {
+      const a = await env.DB.prepare('SELECT salt FROM accounts WHERE nk = ?').bind(nkOf(url.searchParams.get('name') || '')).first();
+      return json({ salt: a ? a.salt : (await sha('none ' + nkOf(url.searchParams.get('name') || ''))).slice(0, 32) });
+    }
+    if (op === 'ghost') {
+      const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
+      const g = await env.DB.prepare('SELECT data FROM save_ghosts WHERE acc = ? AND k = ?').bind(a.id, url.searchParams.get('key') || '').first();
+      return g ? new Response(g.data, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }) : json({ none: true });
+    }
+    return json({ error: 'not found' }, 404);
+  }
+  if (req.method !== 'POST' || !/^application\/json/.test(req.headers.get('content-type') || '')) return json({ error: 'bad request' }, 400);
+  if (Number(req.headers.get('content-length') || 0) > 500000) return json({ error: 'too big' }, 413);
+  let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
+  if (!b || typeof b !== 'object') return json({ error: 'bad json' }, 400);
+  const dev = HEX32.test(String(b.dev || '')) ? String(b.dev) : null;
+
+  if (op === 'create') {
+    const name = NAMES.tidy(b.name);
+    if (!okName(name) || !HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
+    const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
+    if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429);
+    const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
+    return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
+  }
+  if (op === 'login') {
+    const nk = nkOf(b.name);
+    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 40, 60], ['i:' + ip, 60, 15]])) return json({ error: 'slow down' }, 429);
+    const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
+    const h = await sha((a ? a.salt : '') + String(b.key));
+    if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
+    return enter(req, env, a, dev);
+  }
+  if (op === 'logout') {
+    const t = tokenOf(req); if (t) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(t)).run();
+    return json({ ok: true }, 200, { 'set-cookie': cookie(req, '', 0) });
+  }
+  const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
+  if (op === 'rename') {
+    const name = NAMES.tidy(b.name); if (!okName(name)) return json({ error: 'bad' }, 400);
+    const why = await claimWhy(env, name, dev, a.id); if (why) return json({ error: why }, 409);
+    try { await env.DB.prepare('UPDATE accounts SET name = ?, nk = ? WHERE id = ?').bind(name, nkOf(name), a.id).run(); } catch (e) { return json({ error: 'account' }, 409); }
+    return json({ name, id: a.id });
+  }
+  if (op === 'sync') return sync(env, a, b);
+  if (op === 'ghost') {
+    const key = String(b.key || ''), time = Number(b.time), g = b.g;
+    if (!KEY.test(key) || !(time > 0 && time < 3600) || !g || typeof g !== 'object' || typeof g.d !== 'string' || (b.splits != null && !Array.isArray(b.splits))) return json({ error: 'rejected' }, 400);
+    if (b.camp && Number(b.epoch) !== a.epoch) return json({ ok: false }); // from before a campaign reset
+    const data = JSON.stringify({ time, g, splits: b.splits || null }); if (data.length > 450000) return json({ error: 'too big' }, 413);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM save_ghosts WHERE acc = ? AND k <> ?').bind(a.id, key).first();
+    if (n.n >= 60) return json({ error: 'full' }, 400);
+    // the epoch is checked again with the write, and only a faster ghost replaces one
+    await env.DB.prepare('INSERT INTO save_ghosts (acc, k, camp, time, data) SELECT ?1, ?2, ?3, ?4, ?5 FROM accounts WHERE id = ?1 AND (?3 = 0 OR epoch = ?6) ON CONFLICT(acc, k) DO UPDATE SET camp = excluded.camp, time = excluded.time, data = excluded.data WHERE excluded.time < save_ghosts.time')
+      .bind(a.id, key, b.camp ? 1 : 0, time, data, a.epoch).run();
+    return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+/* ---------- the save ---------- */
+const num = (v, max) => typeof v === 'number' && isFinite(v) && v > 0 && v < max ? v : null;
+const least = (x, y) => x == null ? y : y == null ? x : Math.min(x, y);
+const entries = (o, re, n) => o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k]) => re.test(k)).slice(0, n) : [];
+function merge(d, b, camp) {
+  if (camp) for (const [k, v] of entries(b.camp, ID, 100)) { const t = least(num(d.camp[k], 3600), num(v, 3600)); if (t != null) d.camp[k] = t; }
+  for (const [k, v] of entries(b.best, KEY, 100)) { // t: the best time, m: the best that counts for medals
+    const o = d.best[k] || {}, t = least(num(o.t, 3600), num(v && v.t, 3600)), m = least(num(o.m, 3600), num(v && v.m, 3600));
+    if (t != null) d.best[k] = { t, m: m ?? null };
+  }
+  for (const [k, v] of entries(b.traffic, /^(one|two):\d{1,4}@\d{1,4}$/, 12)) { const t = Math.max(num(d.traffic[k], 1e6) || 0, num(v, 1e6) || 0); if (t) d.traffic[k] = t; }
+  if (Array.isArray(b.paints)) d.paints = [...new Set([...d.paints, ...b.paints.filter(p => typeof p === 'string' && /^[a-z0-9_-]{1,24}$/i.test(p))])].slice(0, 60);
+  // the daily stages of days gone by
+  const day = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10).replace(/-/g, '');
+  for (const k of Object.keys(d.best)) { const m = /^daily-(\d{8})@/.exec(k); if (m && m[1] < day) delete d.best[k]; }
+}
+async function sync(env, a, b) {
+  let epoch = a.epoch, stale = b.epoch != null && Number(b.epoch) < epoch; // stale: the campaign was reset on another device since
+  for (let i = 0; i < 4; i++) {
+    const row = await env.DB.prepare('SELECT data, rev FROM saves WHERE acc = ?').bind(a.id).first();
+    const d = Object.assign({ camp: {}, best: {}, traffic: {}, paints: [], epoch: 0 }, row ? JSON.parse(row.data) : {});
+    // the epoch lives in the save too, so a reset and its data are one write
+    if (d.epoch > epoch) { epoch = d.epoch; stale = b.epoch != null && Number(b.epoch) < epoch; }
+    const reset = !!b.reset && !stale; if (reset) d.camp = {};
+    d.epoch = reset ? epoch + 1 : epoch;
+    merge(d, b, !stale);
+    const s = JSON.stringify(d); if (s.length > 60000) return json({ error: 'too big' }, 413);
+    const w = row ? await env.DB.prepare('UPDATE saves SET data = ?, rev = rev + 1 WHERE acc = ? AND rev = ?').bind(s, a.id, row.rev).run()
+      : await env.DB.prepare('INSERT INTO saves (acc, data, rev) VALUES (?, ?, 1) ON CONFLICT(acc) DO NOTHING').bind(a.id, s).run();
+    if (!w.meta.changes) continue; // another device wrote in between: again on its save
+    if (d.epoch > a.epoch) await env.DB.batch([env.DB.prepare('UPDATE accounts SET epoch = ?1 WHERE id = ?2 AND epoch < ?1').bind(d.epoch, a.id)].concat(reset ? [env.DB.prepare('DELETE FROM save_ghosts WHERE acc = ? AND camp = 1').bind(a.id)] : []));
+    const today = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10).replace(/-/g, '');
+    await env.DB.prepare("DELETE FROM save_ghosts WHERE acc = ? AND k LIKE 'daily-%' AND k < ?").bind(a.id, 'daily-' + today).run();
+    const { results } = await env.DB.prepare('SELECT k, time FROM save_ghosts WHERE acc = ?').bind(a.id).all();
+    const ghosts = Object.fromEntries(results.map(g => [g.k, g.time]));
+    const want = stale ? [] : entries(b.ghosts, KEY, 100).filter(([k, t]) => num(t, 3600) != null && !(ghosts[k] <= t)).map(([k]) => k);
+    return json({ name: a.name, epoch: d.epoch, stale, camp: d.camp, best: d.best, traffic: d.traffic, paints: d.paints, ghosts, want });
+  }
+  return json({ error: 'busy' }, 503);
+}

@@ -22,6 +22,16 @@ rewriting rows.
 
 The same game file still works as the Claude artifact: there it uses the artifact's own rooms and shows no leaderboard.
 
+## Accounts
+
+Optional (`src/accounts.js`; the game's `src/g8a_account.js`; migration `0005_accounts.sql`): a username and password keep
+a player's progress across devices and make their devices one board row. The browser stretches the password (PBKDF2,
+200,000 rounds) and sends only the key; the server keeps its SHA-256 with a salt. Logged in by an HttpOnly cookie, a year
+from the last visit; sessions are kept hashed. Tries are limited per name and address (`attempts`). `saves` holds each
+account's merged progress, `save_ghosts` its ghosts. A new time carries `times.acc`; logging in sets it on the times the
+device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
+`node ../tools/reset_password.js <name>` prints the SQL that sets a new one.
+
 ## Names
 
 Names that aren't allowed (`../src/a3_names.js`, shared with the game) are replaced on every time, ghost and online player:
