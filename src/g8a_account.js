@@ -1,5 +1,5 @@
 /* ============================================================
-   Accounts (website only): the username prompt, and an optional password that keeps your progress across devices
+   Accounts (website only): the username prompt, and an optional password (Settings, Account) that keeps your progress across devices
    (server/src/accounts.js). Logged in by an HttpOnly cookie; the browser stretches the password (PBKDF2) and never sends
    or stores it. What is shared: campaign times (qg:camp), paints, best times, ghosts with their splits, traffic bests.
    Settings and what you picked stay per device. Every saved value is a best, so two devices merge by the better one
@@ -7,11 +7,11 @@
    the account's epoch up: a device with an older epoch drops its campaign before it merges. A sync runs on opening, on
    logging in, when the page comes back and 1.5 s after a save (store.set is wrapped for that). Logging out clears the
    progress here (it stays in the account) and takes a new device id, so the next player on this device starts clean.
-   qg:acct: { id, name, epoch, reset } of the account this device's progress belongs to. qg:acctAsked: prompted once.
+   qg:acct: { id, name, epoch, reset } of the account this device's progress belongs to. The first opening asks for a username only; passwords and signing in are in Settings, Account (tab).
    ============================================================ */
 const ACCT = {
   on: false, user: null, busy: null, again: false, applying: false, t: 0,
-  SHARED: /^qg:(camp:|paints$|best:|ghost:|traffic:best:)/, ITER: 200000,
+  SHARED: /^qg:(camp:|paints$|best:|ghost:|traffic:best:)/, ITER: 200000, MIN: 5,
   get own() { return store.get('qg:acct', null); },
   put(o) { store.set('qg:acct', Object.assign(this.own || {}, o)); },
   async req(path, body, opt) {
@@ -27,15 +27,19 @@ const ACCT = {
     this.on = true;
     const set = store.set; store.set = (k, v) => { set.call(store, k, v); if (!this.applying && this.SHARED.test(k)) this.soon(); };
     document.addEventListener('visibilitychange', () => { if (this.user) { if (document.hidden) { if (this.t) this.sync(true); } else this.soon(); } });
-    $('setAcct').onclick = () => this.settingsClick(); $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
+    $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
     const o = this.own;
     try { const j = await this.req('me'); this.user = j.none ? null : j; }
     catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name }; } // the server can't be reached: as it was
     if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name }); store.set('qg:nick', this.user.name); this.soon(0); }
-    this.label();
   },
-  // the prompt on opening: without a name, once for those who have one, or when this device's login has run out
-  opening(noName) { if (!this.user && this.on && this.own) this.ask('login', !noName); else if (noName || (this.on && !this.user && !store.get('qg:acctAsked', false))) this.ask('new', false); },
+  // the prompt on opening: without a name, when this device's login has run out, or when its name has an account by now
+  opening(noName) {
+    if (!this.on) { if (noName) this.ask('new', false); return; }
+    if (this.user) return;
+    if (this.own || noName) { this.ask(this.own ? 'login' : 'new', !noName); return; }
+    this.req('free?name=' + encodeURIComponent(MP.nick)).then(f => { if (f.why === 'account' && G.state === 'title' && !this.user) { this.ask('login', true); $('anErr').textContent = this.why.account; } }, () => { });
+  },
   soon(ms = 1500) { if (!this.user) return; clearTimeout(this.t); this.t = setTimeout(() => this.sync(), ms); },
 
   /* ---------- the prompt ---------- */
@@ -51,66 +55,109 @@ const ACCT = {
     this.mode(mode); inp.focus();
   },
   mode(m) {
-    this.m = m; const login = m === 'login', had = !!store.get('qg:nick', '');
-    $('anKick').textContent = login ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = login ? 'Log in' : this.on && had ? 'Play on every device' : 'Choose a username';
-    $('anText').textContent = login ? (this.own && !this.user ? 'You’ve been logged out. Log in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
-      : this.on ? 'Others see your name on the leaderboards and online. Add a password to save your progress across devices.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
-    $('anPwBox').hidden = !this.on; $('anPwHint').hidden = login; $('anPw').placeholder = login ? 'Password' : 'Password (optional)'; $('anPw').autocomplete = login ? 'current-password' : 'new-password';
-    $('anGo').textContent = login ? 'Log in' : 'Continue'; $('anSwap').hidden = !this.on; $('anSwap').textContent = login ? 'New here' : 'I have an account'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
+    this.m = m; const login = m === 'login';
+    $('anKick').textContent = login ? 'Welcome back' : 'Welcome'; $('anTitle').textContent = login ? 'Sign in' : 'Choose a username';
+    $('anText').textContent = login ? (this.own && !this.user ? 'You’ve been signed out. Sign in again to keep saving across devices.' : 'Your progress comes to this device. What you’ve driven here is added to it.')
+      : this.on ? 'For the leaderboards. Want your progress on other devices too? Create a password in Settings.' : 'Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.';
+    $('anPwBox').hidden = !login; $('anGo').textContent = login ? 'Sign in' : 'Continue';
+    $('anSwap').hidden = !this.on; $('anSwap').textContent = login ? 'New here' : 'Sign in'; $('anLater').hidden = !this.closable; $('anErr').textContent = '';
   },
   close() {
     if (!this.asking) return; this.asking = false;
     $('askName').hidden = true; $('title').inert = $('settings').inert = false; for (const k of ['keydown', 'keyup']) window.removeEventListener(k, this.keys, true);
-    this.mo.disconnect(); $('anIn').blur(); $('anPw').blur(); $('anPw').value = ''; this.label();
+    this.mo.disconnect(); $('anIn').blur(); $('anPw').blur(); $('anPw').value = ''; this.shown();
   },
   async stretch(pw, salt) {
     const enc = new TextEncoder(), k = await crypto.subtle.importKey('raw', enc.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
     return Array.from(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: this.ITER }, k, 256)), x => x.toString(16).padStart(2, '0')).join('');
   },
   why: {
-    account: 'That name has an account. If it’s yours, log in.', board: 'Another device has times under that name. Add the password there first, then log in here, or pick another name.',
-    bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re logged out. Log in again in Settings.',
+    account: 'That username already exists. Sign in or choose a different username.', board: 'That username already exists. Choose a different one. If it’s yours, create a password in Settings on your other device, then sign in here.',
+    bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re signed out. Sign in again in Settings.',
+    unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', pw: 'Use a password of at least 5 characters.',
   },
-  err(e) { return this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
+  err(e) { return e.quiet ? '' : this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
+  // signing in, or making an account of a name: the one way in for the prompt and the settings. Throws why not
+  async login(n, pw) {
+    n = NAMES.tidy(n); if (n.length < 2) throw { code: 'short' }; if (!pw) throw { code: 'nopw' };
+    const { salt } = await this.req('salt?name=' + encodeURIComponent(n));
+    this.enter(await this.req('login', { name: n, key: await this.stretch(pw, salt), dev: LB.dev() }));
+  },
+  salt: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''),
+  async create(n, pw) {
+    if (pw.length < this.MIN) throw { code: 'pw' };
+    const salt = this.salt(), key = await this.stretch(pw, salt);
+    if (this.user) await this.req('password', { salt, key }); else this.enter(await this.req('create', { name: n, salt, key, dev: LB.dev() }));
+  },
   async submit() {
     if (this.sending) return;
-    const n = NAMES.tidy($('anIn').value), pw = this.on ? $('anPw').value : '', login = this.m === 'login';
-    const bad = n.length < 2 ? 'Type a name of at least 2 letters.' : NAMES.bad(n) ? this.why.bad : login && !pw ? 'Type your password.' : !login && pw && pw.length < 6 ? 'Use a password of at least 6 characters.' : '';
-    if (bad) { $('anErr').textContent = bad; $(/password/.test(bad) ? 'anPw' : 'anIn').focus(); return; }
-    this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
+    const n = NAMES.tidy($('anIn').value); this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
     try {
-      if (!pw) { // a name only
-        if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free && f.why !== 'board') throw { code: f.why }; }
-        store.set('qg:acctAsked', true); this.close(); MP.setNick(n);
-      } else {
-        const salt = login ? (await this.req('salt?name=' + encodeURIComponent(n))).salt : Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
-        const key = await this.stretch(pw, salt);
-        this.enter(await this.req(login ? 'login' : 'create', { name: n, salt, key, dev: LB.dev() }));
+      if (n.length < 2) throw { code: 'short' };
+      if (this.m === 'login') await this.login(n, $('anPw').value);
+      else {
+        if (NAMES.bad(n)) throw { code: 'bad' };
+        if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
+        this.close(); MP.setNick(n);
       }
-    } catch (e) { $('anErr').textContent = this.err(e); }
+    } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;
+  },
+
+  /* ---------- the Account tab of the settings ---------- */
+  draft: {}, msg: '',
+  tab(grp) {
+    const u = this.user, d = this.draft, menu = G.state === 'title';
+    const field = (g, k, o) => { const i = Object.assign(el('input', 'pinput acin'), o); i.value = d[k] != null ? d[k] : ''; i.setAttribute('aria-label', o.placeholder); i.oninput = () => { d[k] = i.value; if (o.min) ok(i); }; if (o.min) ok(i); i.disabled = !menu; g.appendChild(i); return i; };
+    const ok = (i) => i.classList.toggle('ok', i.value.length >= this.MIN); // green once it is long enough
+    const go = (g, label, f, inputs) => { // a button and its message; Enter in a field does it too
+      const l = el('div', 'pline'), b = el('button', 'primary', label), m = el('div', 'pnote acmsg'); m.setAttribute('role', 'alert'); b.disabled = !menu;
+      b.onclick = async () => { if (b.disabled) return; b.disabled = true; m.textContent = ''; try { const t = await f(); this.msg = t || ''; renderSettings(); } catch (e) { m.textContent = this.err(e); } b.disabled = false; };
+      for (const i of inputs || []) i.onkeydown = (e) => { if (e.code === 'Enter') { e.preventDefault(); b.onclick(); } };
+      l.appendChild(b); g.append(l, m); return b;
+    };
+    const g = grp(u ? 'Signed in' : 'Username');
+    if (!menu) g.appendChild(el('div', 'pnote', 'Go back to the menu to change your account.'));
+    else if (this.msg) g.appendChild(el('div', 'pnote acok', this.msg));
+    if (u) g.appendChild(el('div', 'pnote', 'Your progress is saved to your account and shared by every device you sign in on.'));
+    if (d.nick == null) d.nick = MP.nick;
+    const ni = field(g, 'nick', { placeholder: 'Username', maxLength: 18, autocomplete: 'username', spellcheck: false });
+    go(g, 'Save username', async () => {
+      const n = NAMES.tidy(ni.value); if (n.length < 2) throw { code: 'short' }; if (NAMES.bad(n)) throw { code: 'bad' };
+      if (n !== MP.nick) MP.setNick(await this.rename(n)); d.nick = null; return 'Username saved.';
+    }, [ni]);
+    const g2 = grp(u ? 'Change password' : 'Play on every device');
+    if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
+    const pi = field(g2, 'pw', { placeholder: u ? 'New password' : 'Password', type: 'password', maxLength: 72, autocomplete: 'new-password', min: 5 });
+    g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. Make it simple, as you can’t reset it.`));
+    go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value); d.pw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, [pi]);
+    if (u) {
+      const g3 = grp('Sign out'); g3.appendChild(el('div', 'pnote', 'Your progress stays in your account and is cleared from this device.'));
+      let at = 0; const b = go(g3, 'Sign out', async () => { if (at < performance.now()) { at = performance.now() + 3000; b.textContent = 'Click again to sign out'; setTimeout(() => { b.textContent = 'Sign out'; }, 3000); return Promise.reject({ quiet: true }); } await this.logout(); });
+    } else {
+      const g3 = grp('Sign in'); g3.appendChild(el('div', 'pnote', 'Already have an account? Your progress comes to this device, and what you’ve driven here is added to it.'));
+      const a = field(g3, 'inName', { placeholder: 'Username', maxLength: 18, autocomplete: 'username', spellcheck: false }), p = field(g3, 'inPw', { placeholder: 'Password', type: 'password', maxLength: 72, autocomplete: 'current-password' });
+      go(g3, 'Sign in', async () => { await this.login(a.value, p.value); this.draft = {}; return ''; }, [a, p]);
+    }
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
-    this.user = u; this.put({ id: u.id, name: u.name }); store.set('qg:acctAsked', true);
-    this.close(); MP.setNick(u.name); LB.cache.clear(); this.label(); popup(`Logged in as ${u.name}`); this.soon(0);
+    this.user = u; this.put({ id: u.id, name: u.name }); 
+    this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0);
   },
   clear() { try { for (const k of Object.keys(localStorage)) if (this.SHARED.test(k) || /^qg:(last:|traffic:last$|acct$)/.test(k)) localStorage.removeItem(k); } catch (e) { } },
-  label() { const b = $('setAcct'); b.hidden = !this.on || G.state !== 'title'; b.textContent = !this.user ? 'Save across devices' : this.outAt > performance.now() ? 'Click again to log out' : `Log out ${this.user.name}`; },
-  async settingsClick() {
-    if (!this.user) { this.ask(this.own ? 'login' : 'new', true); return; }
-    if (!(this.outAt > performance.now())) { this.outAt = performance.now() + 3000; this.label(); setTimeout(() => this.label(), 3050); return; }
-    this.outAt = 0;
-    if (!await this.sync()) { if (this.user) { popup('Not logged out: your progress couldn’t be saved'); this.label(); return; } }
-    try { await this.req('logout', {}); } catch (e) { popup(this.err(e)); this.label(); return; }
-    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:acctAsked', 'qg:renamed']) localStorage.removeItem(k); } catch (e) { }
+  shown() { if (SET.open && SET.tab === 'account') renderSettings(); }, // signed in or out meanwhile
+  async logout() {
+    if (!await this.sync() && this.user) throw { code: 'unsaved' };
+    await this.req('logout', {});
+    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:renamed']) localStorage.removeItem(k); } catch (e) { }
     location.reload();
   },
   // the name field in the Multiplayer tab: resolves to the name to use, or throws why not
   async rename(n) {
     if (!this.on) return n;
-    if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free && f.why === 'account') throw { code: 'account' }; return n; }
-    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); this.label(); return u.name;
+    if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; return n; }
+    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); this.shown(); return u.name;
   },
   resetCampaign() { if (this.user) { this.put({ reset: Date.now() }); this.soon(0); } },
 
@@ -150,7 +197,7 @@ const ACCT = {
     clearTimeout(this.t); this.t = 0;
     if (!this.user) return Promise.resolve(false);
     if (this.busy) { if (!this.next) this.next = this.busy.then(() => { this.next = null; return this.sync(); }); return this.next; }
-    return (this.busy = this.run(leaving).catch(e => { if (e.status === 401) { this.user = null; this.label(); } return false; }).then(ok => { this.busy = null; return ok; }));
+    return (this.busy = this.run(leaving).catch(e => { if (e.status === 401) { this.user = null; this.shown(); } return false; }).then(ok => { this.busy = null; return ok; }));
   },
   async run(leaving) {
     const u = this.user, o = this.own || {}, mine = this.collect(), j = await this.req('sync', Object.assign({ epoch: o.epoch, reset: !!o.reset }, mine), leaving ? { keepalive: true } : null);

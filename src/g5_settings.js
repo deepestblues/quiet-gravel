@@ -14,7 +14,7 @@ const SHIPPED_PRESETS = {
 };
 const PRESET_FMT = 'quiet-gravel/preset@1';
 const SET = {
-  tab: 'physics', open: false, db: null, user: null, canWrite: null, sync: 'local', remote: {}, writing: {},
+  tab: 'account', open: false, db: null, user: null, canWrite: null, sync: 'local', remote: {}, writing: {},
   local: {}, cur: null, msg: '', confirmReset: 0, confirmCamp: 0, waitKey: null,
 };
 const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'preset';
@@ -125,15 +125,17 @@ function afterTune(d) {
 }
 function renderSettings() {
   if ($('settings').hidden) return;
-  medalBanner(); ACCT.label();
+  medalBanner(); if (SET.tab === 'account' && !ACCT.on) SET.tab = 'game'; // the account is on the website only
   const tabs = $('setTabs'); tabs.innerHTML = '';
-  for (const t of TUNE_TABS) { const b = el('button', 'tab', t.name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SET.tab === t.key)); b.onclick = () => { SET.tab = t.key; renderSettings(); }; tabs.appendChild(b); }
+  for (const t of TUNE_TABS) { if (t.key === 'account' && !ACCT.on) continue; const b = el('button', 'tab', t.name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SET.tab === t.key)); b.onclick = () => { SET.tab = t.key; renderSettings(); }; tabs.appendChild(b); }
+  { const t = tabs.querySelector('[aria-selected=true]'); if (t) tabs.scrollLeft = t.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - t.offsetWidth) / 2; } // phones: the open tab in view
   const cur = presetList().find(p => p.id === SET.cur);
   const mod = cur && TUNE_DEFS.some(d => cur.values[d.id] != null && cur.values[d.id] !== TUNE.v[d.id]);
-  $('setPreset').textContent = cur ? cur.name + (mod ? ' · modified' : '') : 'custom';
+  $('setPreset').textContent = cur ? 'Preset: ' + cur.name + (mod ? ' · modified' : '') : 'Custom values'; $('setPreset').hidden = SET.tab === 'account' || SET.tab === 'game'; // the preset is about the sliders
   const body = $('setBody'), scroll = body.scrollTop, sheet = $('settings').scrollTop; body.innerHTML = ''; // phones scroll the whole sheet
   const grp = (name) => { const g = el('div', 'setgrp'); g.appendChild(el('div', 'kicker', name)); body.appendChild(g); return g; };
-  if (SET.tab === 'presets') renderPresets(body, grp);
+  if (SET.tab === 'account') ACCT.tab(grp);
+  else if (SET.tab === 'presets') renderPresets(body, grp);
   else {
     if (SET.tab === 'audio') renderAudioExtras(grp('Sound'));
     if (SET.tab === 'game') renderGameTab(grp);
@@ -145,6 +147,8 @@ function renderSettings() {
   }
   body.scrollTop = scroll; $('settings').scrollTop = sheet;
   $('setResume').hidden = G.state !== 'paused';
+  // each tab's foot has only what belongs to it
+  $('setResetCamp').hidden = SET.tab !== 'game'; $('setResetAll').hidden = SET.tab === 'account'; for (const c of document.querySelectorAll('.setfoot .credits')) c.hidden = SET.tab !== 'game';
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
   $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won and your ghosts go' : 'Reset campaign';
 }
