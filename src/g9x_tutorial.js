@@ -1,13 +1,17 @@
 /* ============================================================
-   For a brand new player: the menu tour, then the Tutorial stage (the T in front of stage 1 on the campaign map).
-   - The tour (TUT.begin): a pointer and a card go round the menu, stop by stop (TUT.STOPS: the tab a stop is on and what it
-     points at; a stop whose target isn't there, such as the leaderboard off the website, is left out). It starts once,
-     after the first username (due, from ACCT.submit), or on the next opening if it was cut short or the player came by an
-     invite link (boot, from MP.init): qg:tut is 'due' until it is finished or skipped, then 'done'. Players from before it
-     have neither and never see it by themselves. It is there again under the Tutorial stage's details (Menu tour).
-   - The driving lessons (TUT.LESSONS): on the Tutorial stage the game slows almost to a stop (TUT.k, the factor on the
-     game's own time in loop) at each lesson until the player does what it says, then comes back up. Reading takes as long as
-     it takes: nothing moves meanwhile. Each lesson comes once a run. Skip leaves for stage 1.
+   For a brand new player: one choice, the Tutorial stage (the T in front of stage 1 on the campaign map), and a menu tour.
+   - The choice (TUT.choose): straight into the tutorial, the menu tour first, or neither. It comes once, after the first username
+     (due, from ACCT.submit), or on the next opening if it was cut short or the player came by an invite link (boot, from
+     MP.init): qg:tut is 'due' until then, 'done' after. Players from before it have neither and never see it by themselves.
+     The stage is built behind it, so driving starts without a wait, and without a 3-2-1.
+   - The tour (TUT.begin, TUT.STOPS): a ring, a pointer and a card go round the menu on one eased clock, and the player does it
+     themselves: the part pointed at takes presses (a hole in .tutblk), nothing else does. Opening a window hides it until it is
+     closed. A change of tab happens behind a wipe (TUT.wipe). It is under the Tutorial stage's details too (Menu tour).
+   - The driving lessons (TUT.lessons): the game slows almost to a stop (TUT.k, the factor on the game's own time in loop) at
+     each until the player does what it says, and comes back at once. Each comes once a run. Skip leaves for stage 1.
+   - Hidden help (TUT.assist, in physicsStep): through the corners the car is steered and slowed towards the line, so doing
+     only what the prompts say never crashes; in there no impact is a crash (TUT.safe).
+   - The mud (TUT.bog, st.bog): a bog across the road after the hairpin always stops the car, and the crane gets it out.
    The stage has no medals, times, ghost, rivals, splits or leaderboard, and isn't in CAMPAIGN: nothing of it is saved.
    ============================================================ */
 // the stage: a turtle's path. The lessons find its corners in st.notes (a left, a tight right, a left hairpin, a fast right)
@@ -16,7 +20,7 @@ const TUT_PATH = (() => {
   const put = () => p.push([+x.toFixed(2), +z.toFixed(2), 0]);
   const go = (L) => { const n = Math.max(1, Math.round(L / 30)); for (let k = 0; k < n; k++) { x += Math.sin(h) * L / n; z -= Math.cos(h) * L / n; put(); } };
   const turn = (R, deg) => { const a = deg * Math.PI / 180, n = Math.max(3, Math.round(Math.abs(a) * R / 7)), s = 2 * R * Math.sin(Math.abs(a) / n / 2); for (let k = 0; k < n; k++) { h += a / n / 2; x += Math.sin(h) * s; z -= Math.cos(h) * s; h += a / n / 2; put(); } };
-  go(150); turn(42, -55); go(80); turn(22, 90); go(105); turn(12, -165); go(75); turn(70, 35); go(50);
+  go(150); turn(42, -55); go(80); turn(22, 90); go(105); turn(12, -165); go(120); turn(70, 35); go(50);
   return p;
 })();
 STAGE_BY_ID.tutorial = { id: 'tutorial', name: 'Tutorial', mode: 'rally', biome: 'sierra', seed: 1212, tod: 0, weather: 'clear', tutorial: true, noBoard: true,
@@ -25,7 +29,7 @@ STAGE_BY_ID.tutorial = { id: 'tutorial', name: 'Tutorial', mode: 'rally', biome:
 // what stands along it: red and white arrow boards round the outside of each corner, then olive groves, vines, cypresses, hay and
 // farmhouses over every free spot the camera sees. Nothing solid within 9 m of the road: a first drive runs wide
 SETPIECES.tutorial = (c) => {
-  const { st, R, half, gy } = c, T = flTools(c);
+  tutBog(c); const { st, R, half, gy } = c, T = flTools(c);
   for (const n of st.notes) if (n.kind === 'corner') for (let i = n.i0 + 3; i < n.i1; i += n.hairpin ? 3 : 5) {
     const sd = n.dir === 'L' ? -1 : 1, [x, z] = st.posAt(i, sd, half + 3.4); if (!c.roadOK(x, z, 1.5)) continue;
     const yaw = st.H[i], y = gy(x, z); T.add(P.box, x, y, z, yaw, 0.12, 1.0, 0.12, '#6a5a4a'); for (let k = -1; k <= 1; k++) { const [px, pz] = T.at(x, z, yaw, k * 0.55, 0); T.add(P.box, px, y + 0.8, pz, yaw, 0.1, 0.8, 0.55, k ? '#c8452f' : '#f4efe4'); } c.occAdd(x, z, 1);
@@ -41,203 +45,389 @@ SETPIECES.tutorial = (c) => {
     else T.add(P.ico, x, gy(x, z), z, R.f() * 3, R.range(0.4, 0.9), R.range(0.3, 0.6), R.range(0.4, 0.9), R.pick(st.biome.rock), 0.06);
   });
 };
-const TUT_K = { hold: 0.03, slow: 0.5, min: 0.9, damp: 7 }; // how slow while it waits for you, and while you do it; s a lesson stays up at least; how fast it changes
+const TUT_K = { hold: 0.03, down: 7, up: 14, held: 0.5, info: 6 }; // how slow while it waits for you; how fast it gets there and back; a key held from before counts after this long (s); a lesson that is only to read goes by itself after this long (s)
+// the assist: hidden help through the corners, so that doing what the prompts say never ends in a crash. w: how much of the
+// steering is its own; v: the corner's speed (m/s); a: the braking it plans with (m/s²); slow: it keeps you at least at this
+// share of its speed on the brakes, so braking never stops the car short of the next prompt
+const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, hbMax: 0.7, hbAng: 0.75, c1: { w: 0.85, v: 15 }, c2: { w: 0.85, v: 10.5 }, hp: { w: 0.75, v: 8.5 }, rest: { w: 0.45, v: 24 } };
+const TUT_BOG = { at: 48, len: 16, lat: 22, drag: 3.6, sink: 0.42, wait: 1.1, past: 9 }; // the mud, m after the hairpin; how far off the road it still holds you; how hard; how deep; s stuck before the prompt; m past it the crane sets you down
+// the mud across the road: a dark, wet, rutted sheet just above the ground, and a few reeds and tyres round its edge
+function tutBog(c) {
+  const { st, R } = c, hp = st.notes.find(n => n.kind === 'corner' && n.hairpin); if (!hp) return;
+  const s0 = hp.s + hp.len + TUT_BOG.at, i0 = Math.round(s0 / DS), n = Math.round(TUT_BOG.len / 1), W = 9, m = 24, pos = [], cols = [], ix = [], C = new THREE.Color();
+  st.bog = { s0, s1: s0 + TUT_BOG.len };
+  for (let k = -2; k <= n + 2; k++) for (let j = 0; j <= m; j++) {
+    const i = i0 + k / 2, a = Math.floor(i), f = i - a, lat = (j / m * 2 - 1) * W, e = fbm(k / 3, j / 3, 77, 2);
+    const x = lerp(st.X[a], st.X[a + 1], f) + Math.cos(st.H[a]) * lat, z = lerp(st.Z[a], st.Z[a + 1], f) - Math.sin(st.H[a]) * lat;
+    const edge = Math.hypot(Math.abs(k - n / 2) / (n / 2 + 2), lat / W * 0.8) + fbm(k / 5, j / 5, 41, 2) * 0.3 > 1, rut = Math.abs(Math.abs(lat) - 1.1) < 0.6;
+    pos.push(x, Math.max(Math.abs(lat) < c.half + 1 ? lerp(st.Y[a], st.Y[a + 1], f) : -1e9, c.gy(x, z)) + (edge ? -0.3 : rut ? 0.1 : 0.15 + e * 0.04), z);
+    C.set(rut ? '#3b2c1f' : e > 0.15 ? '#5f4a36' : '#4b3828'); cols.push(C.r, C.g, C.b);
+  }
+  for (let k = 0; k < n + 4; k++) for (let j = 0; j < m; j++) { const q = k * (m + 1) + j; ix.push(q, q + 1, q + m + 1, q + 1, q + m + 2, q + m + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setIndex(ix); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; c.W.group.add(mesh);
+  const T = flTools(c);
+  for (let k = 0; k < 34; k++) { const sd = k % 2 ? 1 : -1, i = i0 + Math.floor(R.f() * (n / 2)), [x, z] = st.posAt(i, sd, R.range(c.half + 1.5, W + 1.5)); for (let q = 0; q < 3; q++) T.add(P.box, x + q * 0.25, c.gy(x, z), z + (q % 2) * 0.3, R.f() * 3, 0.07, R.range(0.7, 1.3), 0.07, R.pick(['#8a8a4e', '#75793f', '#a39a5c'])); }
+}
 const TUT = {
-  k: 1, cur: null, seen: new Set(), touring: false,
+  k: 1, cur: null, seen: new Set(), touring: false, choosing: false, sink: 0,
   active() { return !!(G.st && G.st.def && G.st.def.tutorial); },
   invited() { return new URLSearchParams(location.search).has('room'); },
   due() { store.set('qg:tut', 'due'); this.boot(); },
   boot() {
     if (store.get('qg:tut', null) !== 'due' || this.invited() || ACCT.asking) return;
-    const H = document.documentElement; if (!H.classList.contains('intro')) return this.begin();
-    const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); this.begin(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
+    const H = document.documentElement; if (!H.classList.contains('intro')) return this.choose();
+    const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); this.choose(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
   },
 
+  /* ---------- sounds ---------- */
+  // ding: a new card; tick: the key it asked for; whoosh: something sweeps past; slow: the game's time runs down (or back up); chime: done
+  snd: {
+    ding() { if (AU.ready) AU.bell3([1174.7, 1760], 0.07, AU.ctx.currentTime, 0.55); },
+    soft() { if (AU.ready) AU.bell3([880, 1318.5], 0.04, AU.ctx.currentTime, 0.4); },
+    tick() { if (!AU.ready) return; const t = AU.ctx.currentTime; AU.bell3([784], 0.07, t, 0.18); AU.bell3([1046.5, 1568], 0.08, t + 0.075, 0.45); },
+    chime() { if (AU.ready) [659.3, 784, 987.8, 1318.5].forEach((f, k) => AU.bell3([f, f * 2], 0.06, AU.ctx.currentTime + k * 0.07, 0.5)); },
+    whoosh(k = 1, d = 0.5) {
+      if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, n = AU.noise(), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+      bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(1500, t + d * 0.5); bp.frequency.exponentialRampToValueAtTime(260, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * k, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d); n.connect(bp); bp.connect(g); g.connect(AU.sfx); n.start(t); n.stop(t + d + 0.05);
+    },
+    slow(up) {
+      if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), d = up ? 0.3 : 0.6; o.type = 'sine';
+      o.frequency.setValueAtTime(up ? 70 : 210, t); o.frequency.exponentialRampToValueAtTime(up ? 260 : 48, t + d); AU.env1(g, t, 0.03, up ? 0.1 : 0.2, d); o.connect(g); g.connect(AU.sfx); o.start(t); o.stop(t + d + 0.1);
+    },
+    splat() { if (!AU.ready) return; AU.thump(5); AU.splash(0.7); },
+  },
+
+  /* ---------- the first choice ---------- */
+  // one card after the username: drive at once, see the menu first, or neither. The tutorial's stage is built behind it, so driving starts without a wait
+  choose() {
+    if (this.choosing || this.touring || G.state !== 'title') return;
+    this.build(); this.choosing = true; $('tsH').textContent = `Welcome, ${MP.nick || 'driver'}`;
+    this.start.hidden = false; $('title').inert = true; this.snd.ding(); setTimeout(() => $('tsGo').focus({ preventScroll: true }), 60);
+    setTimeout(() => { if (!this.choosing || this.active()) return; this.prebuilt = true; G.sel.stageId = 'tutorial'; newStage(); renderTitle(); }, 900);
+  },
+  chosen(f) { if (!this.choosing) return; this.choosing = false; this.start.hidden = true; $('title').inert = false; f(); },
+
   /* ---------- the menu tour ---------- */
+  // at: what it points at; tab, stage, focus: where the menu has to be for it; go: 'press' (wait for the player to press it), 'use' (they can
+  // use it), 'drag' (the map), 'open' (they open a window and come back); do: what the player does, in a word
   STOPS: [
-    { head: () => `Welcome, ${MP.nick || 'driver'}`, text: 'New here? Take a one-minute tour of the menu, then learn to drive on a short stage.', next: 'Show me around' },
-    { tab: 'campaign', at: () => $('tabCamp'), head: 'Campaign', text: 'The main game: 25 stages through six seasons, one after the other.', fill: t => t.replace('25', CAMPAIGN.length).replace('six', ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][SEASONS.length]) },
-    { tab: 'campaign', at: () => WMAP.on && WMAP.nodes.find(n => n.id === CAMPAIGN[0]).el, focus: CAMPAIGN[0], head: 'The stages', text: 'Each medal is a stage. Win bronze on one and the next opens. Pick a medal to see its stage.' },
-    { tab: 'campaign', at: () => WMAP.on && WMAP.nodes.find(n => n.id === SEASONS[2].stages[0]).el, focus: SEASONS[2].stages[0], head: 'The map', text: 'Drag the map to look ahead. Autumn, winter, spring, Florida and the desert are still locked: a padlock means a stage isn’t open yet.' },
-    { tab: 'campaign', stage: CAMPAIGN[0], focus: CAMPAIGN[0], at: () => $('sdMedals'), head: 'Medal times', text: 'Finish within these times to win gold, silver or bronze.' },
-    { tab: 'campaign', stage: CAMPAIGN[0], at: () => $('sdRewards'), head: 'Rewards', text: 'What a medal here unlocks: the next stage, and on some stages a new car or a paint job.' },
-    { tab: 'campaign', at: () => $('titleBest'), head: 'Your best time', text: 'Your fastest run is kept here. It comes back as a ghost car to race against.' },
-    { tab: 'campaign', at: () => $('lbPanel'), head: 'Leaderboard', text: 'Everyone’s fastest times on this stage. The switch lets you race the leader’s ghost.' },
-    { tab: 'campaign', at: () => $('carBtn'), head: 'Garage', text: 'Your car. Open the garage to compare cars and change the paint.' },
-    { tab: 'multi', at: () => $('tabMulti'), head: 'Multiplayer', text: 'Race your friends online. Every stage and car is open here.' },
-    { tab: 'multi', at: () => $('mpBox'), head: 'Your room', text: 'Join a room and send your friends the invite link. One of you picks a stage and starts the race for everyone.' },
-    { tab: 'daily', at: () => $('tabDaily'), head: 'Daily', text: 'A new stage every day, the same for everyone, with a leaderboard of its own.' },
-    { tab: 'traffic', at: () => $('tabTraffic'), head: 'Traffic', text: 'A highway full of cars. Get as far as you can before the time runs out.' },
-    { tab: 'traffic', at: () => $('stageList').firstElementChild, head: 'Traffic options', text: 'Choose how dense the traffic is, whether some of it comes towards you, and how long you drive. Car transporters have their ramp down: use it to jump.' },
-    { tab: 'campaign', at: () => $('setBtn'), head: 'Settings', text: 'Controls, sound, graphics and your account. Add a password there to keep your progress on other devices.' },
-    { tab: 'campaign', focus: 'tutorial', at: () => WMAP.on && WMAP.nodes.find(n => n.id === 'tutorial').el, head: 'Now drive', text: 'The T is the Tutorial: a short stage that shows you the controls. You can come back to it any time.', next: 'Drive the tutorial' },
+    { tab: 'campaign', go: 'press', focus: CAMPAIGN[0], at: () => WMAP.on && WMAP.nodes.find(n => n.id === CAMPAIGN[0]).el, head: 'The stages', text: 'Each medal on the map is a stage. Win bronze on one and the next one opens.', do: 'Press the medal' },
+    { tab: 'campaign', stage: CAMPAIGN[0], go: 'drag', at: () => WMAP.on && 'map', head: 'The map', text: '25 stages through six seasons. A padlock means a stage isn’t open yet.', fill: t => t.replace('25', CAMPAIGN.length).replace('six', ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][SEASONS.length]), do: 'Drag the map to look ahead' },
+    { tab: 'campaign', stage: CAMPAIGN[0], focus: CAMPAIGN[0], at: () => $('sdMedals'), head: 'Medals', text: 'Beat these times to win gold, silver or bronze. Medals open new stages, cars and paint jobs.' },
+    { tab: 'campaign', stage: CAMPAIGN[0], at: () => $('lbPanel'), head: 'Leaderboard', text: 'Everyone’s fastest times on this stage. The switch lets you race the leader’s ghost.' },
+    { tab: 'campaign', go: 'open', at: () => $('carBtn'), open: () => !$('carsel').hidden, head: 'Garage', text: 'Your car and its paint.', do: 'Open the garage', there: 'Look round. Press Back when you’re done.' },
+    { tab: 'campaign', go: 'press', at: () => $('tabMulti'), head: 'Multiplayer', text: 'Race your friends: join a room and send them the invite link.', do: 'Press Multiplayer' },
+    { tab: 'multi', go: 'press', at: () => $('tabDaily'), head: 'Daily', text: 'A new stage every day, the same for everyone.', do: 'Press Daily' },
+    { tab: 'daily', go: 'press', at: () => $('tabTraffic'), head: 'Traffic', text: 'A highway full of cars: get as far as you can before the time runs out.', do: 'Press Traffic' },
+    { tab: 'traffic', go: 'use', at: () => $('stageList').firstElementChild, head: 'Your traffic', text: 'How dense it is, whether some of it comes towards you, and for how long.', do: 'Try the options' },
+    { tab: 'campaign', go: 'open', at: () => $('setBtn'), open: () => !$('settings').hidden, head: 'Settings', text: 'Controls, sound, graphics and your account.', do: 'Open the settings', there: 'Look round. Close it when you’re done.' },
+    { tab: 'campaign', focus: 'tutorial', at: () => WMAP.on && WMAP.nodes.find(n => n.id === 'tutorial').el, head: 'Now drive', text: 'The T is the Tutorial: one minute to learn the controls.', next: 'Let’s drive' },
   ],
   build() {
     if (this.el) return;
     const css = document.createElement('style'); css.textContent = `
-#tut{position:fixed;inset:0;z-index:30;pointer-events:auto;overflow:hidden;touch-action:none}#tut[hidden],#tutCoach[hidden],#tutDone[hidden],.best[hidden]{display:none}
-#tut.dim{background:rgba(20,18,14,.5)}
-.tutring{position:absolute;left:0;top:0;border:2px solid var(--accent);border-radius:6px;box-shadow:0 0 0 200vmax rgba(20,18,14,.5);transition:transform .45s cubic-bezier(.3,.8,.3,1),width .45s cubic-bezier(.3,.8,.3,1),height .45s cubic-bezier(.3,.8,.3,1)}
-.tutptr{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transition:transform .45s cubic-bezier(.3,.8,.3,1)}
-.tutptr svg{position:absolute;left:-54px;top:-22px;width:54px;height:44px;color:var(--accent);filter:drop-shadow(0 3px 5px rgba(0,0,0,.35));animation:tutbob .8s ease-in-out infinite alternate}
-@keyframes tutbob{from{transform:translateX(-12px)}to{transform:translateX(-2px)}}
-.tutcard{position:absolute;left:0;top:0;width:min(330px,calc(100vw - 24px));box-sizing:border-box;background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);padding:20px 22px 16px;box-shadow:0 18px 50px rgba(20,18,14,.35);transition:transform .45s cubic-bezier(.3,.8,.3,1)}
-.tutcard h3{font-weight:200;font-size:28px;line-height:1.1;margin:4px 0 8px}.tutcard p{margin:0 0 14px;font-size:14.5px;line-height:1.45;color:var(--ink-2)}
-.tutrow{display:flex;align-items:center;gap:16px}.tutrow .primary{padding:11px 18px;white-space:nowrap}.tutrow .sk{margin-left:auto}
+#tut{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .3s}#tut.on{opacity:1}#tut.away{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+#tut[hidden],#tutCoach[hidden],#tutDone[hidden],#tutStart[hidden],.best[hidden]{display:none}
+.tutblk{position:absolute;inset:0;pointer-events:auto;touch-action:none}#tut.away .tutblk,#tut.lesson .tutblk,#tut.lesson .tutcard{display:none}
+.tutring{position:absolute;left:0;top:0;border-radius:8px;box-shadow:0 0 0 200vmax rgba(20,18,14,.55);will-change:transform,width,height}
+.tutring:after{content:"";position:absolute;inset:0;border-radius:8px;border:3px solid var(--accent);transition:opacity .3s}.tutring.none:after{opacity:0}
+.tutring.do:after{animation:tutring 1.1s ease-in-out infinite}@keyframes tutring{50%{box-shadow:0 0 0 7px rgba(224,122,60,.3)}}
+.tutptr{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .25s;will-change:transform}.tutptr.off{opacity:0}
+.tutptr svg{position:absolute;left:-60px;top:-25px;width:60px;height:50px;color:var(--accent);filter:drop-shadow(0 3px 6px rgba(0,0,0,.4));animation:tutbob .7s ease-in-out infinite alternate}
+@keyframes tutbob{from{transform:translateX(-13px)}to{transform:translateX(-2px)}}
+.tutdrag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s}.tutdrag.on{opacity:1}.tutdrag svg{position:absolute;left:-70px;top:-24px;width:140px;height:48px;color:var(--accent);filter:drop-shadow(0 3px 6px rgba(0,0,0,.4));animation:tutdrag 1.5s ease-in-out infinite alternate}
+@keyframes tutdrag{from{transform:translateX(-42px)}to{transform:translateX(42px)}}
+.tutcard,.tutbig{background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);box-shadow:0 18px 50px rgba(20,18,14,.4)}
+.tutcard{outline:none;position:absolute;left:0;top:0;width:min(340px,calc(100vw - 24px));box-sizing:border-box;pointer-events:auto;overflow:hidden;transition:height .35s cubic-bezier(.4,0,.2,1);will-change:transform}
+.tutin{padding:20px 22px 16px}.tutbody{transition:opacity .14s}.tutbody.sw{opacity:0}
+.tutcard h3,.tutbig h3{font-weight:600;font-size:27px;line-height:1.1;margin:4px 0 8px}.tutcard p,.tutbig p{margin:0 0 14px;font-size:16px;font-weight:500;line-height:1.4;color:var(--ink)}.tutcard .kicker,.tutbig .kicker{font-weight:600;color:var(--ink-2)}
+.tutdo{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:7px 13px;border-radius:99px;background:var(--accent);color:#fff;font-weight:600;font-size:15px;transition:background .3s}.tutdo:before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:tutdot .8s ease-in-out infinite alternate}@keyframes tutdot{to{opacity:.25}}
+.tutdo.done{background:#4d8a50}.tutdo.done:before{animation:none;content:"✓";width:auto;height:auto;background:none}.tutdo[hidden]{display:none}
+.tutrow{display:flex;align-items:center;gap:16px}.tutrow .primary{padding:11px 18px;white-space:nowrap;font-weight:600}.tutrow .linkbtn{white-space:nowrap}.tutrow .linkbtn,.tutbig .linkbtn{font-weight:600}.tutrow .sk{margin-left:auto}.tutrow .primary.low{border-color:transparent;padding-left:0;padding-right:0;color:var(--ink-2)}
 body.touch .tutrow button{min-height:44px}
-#tutCoach{position:absolute;left:50%;bottom:max(58px,calc(env(safe-area-inset-bottom,0px) + 46px));transform:translateX(-50%);z-index:31;width:min(440px,calc(100vw - 32px));box-sizing:border-box;pointer-events:auto;background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);border-top:3px solid var(--accent);padding:14px 20px 12px;box-shadow:0 14px 44px rgba(20,18,14,.35);display:flex;flex-direction:column;gap:8px}
-#tutCoach h3{font-weight:300;font-size:22px;line-height:1.15;margin:0}#tutCoach p{margin:0;font-size:14.5px;line-height:1.4;color:var(--ink-2)}
-.tutkeys{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}.tutkeys b{font-family:var(--f-mono);font-weight:500;font-size:15px;min-width:22px;text-align:center;padding:5px 10px;border:1.5px solid var(--ink);border-bottom-width:4px;border-radius:6px;animation:tutkey 1s ease-in-out infinite}
-@keyframes tutkey{50%{background:var(--accent);border-color:var(--accent);color:#fff;transform:translateY(2px)}}
-body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:none;top:84px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach h3{font-size:18px}body.touch #tutCoach p{font-size:13px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:12px;padding:3px 7px}body.touch .tutkeys{gap:5px}
+#tutThere{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));z-index:31;transform:translate(-50%,-70px);padding:11px 20px;border-radius:99px;background:var(--ink);color:var(--paper-solid);font-weight:600;font-size:15px;pointer-events:none;white-space:nowrap;max-width:94vw;opacity:0;transition:transform .45s cubic-bezier(.2,.9,.3,1),opacity .3s}#tutThere.on{transform:translate(-50%,0);opacity:1}
+#tutStart{position:fixed;inset:0;z-index:30;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,18,14,.55);animation:tutfade .35s both}@keyframes tutfade{from{opacity:0}}
+.tutbig{width:min(420px,100%);box-sizing:border-box;padding:28px 28px 20px;animation:tutup .5s cubic-bezier(.2,.9,.3,1) both;max-height:100%;overflow:auto}@keyframes tutup{from{transform:translateY(34px);opacity:0}}
+.tutbig h3{font-size:34px;margin-bottom:6px}.tutopt{display:flex;flex-direction:column;gap:10px;margin-top:4px}.tutopt button{text-align:left;padding:14px 18px;border:2px solid var(--ink);font:600 18px/1.2 var(--f-sans);color:var(--ink);letter-spacing:0;transition:background .18s,color .18s,border-color .18s,transform .18s}.tutopt button small{display:block;font-weight:500;font-size:14px;margin-top:3px;opacity:.8}
+.tutopt button:hover,.tutopt button:focus-visible{transform:translateX(4px)}.tutopt .go{background:var(--accent);border-color:var(--accent);color:#fff;padding:18px;font-size:21px}.tutopt .go small{opacity:.95}.tutopt .sk{border-color:transparent;padding:8px 18px;font-size:15px;color:var(--ink-2)}
+#tutCoach{position:absolute;left:50%;bottom:max(58px,calc(env(safe-area-inset-bottom,0px) + 46px));z-index:31;width:min(460px,calc(100vw - 32px));box-sizing:border-box;pointer-events:none;background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);border-top:4px solid var(--accent);padding:14px 20px 12px;box-shadow:0 14px 44px rgba(20,18,14,.4);display:flex;flex-direction:column;gap:8px;opacity:0;transform:translate(-50%,36px) scale(.97);transition:opacity .22s,transform .42s cubic-bezier(.2,.95,.3,1.15)}#tutCoach.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#tutCoach.good{border-top-color:#4d8a50}
+#tutCoach h3{font-weight:600;font-size:25px;line-height:1.1;margin:0}#tutCoach p{margin:0;font-size:16px;font-weight:500;line-height:1.35;color:var(--ink)}#tcSkip{pointer-events:inherit}#tutCoach:not(.on) button{pointer-events:none}
+.tutkeys{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;font-weight:600}.tutkeys b{font-family:var(--f-sans);font-weight:600;font-size:20px;min-width:28px;text-align:center;padding:6px 12px;border:2px solid var(--ink);border-bottom-width:5px;border-radius:8px;animation:tutkey .9s ease-in-out infinite;transition:background .12s,border-color .12s,color .12s}.tutkeys b.dn{animation:none;background:#4d8a50;border-color:#4d8a50;color:#fff;transform:translateY(2px)}
+@keyframes tutkey{50%{background:var(--accent);border-color:var(--accent);color:#fff;transform:translateY(3px)}}
+body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:84px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
 .tsil.tutp,#tSteer.tutp{color:var(--accent)!important;opacity:1!important;filter:drop-shadow(0 0 10px var(--accent));animation:tutpad .7s ease-in-out infinite alternate}
 @keyframes tutpad{to{filter:drop-shadow(0 0 22px var(--accent)) brightness(1.3)}}
-#tutDone{z-index:7}
-@media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp{animation:none!important}}
-@media (max-height:430px){.tutcard{padding:12px 16px 8px}.tutcard h3{font-size:22px;margin:2px 0 4px}.tutcard p{font-size:13px;margin-bottom:6px}}`;
+#tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
+#tutWipe{position:fixed;inset:0;z-index:45;pointer-events:none;overflow:hidden;visibility:hidden}#tutWipe.on{visibility:visible;pointer-events:auto}
+#tutWipe i{position:absolute;inset:0 -14vw;transform:translateX(-130%) skewX(-8deg);will-change:transform}#tutWipe i:first-child{background:var(--accent)}#tutWipe i+i{background:#26231e}
+#tutWipe .tutw{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#f6f2e8;opacity:0;will-change:opacity}.tutw h3{font:600 clamp(40px,7vw,84px)/1 var(--f-sans);margin:0 0 26px}.tutroad{position:relative;height:40px;margin:0 auto;width:min(520px,70vw);border-top:2px solid rgba(246,242,232,.25);border-bottom:2px solid rgba(246,242,232,.25);overflow:hidden}.tutroad:before{content:"";position:absolute;left:-60px;right:-60px;top:19px;height:2px;background:repeating-linear-gradient(90deg,rgba(246,242,232,.5) 0 22px,transparent 22px 60px);animation:tutroad .35s linear infinite;will-change:transform}@keyframes tutroad{to{transform:translateX(-60px)}}
+.tutroad svg{position:absolute;left:calc(50% - 10px);top:3px;width:20px;height:34px;animation:tutcar .9s ease-in-out infinite alternate;will-change:transform}@keyframes tutcar{from{transform:translate(-26px,3px) rotate(86deg)}to{transform:translate(26px,-3px) rotate(95deg)}}
+@media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag svg,.tutbig,#tutStart{animation:none!important}}
+@media (max-height:430px){.tutin{padding:12px 16px 8px}.tutcard h3{font-size:21px;margin:2px 0 4px}.tutcard p{font-size:14px;margin-bottom:6px}.tutdo{margin-bottom:6px;padding:4px 11px}.tutbig{padding:14px 20px 10px;width:min(560px,100%)}.tutbig h3{font-size:24px}.tutbig p{font-size:14px;margin-bottom:6px}.tutopt{gap:6px}.tutopt button{padding:8px 14px}.tutopt .go{padding:11px 14px}}`;
     document.head.appendChild(css);
     const mk = (id, html) => { const e = document.createElement('div'); e.id = id; e.hidden = true; e.innerHTML = html; $('ui').appendChild(e); return e; };
-    this.el = mk('tut', `<div class="tutring"></div><div class="tutptr"><svg viewBox="0 0 54 44" aria-hidden="true"><path d="M2 14H26V2L52 22 26 42V30H2Z" fill="currentColor" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
-<div class="tutcard" role="dialog" aria-modal="true" aria-labelledby="tutH" aria-describedby="tutP"><div class="kicker" id="tutN"></div><h3 id="tutH"></h3><p id="tutP"></p><div class="tutrow"><button class="primary" id="tutNext"></button><button class="linkbtn" id="tutBack">Back</button><button class="linkbtn sk" id="tutSkip">Skip</button></div></div>`);
-    this.ring = this.el.querySelector('.tutring'); this.ptr = this.el.querySelector('.tutptr'); this.card = this.el.querySelector('.tutcard');
+    this.el = mk('tut', `<div class="tutblk"></div><div class="tutring"></div><div class="tutptr"><svg viewBox="0 0 54 44" aria-hidden="true"><path d="M2 14H26V2L52 22 26 42V30H2Z" fill="currentColor" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
+<div class="tutdrag"><svg viewBox="0 0 140 48" aria-hidden="true"><path d="M4 24 34 4V16H106V4L136 24 106 44V32H34V44Z" fill="currentColor" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
+<div class="tutcard" tabindex="-1" role="dialog" aria-labelledby="tutH" aria-describedby="tutP"><div class="tutin"><div class="tutbody"><div class="kicker" id="tutN"></div><h3 id="tutH"></h3><p id="tutP"></p><div class="tutdo" id="tutDo"></div></div><div class="tutrow"><button class="primary" id="tutNext"></button><button class="linkbtn" id="tutBack">Back</button><button class="linkbtn sk" id="tutSkip">Skip tour</button></div></div></div>`);
+    const q = (s) => this.el.querySelector(s); this.ring = q('.tutring'); this.ptr = q('.tutptr'); this.card = q('.tutcard'); this.blk = q('.tutblk'); this.drag = q('.tutdrag'); this.body = q('.tutbody');
     $('tutNext').onclick = () => this.go(this.at + 1, 1); $('tutBack').onclick = () => this.go(this.at - 1, -1); $('tutSkip').onclick = () => this.end();
+    this.there = document.createElement('div'); this.there.id = 'tutThere'; $('ui').appendChild(this.there);
+    this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>How do you want to start?</p><div class="tutopt"><button class="go" id="tsGo">Learn by driving<small>One minute, straight onto the road</small></button><button id="tsTour">Show me the menu first</button><button class="sk" id="tsSkip">Skip everything</button></div></div>`);
+    $('tsGo').onclick = () => this.chosen(() => { firstGesture(); this.drive(); }); $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
+    this.wipeEl = document.createElement('div'); this.wipeEl.id = 'tutWipe'; this.wipeEl.setAttribute('aria-hidden', 'true'); this.wipeEl.innerHTML = `<i></i><i></i><div class="tutw"><h3></h3><div class="tutroad">${document.querySelector('.ldCar svg').outerHTML}</div></div>`; document.body.appendChild(this.wipeEl);
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
-    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p>That’s all you need. The co-driver calls every corner from here on.</p><div class="cardbtns"><button class="primary" id="tdGo"></button><button class="linkbtn" id="tdAgain">Again</button><button class="linkbtn" id="tdMenu">Menu</button></div></div>');
-    this.done.className = 'overlay'; $('tdGo').onclick = () => nextStage(); $('tdAgain').onclick = () => startCountdown(); $('tdMenu').onclick = () => this.leave();
-    const b = document.createElement('button'); b.className = 'linkbtn'; b.id = 'tutTour'; b.textContent = 'Menu tour'; b.hidden = true; b.onclick = () => this.begin(1); $('startBtn').parentNode.appendChild(b);
-    // none of the game's keys during the tour: Enter or → next, ← back, Esc skips; during a lesson that only tells you something, Enter carries on
+    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p>That’s all you need. The co-driver calls every corner from here on.</p><div class="cardbtns"><button class="primary" id="tdGo"></button><button class="linkbtn" id="tdAgain">Again</button><button class="linkbtn" id="tdTour">Menu tour</button><button class="linkbtn" id="tdMenu">Menu</button></div></div>');
+    this.done.className = 'overlay'; $('tdGo').onclick = () => { this.done.hidden = true; this.wipe(STAGE_BY_ID[CAMPAIGN[0]].name, () => nextStage()); }; $('tdAgain').onclick = () => startCountdown(); $('tdMenu').onclick = () => this.leave(); $('tdTour').onclick = () => this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => this.begin());
+    const b = document.createElement('button'); b.className = 'linkbtn'; b.id = 'tutTour'; b.textContent = 'Menu tour'; b.hidden = true; b.onclick = () => this.begin(); $('startBtn').parentNode.appendChild(b);
+    // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
+    // During a lesson that is only to read, Enter carries on
     for (const k of ['keydown', 'keyup']) window.addEventListener(k, (e) => {
-      if (this.touring && !document.documentElement.classList.contains('intro')) {
-        e.stopImmediatePropagation(); if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
-        const own = e.target && e.target.closest && e.target.closest('#tut button');
-        if (e.code === 'Escape') this.end(); else if (e.code === 'ArrowRight') this.go(this.at + 1, 1); else if (e.code === 'ArrowLeft') this.go(this.at - 1, -1);
-        else if ((e.code === 'Enter' || e.code === 'Space') && !own && !e.repeat) this.go(this.at + 1, 1); else if (e.code !== 'Tab') return; else { const bs = [...this.card.querySelectorAll('button')].filter(q => !q.hidden), i = bs.indexOf(document.activeElement); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus(); }
+      if (this.wiping) { e.stopImmediatePropagation(); if (k === 'keydown' && !e.metaKey && !e.ctrlKey) e.preventDefault(); return; }
+      const H = document.documentElement.classList.contains('intro'), tour = this.touring && !this.visiting, on = !H && (tour || this.choosing);
+      if (on) {
+        e.stopImmediatePropagation(); if (k !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
+        const own = e.target && e.target.closest && e.target.closest('#tut button,#tutStart button'), bs = () => [...(tour ? this.card : this.start).querySelectorAll('button')].filter(q => !q.hidden), step = (d) => { const l = bs(), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus(); };
+        if (e.code === 'Tab') step(e.shiftKey ? -1 : 1);
+        else if (!tour) { if (e.code === 'ArrowDown' || e.code === 'ArrowRight') step(1); else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') step(-1); else if (e.code === 'Escape') $('tsSkip').click(); else if (e.code === 'Enter' && !own && !e.repeat) $('tsGo').click(); else if (!own) return; }
+        else if (e.code === 'Escape') this.end(); else if (e.code === 'ArrowRight') this.go(this.at + 1, 1); else if (e.code === 'ArrowLeft') this.go(this.at - 1, -1);
+        else if ((e.code === 'Enter' || e.code === 'Space') && !own && !e.repeat) this.go(this.at + 1, 1); else if (!own) return;
         if (!own || !/Enter|Space/.test(e.code)) e.preventDefault();
-      } else if (e.type === 'keydown' && !e.repeat && e.code === 'Enter' && this.cur && this.cur.info && G.state === 'run') { this.ok(); e.preventDefault(); e.stopImmediatePropagation(); }
+      } else if (k === 'keydown' && !e.repeat && e.code === 'Enter' && this.cur && this.cur.info && G.state === 'run') { this.ok(); e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    // a press on what the stop points at; nothing else of the menu takes one
+    window.addEventListener('click', (e) => {
+      if (!this.touring || this.visiting || e.target.closest('#tut,#tutWipe') || document.documentElement.classList.contains('intro')) return;
+      const s = this.STOPS[this.at], t = s && s.go && s.at(), inside = t && t.contains && t.contains(e.target), stop = () => { e.stopImmediatePropagation(); e.preventDefault(); };
+      if (!inside || this.busy) return stop();
+      if (s.go === 'press') { stop(); this.snd.tick(); this.mark(); this.busy = true; setTimeout(() => { this.busy = false; this.go(this.at + 1, 1); }, 260); }
+      else if (s.go === 'use') { if (!this.ok1) this.snd.tick(); this.mark(); }
     }, true);
   },
-  begin(at = 0) {
+  // a coloured sheet sweeps over the screen with the section's name and a car driving on the spot (CSS transforms: they keep
+  // moving while the page builds), f runs behind it, then it sweeps off; after runs as it starts to
+  wipe(name, f, after) {
+    if (this.wiping) return; this.build(); this.wiping = true;
+    const W = this.wipeEl, [a, b] = W.querySelectorAll('i'), w = W.querySelector('.tutw'), ease = 'cubic-bezier(.6,0,.2,1)', X = (v) => `translateX(${v}%) skewX(-8deg)`, still = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = (ms) => new Promise(r => setTimeout(r, ms));
+    W.querySelector('h3').textContent = name; W.classList.add('on'); this.snd.whoosh(1, 0.6);
+    const d = still ? 1 : 420, on = (e, from, to, delay) => e.animate([{ transform: X(from) }, { transform: X(to) }], { duration: d, delay, easing: ease, fill: 'both' });
+    const an = [on(a, -130, 0, 0), on(b, -130, 0, still ? 0 : 90), w.animate([{ opacity: 0, transform: 'translateY(-50%) translateX(-40px)' }, { opacity: 1, transform: 'translateY(-50%)' }], { duration: 260, delay: still ? 0 : 300, easing: 'ease-out', fill: 'both' })];
+    (async () => {
+      await wait(still ? 60 : 600); const t = performance.now();
+      try { f(); await withLoader.q; } catch (e) { console.error(e); }
+      await wait(Math.max(160, 420 - (performance.now() - t)));
+      try { after && after(); } catch (e) { console.error(e); }
+      this.snd.whoosh(0.8, 0.55);
+      const out = [w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' }), on(b, 0, 130, still ? 0 : 60), on(a, 0, 130, still ? 0 : 150)];
+      this.wiping = false; W.style.pointerEvents = 'none';
+      await wait(still ? 20 : 640); if (!this.wiping) W.classList.remove('on'); W.style.pointerEvents = ''; for (const q of [...an, ...out]) q.cancel();
+    })();
+  },
+  begin() {
     if (this.touring || G.state !== 'title') return;
     this.build(); if ($('settings') && !$('settings').hidden) closeSettings();
-    this.touring = true; this.at = -1; this.el.hidden = false; $('title').inert = true;
-    if (this.at0 = at) this.again = true;
-    this.go(at, 1); const f = () => { if (!this.touring) return; if (G.state !== 'title') return this.close(); this.place(); requestAnimationFrame(f); }; f();
+    this.touring = true; this.at = -1; this.busy = this.visiting = false; this.was = null; this.el.hidden = false; this.ring.style.display = this.ptr.style.display = ''; this.el.classList.remove('lesson', 'away'); this.body.classList.remove('sw'); requestAnimationFrame(() => this.el.classList.add('on'));
+    this.last = performance.now(); this.go(0, 1);
+    const f = (now) => { if (!this.touring) return; if (G.state !== 'title') return this.close(); const dt = Math.min(0.12, Math.max(0, (now - this.last) / 1000)); this.last = now; this.watch(); this.place(dt); requestAnimationFrame(f); }; requestAnimationFrame(f);
   },
   // a stop (and, going that way, past the ones that have nothing to point at)
   go(i, dir) {
-    if (this.busy) return;
-    const s = this.STOPS[i]; if (i >= this.STOPS.length) return this.drive(); if (!s || (this.again && i < 1)) return;
+    if (this.busy || this.wiping) return;
+    const s = this.STOPS[i]; if (i >= this.STOPS.length) return this.drive(); if (!s) return;
     let tries = 0;
     const show = () => {
       this.busy = false; if (!this.touring) return;
       if (s.focus && WMAP.on) WMAP.focus(s.focus);
-      const t = s.at && s.at(); if (s.focus && WMAP.on && t && !this.vis(t) && tries++ < 12) { this.busy = true; setTimeout(show, 120); return; } // the map glides there first
-      if (s.at && !(t && this.vis(t))) return this.go(i + dir, dir);
-      this.at = i; this.target = t || null; if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      const n = this.STOPS.length - 1;
-      $('tutN').textContent = i ? `${i} / ${n}` : 'Quiet Gravel'; $('tutH').textContent = typeof s.head === 'function' ? s.head() : s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text;
-      $('tutNext').textContent = s.next || 'Next'; $('tutBack').hidden = i < 2; $('tutSkip').textContent = 'Skip';
-      this.place(); $('tutNext').focus({ preventScroll: true });
+      const t = s.at && s.at(); if (s.focus && WMAP.on && t && t !== 'map' && !this.vis(t) && tries++ < 20) { this.busy = true; setTimeout(show, 100); return; } // the map glides there first
+      if (!t || t !== 'map' && !this.vis(t)) return this.go(i + dir, dir);
+      const first = this.at < 0; this.at = i; this.ok1 = false; if (t.scrollIntoView) t.scrollIntoView({ block: 'center', inline: 'nearest' });
+      this.from = this.was; this.u = first ? 1 : 0; this.map0 = { x: WMAP.D.x, z: WMAP.D.z }; $('title').inert = !s.go;
+      const fill = () => {
+        $('tutN').textContent = `${i + 1} / ${this.STOPS.length}`; $('tutH').textContent = s.head; $('tutP').textContent = s.fill ? s.fill(s.text) : s.text; const D = $('tutDo'); D.hidden = !s.do; D.textContent = s.do || ''; D.classList.remove('done');
+        const N = $('tutNext'); N.textContent = s.next || (s.go ? 'Not now' : 'Next'); N.classList.toggle('low', !!s.go); $('tutBack').hidden = i < 1;
+        this.body.classList.remove('sw');
+        (s.go ? this.card : $('tutNext')).focus({ preventScroll: true }); this.snd.ding();
+      };
+      this.ring.classList.toggle('do', !!s.go); if (first) fill(); else { this.body.classList.add('sw'); this.snd.whoosh(0.35, 0.45); clearTimeout(this.ft); this.ft = setTimeout(() => this.touring && fill(), 150); }
     };
-    const tab = { campaign: 'tabCamp', multi: 'tabMulti', daily: 'tabDaily', traffic: 'tabTraffic' }[s.tab], turn = s.tab && G.sel.tab !== s.tab, pick = s.stage && G.sel.stageId !== s.stage;
+    const tabs = { campaign: 'tabCamp', multi: 'tabMulti', daily: 'tabDaily', traffic: 'tabTraffic' }, turn = s.tab && G.sel.tab !== s.tab, pick = s.stage && G.sel.stageId !== s.stage;
     if (!turn && !pick) return show();
-    this.busy = true; if (turn) $(tab).onclick(); // the tab's own switch, behind the loader
-    withLoader(() => { if (s.stage && G.sel.stageId !== s.stage && G.state === 'title') { G.sel.stageId = s.stage; saveSel(); newStage(); renderTitle(); } setTimeout(show, 60); });
+    this.busy = true; this.el.classList.remove('on');
+    // another tab, or stage 1 picked: behind the wipe
+    this.wipe(turn ? $(tabs[s.tab]).textContent : STAGE_BY_ID[s.stage].name, () => {
+      if (turn) $(tabs[s.tab]).onclick();
+      if (s.stage) withLoader(() => { if (G.sel.stageId !== s.stage && G.state === 'title') { G.sel.stageId = s.stage; saveSel(); newStage(); renderTitle(); } });
+    }, () => { if (!this.touring) return; if (WMAP.on) { WMAP.focus(s.focus || G.sel.stageId); WMAP.T.copy(WMAP.D); } this.was = null; setTimeout(() => { if (!this.touring) return; this.el.classList.add('on'); show(); this.u = 1; }, 420); });
   },
+  // each frame of the tour: has the player done it
+  watch() {
+    const s = this.STOPS[this.at]; if (!s || this.busy) return;
+    if (s.go === 'drag' && !this.ok1 && Math.hypot(WMAP.D.x - this.map0.x, WMAP.D.z - this.map0.z) > 30) { this.snd.tick(); this.mark(); }
+    if (s.go === 'open') {
+      const o = s.open(); if (o && !this.visiting) { this.visiting = true; this.snd.tick(); this.el.classList.add('away'); this.there.textContent = s.there; this.there.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.there.classList.remove('on'), 5000); }
+      else if (!o && this.visiting) { this.visiting = false; this.there.classList.remove('on'); this.el.classList.remove('away'); this.mark(); this.go(this.at + 1, 1); }
+    }
+  },
+  // done: the chip turns green and Next is the thing to press
+  mark() { this.ok1 = true; const s = this.STOPS[this.at]; $('tutDo').classList.add('done'); if (s.go === 'drag' || s.go === 'use') { const N = $('tutNext'); N.textContent = 'Next'; N.classList.remove('low'); } this.ring.classList.remove('do'); },
   vis(t) { const r = t.getBoundingClientRect(); return !t.hidden && t.offsetParent !== null || r.width > 4 && r.height > 4; },
-  // the ring round the target, the card beside it where there is room, the pointer between them; every frame, since the map and the panel move
-  place() {
-    const W = innerWidth, H = innerHeight, c = this.card, cw = c.offsetWidth, ch = c.offsetHeight, t = this.target, m = 12;
-    let r = t && t.getBoundingClientRect(); if (r && !(r.width > 0)) r = null;
-    this.el.classList.toggle('dim', !r); this.ring.hidden = this.ptr.hidden = !r; this.ring.style.display = this.ptr.style.display = r ? '' : 'none';
-    if (!r) { c.style.transform = `translate(${Math.round((W - cw) / 2)}px,${Math.round((H - ch) / 2)}px)`; return; }
-    const p = 6, L = Math.max(2, r.left - p), T = Math.max(2, r.top - p), R = Math.min(W - 2, r.right + p), B = Math.min(H - 2, r.bottom + p), gap = 74, mx = (L + R) / 2, my = (T + B) / 2;
-    const put = (x, y) => [clamp(x, m, W - cw - m), clamp(y, m, H - ch - m)];
-    let x, y, a, px, py; // a: the way the arrow points
-    if (R + gap + cw + m <= W) { [x, y] = put(R + gap, my - ch / 2); a = 180; px = R + 4; py = my; }
-    else if (L - gap - cw - m >= 0) { [x, y] = put(L - gap - cw, my - ch / 2); a = 0; px = L - 4; py = my; }
-    else if (B + gap + ch + m <= H) { [x, y] = put(mx - cw / 2, B + gap); a = -90; px = mx; py = B + 4; }
-    else if (T - gap - ch - m >= 0) { [x, y] = put(mx - cw / 2, T - gap - ch); a = 90; px = mx; py = T - 4; }
-    else { // a big target on a small screen: the card over the half it covers least, the arrow inside its edge
-      const up = T > H - B, side = Math.max(L, W - R) > cw + m; [x, y] = side ? put(L > W - R ? 0 : W, my - ch / 2) : put(mx - cw / 2, up ? 0 : H);
-      a = up ? 90 : -90; px = clamp(mx, 30, W - 30); py = up ? Math.max(T, y + ch + 58) : Math.min(B, y - 58); if (side) { a = L > W - R ? 0 : 180; px = L > W - R ? Math.max(L, x + cw + 58) : Math.min(R, x - 58); py = my; } }
-    this.ring.style.width = R - L + 'px'; this.ring.style.height = B - T + 'px'; this.ring.style.transform = `translate(${L}px,${T}px)`;
-    c.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; this.ptr.style.transform = `translate(${px}px,${py}px) rotate(${a}deg)`;
+  // what a stop points at, on the screen; the map is the part its panel leaves free
+  rect(t) {
+    if (t !== 'map') { const r = t && t.getBoundingClientRect(); return r && r.width > 0 ? r : null; }
+    const W = innerWidth, H = innerHeight, q = (s) => $('title').querySelector(s).getBoundingClientRect(), m = 14;
+    if (WMAP.upright(W, H)) { const a = q('.tlist').bottom + m, b = q('.tdetail').top - m; return { left: m, top: a, right: W - m, bottom: b, width: W - 2 * m, height: b - a }; }
+    const a = WMAP.offset(W, H)[0] * 2 + m; return { left: a, top: m, right: W - m, bottom: H - m, width: W - m - a, height: H - 2 * m };
   },
-  close() { this.touring = this.again = this.busy = false; this.target = null; this.el.hidden = true; $('title').inert = false; },
+  // the ring round the target, the card beside it where there is room, the pointer between them. Going to a new stop all three move on one
+  // eased clock, from where they are to where they belong; every frame, since the map and the panel move too
+  place(dt) {
+    const s = this.STOPS[this.at]; if (!s) return;
+    const W = innerWidth, H = innerHeight, c = this.card, cw = c.offsetWidth, ch = c.firstChild.offsetHeight + 2, m = 12, t = s.at && s.at(), r = this.rect(t), map = t === 'map';
+    if (ch !== this.ch) c.style.height = (this.ch = ch) + 'px'; // glides to what is in it
+    let g;
+    if (!r) { if (!this.was) return; g = this.was; } else {
+      const p = 6, L = Math.max(2, r.left - p), T = Math.max(2, r.top - p), R = Math.min(W - 2, r.right + p), B = Math.min(H - 2, r.bottom + p), gap = map ? 20 : 78, mx = (L + R) / 2, my = (T + B) / 2;
+      const put = (x, y) => [clamp(x, m, W - cw - m), clamp(y, m, H - ch - m)];
+      let x, y, a, px, py; // a: the way the arrow points
+      if (R + gap + cw + m <= W) { [x, y] = put(R + gap, my - ch / 2); a = 180; px = R + 4; py = my; }
+      else if (L - gap - cw - m >= 0) { [x, y] = put(L - gap - cw, my - ch / 2); a = 0; px = L - 4; py = my; }
+      else if (B + gap + ch + m <= H) { [x, y] = put(mx - cw / 2, B + gap); a = -90; px = mx; py = B + 4; }
+      else if (T - gap - ch - m >= 0) { [x, y] = put(mx - cw / 2, T - gap - ch); a = 90; px = mx; py = T - 4; }
+      else { // a big target on a small screen: the card over the half it covers least, the arrow inside its edge
+        const up = T > H - B, side = Math.max(L, W - R) > cw + m; [x, y] = side ? put(L > W - R ? 0 : W, my - ch / 2) : put(mx - cw / 2, up ? 0 : H);
+        a = up ? 90 : -90; px = clamp(mx, 30, W - 30); py = up ? Math.max(T, y + ch + 58) : Math.min(B, y - 58); if (side) { a = L > W - R ? 0 : 180; px = L > W - R ? Math.max(L, x + cw + 58) : Math.min(R, x - 58); py = my; } }
+      g = { L, T, R, B, x, y, a, px, py };
+    }
+    this.u = Math.min(1, (this.u == null ? 1 : this.u) + dt / 0.55);
+    let v = g; const f = this.from;
+    if (f && this.u < 1) { const u = this.u, e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2, l = (k) => f[k] + (g[k] - f[k]) * e, da = ((g.a - f.a) % 360 + 540) % 360 - 180; v = {}; for (const k in g) v[k] = k === 'a' ? f.a + da * e : l(k); }
+    this.was = v; const px = (n) => n.toFixed(1) + 'px';
+    this.ring.style.width = px(v.R - v.L); this.ring.style.height = px(v.B - v.T); this.ring.style.transform = `translate(${px(v.L)},${px(v.T)})`;
+    c.style.transform = `translate(${px(v.x)},${px(v.y)})`; this.ptr.style.transform = `translate(${px(v.px)},${px(v.py)}) rotate(${v.a.toFixed(1)}deg)`;
+    this.ptr.classList.toggle('off', map); this.drag.classList.toggle('on', map && !this.ok1 && this.u >= 1); this.drag.style.transform = `translate(${px((v.L + v.R) / 2)},${px((v.T + v.B) / 2)})`;
+    // only a stop the player does something at lets presses through, in its ring
+    const hole = s.go && !this.busy && this.u > 0.5 ? `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${px(g.L)} ${px(g.T)},${px(g.R)} ${px(g.T)},${px(g.R)} ${px(g.B)},${px(g.L)} ${px(g.B)},${px(g.L)} ${px(g.T)})` : 'none'; if (hole !== this.hole) { this.hole = hole; this.blk.style.clipPath = hole; }
+  },
+  close() { this.touring = this.busy = this.visiting = false; clearTimeout(this.ft); this.el.classList.remove('on', 'away'); this.el.hidden = true; this.there.classList.remove('on'); $('title').inert = false; },
   // skipped (or over): nothing of it comes back by itself
-  end() { if (this.busy) return; store.set('qg:tut', 'done'); this.close(); if (G.sel.tab !== 'campaign') $('tabCamp').onclick(); else if (WMAP.on) WMAP.focus(G.sel.stageId); },
-  drive() { this.close(); withLoader(() => { G.sel.tab = 'campaign'; G.sel.stageId = 'tutorial'; saveSel(); newStage(); renderTitle(); startCountdown(); }); },
+  end() {
+    if (this.busy && this.touring || this.wiping) return; store.set('qg:tut', 'done'); if (this.touring) this.close();
+    if (G.sel.tab !== 'campaign') return $('tabCamp').onclick();
+    if (this.prebuilt && G.sel.stageId === 'tutorial') { this.prebuilt = false; withLoader(() => { G.sel.stageId = CAMPAIGN[0]; saveSel(); newStage(); renderTitle(); }); } else if (WMAP.on) WMAP.focus(G.sel.stageId);
+  },
+  drive() {
+    if (this.touring) { this.el.classList.remove('on'); this.close(); }
+    this.wipe('Tutorial', () => { G.sel.tab = 'campaign'; if (!this.active()) { G.sel.stageId = 'tutorial'; saveSel(); newStage(); } renderTitle(); }, () => startCountdown());
+  },
 
   /* ---------- the driving lessons ---------- */
-  // s: where it comes (m along the road, from the corners in st.notes); key: what to press (both of a list at once);
-  // info: only to read; end: where the slower time ends
+  // s: where it comes (m along the road, from the corners in st.notes); key: what to press (all of a list at once);
+  // info: only to read; hold: how slow the game runs meanwhile; stuck: it comes when the car is stuck in the mud
   lessons() {
     const c = G.st.notes.filter(n => n.kind === 'corner'), hp = c.find(n => n.hairpin), q = c.filter(n => n !== hp), [c1, c2] = q; // c1 a left, c2 a tight right
     const lr = (n) => n.dir === 'L' ? 'left' : 'right', out = (n) => n.s + n.len;
+    this.zones = [[c1, TUT_A.c1, 62, TUT_A.out], [c2, TUT_A.c2, 60, TUT_A.out], [hp, TUT_A.hp, 60, TUT_BOG.at]].map(([n, A, pre, post]) => ({ s0: n.s - pre, s: n.s, s1: out(n) + post, end: out(n), A, hp: n === hp }));
+    for (const n of q.slice(2)) this.zones.push({ s0: n.s - 30, s: n.s, s1: out(n) + 20, end: out(n), A: TUT_A.rest });
     return [
-      { id: 'gas', s: 0, key: ['up'], end: 0, head: 'Go', text: 'Hold it down to drive.' },
-      { id: 'notes', s: c1.s - 62, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next. The number is how tight the corner is: 1 is very slow, 6 nearly flat out.' },
-      { id: 'steer', s: c1.s - 8, key: [lr(c1)], end: out(c1), head: `Steer ${lr(c1)}`, text: 'Turn in as the corner starts. An easy one: stay on the gas.' },
-      { id: 'brake', s: c2.s - 36, key: ['down'], end: c2.s, head: 'Brake', text: 'A tight corner. Slow down before it, while the car is still straight.' },
-      { id: 'turn', s: c2.s - 2, key: [lr(c2)], end: out(c2), head: `Now turn ${lr(c2)}`, text: 'Let go of the brake, steer, and get back on the gas on the way out.' },
-      { id: 'hpbrake', s: hp.s - 42, key: ['down'], end: hp.s - 12, head: 'A hairpin', text: 'The tightest corner there is. Brake hard.' },
-      { id: 'hb', s: hp.s - 4, key: [lr(hp), 'hb'], end: out(hp), head: 'Handbrake', text: `Steer ${lr(hp)} and pull the handbrake for a moment. The back swings round; then let go and accelerate out.` },
-      { id: 'reset', s: out(hp) + 30, info: true, key0: ['reset', 'restart'], head: 'If it goes wrong', text: 'Stuck or off the road? A crane puts you back; it costs a few seconds.' },
-      { id: 'end', s: out(hp) + 60, toast: 'Flat out to the finish' },
+      { id: 'gas', s: 0, key: ['up'], hold: 1, head: 'Go', text: 'Hold it down to drive.' },
+      { id: 'notes', s: c1.s - 66, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next. The number is how tight the corner is: 1 very slow, 6 nearly flat out.' },
+      { id: 'steer', s: c1.s - 10, key: ['up', lr(c1)], head: `Steer ${lr(c1)}`, text: 'An easy one: stay on the gas and steer. Let go as the road straightens.' },
+      { id: 'brake', s: c2.s - 38, key: ['down'], head: 'Brake', text: 'A tight corner. Off the gas, and brake while the car is still straight.' },
+      { id: 'turn', s: c2.s - 5, key: ['up', lr(c2)], head: `Now turn ${lr(c2)}`, text: 'Off the brake: steer in, and gas to pull it through.' },
+      { id: 'hpbrake', s: hp.s - 46, key: ['down'], head: 'A hairpin', text: 'The tightest corner there is. Brake hard.' },
+      { id: 'hb', s: hp.s - 5, key: ['up', lr(hp), 'hb'], head: 'Handbrake', text: `Gas, ${lr(hp)} and handbrake together. The back swings round; then let go of the handbrake and drive out.` },
+      { id: 'crane', stuck: true, key: ['reset'], hold: 1, head: 'Stuck!', text: 'Call the crane: it lifts you back onto the road. On a stage that costs five seconds.' },
+      { id: 'end', s: out(hp) + TUT_BOG.at + TUT_BOG.len + 2, toast: 'Flat out to the finish' },
     ];
   },
-  reset() { this.k = 1; this.cur = null; this.seen.clear(); this.list = this.active() ? this.lessons() : null; this.hide(); },
-  hide() { if (!this.el) return; this.coach.hidden = true; this.pads([]); if (!this.touring) { this.el.hidden = true; this.el.style.pointerEvents = ''; this.card.hidden = false; this.card.style.display = ''; } },
+  reset() { this.k = 1; this.cur = null; this.seen.clear(); this.list = this.active() ? this.lessons() : null; this.bogT = 0; this.freed = false; this.sink = 0; this.hbT = 0; this.hide(); },
+  hide() { if (!this.el) return; this.coach.classList.remove('on'); clearTimeout(this.ct); this.ct = setTimeout(() => { if (!this.cur) this.coach.hidden = true; }, 260); this.pads([]); if (!this.touring) { this.el.classList.remove('on', 'lesson'); this.el.hidden = true; } },
   pads(list) { const m = { up: 'tGas', down: 'tBrake', hb: 'tHb', left: TUNE.v.touchSteer === 'arrows' ? 'tLeft' : 'tSteer', right: TUNE.v.touchSteer === 'arrows' ? 'tRight' : 'tSteer', reset: 'tReset' }, on = G.touchUI ? list.map(k => m[k]) : []; for (const id of new Set(Object.values(m))) $(id).classList.toggle('tutp', on.includes(id)); },
   label(a) {
     if (G.padOn) return { up: 'RT', down: 'LT', left: 'Stick left', right: 'Stick right', hb: 'A', reset: 'Y' }[a];
     if (G.touchUI) return { up: 'Gas', down: 'Brake', left: 'Steer left', right: 'Steer right', hb: 'Handbrake', reset: 'Reset' }[a];
     const ks = TUNE.binds[a] || []; return ks.length ? keyName(ks[0]).replace('↑ ', '') : '–';
   },
-  pressed(a) { const i = G.input; return a === 'left' ? !!i.left || i.steerAbs > 0.25 : a === 'right' ? !!i.right || i.steerAbs < -0.25 : !!i[a]; },
+  pressed(a) { const i = G.input; return a === 'reset' ? !!G.lift : a === 'left' ? !!i.left || i.steerAbs > 0.25 : a === 'right' ? !!i.right || i.steerAbs < -0.25 : !!i[a]; },
   show(l) {
-    this.build(); this.cur = l; this.t = 0; this.did = false;
+    this.build(); this.cur = l; this.t = this.held = 0; this.did = false; this.was1 = {}; clearTimeout(this.ct);
     $('tcH').textContent = l.head; $('tcP').textContent = l.text; $('tcOk').hidden = !l.info; $('tcOk').style.display = l.info ? '' : 'none';
     const K = $('tcK'); K.innerHTML = '';
-    const add = (a, txt) => { const n = this.label(a); if (!n) return; const b = document.createElement('b'); b.textContent = n; K.append(b); if (txt) { const s = document.createElement('span'); s.textContent = txt; K.append(s); } };
-    if (l.key0) { add('reset', 'Back on the road'); if (!G.touchUI) add('restart', 'Restart'); } else (l.key || []).forEach((a, i) => { if (i) { const s = document.createElement('span'); s.textContent = '+'; K.append(s); } add(a); });
-    K.style.display = K.children.length ? '' : 'none'; this.coach.hidden = false; this.pads(l.key || l.key0 || []);
-    AU.beep(740, 0.12, 0.07);
-    if (l.at) { this.el.hidden = false; this.el.style.pointerEvents = 'none'; this.card.style.display = 'none'; }
+    (l.key || []).forEach((a, i) => { if (i) { const s = document.createElement('span'); s.textContent = '+'; K.append(s); } const b = document.createElement('b'); b.textContent = this.label(a); b.dataset.k = a; K.append(b); this.was1[a] = this.pressed(a); });
+    K.style.display = K.children.length ? '' : 'none'; this.coach.classList.remove('good'); this.coach.hidden = false; void this.coach.offsetWidth; this.coach.classList.add('on'); this.pads(l.key || []);
+    this.snd.ding(); if (l.hold == null) this.snd.slow(false);
+    if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
   },
-  ok() { if (this.cur && this.t > 0.3) this.did = true; },
-  // each frame: the next lesson once the car gets there; its time held until it is done
+  ok() { if (this.choosing) return $('tsGo').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
+  // each frame: the next lesson once the car gets there; the game's time held until the player does it, and back at once when they do
   frame(dt) {
     const s = G.state;
     if (this.el && !this.done.hidden && s !== 'results') this.done.hidden = true;
-    if (!this.active() || !this.list) { this.k = 1; return; }
+    if (!this.active() || !this.list) { this.k = 1; this.sink = 0; return; }
+    const deep = this.bogT > 0 && !G.lift ? Math.min(1, this.bogT / 1.2) * TUT_BOG.sink : 0; if (s === 'run') this.sink += (deep - this.sink) * (1 - Math.exp(-dt * 3));
     if (s !== 'run') { this.k = 1; if (this.cur) { if (s === 'paused' || s === 'photo') { this.coach.hidden = true; this.el.hidden = true; } else { this.cur = null; this.hide(); } } return; }
-    const at = G.progIdx * DS; let want = this.slowTo > at ? TUT_K.slow : 1;
-    if (!this.cur) { const l = this.list.find(q => !this.seen.has(q.id) && at >= q.s); if (l) { this.seen.add(l.id); if (l.toast) showMsg(l.toast, 2.5); else if (!G.lift) this.show(l); } }
+    const at = G.progIdx * DS; let want = 1;
+    if (!this.cur && !this.wiping) { const l = this.list.find(q => !this.seen.has(q.id) && (q.stuck ? this.bogT > TUT_BOG.wait : at >= q.s)); if (l && !G.lift) { this.seen.add(l.id); if (l.toast) showMsg(l.toast, 2.5); else this.show(l); } }
     const l = this.cur;
     if (l) {
-      this.t += dt; if (this.coach.hidden) { this.coach.hidden = false; if (l.at) this.el.hidden = false; }
-      if (l.at) { this.target = l.at(); this.ptrAt(); }
-      if (!l.info && this.t > TUT_K.min && l.key.every(a => this.pressed(a))) this.did = true;
-      want = TUT_K.hold;
-      if (this.did) { this.cur = null; this.slowTo = l.end || 0; this.hide(); want = l.end ? TUT_K.slow : 1; }
+      this.t += dt; if (this.coach.hidden) { this.coach.hidden = false; this.coach.classList.add('on'); if (l.at) this.el.hidden = false; }
+      if (l.at) this.ptrAt(l.at());
+      if (l.info) { if (this.t > TUT_K.info) this.did = true; }
+      else {
+        let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); if (p && this.t > 0.05) AU.ready && AU.click(AU.ctx.currentTime); } }
+        this.held = all ? this.held + dt : 0; if (all && (fresh || this.held > TUT_K.held)) this.did = true;
+        for (const a of l.key) if (!this.pressed(a)) this.was1[a] = false; // let go and pressed again counts as new
+      }
+      want = l.hold == null ? TUT_K.hold : l.hold;
+      if (this.did) { this.cur = null; if (l.key) { this.snd.tick(); this.coach.classList.add('good'); } if (want < 1) this.snd.slow(true); this.hide(); want = 1; }
     }
-    this.k += (want - this.k) * (1 - Math.exp(-dt * TUT_K.damp)); if (Math.abs(this.k - want) < 0.005) this.k = want;
+    this.k += (want - this.k) * (1 - Math.exp(-dt * (want > this.k ? TUT_K.up : TUT_K.down))); if (Math.abs(this.k - want) < 0.005) this.k = want;
   },
+  lit(a, v) { const b = $('tcK').querySelector(`[data-k="${a}"]`); if (!b) return v; if (v == null) return b.classList.contains('dn'); b.classList.toggle('dn', v); },
   // the pointer alone (a lesson about something on the screen)
-  ptrAt() {
-    const r = this.target && this.target.getBoundingClientRect(); this.ring.style.display = this.ptr.style.display = r ? '' : 'none'; if (!r) return;
+  ptrAt(t) {
+    const r = t && t.getBoundingClientRect(); this.ring.style.display = this.ptr.style.display = r && r.width ? '' : 'none'; if (!r) return;
     const left = r.left + r.width / 2 > innerWidth / 2; this.ring.style.width = r.width + 12 + 'px'; this.ring.style.height = r.height + 12 + 'px'; this.ring.style.transform = `translate(${r.left - 6}px,${r.top - 6}px)`;
     const under = r.width > innerWidth * 0.5 || Math.abs(r.left + r.width / 2 - innerWidth / 2) < innerWidth * 0.1;
     this.ptr.style.transform = under ? `translate(${r.left + r.width / 2}px,${r.bottom + 10}px) rotate(-90deg)` : `translate(${left ? r.left - 10 : r.right + 10}px,${r.top + r.height / 2}px) rotate(${left ? 0 : 180}deg)`;
   },
+
+  /* ---------- the hidden help, and the mud (physicsStep) ---------- */
+  zone() { if (!this.active() || !this.zones) return null; const at = G.progIdx * DS; return this.zones.find(z => at >= z.s0 && at <= z.s1) || null; },
+  // the player's controls, helped through a corner: its line blended into the steering, off the gas and on the brakes over the corner's speed,
+  // and the handbrake let go once the car has come round
+  assist(inp) {
+    const z = this.zone(), c = G.car, st = G.st; if (!z || !c.prog) return inp;
+    const o = Object.assign({}, inp), sp = c.speed(), at = c.hint * DS, A = TUT_A, j = clamp(c.hint + Math.round((A.look + A.lookV * sp) / DS), 0, st.N - 2);
+    const al = wrapA(Math.atan2(st.X[j] - c.x, st.Z[j] - c.z) - c.yaw), hold = !!this.cur && !this.cur.info;
+    const own = inp.steerAbs != null ? inp.steerAbs : (inp.left ? 1 : 0) - (inp.right ? 1 : 0), w = z.A.w * clamp((z.s1 - at) / 14, 0, 1) * (at > z.s - 14 ? 1 : 0.5);
+    o.steerAbs = lerp(own, clamp(al * A.gain, -1, 1), w);
+    const v = at < z.s ? Math.sqrt(z.A.v * z.A.v + 2 * A.a * (z.s - at)) : at < z.end ? z.A.v : Math.sqrt(z.A.v * z.A.v + 2 * 7 * (at - z.end));
+    if (sp > v) { o.up = false; o.thrAbs = 0; if (sp > v + 1) { o.down = true; o.brkAbs = Math.max(inp.down && inp.brkAbs != null ? inp.brkAbs : inp.down ? 1 : 0, clamp((sp - v - 1) * 0.25, 0, 0.9)); } }
+    else if (inp.down && sp < v * A.slow && sp < 14) { o.down = false; if (sp < z.A.v * A.slow) { o.up = true; o.thrAbs = 0.6; } }
+    if (inp.hb) { this.hbT += DT; const k = clamp(c.hint + 6, 0, st.N - 1), turn = Math.abs(wrapA(st.H[Math.min(st.N - 1, Math.round(z.end / DS))] - c.yaw)); if (!z.hp || at < z.s - 8 || this.hbT > A.hbMax || turn < A.hbAng || sp < 4) o.hb = false; if (o.hb) { o.down = false; } } else if (!hold) this.hbT = Math.max(0, this.hbT - DT * 0.2);
+    return o;
+  },
+  safe() { const z = this.zone(); return !!z; }, // no crash in a helped corner: a bump only (EV, g_game)
+  // after the car's step: the mud holds it where it is; its wheels spin and throw mud
+  bog() {
+    const c = G.car, B = G.st.bog; if (!B || this.freed || G.lift) return; const at = c.hint * DS, inn = at >= B.s0 + 2 && at <= B.s1 + 6 && Math.abs(c.lat) < TUT_BOG.lat;
+    if (!inn && !this.bogT) return;
+    if (!this.bogT) { this.snd.splat(); G.shake = Math.max(G.shake, 0.3); }
+    this.bogT += DT; const d = Math.exp(-DT * TUT_BOG.drag * (1 + this.bogT * 3)); c.vx *= d; c.vz *= d; c.w *= d; G.stuckT = 0;
+    if (c.speed() < 0.4) { c.vx = c.vz = 0; c.w = 0; if (G.input.up || G.input.down) c.wheelAng += (G.input.up ? 1 : -1) * DT * 30; }
+    if ((G.input.up || c.speed() > 2) && G.stepN % 5 === 0) { const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), sd = G.stepN % 10 ? 0.8 : -0.8; _dc.set('#4b3828'); emitDust(c.x - sn * 1.3 - cs * sd, c.y + 0.25, c.z - cs * 1.3 + sn * sd, -sn * 4 + (Math.random() - 0.5) * 3, 2.5 + Math.random() * 3, -cs * 4 + (Math.random() - 0.5) * 3, 0.4, 1.5, 0.8, 0.65, _dc, 8); }
+  },
+  // the crane (resetToRoad): out of the mud, it sets the car down past it
+  unstick() { const B = G.st.bog; if (!this.active() || !B || !(this.bogT > 0) || this.freed) return; this.freed = true; this.bogT = 0; const i = Math.round((B.s1 + TUT_BOG.past) / DS); G.car.hint = i; G.progIdx = Math.max(G.progIdx, i); },
+
   // over the line (showResults): no times, on to stage 1
   results() {
-    this.build(); store.set('qg:tut', 'done'); setState('results'); $('results').hidden = true; this.done.hidden = false;
+    this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); $('results').hidden = true; this.done.hidden = false; AU.fanfare();
     $('tdGo').textContent = `Start ${STAGE_BY_ID[CAMPAIGN[0]].name}`; setTimeout(() => $('tdGo').focus({ preventScroll: true }), 50);
   },
-  leave() { store.set('qg:tut', 'done'); withLoader(() => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
+  leave() { store.set('qg:tut', 'done'); this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
   title() { const b = $('tutTour'); if (!b && this.active()) this.build(); if ($('tutTour')) $('tutTour').hidden = !this.active(); },
 };
