@@ -46,10 +46,12 @@ function csShow(key) {
   const c = CARS[key], open = CAMP.carUnlocked(key);
   $('csName').textContent = c.name; $('csRole').textContent = c.role + (CS.skin && CS.skin !== 'factory' ? ' · ' + SKINS[CS.skin].name : ''); $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
   for (const b of $('csList').children) { b.setAttribute('aria-selected', String(b.dataset.k === key)); }
-  $('csPick').disabled = !open; $('csPick').textContent = open ? 'Drive this car' : `Locked · ${CAMP.carHow(key)}`;
+  const pOpen = CAMP.skinUnlocked(CS.skin || 'factory'), how = !open ? CAMP.carHow(key) : pOpen ? '' : CAMP.skinHow(CS.skin);
+  $('csPick').disabled = !!how; $('csPick').textContent = how ? `Locked · ${how}` : 'Drive this car';
+  $('csLock').hidden = !how; $('csLock').setAttribute('aria-label', how ? 'Locked: ' + how : ''); // a padlock over the turning car: it can be looked at, not driven
   csBars(); csSkins();
 }
-// the paint jobs, in the order the campaign hands them out: every one shown, the locked ones with how to earn them; picking one previews it on the turntable
+// the paint jobs, in the order the campaign hands them out: every one can be looked at on the turntable, the locked ones under a padlock with how to earn them
 function csSkins() {
   let box = $('csSkins'); if (!box) { box = el('div', 'csskins'); box.id = 'csSkins'; $('csNote').parentNode.insertBefore(box, $('csNote')); }
   box.innerHTML = ''; const k = CS.key, cur = CS.skin || CAMP.skinOf(k);
@@ -58,9 +60,9 @@ function csSkins() {
   for (const sk of CAMP.skinOrder()) {
     const s = Object.assign({}, CARS[k].colors, SKINS[sk]), open = CAMP.skinUnlocked(sk), b = el('button', 'csskin' + (sk === cur ? ' on' : '') + (open ? '' : ' locked'));
     b.title = open ? SKINS[sk].name : `${SKINS[sk].name} · ${CAMP.skinHow(sk)}`; b.setAttribute('aria-label', b.title);
-    b.style.background = open ? `linear-gradient(135deg, ${s.body} 0 58%, ${s.stripe} 58% 100%)` : '';
+    b.style.background = `linear-gradient(135deg, ${s.body} 0 58%, ${s.stripe} 58% 100%)`;
     b.onmouseenter = () => { nm.textContent = ` · ${b.title}`; }; b.onmouseleave = () => { if (!G.touchUI) nm.textContent = ` · ${SKINS[CS.skin || cur].name}`; }; // on touch a tap's hint (how to unlock it) stays until the next tap
-    b.onclick = () => { if (!open) { nm.textContent = ` · ${b.title}`; return; } CS.skin = sk; csShow(k); };
+    b.onclick = () => { CS.skin = sk; csShow(k); };
     row.append(b);
   }
 }
@@ -110,7 +112,7 @@ function openCarSel() {
   setTimeout(() => $('csPick').focus(), 30);
 }
 function closeCarSel() { $('carsel').hidden = true; renderTitle(); }
-function csPick() { if (!CAMP.carUnlocked(CS.key)) return; G.sel.cars.rally = CS.key; G.sel.skins[CS.key] = CS.skin || 'factory'; saveSel(); setCar(CS.key); closeCarSel(); }
+function csPick() { if (!CAMP.carUnlocked(CS.key) || !CAMP.skinUnlocked(CS.skin || 'factory')) return; G.sel.cars.rally = CS.key; G.sel.skins[CS.key] = CS.skin || 'factory'; saveSel(); setCar(CS.key); closeCarSel(); }
 function csStep(d) { const ks = CAMP.carOrder(), i = ks.indexOf(CS.key), k = ks[(i + d + ks.length) % ks.length]; CS.skin = CAMP.skinOf(k); csShow(k); }
 // keys while the garage is open; returns true when it used the key
 function carselKey(e) {

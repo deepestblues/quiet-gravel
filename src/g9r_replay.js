@@ -318,7 +318,7 @@ const RV = {
   },
   wire() {
     const on = (id, fn) => { $(id).onclick = (e) => { fn(); if (e.detail) $(id).blur(); }; };
-    const open = () => withLoader(() => this.open()); /* its light takes a moment to build */ on('resReplay', open); on('pReplay', open);
+    const open = () => withLoader(() => this.open(), 'Replay'); /* its light takes a moment to build */ on('resReplay', open); on('pReplay', open);
     on('rvPlay', () => this.toggle()); on('rvSpeed', () => this.nextSpeed()); on('rvCam', () => this.nextCam()); on('rvCar', () => this.nextCar()); on('rvExit', () => this.close(true));
     const s = $('rvSlide'); s.onpointerdown = () => { this.drag = true; }; s.oninput = () => { if (this.on) this.seek(this.t0() + +s.value); };
     const up = () => { if (this.drag) { this.drag = false; s.blur(); } }; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);

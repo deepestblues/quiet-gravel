@@ -95,11 +95,6 @@ const TUT = {
         const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f0 * r + q * (0.7 + r * 0.25); AU.env1(g, t, 0.07, v, d); o.connect(g); g.connect(lp); o.start(t); o.stop(t + d + 0.2);
       }
     },
-    whoosh(k = 1, d = 0.5) {
-      if (!AU.ready) return; const c = AU.ctx, t = c.currentTime, n = AU.noise(), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.Q.value = 0.9;
-      bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(1500, t + d * 0.5); bp.frequency.exponentialRampToValueAtTime(260, t + d);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * k, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d); n.connect(bp); bp.connect(g); g.connect(AU.sfx); n.start(t); n.stop(t + d + 0.05);
-    },
     splat() { if (!AU.ready) return; AU.thump(5); AU.splash(0.7); },
   },
 
@@ -164,10 +159,6 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
 .tsil.tutp,#tSteer.tutp{color:var(--accent)!important;opacity:1!important;filter:drop-shadow(0 0 10px var(--accent));animation:tutpad .7s ease-in-out infinite alternate}
 @keyframes tutpad{to{filter:drop-shadow(0 0 22px var(--accent)) brightness(1.3)}}
 #tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
-#tutWipe{position:fixed;inset:0;z-index:45;pointer-events:none;overflow:hidden;visibility:hidden}#tutWipe.on{visibility:visible;pointer-events:auto}
-#tutWipe i{position:absolute;inset:0 -14vw;transform:translateX(-130%) skewX(-8deg);will-change:transform}#tutWipe i:first-child{background:var(--accent)}#tutWipe i+i{background:#26231e}
-#tutWipe .tutw{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#f6f2e8;opacity:0;will-change:opacity}.tutw h3{font:600 clamp(40px,7vw,84px)/1 var(--f-sans);margin:0 0 26px}.tutroad{position:relative;height:40px;margin:0 auto;width:min(520px,70vw);border-top:2px solid rgba(246,242,232,.25);border-bottom:2px solid rgba(246,242,232,.25);overflow:hidden}.tutroad:before{content:"";position:absolute;left:-60px;right:-60px;top:19px;height:2px;background:repeating-linear-gradient(90deg,rgba(246,242,232,.5) 0 22px,transparent 22px 60px);animation:tutroad .35s linear infinite;will-change:transform}@keyframes tutroad{to{transform:translateX(-60px)}}
-.tutroad svg{position:absolute;left:calc(50% - 10px);top:3px;width:20px;height:34px;animation:tutcar .9s ease-in-out infinite alternate;will-change:transform}@keyframes tutcar{from{transform:translate(-26px,3px) rotate(86deg)}to{transform:translate(26px,-3px) rotate(95deg)}}
 @media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag svg,.tutbig,#tutStart{animation:none!important}}
 @media (max-height:430px){.tutin{padding:12px 16px 8px}.tutcard h3{font-size:21px;margin:2px 0 4px}.tutcard p{font-size:14px;margin-bottom:6px}.tutdo{margin-bottom:6px;padding:4px 11px}.tutbig{padding:14px 20px 10px;width:min(560px,100%)}.tutbig h3{font-size:24px}.tutbig p{font-size:14px;margin-bottom:6px}.tutopt{gap:6px}.tutopt button{padding:8px 14px}.tutopt .go{padding:11px 14px}}`;
     document.head.appendChild(css);
@@ -180,7 +171,6 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.there = document.createElement('div'); this.there.id = 'tutThere'; $('ui').appendChild(this.there);
     this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>How do you want to start?</p><div class="tutopt"><button class="go" id="tsGo">Learn by driving<small>One minute, straight onto the road</small></button><button id="tsTour">Show me the menu first</button><button class="sk" id="tsSkip">Skip everything</button></div></div>`);
     $('tsGo').onclick = () => this.chosen(() => { firstGesture(); this.drive(); }); $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
-    this.wipeEl = document.createElement('div'); this.wipeEl.id = 'tutWipe'; this.wipeEl.setAttribute('aria-hidden', 'true'); this.wipeEl.innerHTML = `<i></i><i></i><div class="tutw"><h3></h3><div class="tutroad">${document.querySelector('.ldCar svg').outerHTML}</div></div>`; document.body.appendChild(this.wipeEl);
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
     this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p>That’s all you need. The co-driver calls every corner from here on.</p><div class="cardbtns"><button class="primary" id="tdGo"></button><button class="linkbtn" id="tdAgain">Again</button><button class="linkbtn" id="tdTour">Menu tour</button><button class="linkbtn" id="tdMenu">Menu</button></div></div>');
@@ -189,7 +179,6 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
     // During a lesson that is only to read, Enter carries on
     for (const k of ['keydown', 'keyup']) window.addEventListener(k, (e) => {
-      if (this.wiping) { e.stopImmediatePropagation(); if (k === 'keydown' && !e.metaKey && !e.ctrlKey) e.preventDefault(); return; }
       const H = document.documentElement.classList.contains('intro'), tour = this.touring && !this.visiting, on = !H && (tour || this.choosing);
       if (on) {
         e.stopImmediatePropagation(); if (k !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -203,32 +192,16 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     }, true);
     // a press on what the stop points at; nothing else of the menu takes one
     window.addEventListener('click', (e) => {
-      if (!this.touring || this.visiting || e.target.closest('#tut,#tutWipe') || document.documentElement.classList.contains('intro')) return;
+      if (!this.touring || this.visiting || e.target.closest('#tut,#wipe') || document.documentElement.classList.contains('intro')) return;
       const s = this.STOPS[this.at], t = s && s.go && s.at(), inside = t && t.contains && t.contains(e.target), stop = () => { e.stopImmediatePropagation(); e.preventDefault(); };
       if (!inside || this.busy) return stop();
       if (s.go === 'press') { stop(); this.mark(); this.busy = true; setTimeout(() => { this.busy = false; this.go(this.at + 1, 1); }, 260); }
       else if (s.go === 'use') { this.mark(); }
     }, true);
   },
-  // a coloured sheet sweeps over the screen with the section's name and a car driving on the spot (CSS transforms: they keep
-  // moving while the page builds), f runs behind it, then it sweeps off; after runs as it starts to
-  wipe(name, f, after) {
-    if (this.wiping) return; this.build(); this.wiping = true;
-    const W = this.wipeEl, [a, b] = W.querySelectorAll('i'), w = W.querySelector('.tutw'), ease = 'cubic-bezier(.6,0,.2,1)', X = (v) => `translateX(${v}%) skewX(-8deg)`, still = matchMedia('(prefers-reduced-motion:reduce)').matches, wait = (ms) => new Promise(r => setTimeout(r, ms));
-    W.querySelector('h3').textContent = name; W.classList.add('on'); this.snd.whoosh(1, 0.6);
-    const d = still ? 1 : 420, on = (e, from, to, delay) => e.animate([{ transform: X(from) }, { transform: X(to) }], { duration: d, delay, easing: ease, fill: 'both' });
-    const an = [on(a, -130, 0, 0), on(b, -130, 0, still ? 0 : 90), w.animate([{ opacity: 0, transform: 'translateY(-50%) translateX(-40px)' }, { opacity: 1, transform: 'translateY(-50%)' }], { duration: 260, delay: still ? 0 : 300, easing: 'ease-out', fill: 'both' })];
-    (async () => {
-      await wait(still ? 60 : 600); const t = performance.now();
-      try { f(); await withLoader.q; } catch (e) { console.error(e); }
-      await wait(Math.max(160, 420 - (performance.now() - t)));
-      try { after && after(); } catch (e) { console.error(e); }
-      this.snd.whoosh(0.8, 0.55);
-      const out = [w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' }), on(b, 0, 130, still ? 0 : 60), on(a, 0, 130, still ? 0 : 150)];
-      this.wiping = false; W.style.pointerEvents = 'none';
-      await wait(still ? 20 : 640); if (!this.wiping) W.classList.remove('on'); W.style.pointerEvents = ''; for (const q of [...an, ...out]) q.cancel();
-    })();
-  },
+  // behind the loading screen (withLoader), after whatever f queued there too
+  wipe(name, f, after) { if (WIPE.busy) return; this.build(); withLoader(() => { f(); withLoader(null, '', after); }, name); },
+  get wiping() { return WIPE.busy; },
   begin() {
     if (this.touring || G.state !== 'title') return;
     this.build(); if ($('settings') && !$('settings').hidden) closeSettings();
