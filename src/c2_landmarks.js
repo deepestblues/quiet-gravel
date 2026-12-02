@@ -178,10 +178,6 @@ SETPIECES.loopIslands = (c) => {
       for (let l = 0; l < lv; l++) { box(x, y + l * 2.6, z, h0, 2.45, 2.6, len, R.pick(CONTAINER_COLS), 0.03); for (const s of [1, -1]) for (let q = -2; q <= 2; q++) box(x + Lx * s * 1.24 + Fx * q * len / 5.2, y + l * 2.6 + 0.25, z + Lz * s * 1.24 + Fz * q * len / 5.2, h0, 0.06, 2.1, 0.12, '#2b2c2d'); }
       solid(x, z, h0, 2.45, len);
     }
-    // the gate: two tall striped posts and a chequered line across the road (visual only, loopsCheck counts it)
-    { const [ax, az, bx, bz] = lp.gate, gl = Math.hypot(bx - ax, bz - az), gh = Math.atan2(bx - ax, bz - az);
-      for (const [x, z] of [[ax, az], [bx, bz]]) for (let k = 0; k < 6; k++) box(x, gy(x, z) - 0.1 + k * 0.6, z, gh, 0.5, 0.6, 0.5, k % 2 ? '#e9e5da' : '#e8832a');
-      for (let d = 0.5; d < gl - 0.4; d += 1) for (const s of [1, -1]) { const t = d / gl, o = s * 0.5, x = ax + (bx - ax) * t + (bz - az) / gl * o, z = az + (bz - az) * t - (bx - ax) / gl * o; box(x, Math.max(gy(x, z), st.heightAt(x, z, (lp.t0 + lp.t1) >> 1)) - 0.02, z, gh, 1, 0.07, 1, (Math.floor(d) + (s > 0 ? 1 : 0)) % 2 ? '#e9e5da' : '#e8832a'); } }
     const rt = big ? free - 1.2 : free - 0.4, n = Math.round(rt * 2 * Math.PI / 1.15); // tyres in a ring, red and white in turn
     for (let k = 0; k < n; k++) {
       if (big && k % 12 > 7) continue;
@@ -190,7 +186,7 @@ SETPIECES.loopIslands = (c) => {
     }
   }
 };
-SETPIECES.loopIslands.reserve = (c) => { for (const lp of c.st.loops) { c.occAdd(lp.cx, lp.cz, lp.r - c.half - 1); c.occAdd(lp.gate[2], lp.gate[3], 2.5); } };
+SETPIECES.loopIslands.reserve = (c) => { for (const lp of c.st.loops) c.occAdd(lp.cx, lp.cz, lp.r - c.half - 1); };
 
 /* ---------- Coastal Tarmac: a level crossing, and a train that keeps its timetable ---------- */
 SETPIECES.crossing = (c) => {

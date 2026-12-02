@@ -94,11 +94,24 @@ function ghostPose() {
 }
 
 /* ---------- gymkhana gates ---------- */
+// does any part of the car (its collision shape: 4.6 m long, 1.9 m wide) touch the line from a to b?
+function carTouches(c, ax, az, bx, bz, margin) {
+  const dx = bx - ax, dz = bz - az, dd = dx * dx + dz * dz, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  for (let o = -1.35; o < 1.4; o += 0.675) {
+    const x = c.x + sn * o, z = c.z + cs * o, t = clamp(((x - ax) * dx + (z - az) * dz) / dd, 0, 1);
+    if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 0.95 + margin) return true;
+  }
+  return false;
+}
+// a gate is passed if any part of the car touches it, its pylons included; missed once the car is wholly past it
 function gatesCheck() {
-  const st = G.st; if (!st.gates.length) return;
-  while (G.gateNext < st.gates.length && G.progIdx >= st.gates[G.gateNext].i) {
-    const gt = st.gates[G.gateNext], p = G.car.prog;
-    if (p && Math.abs(p.lat - gt.lat) <= gt.w / 2 + 0.35) AU.beep(1320, 0.07, 0.06);
+  const st = G.st;
+  while (G.gateNext < st.gates.length) {
+    const gt = st.gates[G.gateNext];
+    if (G.progIdx < gt.i - 3) return;
+    const [ax, az] = st.posAt(gt.i, 1, gt.lat - gt.w / 2), [bx, bz] = st.posAt(gt.i, 1, gt.lat + gt.w / 2);
+    if (carTouches(G.car, ax, az, bx, bz, 0.15)) AU.beep(1320, 0.07, 0.06);
+    else if (G.progIdx < gt.i + 2) return;
     else { G.pen.gates = (G.pen.gates || 0) + 1; G.pen.gateS = (G.pen.gateS || 0) + 3; popup('+3 s · missed gate'); AU.beep(300, 0.25, 0.1); }
     G.gateNext++;
   }

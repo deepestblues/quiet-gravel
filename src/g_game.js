@@ -30,17 +30,14 @@ if (store.get('qg:campaign', 0) < 1) {
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
 const LOOP_SKIP = (lp) => lp.r > 18 ? 15 : 10; // seconds for not driving round a loop: a large one, a small one (the Cuneo takes about 10 and 6 round Harbour Gymkhana's)
-/* a loop counts as driven once the car has been through the wide gate at the far side of its bend (lp.gate, G.loopSeen) */
+/* a loop counts as driven once the car has touched an invisible, very wide gate at the far side of its bend (lp.gate, G.loopSeen) */
 function loopsCheck() {
   const st = G.st, c = G.car;
   st.loops.forEach((lp, n) => {
     if (G.loopSeen[n] < 0) return; // already counted
-    if (!G.loopSeen[n]) { // within 3 m of the line between its posts
-      const [ax, az, bx, bz] = lp.gate, dx = bx - ax, dz = bz - az, t = clamp(((c.x - ax) * dx + (c.z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-      if (Math.hypot(c.x - ax - dx * t, c.z - az - dz * t) < 3) { G.loopSeen[n] = 1; AU.beep(1320, 0.07, 0.06); }
-    }
+    if (!G.loopSeen[n] && carTouches(c, ...lp.gate, 2)) G.loopSeen[n] = 1;
     if (G.progIdx < lp.b + 4) return;
-    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop gate`); AU.beep(330, 0.25, 0.1); }
+    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
     G.loopSeen[n] = -1;
   });
 }
