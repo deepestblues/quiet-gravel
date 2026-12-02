@@ -1218,7 +1218,7 @@ function renderKeyHints() {
   box.textContent = '';
   for (const [kk, label] of rows) { const b = document.createElement('b'); b.textContent = kk; const t = document.createElement('span'); t.textContent = label; box.append(b, t); }
 }
-function syncAudioLabels() { $('pSnd').textContent = AU.muted ? 'Sound off' : 'Sound on'; $('pMus').textContent = !AU.musicOn ? 'Music off' : (G.musicMode || 'rotate') === 'rotate' ? 'Music · rotating' : 'Music · ' + AU.styleName(); if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
+function syncAudioLabels() { if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (G.sel.stageId === 'random') newStage(randomSeed());
   else if (G.sel.tab === 'traffic') { } // the highway again, with new traffic (startCountdown)
@@ -1364,7 +1364,6 @@ function wireUI() {
   };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabTraffic').onclick = () => setTab('traffic'); $('tabLab').onclick = () => setTab('lab');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
-  $('pMus').onclick = cycleMusic;
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
   $('menuBtn').onclick = () => { toTitle(); };
   $('resNext').onclick = () => nextStage();
@@ -1374,7 +1373,6 @@ function wireUI() {
   $('pResume').onclick = () => setState(G.pausedFrom || 'run');
   $('pRestart').onclick = () => startCountdown();
   $('pMenu').onclick = () => toTitle();
-  $('pSnd').onclick = () => toggleMute();
   $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
   $('tPhoto').onclick = () => enterPhoto();
