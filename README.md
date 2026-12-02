@@ -37,6 +37,7 @@ Your best run on each stage comes back as a ghost to race, and the fastest playe
 | C | garage (cars and paints) |
 | O | settings (physics, camera, sound, graphics, keys, presets) |
 | G · P · M | ghost · photo mode · sound |
+| Space · ← → · X · C · V | in a replay: stop/play · skip 5 s · speed · camera · next car |
 | F | flash your headlights (Traffic) |
 | Esc | pause |
 

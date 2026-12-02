@@ -362,6 +362,7 @@ const TRAFFIC = {
     if (!on) return;
     let t = this.clock();
     if (G.state === 'title') { this.demoT = (this.demoT + dt) % 80; t = this.demoT; }
+    else if (RV.on) t = RV.trk;
     else if (G.state === 'replay' && G.rp) { if (this.rpFor !== G.rp) { this.rpFor = G.rp; this.rpT = t; } t = this.rpT - (G.rp.n - 1 - G.rp.f) / 60; } // the replay shows the traffic as it was
     this.advance(t + TR.AHEAD);
     const sC = this.camS();
@@ -393,7 +394,7 @@ const TRAFFIC = {
   },
   // how bright your flash is now (0-1): two short blinks
   flashLevel() { if (G.state !== 'run' && G.state !== 'finish') return 0; const e = (performance.now() - (this.flashV || -1e9)) / 1000; return e < 0.14 || (e > 0.24 && e < 0.4) ? 1 : 0; },
-  camS() { const p = G.st.project(G.camT.x, G.camT.z, G.car.hint); return p ? p.s : G.car.hint * DS; },
+  camS() { const p = G.st.project(G.camT.x, G.camT.z, RV.on ? RV.fhint : G.car.hint); return p ? p.s : G.car.hint * DS; },
   // the vehicles to draw: each model merged into one geometry per material, instanced (a car is ~32 meshes otherwise)
   build() {
     if (this.R) return;
