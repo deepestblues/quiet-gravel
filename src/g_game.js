@@ -64,7 +64,8 @@ try { if (window.claude && window.claude.use) window.claude.use('downloads').the
 function stageDef() { return G.sel.stageId === 'random' ? null : STAGE_BY_ID[G.sel.stageId]; }
 const todOf = (set, def) => set.tod === 'sig' ? (def ? def.tod : 1) : set.tod;
 // build the selected stage (a catalogue stage, or a random one from seed)
-function newStage(seed) {
+// what a stage is (its road, the options it runs with), before its world is built
+function planStage(seed) {
   const def = stageDef();
   if (def && def.traffic) TRAFFIC.sync(def); // the highway's length follows the time limit (g9t_traffic)
   if (def) { G.opts.biome = def.biome; seed = def.seed; } else G.opts.biome = G.sel.randBiome;
@@ -75,13 +76,32 @@ function newStage(seed) {
   G.opts.weather = weatherOf(S.weather, def);
   G.opts.race = def && (def.traffic || def.tutorial) ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
   G.opts.seed = seed;
-  const t0 = performance.now();
   let stg = null;
   for (let k = 0; k < 5 && !stg; k++) { try { stg = generateStage(seed, G.opts.biome, def ? def.gen : {}); } catch (e) { console.error(e); stg = null; } if (!stg) seed = seed % 99999 + 1; }
   if (!stg) { console.warn('stage generation failed', G.sel.stageId); showMsg('Could not build that stage · try another seed', 2.5); return; }
   if (!def) { G.opts.seed = stg.seed; seed = stg.seed; }
   stg.def = def;
   G.stageKey = def ? def.id : `${G.opts.biome}:${seed}`;
+  $('seedIn').value = String(seed);
+  return stg;
+}
+// a stage picked on the campaign's map: its details at once, no build and no loading screen. The map hides the stage, so its
+// world is built only when it is driven (startStage, behind the loading screen). Until then G.pend is its road and G.st, G.W are
+// still the last one built; anything that builds (newStage) clears it
+function pickStage(id, seed) {
+  G.sel.stageId = id; saveSel();
+  if (!WMAP.on) return withLoader(() => { newStage(seed); renderTitle(); });
+  const p = planStage(seed); if (p) G.pend = p.def && G.st.def === p.def ? null : p;
+  renderTitle(); WMAP.focus(id);
+}
+const shownSt = () => G.pend || G.st; // the stage the title shows
+function startStage() {
+  if (WIPE.busy) return;
+  if (G.pend) withLoader(() => newStage(G.opts.seed), G.pend.def ? G.pend.def.name : 'Random stage', startCountdown); else startCountdown();
+}
+function newStage(seed) {
+  const t0 = performance.now(), stg = planStage(seed); if (!stg) return;
+  const def = stg.def; seed = def ? def.seed : stg.seed; G.pend = null;
   if (G.W) { GFX.scene.remove(G.W.group); G.W.dispose(); }
   G.st = stg;
   G.W = buildWorld(G.st, G.opts.weather);
@@ -95,7 +115,6 @@ function newStage(seed) {
   rockfallClear();
   resetRun();
   precompile();
-  $('seedIn').value = String(seed);
   updateTitleBest();
   $('hudStage').textContent = def ? def.name : `${G.st.biome.name} · ${seed}`;
   if (TRAFFIC.active()) { TRAFFIC.builtFor = TRAFFIC.cfg().time; TRAFFIC.prepare((Math.random() * 1e9) >>> 0); } // the title's traffic (g9t_traffic)
@@ -445,12 +464,12 @@ function updateHud(dt) {
 
 // the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
-  $('titleBest').hidden = TUT.active(); if (TUT.active()) return; // the tutorial keeps no times (g9x_tutorial)
+  const tut = !!(stageDef() || {}).tutorial; $('titleBest').hidden = tut; if (tut) return; // the tutorial keeps no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest'), mt = medalTimes();
-  const id = G.st && G.st.def && G.st.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
+  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
+  const id = S && S.def && S.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
   let cb = inCamp ? CAMP.best(id) : null; const old = cb != null && bestKey() === 'qg:best:' + id && (b == null || cb < b - 0.005), cmd = cb != null && mt ? medalFor(cb, mt) : null;
   // a campaign time faster than your best is from before the stage's layout changed (RECORD_VERSIONS): its medal stays, the time shown is the new layout's
   if (old) cb = b == null ? null : medalBest(bestKey());
@@ -935,7 +954,7 @@ function pollPad() {
   G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
-  edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else startCountdown(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
+  edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else startStage(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
   edge(0, () => TUT.ok()); // the first choice, the tour, or a lesson that is only to read (g9x_tutorial)
   edge(1, () => { if (G.state === 'replay') endReplay(); });
   G.padPrev = gp.buttons.map(b => b.pressed);
@@ -1090,7 +1109,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) enterPhoto(); // Ctrl/Cmd+P stays the browser's print
   else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
-  else if (e.code === 'Enter') { if (s === 'title') startCountdown(); else if (s === 'results') { if (TUT.active()) { $(TUT.doneK ? 'tdMenu' : 'tdRv').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
+  else if (e.code === 'Enter') { if (s === 'title') startStage(); else if (s === 'results') { if (TUT.active()) { $(document.activeElement === $('tdRv') ? 'tdRv' : 'tdMenu').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
 window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
@@ -1378,12 +1397,12 @@ function renderTitle() {
   }
   // detail
   const def = stageDef(), B = BIOMES[G.opts.biome], hour = ['Day', 'Golden hour', 'Night'][Math.round(G.opts.tod)], wx = G.opts.weather === 'clear' ? 'clear' : G.opts.weather === 'snow' ? 'snowfall' : 'rain';
-  $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
+  $('sdMeta').textContent = `${def ? ({ circuit: 'Circuit · flying laps · ', city: 'City · ' }[def.kind] || 'Rally · ') : ''}${def && def.kind === 'circuit' ? '' : B.name + ' · '}${hour.toLowerCase()} · ${wx} · ${(shownSt().len / 1000).toFixed(1)} km`;
   $('sdName').textContent = def ? def.name : 'Random stage'; $('startBtn').textContent = def && def.traffic ? 'Play' : 'Start stage';
   if (def && def.traffic) $('sdMeta').textContent = `Highway · six lanes · ${hour.toLowerCase()} · ${wx} · ${(G.st.len / 1000).toFixed(1)} km`;
   $('sdBlurb').textContent = def ? def.blurb : 'A fresh stage from a seed. Pick a region, type a seed or shuffle.';
   $('sdRandom').hidden = !!def;
-  if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
+  if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); if (WMAP.on) pickStage('random', G.opts.seed); else { newStage(G.opts.seed); renderTitle(); } });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
   if (m) { const best = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && stageDef() ? CAMP.best(stageDef().id) : medalBest(bestKey()); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
   updateTitleBest(); medalBanner();
@@ -1410,8 +1429,8 @@ function renderTitle() {
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {
-  $('startBtn').onclick = () => { firstGesture(); startCountdown(); };
-  $('seedDice').onclick = () => withLoader(() => { newStage(randomSeed()); renderTitle(); }, 'New stage');
+  $('startBtn').onclick = () => { firstGesture(); startStage(); };
+  $('seedDice').onclick = () => { if (WMAP.on) pickStage('random', randomSeed()); else withLoader(() => { newStage(randomSeed()); renderTitle(); }, 'New stage'); };
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t), { campaign: 'Campaign', multi: 'Multiplayer', daily: 'Daily', traffic: 'Traffic', lab: 'Lab' }[t]); }; // most tab switches build a stage
   const setTab1 = (t) => {
@@ -1421,7 +1440,7 @@ function wireUI() {
     const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';
     if (own(t)) { if (!ownStage(G.sel.stageId)) G.sel.back = G.sel.stageId; G.sel.stageId = t === 'daily' ? DAILY.def().id : TRAFFIC.def().id; saveSel(); newStage(); }
     else if (own(was)) { G.sel.stageId = STAGE_BY_ID[G.sel.back] && !ownStage(G.sel.back) ? G.sel.back : STAGES[0].id; saveSel(); CAMP.ensure(); newStage(); }
-    else { saveSel(); if (CAMP.ensure() || tut || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(); else { applyEnv(); rivalsBuild(); resetRun(); } }
+    else { saveSel(); if (CAMP.ensure() || tut || G.pend || (G.W && (G.W.gbMode || 0) !== gbWanted())) newStage(G.opts.seed); else { applyEnv(); rivalsBuild(); resetRun(); } }
     renderTitle();
   };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabTraffic').onclick = () => setTab('traffic'); $('tabLab').onclick = () => setTab('lab');
