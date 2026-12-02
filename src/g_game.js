@@ -29,19 +29,18 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const LOOP_SKIP = 30; // seconds for not driving round a loop (about twice what even a slow car takes round the big one)
-/* a loop counts as driven once the car has been at a quarter, half and three quarters of its bend, in that order (G.loopSeen: how many, per loop) */
+const LOOP_SKIP = (lp) => lp.r > 18 ? 15 : 10; // seconds for not driving round a loop: a large one, a small one (the Cuneo takes about 10 and 6 round Harbour Gymkhana's)
+/* a loop counts as driven once the car has been through the wide gate at the far side of its bend (lp.gate, G.loopSeen) */
 function loopsCheck() {
   const st = G.st, c = G.car;
   st.loops.forEach((lp, n) => {
-    const k = G.loopSeen[n] || 0;
-    if (k < 0) return; // already counted
-    if (k < 3) {
-      const i = Math.round(lerp(lp.t0, lp.t1, (k + 1) / 4));
-      if (Math.hypot(c.x - st.X[i], c.z - st.Z[i]) < st.half + Math.min(10, lp.r * 0.42)) G.loopSeen[n] = k + 1; // running wide still counts
+    if (G.loopSeen[n] < 0) return; // already counted
+    if (!G.loopSeen[n]) { // within 3 m of the line between its posts
+      const [ax, az, bx, bz] = lp.gate, dx = bx - ax, dz = bz - az, t = clamp(((c.x - ax) * dx + (c.z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      if (Math.hypot(c.x - ax - dx * t, c.z - az - dz * t) < 3) { G.loopSeen[n] = 1; AU.beep(1320, 0.07, 0.06); }
     }
     if (G.progIdx < lp.b + 4) return;
-    if (G.loopSeen[n] !== 3) { G.pen.cuts++; G.pen.cutS += LOOP_SKIP; popup(`+${LOOP_SKIP} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop gate`); AU.beep(330, 0.25, 0.1); }
     G.loopSeen[n] = -1;
   });
 }
@@ -835,7 +834,7 @@ function physicsStep() {
       if (st.loop) lapStep(p);
       else if (side) G.progIdx = Math.max(G.progIdx, side.main);
       else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        const skip = p.i - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && (G.loopSeen[n] || 0) < 3); // loopsCheck's to punish
+        const skip = p.i - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
         if (p.i - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
       }
