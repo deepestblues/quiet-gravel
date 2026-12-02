@@ -125,7 +125,7 @@ function afterTune(d) {
 }
 function renderSettings() {
   if ($('settings').hidden) return;
-  medalBanner();
+  medalBanner(); ACCT.label();
   const tabs = $('setTabs'); tabs.innerHTML = '';
   for (const t of TUNE_TABS) { const b = el('button', 'tab', t.name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SET.tab === t.key)); b.onclick = () => { SET.tab = t.key; renderSettings(); }; tabs.appendChild(b); }
   const cur = presetList().find(p => p.id === SET.cur);
@@ -282,7 +282,7 @@ function wireSettings() {
   $('setResetCamp').onclick = () => {
     if (SET.confirmCamp > performance.now()) {
       try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:camp:')) localStorage.removeItem(k); } catch (e) { }
-      ghostsResetCampaign();
+      ghostsResetCampaign(); ACCT.resetCampaign(); // on the account too
       SET.confirmCamp = 0; renderSettings(); showMsg('Campaign reset', 1.6);
       if (typeof CAMP !== 'undefined' && CAMP.ensure && CAMP.ensure()) newStage(); else if (!CAMP.carUnlocked(G.carKey)) setCar(G.carKey);
       if (typeof renderTitle === 'function') renderTitle();
