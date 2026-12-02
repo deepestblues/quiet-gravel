@@ -1102,7 +1102,8 @@ const TOUCH = {
   },
   // a phone turned upright mid-stage shows the "turn your phone sideways" screen: the clock stops while it does
   orient() { if (G.touchUI && ['run', 'countdown'].includes(G.state) && getComputedStyle($('rotate')).display !== 'none') { G.pausedFrom = G.state; setState('paused'); } },
-  home() { const L = Math.max(22, this.safeL || 0); return { x: L + 76, y: window.innerHeight - Math.max(22, this.safeB || 0) - 76 }; },
+  home() { if (window.innerWidth > 700 && window.innerHeight > 520) return { x: Math.max(48, (this.safeL || 0) + 32) + 92, y: window.innerHeight - Math.max(72, (this.safeB || 0) + 52) - 92 }; // a tablet (shell.html's query): further out of the corner
+    const L = Math.max(22, this.safeL || 0); return { x: L + 76, y: window.innerHeight - Math.max(22, this.safeB || 0) - 76 }; },
   layout() {
     if (!this.probe) { this.probe = document.createElement('div'); this.probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left,0px);padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(this.probe); }
     const cs = getComputedStyle(this.probe);
