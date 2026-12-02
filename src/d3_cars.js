@@ -81,7 +81,8 @@ function carPhysFromStats(spec) {
   return Object.assign({ tq: S.hp / HP_PEAK, m: S.mass, I: P.I || S.mass * (P.iK || 1.4), grip: S.grip, brakeF: S.brake * 1000, final }, P);
 }
 function applyCarPhysics(key) {
-  const spec = CARS[key]; Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1, gripF: 1, gripR: 1, fd: 0.42, aero: 0, cd: 1, brakeF: 15500 }, carPhysFromStats(spec));
+  const spec = CARS[key]; for (const k in CARP) delete CARP[k]; // nothing only the last car had stays (the F1's traction control)
+  Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1, gripF: 1, gripR: 1, fd: 0.42, aero: 0, cd: 1, brakeF: 15500 }, carPhysFromStats(spec));
   setHandling(spec.handling);
 }
 

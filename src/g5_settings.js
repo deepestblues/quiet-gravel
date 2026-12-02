@@ -275,9 +275,9 @@ function wireSettings() {
   { const box = $('settings'); let down = null;
     box.addEventListener('pointerdown', (e) => { down = e.target; });
     box.addEventListener('click', (e) => { if (e.target === box && down === box) closeSettings(); down = null; }); }
-  $('setResume').onclick = () => { if (G.state === 'paused') setState(G.pausedFrom || 'run'); renderSettings(); };
+  $('setResume').onclick = () => { closeSettings(); if (G.state === 'paused') setState(G.pausedFrom || 'run'); $('gl').focus(); };
   $('setResetAll').onclick = () => {
-    if (SET.confirmReset > performance.now()) { TUNE.resetAll(); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
+    if (SET.confirmReset > performance.now()) { TUNE.resetAll(); if (typeof MP !== 'undefined' && MP.own) { for (const id in MP.own) MP.own[id] = TUNE_BY_ID[id].def; MP.useHost(MP.race && MP.race.phys); } /* in someone else's race: theirs stay until the menu, then the defaults */ SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
     else { SET.confirmReset = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
   };
   // the campaign from scratch: its medals (qg:camp:*) go, so do the stages, cars and paints they opened, and your own
