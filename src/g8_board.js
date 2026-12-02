@@ -107,7 +107,7 @@ const LB = {
     if (box.parentNode !== host) { host.appendChild(box); }
   },
   // the leader's ghost: fetched once per stage key, a gold hologram posed on the run clock like your own ghost
-  wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.loop && leaderGhostOn(); }, // off by default online and on a campaign stage's first run (g4_extras)
+  wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.loop && leaderGhostOn(); }, // off until switched on (g4_extras)
   clearGhost() { const lg = this.lg; if (lg && lg.g) { GFX.scene.remove(lg.g.cm.root); lg.g.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); if (lg.label) { GFX.scene.remove(lg.label); lg.label.material.map.dispose(); lg.label.material.dispose(); } } this.lg = null; },
   async loadGhost() {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }
@@ -135,7 +135,7 @@ const LB = {
   ghostLabel() {
     const b = $('lbGhost'); if (!b) return; const lg = this.lg, on = leaderGhostOn();
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = !on ? (ghostFirstRun() ? 'Leader’s ghost: off for your first run' : ghostMp() ? 'Leader’s ghost: off online' : 'Leader’s ghost: off') : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
+    b.textContent = !on ? (ghostMp() ? 'Leader’s ghost: off online' : 'Leader’s ghost: off') : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
   },
   note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t); },
   async render() {
