@@ -4,7 +4,7 @@
    one player shows once whatever car or name they drove with; the server marks your own row (me) and never sends ids.
    Self-contained: it switches itself on only when the page is served by the Quiet Gravel server, and hooks in by
    wrapping showResults, lapDone and renderTitle. To remove it: delete this file and its entry in build.sh.
-   A run counts only with the default Physics and Car settings (a 3x engine would win otherwise); a finished stage
+   Only runs that count are sent (medalWhy in g4_extras: a 3x engine would win otherwise); a finished stage
    sends its total, a circuit sends each new personal-best lap. Times are as honest as the players: this is for friends.
    The leader's ghost: a finished run faster than the board's best also sends its ghost (/api/ghost), and you can race
    the fastest run's ghost, a gold hologram with the leader's name over it (the Leader's ghost switch in the panel).
@@ -40,7 +40,7 @@ const LB = {
   // off: what was changed on that run ('' = nothing): only runs that can win a medal are sent (medalWatch, g4_extras)
   async finished(time, off) {
     const def = G.st && G.st.def; if (!def || !(time > 10) || G.sel.tab === 'lab' || def.noBoard) return; // the lab never posts (gl_lab), nor does the highway (its score is a distance)
-    if (off) { this.note(`Not sent to the leaderboard: you changed the ${off}.`); return; }
+    if (off) { this.note(`Not sent to the leaderboard: ${off} changed from the default.`); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     try {
       const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });

@@ -609,12 +609,11 @@ function showResults() {
   if (TUT.active()) return TUT.results(); // no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
-  const key = bestKey(), prev = store.get(key, null), isBest = prev == null || total < prev, last = store.get(lastKey(), null);
-  // the ghost and its splits follow your best run since the last campaign reset, the best time every run (g4_extras)
-  const gPrev = ghostTime(), newGhost = (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
-  // no medal on changed settings or weather, at any point of the run (medalWatch)
-  const camp0 = G.sel.tab === 'campaign';
-  const prevMed = medalBest(key), noMedal = medalWatch(); medalNote(key, total, !noMedal);
+  const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
+  const key = bestKey(), prev = store.get(key, null), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
+  // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
+  const gPrev = ghostTime(), newGhost = !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  const prevMed = medalBest(key); if (!noMedal) medalNote(key, total);
   if (isBest) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
   store.set(lastKey(), total);
@@ -628,7 +627,7 @@ function showResults() {
   };
   dl('vs best', prev); dl('vs last', last);
   // medals: silver left, gold in the middle, bronze right; the ones you reached are in colour
-  $('resNoMedal').hidden = !noMedal || !medalTimes(); $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + '.' + (camp0 ? ' Not counted for the campaign.' : '') + (typeof LB !== 'undefined' && LB.on ? ' Not sent to the leaderboard.' : '') : '';
+  $('resNoMedal').hidden = !noMedal; $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + ' from the default.' : '';
   const m = medalTimes(), mBox = $('resMedals'); mBox.innerHTML = ''; mBox.hidden = !m;
   if (m) {
     const prevMedal = medalFor(prevMed, m), rank = { gold: 0, silver: 1, bronze: 2 };
@@ -653,7 +652,7 @@ function showResults() {
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
-  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
+  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
   const camp = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
@@ -871,7 +870,7 @@ function burst(n, sp) {
 function physicsStep() {
   G.labBoost = 0; G.labSurf = null; G.labLean = 0; LAB.run('step'); // experiments, before the car moves; they set these afresh each step (gl_lab)
   const c = G.car, st = G.st;
-  if (G.state === 'run' && G.stepN % 30 === 0) medalWatch(); // changed settings or weather cost the run its medal (g4_extras)
+  if (G.state === 'run' && G.stepN % 30 === 0) medalWatch(); // on changed settings or weather the run doesn't count (g4_extras)
   TRAFFIC.step(); // the traffic's clock (g9t_traffic)
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
@@ -927,11 +926,11 @@ function lapStep(p) {
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
 }
 function lapDone() {
-  const t = G.runTime - G.lapStart, first = G.lap === 0;
+  const t = G.runTime - G.lapStart, first = G.lap === 0, off = medalWatch();
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
-  if (G.lapValid && G.st.def) { const off = medalWatch(), rec = CAMP.record(G.st.def.id, t); medalNote(bestKey(), t, !off); if (off) setTimeout(() => popup(medalMsg(off)), 1800); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
-  if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
+  if (G.lapValid && G.st.def) { const rec = CAMP.record(G.st.def.id, t); if (!off) medalNote(bestKey(), t); if (off) setTimeout(() => popup(medalMsg(off)), 1800); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
+  if (G.lapValid && !off && (G.bestLap == null || t < G.bestLap)) {
     G.bestLap = t; store.set(bestKey(), t);
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
