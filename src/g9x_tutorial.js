@@ -103,7 +103,7 @@ const TUT = {
   choose() {
     if (this.choosing || this.touring || G.state !== 'title') return;
     this.build(); this.choosing = true; $('tsH').textContent = `Welcome, ${MP.nick || 'driver'}`;
-    this.start.hidden = false; $('title').inert = true; this.snd.bowl(); setTimeout(() => $('tsGo').focus({ preventScroll: true }), 60);
+    this.start.hidden = false; $('title').inert = true; this.snd.bowl(); setTimeout(() => $('tsTour').focus({ preventScroll: true }), 60);
     setTimeout(() => { if (!this.choosing || this.active()) return; this.prebuilt = true; G.sel.stageId = 'tutorial'; newStage(); renderTitle(); }, 900);
   },
   chosen(f) { if (!this.choosing) return; this.choosing = false; this.start.hidden = true; $('title').inert = false; f(); },
@@ -158,7 +158,7 @@ body.touch .tutrow button{min-height:44px}
 body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:84px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
 .tsil.tutp,#tSteer.tutp{color:var(--accent)!important;opacity:1!important;filter:drop-shadow(0 0 10px var(--accent));animation:tutpad .7s ease-in-out infinite alternate}
 @keyframes tutpad{to{filter:drop-shadow(0 0 22px var(--accent)) brightness(1.3)}}
-#tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone .cardbtns{gap:14px}@media (max-width:480px){#tutDone .cardbtns{flex-wrap:nowrap;gap:10px}#tutDone .cardbtns .primary{flex:1 1 auto;padding-left:8px;padding-right:8px;letter-spacing:.08em;white-space:nowrap}}#tutDone .primary{font-weight:600}#tutDone .primary.ask{background:var(--accent);border-color:var(--accent);color:#fff;animation:tutask 1.1s ease-in-out infinite}@keyframes tutask{50%{box-shadow:0 0 0 7px rgba(224,122,60,.28)}}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
+#tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag *,.tutbig,#tutStart{animation:none!important}}
 @media (max-height:430px){.tutin{padding:12px 16px 8px}.tutcard h3{font-size:21px;margin:2px 0 4px}.tutcard p{font-size:14px;margin-bottom:6px}.tutdo{margin-bottom:6px;padding:4px 11px}.tutbig{padding:14px 20px 10px;width:min(560px,100%)}.tutbig h3{font-size:24px}.tutbig p{font-size:14px;margin-bottom:6px}.tutopt{gap:6px}.tutopt button{padding:8px 14px}.tutopt .go{padding:11px 14px}}`;
     document.head.appendChild(css);
@@ -169,13 +169,13 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const q = (s) => this.el.querySelector(s); this.ring = q('.tutring'); this.ptr = q('.tutptr'); this.card = q('.tutcard'); this.blk = q('.tutblk'); this.drag = q('.tutdrag'); this.body = q('.tutbody');
     $('tutNext').onclick = () => this.go(this.at + 1, 1); $('tutBack').onclick = () => this.go(this.at - 1, -1); $('tutSkip').onclick = () => this.end();
     this.there = document.createElement('div'); this.there.id = 'tutThere'; $('ui').appendChild(this.there);
-    this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>How do you want to start?</p><div class="tutopt"><button class="go" id="tsGo">Learn by driving<small>One minute, straight onto the road</small></button><button id="tsTour">Show me the menu first</button><button class="sk" id="tsSkip">Skip everything</button></div></div>`);
+    this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>How do you want to start?</p><div class="tutopt"><button class="go" id="tsTour">Show me the menu first<small>Recommended</small></button><button id="tsGo">Learn by driving</button><button class="sk" id="tsSkip">Skip everything</button></div></div>`);
     $('tsGo').onclick = () => this.chosen(() => { firstGesture(); this.drive(); }); $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
-    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p id="tdP" aria-live="polite"></p><div class="cardbtns"><button class="primary" id="tdRv">Replay</button><button class="primary" id="tdMenu">Back to menu</button></div></div>');
-    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneAt(1); withLoader(() => RV.open(), 'Replay'); } }; $('tdMenu').onclick = () => this.menu();
-    this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>The menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
+    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay here if you want, or go back to the main menu.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv">Replay</button></div></div>');
+    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneT = 0; withLoader(() => RV.open(), 'Replay'); } }; $('tdMenu').onclick = () => this.menu();
+    this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>If you need it, the menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
     $('twGo').onclick = () => { this.well.hidden = true; $('title').inert = false; this.el.classList.remove('on', 'lesson', 'calm'); this.el.hidden = true; };
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
     // During a lesson that is only to read, Enter carries on
@@ -186,7 +186,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
         const own = e.target && e.target.closest && e.target.closest('#tut button,#tutStart button,#tutWell button'), bs = () => [...(tour ? this.card : this.start).querySelectorAll('button')].filter(q => !q.hidden), step = (d) => { const l = bs(), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus(); };
         if (well) { if (/Enter|Space|Escape/.test(e.code) && !e.repeat) $('twGo').click(); if (!e.metaKey) e.preventDefault(); return; }
         if (e.code === 'Tab') step(e.shiftKey ? -1 : 1);
-        else if (!tour) { if (e.code === 'ArrowDown' || e.code === 'ArrowRight') step(1); else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') step(-1); else if (e.code === 'Escape') $('tsSkip').click(); else if (e.code === 'Enter' && !own && !e.repeat) $('tsGo').click(); else if (!own) return; }
+        else if (!tour) { if (e.code === 'ArrowDown' || e.code === 'ArrowRight') step(1); else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') step(-1); else if (e.code === 'Escape') $('tsSkip').click(); else if (e.code === 'Enter' && !own && !e.repeat) $('tsTour').click(); else if (!own) return; }
         else if (e.code === 'Escape') this.end(); else if (e.code === 'ArrowRight') this.go(this.at + 1, 1); else if (e.code === 'ArrowLeft') this.go(this.at - 1, -1);
         else if ((e.code === 'Enter' || e.code === 'Space') && !own && !e.repeat) this.go(this.at + 1, 1); else if (!own) return;
         if (!own || !/Enter|Space/.test(e.code)) e.preventDefault();
@@ -232,12 +232,12 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       this.ring.classList.toggle('do', !!s.go); if (first) fill(); else { this.body.classList.add('sw'); clearTimeout(this.ft); this.ft = setTimeout(() => this.touring && fill(), 150); }
     };
     const tabs = { campaign: 'tabCamp', multi: 'tabMulti', daily: 'tabDaily', traffic: 'tabTraffic' }, turn = s.tab && G.sel.tab !== s.tab, pick = s.stage && G.sel.stageId !== s.stage;
-    if (!turn && !pick) return show();
+    if (!turn) { if (pick) pickStage(s.stage); return show(); }
     this.busy = true; this.el.classList.remove('on');
-    // another tab, or stage 1 picked: behind the wipe
-    this.wipe(turn ? $(tabs[s.tab]).textContent : STAGE_BY_ID[s.stage].name, () => {
-      if (turn) $(tabs[s.tab]).onclick();
-      if (s.stage) withLoader(() => { if (G.sel.stageId !== s.stage && G.state === 'title') { G.sel.stageId = s.stage; saveSel(); newStage(); renderTitle(); } });
+    // another tab: behind the wipe
+    this.wipe($(tabs[s.tab]).textContent, () => {
+      $(tabs[s.tab]).onclick();
+      if (s.stage) withLoader(() => { if (G.sel.stageId !== s.stage && G.state === 'title') pickStage(s.stage); });
     }, () => { if (!this.touring) return; if (WMAP.on) { WMAP.focus(s.focus || G.sel.stageId); WMAP.T.copy(WMAP.D); } this.was = null; setTimeout(() => { if (!this.touring) return; this.el.classList.add('on'); show(); this.u = 1; }, 420); });
   },
   // each frame of the tour: has the player done it
@@ -295,11 +295,11 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   end() {
     if (this.busy && this.touring || this.wiping) return; store.set('qg:tut', 'done'); if (this.touring) this.close();
     if (G.sel.tab !== 'campaign') return $('tabCamp').onclick();
-    if (this.prebuilt && G.sel.stageId === 'tutorial') { this.prebuilt = false; withLoader(() => { G.sel.stageId = CAMPAIGN[0]; saveSel(); newStage(); renderTitle(); }); } else if (WMAP.on) WMAP.focus(G.sel.stageId);
+    if (this.prebuilt && G.sel.stageId === 'tutorial') { this.prebuilt = false; pickStage(CAMPAIGN[0]); } else if (WMAP.on) WMAP.focus(G.sel.stageId);
   },
   drive() {
     if (this.touring) { this.el.classList.remove('on'); this.close(); }
-    this.wipe('Tutorial', () => { G.sel.tab = 'campaign'; if (!this.active()) { G.sel.stageId = 'tutorial'; saveSel(); newStage(); } renderTitle(); }, () => startCountdown());
+    this.wipe('Tutorial', () => { G.sel.tab = 'campaign'; G.sel.stageId = 'tutorial'; saveSel(); if (!this.active() || G.pend) newStage(); renderTitle(); }, () => startCountdown());
   },
 
   /* ---------- the driving lessons ---------- */
@@ -342,7 +342,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.snd.bowl();
     if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
   },
-  ok() { if (this.well && !this.well.hidden) return $('twGo').click(); if (this.choosing) return $('tsGo').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
+  ok() { if (this.well && !this.well.hidden) return $('twGo').click(); if (this.choosing) return $('tsTour').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
   // each frame: the next lesson once the car gets there; the game's time held until the player does it, and back at once when they do
   frame(dt) {
     const s = G.state;
@@ -427,16 +427,12 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // the crane (resetToRoad): out of the mud, it sets the car down past it
   unstick() { const B = G.st.bog; if (!this.active() || !B || !(this.bogT > 0) || this.freed) return; this.freed = true; this.bogT = 0; const i = Math.round((B.s1 + TUT_BOG.past) / DS); G.car.hint = i; G.progIdx = Math.max(G.progIdx, i); },
 
-  // over the line (showResults): no times; the Replay button pointed out, then the way back to the menu
-  results() { this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); AU.fanfare(); this.doneAt(0); this.doneT = performance.now(); },
-  doneAt(k) {
-    const P = $('tdP'), t = k ? 'Now back to the menu: your first stage is waiting.' : 'Every stage ends with a replay. Press Replay to watch your run.'; this.doneK = k; P.textContent = t;
-    $('tdRv').classList.toggle('ask', !k); $('tdMenu').classList.toggle('ask', !!k);
-  },
+  // over the line (showResults): no times; the Replay button pointed out for a moment, and the way back to the menu
+  results() { this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); AU.fanfare(); this.doneT = performance.now(); },
   doneFrame() {
-    if (this.done.hidden) { this.done.hidden = false; this.snd.bowl(); setTimeout(() => $(this.doneK ? 'tdMenu' : 'tdRv').focus({ preventScroll: true }), 50); }
-    if (!this.doneK && performance.now() - this.doneT > 7000) { this.doneAt(1); this.snd.bowl(); $('tdMenu').focus({ preventScroll: true }); }
-    this.el.hidden = WIPE.busy; this.el.classList.add('lesson', 'on', 'calm'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); this.ptrAt($(this.doneK ? 'tdMenu' : 'tdRv'), true);
+    if (this.done.hidden) { this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); }
+    const on = !WIPE.busy && performance.now() - this.doneT < 2000; this.el.hidden = !on; if (!on) return; // the Replay button, pointed out for 2 s
+    this.el.classList.add('lesson', 'on', 'calm'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); this.ptrAt($('tdRv'), true);
   },
   // back in the menu after the tutorial
   menu() {

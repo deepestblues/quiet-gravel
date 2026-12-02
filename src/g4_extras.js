@@ -199,7 +199,7 @@ function canyonCheck() {
 }
 
 /* ---------- medals ---------- */
-function medalTimes() { const d = G.st && G.st.def; return d && MEDALS[d.id] ? MEDALS[d.id] : null; }
+function medalTimes() { const d = shownSt() && shownSt().def; return d && MEDALS[d.id] ? MEDALS[d.id] : null; }
 /* Medals are won only on the default Physics and Car settings and in the stage's own weather (the hour is only a look).
    medalWhy: what is off ('' when a medal can be won), medalWatch: kept through the run or lap (G.medalOff), so putting it
    back before the finish doesn't help. The plain best time still counts every run; the medal it shows comes from medalBest,
