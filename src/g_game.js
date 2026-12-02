@@ -990,7 +990,9 @@ function loop(now) {
   AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || (s === 'replay' && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
+  if (RV.on) RVL.lit();
   renderFrame(G.time);
+  RVL.unlit();
 }
 
 /* ---------- input ---------- */
