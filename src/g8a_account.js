@@ -99,7 +99,7 @@ const ACCT = {
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
-        store.set('qg:acctHint', true); this.close(); MP.setNick(n);
+        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n);
       }
     } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;
@@ -167,8 +167,8 @@ const ACCT = {
   // the name field in the Multiplayer tab: resolves to the name to use, or throws why not
   async rename(n) {
     if (!this.on) return n;
-    if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; return n; }
-    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); this.shown(); return u.name;
+    if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; LB.rename(n); return n; }
+    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); LB.lg = null; LB.render(); this.shown(); return u.name;
   },
   resetCampaign() { if (this.user) { this.put({ reset: Date.now() }); this.soon(0); } },
 
