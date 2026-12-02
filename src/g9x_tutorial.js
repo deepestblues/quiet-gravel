@@ -49,7 +49,10 @@ const TUT_K = { hold: 0.03, down: 7, up: 14, held: 0.5, info: 6 }; // how slow w
 // the assist: hidden help through the corners, so that doing what the prompts say never ends in a crash. w: how much of the
 // steering is its own; v: the corner's speed (m/s); a: the braking it plans with (m/s²); slow: it keeps you at least at this
 // share of its speed on the brakes, so braking never stops the car short of the next prompt
-const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, hbMax: 0.7, hbAng: 0.75, c1: { w: 0.85, v: 15 }, c2: { w: 0.85, v: 10.5 }, hp: { w: 0.75, v: 8.5 }, rest: { w: 0.45, v: 24 } };
+const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, c1: { w: 0.85, v: 15 }, c2: { w: 0.9, v: 10.5 }, hp: { w: 1, v: 10.5 }, rest: { w: 0.45, v: 24 } };
+// the hairpin, as a perfect one: brakes from its prompt (m before it) to ve, then the car is led round: the way it travels follows the
+// road (kv, kl: how hard, how much for being off the middle), its nose points beta further in (up by u0, held to u1, gone by u2, of the bend's length), at v
+const TUT_HP = { brake: 32, a: 9, ve: 13.5, pull: 4, gas: 0.42, out: 0.8, beta: 0.72, u0: 0.28, u1: 0.5, u2: 1.12, kv: 9, kl: 0.09, kw: 7, hb: 0.22, v: 11.5, vmin: 10 };
 const TUT_BOG = { at: 48, len: 16, lat: 22, drag: 3.6, sink: 0.42, wait: 1.1, past: 9 }; // the mud, m after the hairpin; how far off the road it still holds you; how hard; how deep; s stuck before the prompt; m past it the crane sets you down
 // the mud across the road: a dark, wet, rutted sheet just above the ground, and a few reeds and tyres round its edge
 function tutBog(c) {
@@ -329,7 +332,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   lessons() {
     const c = G.st.notes.filter(n => n.kind === 'corner'), hp = c.find(n => n.hairpin), q = c.filter(n => n !== hp), [c1, c2] = q; // c1 a left, c2 a tight right
     const lr = (n) => n.dir === 'L' ? 'left' : 'right', out = (n) => n.s + n.len;
-    this.zones = [[c1, TUT_A.c1, 62, TUT_A.out], [c2, TUT_A.c2, 60, TUT_A.out], [hp, TUT_A.hp, 60, TUT_BOG.at]].map(([n, A, pre, post]) => ({ s0: n.s - pre, s: n.s, s1: out(n) + post, end: out(n), A, hp: n === hp }));
+    this.zones = [[c1, TUT_A.c1, 62, TUT_A.out], [c2, TUT_A.c2, 60, hp.s - TUT_HP.brake - out(c2)], [hp, TUT_A.hp, TUT_HP.brake, TUT_BOG.at]].map(([n, A, pre, post]) => ({ s0: n.s - pre, s: n.s, s1: out(n) + post, end: out(n), A, hp: n === hp, long: post > TUT_A.out, sg: n.dir === 'L' ? 1 : -1 }));
     for (const n of q.slice(2)) this.zones.push({ s0: n.s - 30, s: n.s, s1: out(n) + 20, end: out(n), A: TUT_A.rest });
     return [
       { id: 'gas', s: 0, key: ['up'], hold: 1, head: 'Go', text: 'Hold it down to drive.' },
@@ -337,13 +340,15 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       { id: 'steer', s: c1.s - 10, key: ['up', lr(c1)], head: `Steer ${lr(c1)}`, text: 'An easy one: stay on the gas and steer. Let go as the road straightens.' },
       { id: 'brake', s: c2.s - 38, key: ['down'], head: 'Brake', text: 'A tight corner. Off the gas, and brake while the car is still straight.' },
       { id: 'turn', s: c2.s - 5, key: ['up', lr(c2)], head: `Now turn ${lr(c2)}`, text: 'Off the brake: steer in, and gas to pull it through.' },
-      { id: 'hpbrake', s: hp.s - 46, key: ['down'], head: 'A hairpin', text: 'The tightest corner there is. Brake hard.' },
-      { id: 'hb', s: hp.s - 5, key: ['up', lr(hp), 'hb'], head: 'Handbrake', text: `Gas, ${lr(hp)} and handbrake together. The back swings round; then let go of the handbrake and drive out.` },
+      { id: 'hpbrake', s: hp.s - TUT_HP.brake, key: ['down'], head: 'Hairpin: brake!', text: 'The tightest corner there is. Brake late and hard, in a straight line.' },
+      { id: 'hb', s: hp.s - TUT_HP.pull, key: ['up', lr(hp), 'hb'], head: 'Throw it in', text: `Gas, ${lr(hp)} and handbrake together: the back swings round.` },
+      { id: 'hpgas', s: hp.s + hp.len * TUT_HP.gas, key: ['up', lr(hp)], off: ['hb'], head: 'Handbrake off', text: `Let go of the handbrake. Stay on the gas and keep steering ${lr(hp)}: hold the slide.` },
+      { id: 'hpout', s: hp.s + hp.len * TUT_HP.out, key: ['up', lr(hp) === 'left' ? 'right' : 'left'], head: 'Catch it', text: `Steer ${lr(hp) === 'left' ? 'right' : 'left'} to straighten the car, then flat out.` },
       { id: 'crane', stuck: true, key: ['reset'], hold: 1, head: 'Stuck!', text: 'Call the crane: it lifts you back onto the road. On a stage that costs five seconds.' },
       { id: 'end', s: out(hp) + TUT_BOG.at + TUT_BOG.len + 2, toast: 'Flat out to the finish' },
     ];
   },
-  reset() { this.k = 1; this.cur = null; this.seen.clear(); this.list = this.active() ? this.lessons() : null; this.bogT = 0; this.freed = false; this.sink = 0; this.hbT = 0; this.hide(); },
+  reset() { this.k = 1; this.cur = null; this.seen.clear(); this.list = this.active() ? this.lessons() : null; this.bogT = 0; this.freed = false; this.sink = 0; this.hide(); },
   hide() { if (!this.el) return; this.coach.classList.remove('on'); clearTimeout(this.ct); this.ct = setTimeout(() => { if (!this.cur) this.coach.hidden = true; }, 260); this.pads([]); if (!this.touring) { this.el.classList.remove('on', 'lesson'); this.el.hidden = true; } },
   pads(list) { const m = { up: 'tGas', down: 'tBrake', hb: 'tHb', left: TUNE.v.touchSteer === 'arrows' ? 'tLeft' : 'tSteer', right: TUNE.v.touchSteer === 'arrows' ? 'tRight' : 'tSteer', reset: 'tReset' }, on = G.touchUI ? list.map(k => m[k]) : []; for (const id of new Set(Object.values(m))) $(id).classList.toggle('tutp', on.includes(id)); },
   label(a) {
@@ -378,7 +383,8 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       if (l.info) { if (this.t > TUT_K.info) this.did = true; }
       else {
         let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); } }
-        this.held = all ? this.held + dt : 0; if (all && (fresh || this.held > TUT_K.held)) this.did = true;
+        this.held = all ? this.held + dt : 0; if (all && l.off && l.off.some(a => this.pressed(a))) all = false; // a key to let go of
+        if (all && (fresh || l.off || this.held > TUT_K.held) && this.t > (l.off ? 0.35 : 0)) this.did = true;
         for (const a of l.key) if (!this.pressed(a)) this.was1[a] = false; // let go and pressed again counts as new
       }
       want = l.hold == null ? TUT_K.hold : l.hold;
@@ -402,14 +408,33 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   assist(inp) {
     const z = this.zone(), c = G.car, st = G.st; if (!z || !c.prog) return inp;
     const o = Object.assign({}, inp), sp = c.speed(), at = c.hint * DS, A = TUT_A, j = clamp(c.hint + Math.round((A.look + A.lookV * sp) / DS), 0, st.N - 2);
+    if (z.hp && at < z.s1 - 14 && this.hpDrive(z, o, at, sp)) return o;
     const al = wrapA(Math.atan2(st.X[j] - c.x, st.Z[j] - c.z) - c.yaw), hold = !!this.cur && !this.cur.info;
-    const own = inp.steerAbs != null ? inp.steerAbs : (inp.left ? 1 : 0) - (inp.right ? 1 : 0), w = z.A.w * clamp((z.s1 - at) / 14, 0, 1) * (at > z.s - 14 ? 1 : 0.5);
+    const own = inp.steerAbs != null ? inp.steerAbs : (inp.left ? 1 : 0) - (inp.right ? 1 : 0), w = z.A.w * clamp((z.s1 - at) / (z.long ? 4 : 14), 0, 1) * (at > z.s - 14 ? 1 : 0.5);
     o.steerAbs = lerp(own, clamp(al * A.gain, -1, 1), w);
     const v = at < z.s ? Math.sqrt(z.A.v * z.A.v + 2 * A.a * (z.s - at)) : at < z.end ? z.A.v : Math.sqrt(z.A.v * z.A.v + 2 * 7 * (at - z.end));
     if (sp > v) { o.up = false; o.thrAbs = 0; if (sp > v + 1) { o.down = true; o.brkAbs = Math.max(inp.down && inp.brkAbs != null ? inp.brkAbs : inp.down ? 1 : 0, clamp((sp - v - 1) * 0.25, 0, 0.9)); } }
     else if (inp.down && sp < v * A.slow && sp < 14) { o.down = false; if (sp < z.A.v * A.slow) { o.up = true; o.thrAbs = 0.6; } }
-    if (inp.hb) { this.hbT += DT; const k = clamp(c.hint + 6, 0, st.N - 1), turn = Math.abs(wrapA(st.H[Math.min(st.N - 1, Math.round(z.end / DS))] - c.yaw)); if (!z.hp || at < z.s - 8 || this.hbT > A.hbMax || turn < A.hbAng || sp < 4) o.hb = false; if (o.hb) { o.down = false; } } else if (!hold) this.hbT = Math.max(0, this.hbT - DT * 0.2);
+    if (inp.hb && !z.hp) o.hb = false;
     return o;
+  },
+  // the hairpin's pedals: all its own from the brake prompt on until the corner is done
+  hpDrive(z, o, at, sp) {
+    const H = TUT_HP, u = (at - z.s) / (z.end - z.s); if (u > H.u2) return false; o.down = o.hb = false;
+    if (at < z.s - H.pull) { if (this.cur) return o.up = false, true; const v = Math.sqrt(H.ve * H.ve + 2 * H.a * Math.max(0, z.s - H.pull - at)); o.up = sp < v - 2; o.thrAbs = 1; if (sp > v || sp > H.ve + 2) { o.up = false; o.down = true; o.brkAbs = 1; } return o.steerAbs = 0, true; }
+    o.hb = u < H.hb && sp > 6; o.up = sp < H.v + 2; o.thrAbs = sp < H.v ? 1 : 0.5; o.steerAbs = (z.sg || 1) * (u < H.out ? 0.8 : -0.4);
+    return true;
+  },
+  // after the car's step: led round the hairpin in a clean slide, whatever the keys do
+  hpLead() {
+    const z = this.zone(), c = G.car, st = G.st, H = TUT_HP; if (!z || !z.hp || !c.grounded || c.tumble || Math.abs(c.lat) > 14) return;
+    const at = c.hint * DS, u = (at - z.s) / (z.end - z.s), sp = c.speed(); if (at < z.s - H.pull || u > H.u2 + 0.25 || sp < 3) return;
+    const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, w = 1 - ss(H.u2, H.u2 + 0.25, u);
+    const f = (c.x - st.X[c.hint]) * Math.sin(st.H[c.hint]) + (c.z - st.Z[c.hint]) * Math.cos(st.H[c.hint]), i = clamp(c.hint + Math.floor(f / DS), 0, st.N - 2), fr = clamp(f / DS - Math.floor(f / DS), 0, 1);
+    const psi = st.H[i] + wrapA(st.H[i + 1] - st.H[i]) * fr - clamp(c.lat * H.kl, -0.5, 0.5), bend = wrapA(st.H[i + 1] - st.H[i]) / DS;
+    const va = Math.atan2(c.vx, c.vz), dv = (wrapA(psi - va) * H.kv + bend * sp) * DT * w; // the bend itself, and the rest of the way to the line
+    const na = va + dv, ns = sp < H.vmin ? sp + (H.vmin - sp) * DT * 3 * w : sp; c.vx = Math.sin(na) * ns; c.vz = Math.cos(na) * ns;
+    const b = z.sg * H.beta * ss(-0.08, H.u0, u) * (1 - ss(H.u1, H.u2, u)); c.w += (clamp(wrapA(na + b - c.yaw) * H.kw + bend * sp, -5, 5) - c.w) * Math.min(1, DT * 22) * w;
   },
   safe() { const z = this.zone(); return !!z; }, // no crash in a helped corner: a bump only (EV, g_game)
   // after the car's step: the mud holds it where it is; its wheels spin and throw mud
