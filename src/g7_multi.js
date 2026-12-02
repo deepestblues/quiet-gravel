@@ -149,6 +149,7 @@ const MP = {
   },
   build(race, mine) {
     if (this.race !== race) return;
+    RV.close();
     if (G.sel.stageId !== race.stage) { G.sel.stageId = race.stage; saveSel(); }
     if (G.opts.race !== 'solo') { G.sel.race = 'solo'; G.opts.race = 'solo'; } // AI rivals off: the rivals are people now
     G.rp = null; GFX.bars = 0;
@@ -279,7 +280,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -293,7 +294,7 @@ const MP = {
     else P.pose = null;
     // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
     if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp), mat: G.crash.mat || null }; }
-    P.crash = this.race && (G.state === 'crash' || G.state === 'replay') ? this.crashInfo : null;
+    P.crash = this.race && (G.state === 'crash' || (G.state === 'replay' && !RV.on)) ? this.crashInfo : null;
     // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
     const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
     P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
@@ -330,7 +331,7 @@ const MP = {
     const mine = this.race, peers = this.r.peers();
     for (const p of peers) {
       if (p.sameTab) continue;
-      const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title';
+      const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title' && !RV.on; // (the full replay draws its own)
       let R = this.remote.get(p.peer);
       if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.crane) R.crane.g.visible = false; } continue; }
       const car = CARS[ps.car] ? ps.car : 'cuneo';
@@ -353,6 +354,7 @@ const MP = {
         const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: cr.roll || 1, seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
         DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
         if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, IMPACT_MAT[cr.mat] ? cr.mat : null);
+        RV.crash('p:' + p.peer, info, +cr.imp || 15, IMPACT_MAT[cr.mat] ? cr.mat : null);
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
       } else if (!cr && R.crashN != null) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
@@ -360,6 +362,7 @@ const MP = {
       const lf = Array.isArray(ps.lift) && ps.lift.length === 6 && ps.lift.every(n => isFinite(+n)) ? ps.lift.map(Number) : null;
       if (lf) {
         if (!R.crane) R.crane = CRANE.build();
+        RV.lift('p:' + p.peer, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] }, lf[4], lf[5]);
         CRANE.place(R.crane, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] });
         CRANE.draw(R.crane, Math.min(CRANE_T, lf[5] + (Date.now() - p.updatedAt) / 1000), lf[4], o.position);
       } else if (R.crane && R.crane.g.visible) R.crane.g.visible = false;
@@ -537,7 +540,7 @@ const MP = {
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
       const me = p.sameTab, fin = me ? this.myFin : (typeof ps.fin === 'number' ? ps.fin : null);
       const lap = me ? (G.lap || 0) : (+ps.lap || 0), prog = me ? (G.st.loop ? (G.progIdx - G.st.startIdx) / (G.st.N - 1) : (G.progIdx - G.st.startIdx) / Math.max(1, G.st.finishIdx - G.st.startIdx)) : (+ps.prog || 0);
-      rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || G.state === 'replay' : !!ps.crashed, left: !me && !!ps.out });
+      rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || (G.state === 'replay' && !RV.on) : !!ps.crashed, left: !me && !!ps.out });
     }
     if (!rows.some(r => r.me)) rows.push({ me: true, nick: this.nick, fin: this.myFin, prog: 0 });
     if (mine.tr) { const L = this.stageLen(), far = (r) => r.fin != null ? r.fin : r.prog * L; rows.sort((a, b) => !!a.left - !!b.left || far(b) - far(a)); return rows; } // the highway: furthest first (fin is metres)
@@ -561,6 +564,7 @@ const MP = {
   /* After a crash the player comes back on a repaired car. The parts that flew off stay where they landed for the
      rest of the race, so whoever comes past later still sees what happened. */
   respawn(peer, R) {
+    RV.repair('p:' + peer);
     const d = R.cm.dmg, keep = d.debris.map(b => b.o).concat(d.extra);
     d.debris = []; d.extra = []; this.wrecks.push(...keep); // these now belong to the road, not the car
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry && !keep.includes(o)) o.geometry.dispose(); });

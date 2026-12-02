@@ -1271,8 +1271,9 @@ function gbWanted() {
 }
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
-  const list = [car]; if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
-  if (typeof MP !== 'undefined' && MP.remote) for (const R of MP.remote.values()) if (R.cm.root.visible) list.push(R.cm.root.position);
+  const list = [car]; if (RV.on) { for (const T of RV.list) if (T.id !== 'me' && T.here) list.push(T.mesh.root.position); }
+  else if (typeof RIV !== 'undefined') for (const r of RIV.list) list.push(r.car);
+  if (!RV.on && typeof MP !== 'undefined' && MP.remote) for (const R of MP.remote.values()) if (R.cm.root.visible) list.push(R.cm.root.position);
   const out = W._gbOut || (W._gbOut = []); out.length = 0;
   list.forEach((o, k) => {
     const key = k ? o : 'me'; let m = GB_CARS.get(key); if (!m || m.st !== W.st) GB_CARS.set(key, m = { st: W.st, x: o.x, z: o.z, vx: 0, vz: 0, hint: -1, p: {} });
