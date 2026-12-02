@@ -71,13 +71,14 @@ function ghostClear() {
 }
 // pose a ghost { cm, f, n } at the run clock; fade its material when it sits on top of you, with a faint flicker
 /* which ghosts show. In the Multiplayer tab and online races both start off and have their own switches (G.sel.mpGhost,
-   G.sel.mpLeaderGhost), so turning them on there doesn't touch the others'. Everywhere else the leader's ghost is off on
-   every stage until it is switched on there, and stays on for that stage only (G.sel.lgOn, by stage id) */
+   LGHOST.mp), so turning them on there doesn't touch the others'. The leader's ghost is off on every page load; switched
+   on, it is on for every stage until it is switched off or the page is reloaded (LGHOST is never saved) */
+const LGHOST = { on: false, mp: false };
 function ghostMp() { return G.sel.tab === 'multi' || (typeof MP !== 'undefined' && !!MP.race); }
 function ownGhostOn() { return ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost; }
 function setOwnGhost(v) { if (ghostMp()) G.sel.mpGhost = !!v; else G.sel.ghost = !!v; saveSel(); }
-function leaderGhostOn() { if (ghostMp()) return G.sel.mpLeaderGhost === true; return !!(G.st && G.st.def && G.sel.lgOn && G.sel.lgOn[G.st.def.id]); }
-function setLeaderGhost(v) { if (ghostMp()) G.sel.mpLeaderGhost = !!v; else if (G.st && G.st.def) { const on = G.sel.lgOn = Object.assign({}, G.sel.lgOn), id = G.st.def.id; if (v) on[id] = 1; else delete on[id]; } saveSel(); }
+function leaderGhostOn() { return ghostMp() ? LGHOST.mp : LGHOST.on; }
+function setLeaderGhost(v) { LGHOST[ghostMp() ? 'mp' : 'on'] = !!v; }
 function ghostPoseOne(g, mat, show) {
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
