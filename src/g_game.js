@@ -29,7 +29,22 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const LOOP_SKIP = 15; // seconds for turning off at a loop's crossing instead of driving round it (more than the loop takes)
+const LOOP_SKIP = 30; // seconds for not driving round a loop (about twice what even a slow car takes round the big one)
+/* a loop counts as driven once the car has been at a quarter, half and three quarters of its bend, in that order (G.loopSeen: how many, per loop) */
+function loopsCheck() {
+  const st = G.st, c = G.car;
+  st.loops.forEach((lp, n) => {
+    const k = G.loopSeen[n] || 0;
+    if (k < 0) return; // already counted
+    if (k < 3) {
+      const i = Math.round(lerp(lp.t0, lp.t1, (k + 1) / 4));
+      if (Math.hypot(c.x - st.X[i], c.z - st.Z[i]) < st.half + Math.min(10, lp.r * 0.42)) G.loopSeen[n] = k + 1; // running wide still counts
+    }
+    if (G.progIdx < lp.b + 4) return;
+    if (G.loopSeen[n] !== 3) { G.pen.cuts++; G.pen.cutS += LOOP_SKIP; popup(`+${LOOP_SKIP} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+    G.loopSeen[n] = -1;
+  });
+}
 const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
@@ -170,7 +185,7 @@ function resetRun() {
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
-  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.noteIdx = 0;
+  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.loopSeen = []; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
@@ -820,10 +835,11 @@ function physicsStep() {
       if (st.loop) lapStep(p);
       else if (side) G.progIdx = Math.max(G.progIdx, side.main);
       else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        if (p.i - G.progIdx > 14 && st.loops.some(lp => G.progIdx < lp.b - 14 && p.i > lp.b - 10)) { G.pen.cuts++; G.pen.cutS += LOOP_SKIP; popup(`+${LOOP_SKIP} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
-        else if (p.i - G.progIdx > 14) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
+        const skip = p.i - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && (G.loopSeen[n] || 0) < 3); // loopsCheck's to punish
+        if (p.i - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, p.i);
       }
+      if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
       skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
