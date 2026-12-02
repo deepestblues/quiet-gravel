@@ -33,7 +33,7 @@ const LOOP_SKIP = 15; // seconds for turning off at a loop's crossing instead of
 const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
-  try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); } } catch (e) { }
+  try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
 // the highway's distances from before its shoulders went (you could pass all the traffic along the barrier): wiped once
@@ -58,11 +58,10 @@ function newStage(seed) {
   if (def && def.traffic) TRAFFIC.sync(def); // the highway's length follows the time limit (g9t_traffic)
   if (def) { G.opts.biome = def.biome; seed = def.seed; } else G.opts.biome = G.sel.randBiome;
   G.opts.mode = def ? def.mode : 'rally';
-  const host = typeof MP !== 'undefined' ? MP.hostEnv() : null, S = host || G.sel.set, pre = BIOMES[G.opts.biome].precip; // an online race has its host's weather and hour (g7_multi)
+  const host = typeof MP !== 'undefined' ? MP.hostEnv() : null, S = host || G.sel.set; // an online race has its host's weather and hour (g7_multi)
   G.envHost = !!host;
   G.opts.tod = todOf(S, def);
-  const wx = S.weather === 'sig' ? (def ? def.weather : 'clear') : S.weather;
-  G.opts.weather = wx === 'clear' ? 'clear' : pre;
+  G.opts.weather = weatherOf(S.weather, def);
   G.opts.race = def && def.traffic ? 'solo' : G.sel.race; // no rivals on the highway: the traffic is the opposition
   G.opts.seed = seed;
   const t0 = performance.now();
@@ -159,6 +158,7 @@ function placeCarAt(idx, lat = 0) {
   breakSkid();
 }
 function resetRun() {
+  G.medalOff = '';
   CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
@@ -408,7 +408,7 @@ function updateTitleBest() {
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest'), mt = medalTimes();
   const id = G.st && G.st.def && G.st.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
-  const cb = inCamp ? CAMP.best(id) : null, pmd = b != null && mt ? medalFor(b, mt) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null;
+  const cb = inCamp ? CAMP.best(id) : null, pmd = mt ? medalFor(medalBest(bestKey()), mt) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
   el.className = 'best' + (b == null && cb == null ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
   if (b == null && cb == null) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
@@ -536,6 +536,9 @@ function showResults() {
   const key = bestKey(), prev = store.get(key, null), isBest = prev == null || total < prev, last = store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset, the best time every run (g4_extras)
   const gPrev = ghostTime(), newGhost = (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  // no medal on changed settings or weather, at any point of the run (medalWatch)
+  const camp0 = G.sel.tab === 'campaign';
+  const prevMed = medalBest(key), noMedal = medalWatch(); medalNote(key, total, !noMedal);
   if (isBest) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
   store.set(lastKey(), total);
@@ -549,11 +552,12 @@ function showResults() {
   };
   dl('vs best', prev); dl('vs last', last);
   // medals: silver left, gold in the middle, bronze right; the ones you reached are in colour
+  $('resNoMedal').hidden = !noMedal || !medalTimes(); $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + '.' + (camp0 ? ' Not counted for the campaign.' : '') : '';
   const m = medalTimes(), mBox = $('resMedals'); mBox.innerHTML = ''; mBox.hidden = !m;
   if (m) {
-    const prevMedal = medalFor(prev, m), rank = { gold: 0, silver: 1, bronze: 2 };
+    const prevMedal = medalFor(prevMed, m), rank = { gold: 0, silver: 1, bronze: 2 };
     for (const [key, idx] of [['silver', 1], ['gold', 0], ['bronze', 2]]) {
-      const got = total <= m[idx], fresh = got && !(prevMedal && rank[prevMedal] <= idx);
+      const got = !noMedal && total <= m[idx], fresh = got && !(prevMedal && rank[prevMedal] <= idx);
       const el = document.createElement('div'); el.className = `medal ${key} ${got ? 'got' : 'miss'}${fresh ? ' earned' : ''}`;
       el.innerHTML = '<i class="msh"></i>' + medalSVG(key, { name: G.st.def ? G.st.def.name : G.st.biome.name }); // the stage's name round its rim // its shadow on the card: it lands on it (g9u_unlock)
       const nm = document.createElement('b'), tm = document.createElement('span'); nm.textContent = key; tm.className = 'mono'; tm.textContent = fmtTime(m[idx]);
@@ -576,7 +580,6 @@ function showResults() {
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `Best: ${fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
   const camp = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
-  if (rec.why) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = rec.why; $('resBest').appendChild(u); }
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
@@ -792,6 +795,7 @@ function burst(n, sp) {
 function physicsStep() {
   G.labBoost = 0; G.labSurf = null; G.labLean = 0; LAB.run('step'); // experiments, before the car moves; they set these afresh each step (gl_lab)
   const c = G.car, st = G.st;
+  if (G.state === 'run' && G.stepN % 30 === 0) medalWatch(); // changed settings or weather cost the run its medal (g4_extras)
   TRAFFIC.step(); // the traffic's clock (g9t_traffic)
   G.prev.x = c.x; G.prev.y = c.y; G.prev.z = c.z; G.prev.yaw = c.yaw;
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
@@ -848,12 +852,12 @@ function lapDone() {
   const t = G.runTime - G.lapStart, first = G.lap === 0;
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
-  if (G.lapValid && G.st.def) { const rec = CAMP.record(G.st.def.id, t); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
+  if (G.lapValid && G.st.def) { const off = medalWatch(), rec = CAMP.record(G.st.def.id, t); medalNote(bestKey(), t, !off); if (off) setTimeout(() => popup(medalMsg(off)), 1800); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
   if (G.lapValid && (G.bestLap == null || t < G.bestLap)) {
     G.bestLap = t; store.set(bestKey(), t);
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
-  G.lapValid = true;
+  G.lapValid = true; G.medalOff = '';
 }
 function resetToRoad() {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
@@ -1285,7 +1289,7 @@ function renderTitle() {
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
-    const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = medalFor(best, MEDALS[d.id]);
+    const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = d.id === 'random' ? null : medalFor(medalBest('qg:best:' + d.id), MEDALS[d.id]);
     const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : String(n + 1).padStart(2, '0');
     const nm = document.createElement('span'); nm.textContent = d.name;
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
@@ -1304,8 +1308,8 @@ function renderTitle() {
   $('sdRandom').hidden = !!def;
   if (!def) choiceGroup('optBiome', Object.values(BIOMES).filter(Bb => !Bb.noRandom).map(Bb => ({ v: Bb.key, label: Bb.name, sw: Bb.palette })), G.sel.randBiome, (v) => { if (v === G.sel.randBiome) return; G.sel.randBiome = v; saveSel(); newStage(G.opts.seed); renderTitle(); });
   const m = medalTimes(), mb = $('sdMedals'); mb.innerHTML = '';
-  if (m) { const best = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && stageDef() ? CAMP.best(stageDef().id) : store.get(bestKey(), null); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
-  updateTitleBest();
+  if (m) { const best = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && stageDef() ? CAMP.best(stageDef().id) : medalBest(bestKey()); ['gold', 'silver', 'bronze'].forEach((k, i) => { const sp = document.createElement('span'); if (best != null && best <= m[i]) sp.className = 'got'; const d = document.createElement('i'); d.className = 'mdot ' + k + (best != null && best <= m[i] ? '' : ' off'); sp.classList.add(k); sp.append(d, document.createTextNode(fmtShort(m[i]))); mb.append(sp); }); }
+  updateTitleBest(); medalBanner();
   // what this stage opens in the campaign: the next stage and a car with bronze, a paint with gold; won ones lit
   { const rb = $('sdRewards'); rb.innerHTML = ''; const id = def && CAMPAIGN.includes(def.id) ? def.id : null, med = id ? CAMP.medal(id) : null;
     const rw = !id || G.sel.tab !== 'campaign' ? [] : [

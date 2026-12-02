@@ -119,11 +119,13 @@ function tuneRow(d) {
 }
 // after a slider is let go: things that need a rebuild
 function afterTune(d) {
+  medalBanner();
   if (d.rebuild && G.state === 'title' && G.sel.stageId !== 'random') { newStage(); renderTitle(); }
   else if (d.rebuild) showMsg('Applies on the next stage start', 1.4);
 }
 function renderSettings() {
   if ($('settings').hidden) return;
+  medalBanner();
   const tabs = $('setTabs'); tabs.innerHTML = '';
   for (const t of TUNE_TABS) { const b = el('button', 'tab', t.name); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(SET.tab === t.key)); b.onclick = () => { SET.tab = t.key; renderSettings(); }; tabs.appendChild(b); }
   const cur = presetList().find(p => p.id === SET.cur);
