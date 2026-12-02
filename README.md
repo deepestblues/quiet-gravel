@@ -15,6 +15,8 @@ friends and leaderboards.
 
 ## Ways to play
 
+- **Tutorial:** new players get a short tour of the menu and a half-kilometre stage that slows down to teach the controls.
+  It stays on the map as the T in front of stage 1.
 - **Campaign:** the seasons in order. Bronze on a stage opens the next one, bronze on a few of them wins a new car,
   and gold on a stage wins a paint job with a look of its own. Gold everywhere wins Solid Gold.
 - **Multiplayer:** race friends in a room. Send them the invite link; every car is open there.

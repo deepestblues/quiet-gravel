@@ -24,10 +24,11 @@ const WMAP = {
   sync() { const w = this.want(); if (w && !this.on) this.enter(); else if (!w && this.on) this.leave(); else if (this.on) this.badges(); },
   /* ---------- the world ---------- */
   layout() {
-    const nodes = []; let x = 0;
+    const nodes = []; let x = 0, num = 0;
+    nodes.push({ id: 'tutorial', season: SEASONS[0].key, n: 'T', x: -34, z: 20 * Math.sin(-1.25) }); // the stage before stage 1 (g9x_tutorial): not in CAMPAIGN
     SEASONS.forEach((S, si) => {
       const n = S.stages.length;
-      S.stages.forEach((id, k) => nodes.push({ id, season: S.key, n: nodes.length + 1, x: x + k * 34, z: 20 * Math.sin(k * 1.25 + si * 1.7) }));
+      S.stages.forEach((id, k) => nodes.push({ id, season: S.key, n: ++num, x: x + k * 34, z: 20 * Math.sin(k * 1.25 + si * 1.7) }));
       x += (n - 1) * 34 + 78;
     });
     nodes.push({ id: 'random', season: 'random', n: 0, x: x - 10, z: 0 });
