@@ -4,7 +4,7 @@
    is the value the game shipped with, so "Reset all" brings back version 29's feel.
    Fields: id, tab, group, label, unit, min, max, step, def, and optionally
      disp (multiply for display, e.g. rad -> deg), dp (decimals shown), kind 'toggle' | 'choice' (opts),
-     apply(v) (run when the value changes, for things that are not read every frame), note.
+     free (times count whatever it is set to, see TUNE_STRICT), apply(v) (run when the value changes, for things that are not read every frame), note.
    ============================================================ */
 const RAD = 180 / Math.PI;
 const TUNE_TABS = [
@@ -84,7 +84,7 @@ const TUNE_DEFS = [
   { id: 'camSmoothY', tab: 'camera', group: 'Follow', label: 'Height smoothing', unit: '1/s', min: 0.5, max: 30, step: 0.1, def: 3, dp: 1 },
   { id: 'camYawSmooth', tab: 'camera', group: 'Follow', label: 'Turn smoothing', unit: '1/s', min: 0.1, max: 10, step: 0.05, def: 0.85, dp: 2 },
   { id: 'camDistSmooth', tab: 'camera', group: 'Follow', label: 'Zoom smoothing', unit: '1/s', min: 0.1, max: 10, step: 0.05, def: 1.5, dp: 2 },
-  { id: 'shakeMul', tab: 'camera', group: 'Follow', label: 'Shake', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2 },
+  { id: 'shakeMul', tab: 'camera', free: true, group: 'Follow', label: 'Shake', unit: '×', min: 0, max: 3, step: 0.05, def: 1, dp: 2 },
 
   // ---------- audio ----------
   { id: 'volMaster', tab: 'audio', group: 'Mix', label: 'Master', unit: '', min: 0, max: 1.5, step: 0.01, def: 0.9, dp: 2, apply: () => AU.applyMix && AU.applyMix() },
@@ -133,14 +133,18 @@ const TUNE_DEFS = [
   { id: 'steerFlip', tab: 'controls', group: 'Keyboard steering', label: 'Left to right flick', unit: '1/s', min: 2, max: 30, step: 0.5, def: 9, dp: 1 },
   { id: 'steerHiLock', tab: 'controls', group: 'Keyboard steering', label: 'Full lock at speed', unit: '%', min: 0.3, max: 1, step: 0.01, def: 0.78, disp: 100, dp: 0 },
   { id: 'brakeRamp', tab: 'controls', group: 'Keyboard steering', label: 'Brake ramp', unit: '1/s', min: 1, max: 30, step: 0.5, def: 4, dp: 1, note: 'how fast a key press reaches full braking' },
-  { id: 'touchSteer', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['arrows', 'Arrows'], ['stick', 'Joystick']], def: 'arrows', note: 'arrows steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
-  { id: 'padDead', tab: 'controls', group: 'Gamepad and touch', label: 'Stick dead zone', unit: '', min: 0, max: 0.4, step: 0.01, def: 0.12, dp: 2 },
+  { id: 'touchSteer', tab: 'controls', free: true, group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['arrows', 'Arrows'], ['stick', 'Joystick']], def: 'arrows', note: 'arrows steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
+  { id: 'padDead', tab: 'controls', free: true, group: 'Gamepad and touch', label: 'Stick dead zone', unit: '', min: 0, max: 0.4, step: 0.01, def: 0.12, dp: 2 },
   { id: 'padSmooth', tab: 'controls', group: 'Gamepad and touch', label: 'Analogue steer smoothing', unit: '1/s', min: 2, max: 40, step: 0.5, def: 14, dp: 1 },
-  { id: 'touchSlide', tab: 'controls', group: 'Gamepad and touch', label: 'Slide between Gas and Handbrake', kind: 'toggle', def: true, note: 'a thumb keeps Gas (or Handbrake) while it slides onto the other, so one thumb holds both; sliding onto Brake lets go of the gas' },
+  { id: 'touchSlide', tab: 'controls', free: true, group: 'Gamepad and touch', label: 'Slide between Gas and Handbrake', kind: 'toggle', def: true, note: 'a thumb keeps Gas (or Handbrake) while it slides onto the other, so one thumb holds both; sliding onto Brake lets go of the gas' },
   { id: 'touchCurve', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steer curve', unit: '', min: 1, max: 2.5, step: 0.01, def: 1.35, dp: 2, note: 'higher = finer near centre' },
-  { id: 'touchHbPull', tab: 'controls', group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
+  { id: 'touchHbPull', tab: 'controls', free: true, group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
 ];
 const TUNE_BY_ID = Object.fromEntries(TUNE_DEFS.map(d => [d.id, d]));
+// what would be an advantage: while one of these is off its default, times don't count (medalWhy in g4_extras). Graphics, sound and
+// keys are free, and so is what is marked `free` (where the touch buttons are, the stick's dead zone, the camera's shake)
+const TUNE_STRICT = TUNE_DEFS.filter(d => ['game', 'controls', 'camera', 'car', 'physics'].includes(d.tab) && !d.free);
+const tuneOff = (v) => TUNE_STRICT.filter(d => v[d.id] != null && v[d.id] !== d.def).map(d => d.label);
 // key bindings live beside the numbers so presets carry them too
 const BIND_DEFS = [
   ['up', 'Throttle', ['KeyW', 'ArrowUp']], ['down', 'Brake / reverse', ['KeyS', 'ArrowDown']],
