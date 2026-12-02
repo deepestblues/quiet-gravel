@@ -497,11 +497,11 @@ SETPIECES.zhBridge = (c) => {
 
 /* ---------- the trams: articulated, on a timetable both ways along Rämistrasse; the Polybahn up from Central ---------- */
 // the timetable. A tram's lane is ±ZH_TRAM.lane (the rails'); dir +1 runs down the hill with the car (on its right),
-// -1 comes up it (on its left). Each meets a silver-pace driver at its metre mark: an oncoming one passes them there,
+// -1 comes up it (on its left). Each meets a driver who takes ZH_TRAM.pace seconds for the stage (its own number, so the medals can change) at its metre mark: an oncoming one passes them there,
 // one going their way has its tail just ahead of them, to be overtaken. All the oncoming ones come first, all those to
 // overtake after Heimplatz: so every two trams pass each other well before even a driver 40% faster than the test
 // driver gets there (tools/tram_test.js, tramPlan), and nobody ever meets two trams side by side, whatever their pace.
-const ZH_TRAM = { v: 11, lane: 1.6, L: 7.4, n: 4, lead: 18, lines: [[-1, 700], [-1, 810], [-1, 920], [-1, 1030], [1, 1290], [1, 1400], [1, 1510]] };
+const ZH_TRAM = { pace: 58, v: 11, lane: 1.6, L: 7.4, n: 4, lead: 18, lines: [[-1, 700], [-1, 810], [-1, 920], [-1, 1030], [1, 1290], [1, 1400], [1, 1510]] };
 // one section of a Zürich tram (blue skirt, white body, windows between white pillars, a door each side, roof gear);
 // cab: a raked windscreen in a white frame, the route display above it, headlights low on a tapered nose
 function zhTramSection(cab) {
@@ -543,7 +543,7 @@ function zhTramSection(cab) {
   return b.geometry();
 }
 SETPIECES.zhTrams = (c) => {
-  const { st, W } = c, def = st.def, m = def && MEDALS[def.id], vAvg = m ? (st.finishIdx - st.startIdx) * DS / m[1] : 18, pace = (s) => (s - st.startIdx * DS) / vAvg;
+  const { st, W } = c, vAvg = (st.finishIdx - st.startIdx) * DS / ZH_TRAM.pace, pace = (s) => (s - st.startIdx * DS) / vAvg;
   W.movers = W.movers || []; W.zhTrams = [];
   const gCab = zhTramSection(true), gMid = zhTramSection(false), { v, L, n } = ZH_TRAM;
   for (const [dir, sMeet] of ZH_TRAM.lines) {
