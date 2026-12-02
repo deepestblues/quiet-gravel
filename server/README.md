@@ -22,6 +22,12 @@ rewriting rows.
 
 The same game file still works as the Claude artifact: there it uses the artifact's own rooms and shows no leaderboard.
 
+## Names
+
+Names that aren't allowed (`../src/a3_names.js`, shared with the game) are replaced on every time, ghost and online player:
+by the device's row in `renames`, else `Driver NN`. To rename a player, add their device to `renames` and update their
+rows in `times` and `ghosts`; the game takes the new name over the next time it loads a leaderboard.
+
 ## Run it locally
 
 ```sh

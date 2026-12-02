@@ -13,6 +13,7 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
   rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
   hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
+const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -165,16 +166,28 @@ const AU = {
   },
   env: { biome: 'sierra', tod: 0, weather: 'clear' },
   setEnv(e) { this.env = Object.assign({}, e); },
+  /* the rev limiter: drifting on the gas spins the engine up to the redline, where the ignition cuts in and out. Only what
+     you hear (and what a replay records): the car's drive doesn't know of it, so nothing drives differently.
+     slip/beta: how sideways counts as a drift (rad); up/down: how fast the revs go up and come back (1/s); hz: cuts a
+     second; dip: how far each drops the revs; cut: the engine's loudness while cut */
+  revs(c, dt, live) {
+    const on = live && c.grounded && !c.reverse && c.throttle > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta);
+    if (on) this.revHold = REV.hold; else this.revHold = Math.max(0, (this.revHold || 0) - dt);
+    const go = on || (this.revHold > 0 && c.throttle > REV.gas && live);
+    this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
+    return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
+  },
   /* per-frame update */
   update(s) {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime, k = 0.04;
-    const f = s.rpm / 30;
+    const lim = s.active && s.rpm > TUNE.v.redline - REV.near, off = lim && (t * REV.hz) % 1 > 0.5, rpm = off ? s.rpm - REV.dip : s.rpm, ek = lim ? 0.012 : k;
+    const f = rpm / 30;
     const e = this.eng;
-    e.o1.frequency.setTargetAtTime(f, t, k); e.o2.frequency.setTargetAtTime(f * 0.5, t, k); e.o3.frequency.setTargetAtTime(f * 2.01, t, k);
+    e.o1.frequency.setTargetAtTime(f, t, ek); e.o2.frequency.setTargetAtTime(f * 0.5, t, ek); e.o3.frequency.setTargetAtTime(f * 2.01, t, ek);
     e.lp.frequency.setTargetAtTime(300 + s.throttle * 1400 + s.rpm * 0.18, t, k);
-    const eg = s.active ? (0.026 + s.throttle * 0.04) * (s.shift ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
-    e.out.gain.setTargetAtTime(eg, t, 0.03);
+    const eg = s.active ? (0.026 + s.throttle * 0.04) * (off ? REV.cut : s.shift && !lim ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
+    e.out.gain.setTargetAtTime(eg, t, lim ? 0.01 : 0.03);
     // surface crunch
     const loose = s.surface === 'gravel' || s.surface === 'snow' || s.surface === 'mud' || s.surface === 'sand' || s.surface === 'off';
     const sp = s.active && s.grounded ? s.speed : 0;
