@@ -367,6 +367,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 #askName{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45);overflow-y:auto}#askName[hidden]{display:none}
 #askName .card{background:var(--paper-solid);margin:auto}#askName h2{font-size:30px;margin-bottom:12px}#askName p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink-2)}
 #askName input{width:100%;box-sizing:border-box;font:inherit;font-size:20px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--ink-3);border-radius:0;padding:8px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+#anPwBox{margin-top:10px}#anPwBox[hidden],#askName .linkbtn[hidden]{display:none}#askName .anhint{margin:8px 0 0;font-size:12px}#askName .linkbtn{min-height:44px}
 #askName input:focus{border-color:var(--accent)}.anerr{min-height:1.5em;margin:6px 0 10px;font-size:13px;color:var(--accent)}
 @media (max-height:520px){#askName{align-items:flex-start}#askName .card{padding:14px 24px;margin:0 auto}#askName h2{font-size:26px;margin:2px 0 6px}#askName p{margin-bottom:4px;font-size:13px}.anerr{margin:2px 0 4px}}
 .card h2{font-weight:200;font-size:40px;margin:8px 0 22px;letter-spacing:.005em}
@@ -922,6 +923,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="setbody" id="setBody"></div>
     <footer class="setfoot">
       <button class="primary" id="setResume" hidden>Keep driving</button>
+      <button class="linkbtn" id="setAcct" hidden></button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
       <button class="linkbtn danger" id="setResetCamp">Reset campaign</button>
       <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC-BY 3.0, via OpenGameArt; V8 engine by karlosdearma and crowd cheering by voicebosch, via Pixabay. Piano: “A melody so beautiful it doesn’t feel real” by Lisztopher (YouTube).</p>
@@ -986,12 +988,14 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
 
   <section id="askName" class="overlay" hidden>
     <form class="card" role="dialog" aria-modal="true" aria-labelledby="anTitle" novalidate>
-      <div class="kicker">Welcome</div>
+      <div class="kicker" id="anKick">Welcome</div>
       <h2 id="anTitle">Choose a username</h2>
-      <p>Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.</p>
-      <input id="anIn" maxlength="18" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Username" aria-label="Username" aria-describedby="anErr">
+      <p id="anText"></p>
+      <input id="anIn" maxlength="18" autocomplete="username" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Username" aria-label="Username" aria-describedby="anErr">
+      <div id="anPwBox" hidden><input id="anPw" type="password" maxlength="72" enterkeyhint="done" aria-label="Password" aria-describedby="anPwHint anErr">
+      <p class="anhint" id="anPwHint">At least 6 characters. Don’t forget it: there’s no email reset.</p></div>
       <div class="anerr" id="anErr" role="alert"></div>
-      <div class="cardbtns"><button class="primary" type="submit">Continue</button></div>
+      <div class="cardbtns"><button class="primary" type="submit" id="anGo">Continue</button><button class="linkbtn" type="button" id="anSwap" hidden>I have an account</button><button class="linkbtn" type="button" id="anLater" hidden>Not now</button></div>
     </form>
   </section>
   <section id="pause" class="overlay" hidden>
