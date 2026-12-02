@@ -3,7 +3,7 @@
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (a made-up one for a name with no account)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id } and the cookie
-   POST /api/account/logout, /rename { name }
+   POST /api/account/logout, /rename { name }, /password { salt, key }
    POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
    GET/POST /api/account/ghost             one of your own ghosts
    The session is an HttpOnly cookie for a year. The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
@@ -110,6 +110,11 @@ export async function account(req, url, env) {
     const why = await claimWhy(env, name, dev, a.id); if (why) return json({ error: why }, 409);
     try { await env.DB.prepare('UPDATE accounts SET name = ?, nk = ? WHERE id = ?').bind(name, nkOf(name), a.id).run(); } catch (e) { return json({ error: 'account' }, 409); }
     return json({ name, id: a.id });
+  }
+  if (op === 'password') { // a new one; the other devices sign in again
+    if (!HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
+    await env.DB.batch([env.DB.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE id = ?').bind(b.salt, await sha(b.salt + b.key), a.id), env.DB.prepare('DELETE FROM sessions WHERE acc = ? AND token <> ?').bind(a.id, await sha(tokenOf(req)))]);
+    return json({ ok: true });
   }
   if (op === 'sync') return sync(env, a, b);
   if (op === 'ghost') {

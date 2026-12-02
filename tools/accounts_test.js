@@ -43,6 +43,8 @@ const device = () => ({ dev: rnd(16), jar: '',
   r = await B.a('sync', { epoch: 0, camp: { s1: 45, s2: 1 } }); ok(r.j.stale && JSON.stringify(r.j.camp) === '{"s1":99}', 'a device from before the reset brings nothing back');
   ok((await B.a('ghost', gh(40))).j.ok === false, 'nor its ghosts');
   r = await B.a('sync', { epoch: 1, camp: { s1: 'x', '<b>': 3, s4: -1 }, best: { bad: { t: 1 } }, paints: [{}] }); ok(r.s === 200 && JSON.stringify(r.j.camp) === '{"s1":99}', 'nonsense is ignored');
+  const salt2 = rnd(16), key2 = rnd(32); await A.a('password', { salt: salt2, key: key2 });
+  ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x' && (await B.a('login', { name: n + 'x', key })).j.error === 'wrong' && (await B.a('login', { name: n + 'x', key: key2 })).s === 200, 'a changed password signs the others out');
   await B.a('logout', {}); ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x', 'logout is per device');
   let last; for (let i = 0; i < 11; i++) last = await C.a('login', { name: n + 'x', key: rnd(32) }); ok(last.s === 429, 'guessing is stopped');
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
