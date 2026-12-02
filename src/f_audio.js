@@ -503,6 +503,12 @@ const AU = {
     const n = this.noise(false), lp = c.createBiquadFilter(), ng = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 220; this.env1(ng, t, 0.004, 0.7 * k, 0.55); n.connect(lp); lp.connect(ng); ng.connect(this.sfx); n.start(t); n.stop(t + 0.7);
     const r = c.createOscillator(), rg = c.createGain(); r.frequency.value = 41; this.env1(rg, t + 0.05, 0.2, 0.28 * k, 2.6); r.connect(rg); rg.connect(this.sfx); r.start(t); r.stop(t + 3);
   },
+  // something sweeps past (the loading screen, WIPE in g_game)
+  whoosh(k = 1, d = 0.5) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, n = this.noise(), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(1500, t + d * 0.5); bp.frequency.exponentialRampToValueAtTime(260, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * k, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d); n.connect(bp); bp.connect(g); g.connect(this.sfx); n.start(t); n.stop(t + d + 0.05);
+  },
   medalHit(rank, got) {
     if (!this.ready) return;
     this.introThud(TUNE.v.medalThud); // as a medal you got lands on its shadow

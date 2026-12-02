@@ -483,7 +483,7 @@ const TRAFFIC = {
     $('trDens').onchange = demo;
     $('trOne').onclick = () => { this.setOwn('two', false); show(); demo(); updateTitleBest(); };
     $('trTwo').onclick = () => { this.setOwn('two', true); show(); demo(); updateTitleBest(); };
-    for (const b of times) b.onclick = () => { const v = +b.dataset.time; if (v === this.ownCfg().time) return; this.setOwn('time', v); show(); withLoader(() => { newStage(); renderTitle(); }); }; // a longer road for a longer run
+    for (const b of times) b.onclick = () => { const v = +b.dataset.time; if (v === this.ownCfg().time) return; this.setOwn('time', v); show(); withLoader(() => { newStage(); renderTitle(); }, 'Traffic'); }; // a longer road for a longer run
     show();
   },
   bestKey(two, time) { return `qg:traffic:best:${two ? 'two' : 'one'}:${time}`; },
