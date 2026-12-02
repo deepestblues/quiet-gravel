@@ -14,7 +14,8 @@
    ahead). Each player knows the lead's clock from an NTP-style exchange in presence (its `t`, the lead's echo `ck`)
    and runs its 3-2-1 off the wall clock, so GO lands at the same moment on every screen. Meanwhile "Waiting for N
    players…". The host (the starter) going back to the menu, or out of the room, ends the race: everyone in it goes
-   back to the menu with a note (`out` in the host's presence, `kick`). Anyone else going to the menu only leaves it
+   back to the menu with a note (`out` in the host's presence, `kick`), except on the highway once it has started: there
+   it runs on without its host. The host restarting on the highway starts it again for everyone (`again`). Anyone else going to the menu only leaves it
    themselves (the others' standings show "left", or their time). A new race doesn't pull in anyone still driving
    someone else's race: they join it when they're done, if it hasn't started yet.
    ============================================================ */
@@ -77,7 +78,7 @@ const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
 const _mpRed = new THREE.Color('#ff6a3a');
 const MP = {
-  fx: [], strikeSeen: new Map(), own: null, wrecks: [],
+  fx: [], strikeSeen: new Map(), own: null, wrecks: [], hosted: new Set(), // hosted: the ids of the races I started
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
     if (!MP_ENABLED) return;
@@ -117,6 +118,7 @@ const MP = {
     if (this.r) await this.leave();
     this.status = 'joining'; this.renderUI();
     try { this.r = await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : 'Could not join the room. Try again.'); this.renderUI(); return; }
+    TRAFFIC.def(); // the highway is known only once made: without it a race there would pass by someone who hasn't opened the Traffic tab
     this.code = code; store.set('qg:roomCode', code); this.status = 'in'; this.seen.clear();
     this.offPeers = this.r.onPeers((ch) => this.onPeers(ch), () => { this.status = 'ready'; this.r = null; this.clearRemote(); this.note('The room connection ended.'); this.renderUI(); });
     this.offConn = this.r.onConnection((ok) => { this.connected = ok; this.renderUI(); });
@@ -132,11 +134,19 @@ const MP = {
     if (!this.r) return;
     const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
-    const race = { id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff(), set: { tod: G.sel.set.tod, weather: G.sel.set.weather } };
+    const race = { id: Math.max(Date.now(), (this.race && this.race.id + 1) || 0), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff(), set: { tod: G.sel.set.tod, weather: G.sel.set.weather } };
     if (G.sel.tab === 'traffic') { const c = TRAFFIC.ownCfg(); race.stage = 'highway'; race.tr = { dens: c.dens, two: c.two, time: c.time, seed: (Math.random() * 1e9) >>> 0 }; } // the Traffic tab: everyone gets the same traffic (g9t_traffic)
     const exp = new Map(); for (const p of this.r.peers()) if (!p.sameTab) exp.set(p.peer, 'wait'); // everyone in the room now: who the start waits for
-    this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
+    this.hosted.add(race.id); this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
     this.begin(race, true);
+  },
+  // restarting (R, the pause and results cards) an online race on the highway, which runs on one clock for everyone: the
+  // host starts it again for everyone, anyone else can't. True if it was handled here (elsewhere you restart alone)
+  again() {
+    if (!this.r || !this.race || !this.race.tr) return false;
+    if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
+    if (this.race.by) popup('Only the host can restart the race'); else this.start();
+    return true;
   },
   // join a race: say so at once, then load the stage (that blocks for a moment, so the room hears first)
   begin(race, mine) {
@@ -178,6 +188,7 @@ const MP = {
     for (const p of ch.peers) {
       if (p.sameTab) continue;
       const ps = p.presence || {}, race = ps.race;
+      if (this.race && this.race.by && ps.hst === this.race.id) this.race.by = p.peer; // my host, back under a new room id (it reconnected)
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
       if (race && typeof race.id === 'number' && !ps.out && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
@@ -194,7 +205,7 @@ const MP = {
       }
       this.seen.set(p.peer, race ? race.id : null);
     }
-    for (const p of ch.left) { this.seen.delete(p.peer); this.dropRemote(p.peer); }
+    for (const p of ch.left) { if (!ch.peers.some(q => q.peer === p.peer)) this.seen.delete(p.peer); this.dropRemote(p.peer); } // (after my own reconnect everyone has "left" and is here again)
     this.renderUI();
   },
   setNick(n) { this.nick = n; store.set('qg:nick', n); if ($('mpNick')) $('mpNick').value = n; this.send(true); this.renderUI(); },
@@ -212,7 +223,7 @@ const MP = {
       const p = peers.find(q => q.peer === peer); if (!p) { L.exp.set(peer, 'gone'); continue; }
       const ps = p.presence || {}, inR = ps.race && ps.race.id === L.id;
       if (inR && ps.rdy === L.id) { L.exp.set(peer, 'ready'); continue; }
-      if (inR ? ps.ld !== L.id || ps.out : ps.busy || now - L.t0 > MP_GRACE) { L.exp.set(peer, 'out'); continue; } // left it again, racing their own, or not coming
+      if (inR ? ps.ld !== L.id || ps.out : (ps.busy && !(ps.race && this.hosted.has(ps.race.id))) || now - L.t0 > MP_GRACE) { L.exp.set(peer, 'out'); continue; } // left it again, racing someone else's (mine they leave for this one), or not coming
       waiting++;
     }
     const meReady = this.phase !== 'load';
@@ -235,7 +246,7 @@ const MP = {
     const R = this.race; if (!R) return;
     const now = this.clk(), peers = this.r.peers();
     const h = R.by ? peers.find(p => p.peer === R.by) : null, hs = h ? h.presence || {} : null;
-    if (R.by) {
+    if (R.by && !(R.tr && this.phase === 'go')) { // (the highway runs on without its host)
       if (!h) { this.kick('The host left the room.'); return; }
       if (!hs.race || (hs.race.id === R.id && hs.out)) { this.kick(String(hs.nick || 'The host').slice(0, 18) + ' (the host) went back to the menu.'); return; }
     }
@@ -270,13 +281,13 @@ const MP = {
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
-    P.ld = this.race && this.phase === 'load' ? this.race.id : null; P.rdy = this.race ? this.rdy : null; P.busy = this.busy() ? 1 : null;
+    P.hst = R && !R.by ? R.id : null; P.ld = this.race && this.phase === 'load' ? this.race.id : null; P.rdy = this.race ? this.rdy : null; P.busy = this.busy() ? 1 : null;
     P.t = pre || leading ? this.clk() : null;
     P.go = LD ? LD.go : null; P.wt = LD && LD.go == null ? LD.wt : null; P.ck = null;
     if (leading) { const ck = {}; for (const p of this.r.peers()) { const ps = p.presence || {}; if (!p.sameTab && typeof ps.t === 'number' && ps.race && ps.race.id === LD.id) ck[p.peer] = [ps.t, p.updatedAt + (this.skew || 0)]; } P.ck = ck; }
     const q = (v) => Math.round(v * 100) / 100;
     if (live && root && this.race) { P.pose = [q(root.position.x), q(root.position.y), q(root.position.z), q(root.rotation.y), q(root.rotation.x), q(root.rotation.z)]; P.v = q(c.speed()); P.vel = [q(c.vx), q(c.vz), q(c.w)]; this.lastPose = P.pose; }
-    else if (G.state === 'replay' && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck
+    else if (['replay', 'paused', 'photo'].includes(G.state) && !(this.phase === 'load' || RV.on) && this.race && this.lastPose) { P.pose = this.lastPose; P.v = 0; P.vel = [0, 0, 0]; } // my replay plays only for me: the others keep seeing the wreck (or, paused, my car standing there)
     else P.pose = null;
     // my crash, so the others can dent my car and throw the same parts (the debris comes from the seed)
     if (G.state === 'crash' && G.crash && G.crash.dmg && this.crashFor !== G.crash) { this.crashFor = G.crash; this.crashN = (this.crashN || 0) + 1; const d = G.crash.dmg; this.crashInfo = { n: this.crashN, dx: q(d.dx), dz: q(d.dz), sev: q(d.sev), roll: d.roll, seed: d.seed, vx: q(d.vx), vz: q(d.vz), imp: q(G.crash.imp), mat: G.crash.mat || null }; }
@@ -309,7 +320,7 @@ const MP = {
     }
     this.strikes(dt);
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
-    if (this.race && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
+    if (this.race && this.phase === 'go' && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
       if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
     }
     this.send();
@@ -333,6 +344,7 @@ const MP = {
       if (far || !R.placed) { o.position.set(pr.x, y, pr.z); o.rotation.set(rx || 0, pr.yaw, rz || 0, 'YXZ'); R.placed = true; }
       else { o.position.x += (pr.x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (pr.z - o.position.z) * k; o.rotation.y += wrapA(pr.yaw - o.rotation.y) * k; o.rotation.x += ((rx || 0) - o.rotation.x) * k; o.rotation.z += ((rz || 0) - o.rotation.z) * k; }
       R.cm.wheels.forEach(w => { w.rotation.x += v / 0.34 * dt; });
+      R.cm.mHead.emissiveIntensity = GFX.nightF * 1.4; R.cm.mTail.emissiveIntensity = GFX.nightF * 0.9; // lamps lit after dark (on the highway their light on the road too: TRAFFIC.peerLights)
       // their crash: dent the car and throw the same parts they see (same seed), once per crash; repaired when they restart
       const cr = ps.crash;
       if (cr && typeof cr.n === 'number' && cr.n !== R.crashN) {

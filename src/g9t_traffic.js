@@ -114,7 +114,7 @@ const TRAFFIC = {
       // your way the end of the road, towards you far enough out that a fast driver still meets them at the end
       const a = sStart + TR.CLEAR, b = ln.dir > 0 ? len + 600 : len + 600 + TR.V[1] / 3.6 * Tend;
       const mean = 1000 / (TR.RHO * c.dens * (ln.dir < 0 ? TR.ONC : 1)), rank = this.rank(L, ln.k);
-      for (let s = a + R.range(0, mean); s < b; s += TR.GAP0 - Math.log(1 - R.f() * 0.999) * Math.max(2, mean - TR.GAP0)) {
+      for (let s = a + R.range(0, mean); s < b; s += TR.GAP0 - Math.fround(Math.log(1 - R.f() * 0.999)) * Math.max(2, mean - TR.GAP0)) {
         const model = this.pick(R, ln, rank, models), big = !!VEH[model], vl = this.dims(model).L;
         s += Math.max(0, vl - TR.LEN) / 2; // a long one takes the room it needs (front to front as for a car, plus its extra length)
         const slow = R.chance(TR.SLOW), v0 = this.wish(R, slow, big);
@@ -132,7 +132,8 @@ const TRAFFIC = {
     if (G.W && G.W.hw) this.marks(c.two);
   },
   /* The simulation runs ahead of the clock, a step at a time as it is needed (advance), so a dense run costs nothing up
-     front; the steps are always the same ones in the same order, so it is the same traffic everywhere. */
+     front; the steps are always the same ones in the same order, so it is the same traffic everywhere. Only arithmetic every browser rounds alike in here (no Math.pow or Math.log: engines
+     differ in the last digit, which grows into different traffic). */
   advance(tTo) {
     const S = this.sim; if (!S || S.n > S.steps || S.t > tTo) return;
     const { cars, L, R, every, len, lists } = S, NL = L.length;
@@ -143,7 +144,7 @@ const TRAFFIC = {
     const ahead = (k, s, dir, me) => { const a = lists[k]; let i = find(a, s); if (dir > 0) { while (i < a.length && (a[i] === me || a[i].s <= s)) i++; return a[i] || null; } i--; while (i >= 0 && (a[i] === me || a[i].s >= s)) i--; return i >= 0 ? a[i] : null; };
     const behind = (k, s, dir, me) => ahead(k, s, -dir, me);
     const gapTo = (car, o, s = car.s) => o ? (o.s - s) * car.dir - (o.len + car.len) / 2 : 1e9;
-    const idm = (v, v0, g, dv) => { const ss = TR.S0 + Math.max(0, v * TR.TH + v * dv / (2 * Math.sqrt(TR.A * TR.B))); return TR.A * (1 - Math.pow(v / v0, 4) - (ss / Math.max(g, 0.2)) ** 2); };
+    const idm = (v, v0, g, dv) => { const ss = TR.S0 + Math.max(0, v * TR.TH + v * dv / (2 * Math.sqrt(TR.A * TR.B))); return TR.A * (1 - (v / v0) * (v / v0) * (v / v0) * (v / v0) - (ss / Math.max(g, 0.2)) ** 2); };
     while (S.n <= S.steps && t <= tTo) {
       const n = S.n;
       // a flash of headlights reaches the cars ahead in that lane (yieldNow), REACT s after it (or now, if it came late)
@@ -386,7 +387,9 @@ const TRAFFIC = {
     // your own flash: two blinks of light ahead of your car, by day too
     const fa = this.flashLevel(), A = G.car;
     if (fa > 0 && A && nl < TR.GLOW && !(CARS[G.carKey] && CARS[G.carKey].shape.f1)) { _trM.makeRotationY(A.yaw); _trM.setPosition(A.x, A.y, A.z); this.lights(_trM, CARS[G.carKey].shape, nl++); }
-    const lvl = Math.max(nf, fa);
+    // the other players' cars: their lights after dark, and their flash
+    const fp = this.peerLights(lit, nl), flv = Math.max(fa, fp.fl); nl = fp.nl;
+    const lvl = Math.max(nf, flv);
     for (const [im, k, a] of [[R.gHead, 2, 0.8], [R.gTail, 2, 0.9 * nf / Math.max(lvl, 1e-3)], [R.gCone, 1, TR.CONE[2]]]) { im.count = nl * k; im.visible = nl > 0; im.material.opacity = a * lvl; im.instanceMatrix.needsUpdate = true; }
     R.gBlink.count = nb * 2; R.gBlink.visible = nb > 0; R.gBlink.instanceMatrix.needsUpdate = true;
     R.gBlinkG.count = lit ? nb * 2 : 0; R.gBlinkG.visible = lit && nb > 0; R.gBlinkG.material.opacity = 0.9 * nf; R.gBlinkG.instanceMatrix.needsUpdate = true;
@@ -394,6 +397,18 @@ const TRAFFIC = {
   },
   // how bright your flash is now (0-1): two short blinks
   flashLevel() { if (G.state !== 'run' && G.state !== 'finish') return 0; const e = (performance.now() - (this.flashV || -1e9)) / 1000; return e < 0.14 || (e > 0.24 && e < 0.4) ? 1 : 0; },
+  // the other players' cars (g7_multi): lights as the traffic's, and a flash a moment after it arrives
+  peerLights(lit, nl) {
+    let fl = 0; if (!this.online() || RV.on) return { nl, fl };
+    const now = this.clock();
+    for (const p of MP.r.peers()) {
+      const R = MP.remote.get(p.peer); if (!R || !R.cm.root.visible || nl >= TR.GLOW) continue;
+      const on = (Array.isArray((p.presence || {}).fl) ? p.presence.fl : []).some(f => { const e = f ? now - f.t - 0.12 : -1; return e >= 0 && (e < 0.14 || (e > 0.24 && e < 0.4)); });
+      if (on) fl = 1; if (!lit && !on) continue;
+      R.cm.root.updateMatrix(); _trM.copy(R.cm.root.matrix); this.lights(_trM, CARS[R.car].shape, nl++);
+    }
+    return { nl, fl };
+  },
   camS() { const p = G.st.project(G.camT.x, G.camT.z, RV.on ? RV.fhint : G.car.hint); return p ? p.s : G.car.hint * DS; },
   // the vehicles to draw: each model merged into one geometry per material, instanced (a car is ~32 meshes otherwise)
   build() {
@@ -489,7 +504,7 @@ const TRAFFIC = {
     const c = this.cfg(), d = this.finalDist(), key = this.bestKey(c.two, c.time), prev = store.get(key, null), isBest = prev == null || d > prev, last = store.get('qg:traffic:last', null);
     if (isBest) store.set(key, d); store.set('qg:traffic:last', d);
     // cars overtaken: your way, ahead of you at GO, behind you now
-    const t = this.clock(), s1 = G.st.startIdx * DS + d; let passed = 0;
+    const t = Math.min(this.clock(), c.time), s1 = G.st.startIdx * DS + d; let passed = 0;
     for (const car of this.sim ? this.sim.cars : []) { if (car.dir < 0) continue; const a = this.at(car, 0, _trA).s, b = this.at(car, t, _trA).s; if (a > G.st.startIdx * DS && b < s1) passed++; }
     const dBox = $('resDelta'); dBox.innerHTML = '';
     for (const [label, ref] of [['vs best', prev], ['vs last', last]]) {
