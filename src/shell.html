@@ -684,6 +684,8 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
   const sound = () => {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let a; try { a = actx = new AC(); } catch (e) { return; }
+    // on a computer the intro too is only heard while the window has the focus
+    if (!window.matchMedia('(pointer: coarse)').matches) { window.addEventListener('blur', () => { if (a.state !== 'closed') a.suspend(); }); window.addEventListener('focus', () => { if (a.state !== 'closed') a.resume(); }); }
     const t0 = a.currentTime + 0.03, out = master = a.createGain(), comp = a.createDynamicsCompressor(); out.gain.value = 0.75; out.connect(comp); comp.connect(a.destination);
     const nb = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     const noise = (at, dur) => { const s = a.createBufferSource(); s.buffer = nb; s.loop = true; s.start(at, Math.random()); s.stop(at + dur); return s; };
