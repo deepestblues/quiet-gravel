@@ -70,7 +70,7 @@ const AU = {
   },
   noteTokens(n) {
     const tk = [];
-    if (n.kind === 'corner') { tk.push(n.hairpin ? (n.dir === 'L' ? 'HPL' : 'HPR') : n.dir + n.sev); for (const m of n.mods) tk.push(m === "don't cut" ? 'dontcut' : m); }
+    if (n.kind === 'corner') { tk.push(n.loop ? (n.dir === 'L' ? 'LPL' : 'LPR') : n.hairpin ? (n.dir === 'L' ? 'HPL' : 'HPR') : n.dir + n.sev); for (const m of n.mods) tk.push(m === "don't cut" ? 'dontcut' : m); }
     else if (n.kind === 'tram') tk.push(n.dir === 'L' ? 'TRL' : 'TRR');
     else tk.push(n.kind);
     if (n.link) tk.push(n.link === 'into' ? 'into' : 'd' + n.link);

@@ -164,6 +164,30 @@ SETPIECES.containerJump = (c) => {
 };
 SETPIECES.containerJump.reserve = (c) => { const g = c.st.gaps && c.st.gaps[0]; if (!g) return; for (let i = g.a - 20; i <= g.b + 18; i += 2) for (const s of [1, -1]) { const [x, z] = c.st.posAt(i, s, c.half + 4); c.occAdd(x, z, 5); } };
 
+// in the middle of each loop: a stack of containers to drive round, kept low enough that it never hides the car on the
+// far side, with tyre walls round its foot
+SETPIECES.loopIslands = (c) => {
+  const { st, half, gy, R } = c;
+  for (const lp of st.loops) {
+    const { box, solid } = lmTools(c), free = lp.r - half - 2, big = free > 12, rows = big ? 4 : 2, h0 = st.H[lp.i0];
+    const Fx = Math.sin(h0), Fz = Math.cos(h0), Lx = Math.cos(h0), Lz = -Math.sin(h0), at = (u, v) => [lp.cx + Fx * u + Lx * v, lp.cz + Fz * u + Lz * v];
+    const len = big ? 12 : 6;
+    for (let k = 0; k < rows; k++) {
+      const v = (k - (rows - 1) / 2) * 2.7, [x, z] = at(big ? R.range(-0.8, 0.8) : 0, v), y = gy(x, z) - 0.05;
+      const lv = big ? (k === 1 || k === 2 ? 2 : 1) : 1 + k;
+      for (let l = 0; l < lv; l++) { box(x, y + l * 2.6, z, h0, 2.45, 2.6, len, R.pick(CONTAINER_COLS), 0.03); for (const s of [1, -1]) for (let q = -2; q <= 2; q++) box(x + Lx * s * 1.24 + Fx * q * len / 5.2, y + l * 2.6 + 0.25, z + Lz * s * 1.24 + Fz * q * len / 5.2, h0, 0.06, 2.1, 0.12, '#2b2c2d'); }
+      solid(x, z, h0, 2.45, len);
+    }
+    const rt = big ? free - 1.2 : free - 0.4, n = Math.round(rt * 2 * Math.PI / 1.15); // tyres in a ring, red and white in turn
+    for (let k = 0; k < n; k++) {
+      if (big && k % 12 > 7) continue;
+      const a = k / n * TAU, x = lp.cx + Math.sin(a) * rt, z = lp.cz + Math.cos(a) * rt; if (!c.roadOK(x, z, 1)) continue;
+      box(x, gy(x, z) - 0.1, z, a, 1.1, 0.8, 0.7, k % 4 < 2 ? '#b8382c' : '#e9e5da'); c.addBox(x, z, 0.55, 0.35, a, 'tyres');
+    }
+  }
+};
+SETPIECES.loopIslands.reserve = (c) => { for (const lp of c.st.loops) c.occAdd(lp.cx, lp.cz, lp.r - c.half - 1); };
+
 /* ---------- Coastal Tarmac: a level crossing, and a train that keeps its timetable ---------- */
 SETPIECES.crossing = (c) => {
   const { st, half, gy, W } = c, X0 = st.crossing; if (!X0) return;
