@@ -136,6 +136,7 @@ class Car {
       aLong: 0, aLat: 0, grounded: true, airT: 0, lastGy: y, hint: -1, surface: 'gravel', onRoad: true, lat: 0,
       slipF: 0, slipR: 0, spin: false, throttle: 0, brake: 0, hb: false, wheelAng: 0, susp: 0, suspV: 0,
       prog: null, delta: 0, beta: 0, drift: null, driftM: 0, driftDir: 0, vdirRate: 0, mu: 1, visRoll: 0, visPitch: 0, gPitch: 0, gRoll: 0, tumble: null, roll: 0, pitch: 0, lastImpact: 0, landed: 0,
+      hbT: 0, brkRamp: 0, driftCool: 0, driftTarget: 0, loadF: 1, gradX: 0, gradZ: 0, lastHit: null, // nothing of the last drive (a handbrake pull just before a crash or the crane)
     });
   }
   speed() { return Math.hypot(this.vx, this.vz); }

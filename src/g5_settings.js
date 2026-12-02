@@ -77,7 +77,7 @@ function presetsInit() {
     }).catch(() => { });
   } catch (e) { }
 }
-function presetLoad(p) { TUNE.load(p); SET.cur = p.id; store.set('qg:presetCur', p.id); showMsg(`Preset · ${p.name}`, 1.2); renderSettings(); }
+function presetLoad(p) { const was = rebuildKey(); TUNE.load(p); afterLoad(was); SET.cur = p.id; store.set('qg:presetCur', p.id); showMsg(`Preset · ${p.name}`, 1.2); renderSettings(); }
 function presetExportText(p) { return JSON.stringify({ format: PRESET_FMT, name: p.name, values: p.values, binds: p.binds }, null, 1); }
 async function copyText(t, ta) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) { }
@@ -118,7 +118,14 @@ function tuneRow(d) {
   return row;
 }
 // after a slider is let go: things that need a rebuild
+// all settings at once (Reset all, a preset): the stage is built again if what it is built from changed
+const rebuildKey = () => TUNE_DEFS.filter(d => d.rebuild).map(d => TUNE.v[d.id]).join();
+function afterLoad(was) {
+  MP.ownSet(); medalBanner();
+  if (was !== rebuildKey() && G.state === 'title' && G.sel.stageId !== 'random') { newStage(); renderTitle(); }
+}
 function afterTune(d) {
+  if (MP.own && d.id in MP.own) { MP.ownSet(d.id); showMsg('The host sets the physics in this race', 1.6); renderSettings(); }
   medalBanner();
   if (d.rebuild && G.state === 'title' && G.sel.stageId !== 'random') { newStage(); renderTitle(); }
   else if (d.rebuild) showMsg('Applies on the next stage start', 1.4);
@@ -247,7 +254,7 @@ function renderPresets(body, grp) {
   ta.value = SET.pasteDraft || ''; ta.oninput = () => { SET.pasteDraft = ta.value; };
   const l3 = el('div', 'pline');
   const cp = el('button', 'linkbtn', 'Copy current settings'); cp.onclick = async () => { const t = presetExportText(Object.assign(TUNE.snapshot(), { name: (inp.value.trim() || 'My settings') })); const ok = await copyText(t, ta); ta.value = t; SET.pasteDraft = t; SET.msg = ok ? 'Copied to the clipboard.' : 'Select the text in the box and copy it.'; $('presetMsg').textContent = SET.msg; };
-  const ld = el('button', 'linkbtn', 'Load pasted'); ld.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } TUNE.load(p); SET.cur = null; store.set('qg:presetCur', null); SET.msg = `Loaded ${p.name}. Save it as a preset to keep it.`; SET.nameDraft = p.name; renderSettings(); };
+  const ld = el('button', 'linkbtn', 'Load pasted'); ld.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } const was = rebuildKey(); TUNE.load(p); afterLoad(was); SET.cur = null; store.set('qg:presetCur', null); SET.msg = `Loaded ${p.name}. Save it as a preset to keep it.`; SET.nameDraft = p.name; renderSettings(); };
   const svp = el('button', 'linkbtn', 'Save pasted as preset'); svp.onclick = () => { const p = parsePreset(ta.value); if (!p) { $('presetMsg').textContent = 'That isn’t a Quiet Gravel preset.'; return; } const id = presetSlug(p.name); if (list.some(o => o.id === id) && !armed('paste:' + id)) { arm('paste:' + id); $('presetMsg').textContent = `${p.name} exists. Click again to overwrite it.`; return; } SET.arm = null; presetWrite(id, p); SET.msg = `Saved ${p.name}.`; };
   l3.append(cp, ld, svp);
   g3.append(ta, l3);
@@ -277,7 +284,7 @@ function wireSettings() {
     box.addEventListener('click', (e) => { if (e.target === box && down === box) closeSettings(); down = null; }); }
   $('setResume').onclick = () => { closeSettings(); if (G.state === 'paused') setState(G.pausedFrom || 'run'); $('gl').focus(); };
   $('setResetAll').onclick = () => {
-    if (SET.confirmReset > performance.now()) { TUNE.resetAll(); if (typeof MP !== 'undefined' && MP.own) { for (const id in MP.own) MP.own[id] = TUNE_BY_ID[id].def; MP.useHost(MP.race && MP.race.phys); } /* in someone else's race: theirs stay until the menu, then the defaults */ SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
+    if (SET.confirmReset > performance.now()) { const was = rebuildKey(); TUNE.resetAll(); afterLoad(was); SET.cur = null; store.set('qg:presetCur', null); SET.confirmReset = 0; renderSettings(); showMsg('Settings back to defaults', 1.4); }
     else { SET.confirmReset = performance.now() + 3000; renderSettings(); setTimeout(renderSettings, 3050); }
   };
   // the campaign from scratch: its medals (qg:camp:*) go, so do the stages, cars and paints they opened, and your own

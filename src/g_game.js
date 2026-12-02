@@ -1229,7 +1229,7 @@ function nextStage() {
 
 /* ---------- title UI ---------- */
 function choiceGroup(boxId, items, current, onPick) {
-  const box = $(boxId); box.innerHTML = '';
+  const box = $(boxId); if (!box) return; box.innerHTML = '';
   for (const it of items) {
     const b = document.createElement('button'); b.className = 'choice'; b.setAttribute('aria-pressed', String(it.v === current));
     if (it.sw) { const sw = document.createElement('span'); sw.className = 'sw'; for (const c of it.sw) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); } b.appendChild(sw); }

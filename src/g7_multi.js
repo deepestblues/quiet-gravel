@@ -416,6 +416,13 @@ const MP = {
     if (!this.own) { this.own = {}; for (const id of ids) this.own[id] = TUNE.v[id]; }
     for (const id of ids) TUNE.set(id, phys && phys[id] != null ? phys[id] : TUNE_BY_ID[id].def, true); // set() clamps to each slider's range
   },
+  // settings changed in someone else's race (all of them: a reset, a preset; or one slider, id): kept as your own for
+  // after the race; the race's stay on until then
+  ownSet(id) {
+    if (!this.own) return false;
+    for (const k in this.own) if (id == null || k === id) this.own[k] = TUNE.v[k];
+    this.useHost(this.race && this.race.phys); TUNE.save(); return true;
+  },
   restoreOwn() {
     if (!this.own) return;
     for (const id in this.own) TUNE.set(id, this.own[id], true);
