@@ -42,7 +42,7 @@ Your best run on each stage comes back as a ghost to race, and the fastest playe
 
 Every key can be rebound in Settings → Controls. A gamepad works too.
 
-**On a phone or tablet**, turn it sideways: the left thumb steers (arrow buttons, or a joystick: switch in the pause menu or Settings → Controls), the right
+**On a phone or tablet**, turn it sideways: the left thumb steers (arrow buttons, or a joystick: switch in Settings → Controls), the right
 thumb has gas, brake and the handbrake (and in Traffic a Flash button). Pressing low on gas or brake gives part throttle or part brake.
 
 **As an app:** add it to the home screen (Safari: Share → Add to Home Screen; Chrome: Install) and it runs full screen.

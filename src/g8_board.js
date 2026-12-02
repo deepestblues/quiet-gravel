@@ -80,20 +80,29 @@ const LB = {
 .lbmine{font-size:12px;color:var(--ink-2)}
 .lbnote{font-size:12px;color:var(--accent);min-height:1em}
 .lbghost{align-self:flex-start;font-size:12.5px;padding:2px 0;text-align:left}
-@media (max-width:1180px){#lbPanel.wide{display:none}}`;
+/* narrow screens: a section of its own at the end of the stage details; the ghost's switch is at its top, above the times */
+#lbPanel.sect{flex:none;box-sizing:border-box;margin-top:14px;padding:16px 16px 12px;background:var(--paper);border:1px solid var(--hair);gap:12px}
+#lbPanel.sect h3{font-size:24px;margin-top:2px}
+#lbPanel.sect .lbghost{order:-1;align-self:stretch;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;font-size:14px;color:var(--ink);border:0;border-bottom:1px solid var(--hair);padding:0}
+#lbPanel.sect .lbhead{order:-2}
+#lbPanel.sect .lbghost::after{content:'';flex:none;width:40px;height:22px;border-radius:11px;background:radial-gradient(circle at 11px 11px,#fff 8px,transparent 8.5px) var(--ink-3);transition:none}
+#lbPanel.sect .lbghost[aria-pressed=true]::after{background:radial-gradient(circle at 29px 11px,#fff 8px,transparent 8.5px) var(--accent)}
+#lbPanel.sect .lbfilter .choice{min-height:44px}
+#lbPanel.sect .lbnote:empty{display:none}
+#lbPanel[hidden]{display:none}`;
     document.head.appendChild(css);
     const box = document.createElement('div'); box.id = 'lbPanel';
-    box.innerHTML = '<div><div class="kicker">Leaderboard</div><h3 id="lbStage"></h3></div><div class="lbfilter" id="lbFilter"></div><div class="lbrows" id="lbRows"></div><div class="lbmine" id="lbMine"></div><button class="choice lbghost" id="lbGhost"></button><div class="lbnote" id="lbNote"></div>';
+    box.innerHTML = '<div class="lbhead"><div class="kicker">Leaderboard</div><h3 id="lbStage"></h3></div><div class="lbfilter" id="lbFilter"></div><div class="lbrows" id="lbRows"></div><div class="lbmine" id="lbMine"></div><button class="choice lbghost" id="lbGhost"></button><div class="lbnote" id="lbNote"></div>';
     box.querySelector('#lbGhost').onclick = () => { setLeaderGhost(!leaderGhostOn()); this.loadGhost(); this.ghostLabel(); };
     this.panel = box; this.place();
     window.addEventListener('resize', () => this.place());
   },
-  // wide screens: a panel in the empty top-right corner of the title screen; narrow ones: inline under the stage details
+  // wide screens: a panel in the empty top-right corner of the title screen; narrow ones: a section after everything else in the stage details
   place() {
     const box = this.panel, wide = window.innerWidth > 1180;
-    box.classList.toggle('wide', wide);
+    box.classList.toggle('wide', wide); box.classList.toggle('sect', !wide);
     const host = wide ? $('title') : $('titleBest').parentNode;
-    if (box.parentNode !== host) { if (wide) host.appendChild(box); else host.insertBefore(box, $('titleBest').nextSibling); }
+    if (box.parentNode !== host) { host.appendChild(box); }
   },
   // the leader's ghost: fetched once per stage key, a gold hologram posed on the run clock like your own ghost
   wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.loop && leaderGhostOn(); }, // off by default online and on a campaign stage's first run (g4_extras)
