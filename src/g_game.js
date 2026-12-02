@@ -230,7 +230,7 @@ function setState(s) {
   $('replayUi').classList.toggle('on', s === 'replay' && !RV.on);
   $('rv').hidden = !(s === 'replay' && RV.on); // the full replay's bar (g9r_replay)
   $('photoUi').classList.toggle('on', s === 'photo');
-  $('results').hidden = s !== 'results';
+  $('results').hidden = s !== 'results' || TUT.active(); // the tutorial has its own card
   $('pause').hidden = s !== 'paused';
   if (s !== 'photo') $('photoUi').classList.remove('bare');
   const drive = ['countdown', 'run', 'finish', 'crash'].includes(s);
@@ -445,7 +445,7 @@ function updateHud(dt) {
 
 // the title's best-time tile: your best (big, with the medal it earns), your last, the ghost; or an empty tile
 function updateTitleBest() {
-  TUT.title(); $('titleBest').hidden = TUT.active(); if (TUT.active()) return; // the tutorial keeps no times (g9x_tutorial)
+  $('titleBest').hidden = TUT.active(); if (TUT.active()) return; // the tutorial keeps no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
@@ -1090,7 +1090,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) enterPhoto(); // Ctrl/Cmd+P stays the browser's print
   else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
-  else if (e.code === 'Enter') { if (s === 'title') startCountdown(); else if (s === 'results') nextStage(); else if (s === 'paused') setState(G.pausedFrom); }
+  else if (e.code === 'Enter') { if (s === 'title') startCountdown(); else if (s === 'results') { if (TUT.active()) { $(TUT.doneK ? 'tdMenu' : 'tdRv').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
 });
 window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
 window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
@@ -1277,6 +1277,7 @@ function renderKeyHints() {
 function syncAudioLabels() { if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (WIPE.busy) return;
+  if (TUT.active()) return G.state === 'results' ? TUT.menu() : TUT.leave();
   const t = G.sel.tab, id = G.sel.stageId;
   if (t === 'traffic') { if (!MP.again()) startCountdown(); return; } // the highway again, with new traffic
   let nx = null; // the stage to build; none: run this one again (the next is locked)

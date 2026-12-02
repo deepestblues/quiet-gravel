@@ -168,6 +168,7 @@ function renderAudioExtras(g) {
   }, 0);
 }
 function renderGameTab(grp) {
+  if (!ACCT.on) TUT.setting(grp);
   const g = grp('Stage');
   const row = (label, id) => { const r = el('div', 'trow tg'); r.append(el('div', 'tl', label), Object.assign(el('div', 'choices'), { id })); g.appendChild(r); };
   row('Hour', 'setTod'); row('Weather', 'setWeather'); row('Race', 'setRace'); row('Ghost', 'setGhost');

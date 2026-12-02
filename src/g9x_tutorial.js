@@ -113,31 +113,31 @@ const TUT = {
   // use it), 'drag' (the map), 'open' (they open a window and come back); do: what the player does, in a word
   STOPS: [
     { tab: 'campaign', go: 'press', focus: CAMPAIGN[0], at: () => WMAP.on && WMAP.nodes.find(n => n.id === CAMPAIGN[0]).el, head: 'The stages', text: 'Each medal on the map is a stage. Win bronze on one and the next one opens.', do: 'Press the medal' },
-    { tab: 'campaign', stage: CAMPAIGN[0], go: 'drag', at: () => WMAP.on && 'map', head: 'The map', text: '25 stages through six seasons. A padlock means a stage isn’t open yet.', fill: t => t.replace('25', CAMPAIGN.length).replace('six', ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][SEASONS.length]), do: 'Drag the map to look ahead' },
+    { tab: 'campaign', stage: CAMPAIGN[0], go: 'drag', at: () => WMAP.on && 'map', head: 'The map', text: '25 stages through six seasons. A padlock means a stage isn’t open yet.', fill: t => t.replace('25', CAMPAIGN.length).replace('six', ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][SEASONS.length]), do: 'Hold the map and drag it left' },
     { tab: 'campaign', stage: CAMPAIGN[0], focus: CAMPAIGN[0], at: () => $('sdMedals'), head: 'Medals', text: 'Beat these times to win gold, silver or bronze. Medals open new stages, cars and paint jobs.' },
     { tab: 'campaign', stage: CAMPAIGN[0], at: () => $('lbPanel'), head: 'Leaderboard', text: 'Everyone’s fastest times on this stage. The switch lets you race the leader’s ghost.' },
-    { tab: 'campaign', go: 'open', at: () => $('carBtn'), open: () => !$('carsel').hidden, head: 'Garage', text: 'Your car and its paint.', do: 'Open the garage', there: 'Look round. Press Back when you’re done.' },
+    { tab: 'campaign', go: 'open', at: () => $('carBtn'), open: () => !$('carsel').hidden, head: 'Garage', text: 'Your car and its paint.', do: 'Open the garage', out: () => $('csBack'), there: 'Look round. Press Back when you’re done.' },
     { tab: 'campaign', go: 'press', at: () => $('tabMulti'), head: 'Multiplayer', text: 'Race your friends: join a room and send them the invite link.', do: 'Press Multiplayer' },
     { tab: 'multi', go: 'press', at: () => $('tabDaily'), head: 'Daily', text: 'A new stage every day, the same for everyone.', do: 'Press Daily' },
     { tab: 'daily', go: 'press', at: () => $('tabTraffic'), head: 'Traffic', text: 'A highway full of cars: get as far as you can before the time runs out.', do: 'Press Traffic' },
     { tab: 'traffic', go: 'use', at: () => $('stageList').firstElementChild, head: 'Your traffic', text: 'How dense it is, whether some of it comes towards you, and for how long.', do: 'Try the options' },
-    { tab: 'campaign', go: 'open', at: () => $('setBtn'), open: () => !$('settings').hidden, head: 'Settings', text: 'Controls, sound, graphics and your account.', do: 'Open the settings', there: 'Look round. Close it when you’re done.' },
+    { tab: 'campaign', go: 'open', at: () => $('setBtn'), open: () => !$('settings').hidden, head: 'Settings', text: 'Controls, sound, graphics and your account.', do: 'Open the settings', out: () => $('setClose'), there: 'Look round. Close it when you’re done.' },
     { tab: 'campaign', focus: 'tutorial', at: () => WMAP.on && WMAP.nodes.find(n => n.id === 'tutorial').el, head: 'Now drive', text: 'The T is the Tutorial: one minute to learn the controls.', next: 'Let’s drive' },
   ],
   build() {
     if (this.el) return;
     const css = document.createElement('style'); css.textContent = `
 #tut{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .3s}#tut.on{opacity:1}#tut.away{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
-#tut[hidden],#tutCoach[hidden],#tutDone[hidden],#tutStart[hidden],.best[hidden]{display:none}
-.tutblk{position:absolute;inset:0;pointer-events:auto;touch-action:none}#tut.away .tutblk,#tut.lesson .tutblk,#tut.lesson .tutcard{display:none}
+#tut[hidden],#tutCoach[hidden],#tutDone[hidden],#tutStart[hidden],#tutWell[hidden],.best[hidden]{display:none}
+.tutblk{position:absolute;inset:0;pointer-events:auto;touch-action:none}#tut.away .tutblk,#tut.back .tutblk,#tut.back .tutcard,#tut.back .tutdrag,#tut.lesson .tutblk,#tut.lesson .tutcard{display:none}
 .tutring{position:absolute;left:0;top:0;border-radius:8px;box-shadow:0 0 0 200vmax rgba(20,18,14,.55);will-change:transform,width,height}
-.tutring:after{content:"";position:absolute;inset:0;border-radius:8px;border:3px solid var(--accent);transition:opacity .3s}.tutring.none:after{opacity:0}
+.tutring:after{content:"";position:absolute;inset:0;border-radius:8px;border:3px solid var(--accent);transition:opacity .3s}#tut.calm{z-index:32}#tut.back .tutring,#tut.calm .tutring{box-shadow:none}
 .tutring.do:after{animation:tutring 1.1s ease-in-out infinite}@keyframes tutring{50%{box-shadow:0 0 0 7px rgba(224,122,60,.3)}}
 .tutptr{position:absolute;left:0;top:0;width:0;height:0;transition:opacity .25s;will-change:transform}.tutptr.off{opacity:0}
-.tutptr svg{position:absolute;left:-60px;top:-25px;width:60px;height:50px;color:var(--accent);filter:drop-shadow(0 3px 6px rgba(0,0,0,.4));animation:tutbob .7s ease-in-out infinite alternate}
+.tutptr svg{position:absolute;left:-66px;top:-25px;width:64px;height:50px;color:var(--accent);filter:blur(.5px) drop-shadow(0 2px 8px rgba(0,0,0,.35));animation:tutbob .7s ease-in-out infinite alternate}
 @keyframes tutbob{from{transform:translateX(-13px)}to{transform:translateX(-2px)}}
-.tutdrag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s}.tutdrag.on{opacity:1}.tutdrag svg{position:absolute;left:-70px;top:-24px;width:140px;height:48px;color:var(--accent);filter:drop-shadow(0 3px 6px rgba(0,0,0,.4));animation:tutdrag 1.5s ease-in-out infinite alternate}
-@keyframes tutdrag{from{transform:translateX(-42px)}to{transform:translateX(42px)}}
+.tutdrag{position:absolute;left:0;top:0;opacity:0;transition:opacity .3s}.tutdrag.on{opacity:1}.tutdrag svg{position:absolute;left:-40px;top:-26px;width:84px;height:84px;fill:#fbf8f1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45));animation:tutdrag 2.2s cubic-bezier(.45,0,.2,1) infinite}.tutdrag circle{fill:var(--accent);opacity:.75}.tutdrag i{position:absolute;left:-90px;top:-5px;width:180px;height:11px;border-radius:9px;background:linear-gradient(90deg,var(--accent),transparent);transform-origin:100% 50%;animation:tuttrail 2.2s cubic-bezier(.45,0,.2,1) infinite}
+@keyframes tutdrag{0%{transform:translateX(90px) scale(1.15);opacity:0}14%{transform:translateX(90px) scale(1.15);opacity:1}24%{transform:translateX(90px) scale(1)}72%{transform:translateX(-90px) scale(1);opacity:1}82%{transform:translateX(-90px) scale(1.15);opacity:1}94%,100%{transform:translateX(-90px) scale(1.15);opacity:0}}@keyframes tuttrail{0%,24%{transform:scaleX(0);opacity:.7}72%{transform:scaleX(1);opacity:.7}90%,100%{transform:scaleX(1);opacity:0}}
 .tutcard,.tutbig{background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);box-shadow:0 18px 50px rgba(20,18,14,.4)}
 .tutcard{outline:none;position:absolute;left:0;top:0;width:min(340px,calc(100vw - 24px));box-sizing:border-box;pointer-events:auto;overflow:hidden;transition:height .35s cubic-bezier(.4,0,.2,1);will-change:transform}
 .tutin{padding:20px 22px 16px}.tutbody{transition:opacity .14s}.tutbody.sw{opacity:0}
@@ -147,7 +147,7 @@ const TUT = {
 .tutrow{display:flex;align-items:center;gap:16px}.tutrow .primary{padding:11px 18px;white-space:nowrap;font-weight:600}.tutrow .linkbtn{white-space:nowrap}.tutrow .linkbtn,.tutbig .linkbtn{font-weight:600}.tutrow .sk{margin-left:auto}.tutrow .primary.low{border-color:transparent;padding-left:0;padding-right:0;color:var(--ink-2)}
 body.touch .tutrow button{min-height:44px}
 #tutThere{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top,0px));z-index:31;transform:translate(-50%,-70px);padding:11px 20px;border-radius:99px;background:var(--ink);color:var(--paper-solid);font-weight:600;font-size:15px;pointer-events:none;white-space:nowrap;max-width:94vw;opacity:0;transition:transform .45s cubic-bezier(.2,.9,.3,1),opacity .3s}#tutThere.on{transform:translate(-50%,0);opacity:1}
-#tutStart{position:fixed;inset:0;z-index:30;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,18,14,.55);animation:tutfade .35s both}@keyframes tutfade{from{opacity:0}}
+#tutStart,#tutWell{position:fixed;inset:0;z-index:30;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(20,18,14,.55);animation:tutfade .35s both}@keyframes tutfade{from{opacity:0}}
 .tutbig{width:min(420px,100%);box-sizing:border-box;padding:28px 28px 20px;animation:tutup .5s cubic-bezier(.2,.9,.3,1) both;max-height:100%;overflow:auto}@keyframes tutup{from{transform:translateY(34px);opacity:0}}
 .tutbig h3{font-size:34px;margin-bottom:6px}.tutopt{display:flex;flex-direction:column;gap:10px;margin-top:4px}.tutopt button{text-align:left;padding:14px 18px;border:2px solid var(--ink);font:600 18px/1.2 var(--f-sans);color:var(--ink);letter-spacing:0;transition:background .18s,color .18s,border-color .18s,transform .18s}.tutopt button small{display:block;font-weight:500;font-size:14px;margin-top:3px;opacity:.8}
 .tutopt button:hover,.tutopt button:focus-visible{transform:translateX(4px)}.tutopt .go{background:var(--accent);border-color:var(--accent);color:#fff;padding:18px;font-size:21px}.tutopt .go small{opacity:.95}.tutopt .sk{border-color:transparent;padding:8px 18px;font-size:15px;color:var(--ink-2)}
@@ -158,13 +158,13 @@ body.touch .tutrow button{min-height:44px}
 body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:84px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
 .tsil.tutp,#tSteer.tutp{color:var(--accent)!important;opacity:1!important;filter:drop-shadow(0 0 10px var(--accent));animation:tutpad .7s ease-in-out infinite alternate}
 @keyframes tutpad{to{filter:drop-shadow(0 0 22px var(--accent)) brightness(1.3)}}
-#tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
-@media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag svg,.tutbig,#tutStart{animation:none!important}}
+#tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone .cardbtns{gap:14px}@media (max-width:480px){#tutDone .cardbtns{flex-wrap:nowrap;gap:10px}#tutDone .cardbtns .primary{flex:1 1 auto;padding-left:8px;padding-right:8px;letter-spacing:.08em;white-space:nowrap}}#tutDone .primary{font-weight:600}#tutDone .primary.ask{background:var(--accent);border-color:var(--accent);color:#fff;animation:tutask 1.1s ease-in-out infinite}@keyframes tutask{50%{box-shadow:0 0 0 7px rgba(224,122,60,.28)}}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag *,.tutbig,#tutStart{animation:none!important}}
 @media (max-height:430px){.tutin{padding:12px 16px 8px}.tutcard h3{font-size:21px;margin:2px 0 4px}.tutcard p{font-size:14px;margin-bottom:6px}.tutdo{margin-bottom:6px;padding:4px 11px}.tutbig{padding:14px 20px 10px;width:min(560px,100%)}.tutbig h3{font-size:24px}.tutbig p{font-size:14px;margin-bottom:6px}.tutopt{gap:6px}.tutopt button{padding:8px 14px}.tutopt .go{padding:11px 14px}}`;
     document.head.appendChild(css);
     const mk = (id, html) => { const e = document.createElement('div'); e.id = id; e.hidden = true; e.innerHTML = html; $('ui').appendChild(e); return e; };
-    this.el = mk('tut', `<div class="tutblk"></div><div class="tutring"></div><div class="tutptr"><svg viewBox="0 0 54 44" aria-hidden="true"><path d="M2 14H26V2L52 22 26 42V30H2Z" fill="currentColor" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
-<div class="tutdrag"><svg viewBox="0 0 140 48" aria-hidden="true"><path d="M4 24 34 4V16H106V4L136 24 106 44V32H34V44Z" fill="currentColor" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
+    this.el = mk('tut', `<div class="tutblk"></div><div class="tutring"></div><div class="tutptr"><svg viewBox="0 0 64 50" aria-hidden="true"><defs><linearGradient id="tutG" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="50" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity="0"/><stop offset=".55" stop-color="currentColor" stop-opacity=".95"/></linearGradient></defs><path d="M4 25H36" stroke="url(#tutG)" stroke-width="11" stroke-linecap="round" fill="none"/><path d="M32 10 52 25 32 40" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div>
+<div class="tutdrag"><i></i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11.5" cy="7.5" r="4.6"/><path d="M18.84 15.87l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z"/></svg></div>
 <div class="tutcard" tabindex="-1" role="dialog" aria-labelledby="tutH" aria-describedby="tutP"><div class="tutin"><div class="tutbody"><div class="kicker" id="tutN"></div><h3 id="tutH"></h3><p id="tutP"></p><div class="tutdo" id="tutDo"></div></div><div class="tutrow"><button class="primary" id="tutNext"></button><button class="linkbtn" id="tutBack">Back</button><button class="linkbtn sk" id="tutSkip">Skip tour</button></div></div></div>`);
     const q = (s) => this.el.querySelector(s); this.ring = q('.tutring'); this.ptr = q('.tutptr'); this.card = q('.tutcard'); this.blk = q('.tutblk'); this.drag = q('.tutdrag'); this.body = q('.tutbody');
     $('tutNext').onclick = () => this.go(this.at + 1, 1); $('tutBack').onclick = () => this.go(this.at - 1, -1); $('tutSkip').onclick = () => this.end();
@@ -173,16 +173,18 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     $('tsGo').onclick = () => this.chosen(() => { firstGesture(); this.drive(); }); $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
-    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p>That’s all you need. The co-driver calls every corner from here on.</p><div class="cardbtns"><button class="primary" id="tdGo"></button><button class="linkbtn" id="tdAgain">Again</button><button class="linkbtn" id="tdTour">Menu tour</button><button class="linkbtn" id="tdMenu">Menu</button></div></div>');
-    this.done.className = 'overlay'; $('tdGo').onclick = () => { this.done.hidden = true; this.wipe(STAGE_BY_ID[CAMPAIGN[0]].name, () => nextStage()); }; $('tdAgain').onclick = () => startCountdown(); $('tdMenu').onclick = () => this.leave(); $('tdTour').onclick = () => this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => this.begin());
-    const b = document.createElement('button'); b.className = 'linkbtn'; b.id = 'tutTour'; b.textContent = 'Menu tour'; b.hidden = true; b.onclick = () => this.begin(); $('startBtn').parentNode.appendChild(b);
+    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">You’re ready</h2><p id="tdP" aria-live="polite"></p><div class="cardbtns"><button class="primary" id="tdRv">Replay</button><button class="primary" id="tdMenu">Back to menu</button></div></div>');
+    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneAt(1); withLoader(() => RV.open(), 'Replay'); } }; $('tdMenu').onclick = () => this.menu();
+    this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>The menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
+    $('twGo').onclick = () => { this.well.hidden = true; $('title').inert = false; this.el.classList.remove('on', 'lesson', 'calm'); this.el.hidden = true; };
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
     // During a lesson that is only to read, Enter carries on
     for (const k of ['keydown', 'keyup']) window.addEventListener(k, (e) => {
-      const H = document.documentElement.classList.contains('intro'), tour = this.touring && !this.visiting, on = !H && (tour || this.choosing);
+      const H = document.documentElement.classList.contains('intro'), well = this.well && !this.well.hidden, tour = this.touring && !this.visiting, on = !H && (tour || this.choosing || well);
       if (on) {
         e.stopImmediatePropagation(); if (k !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
-        const own = e.target && e.target.closest && e.target.closest('#tut button,#tutStart button'), bs = () => [...(tour ? this.card : this.start).querySelectorAll('button')].filter(q => !q.hidden), step = (d) => { const l = bs(), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus(); };
+        const own = e.target && e.target.closest && e.target.closest('#tut button,#tutStart button,#tutWell button'), bs = () => [...(tour ? this.card : this.start).querySelectorAll('button')].filter(q => !q.hidden), step = (d) => { const l = bs(), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus(); };
+        if (well) { if (/Enter|Space|Escape/.test(e.code) && !e.repeat) $('twGo').click(); if (!e.metaKey) e.preventDefault(); return; }
         if (e.code === 'Tab') step(e.shiftKey ? -1 : 1);
         else if (!tour) { if (e.code === 'ArrowDown' || e.code === 'ArrowRight') step(1); else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') step(-1); else if (e.code === 'Escape') $('tsSkip').click(); else if (e.code === 'Enter' && !own && !e.repeat) $('tsGo').click(); else if (!own) return; }
         else if (e.code === 'Escape') this.end(); else if (e.code === 'ArrowRight') this.go(this.at + 1, 1); else if (e.code === 'ArrowLeft') this.go(this.at - 1, -1);
@@ -205,9 +207,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   begin() {
     if (this.touring || G.state !== 'title') return;
     this.build(); if ($('settings') && !$('settings').hidden) closeSettings();
-    this.touring = true; this.at = -1; this.busy = this.visiting = false; this.was = null; this.el.hidden = false; this.ring.style.display = this.ptr.style.display = ''; this.el.classList.remove('lesson', 'away'); this.body.classList.remove('sw'); requestAnimationFrame(() => this.el.classList.add('on'));
+    this.touring = true; this.at = -1; this.busy = this.visiting = false; this.was = null; this.el.hidden = false; this.ring.style.display = this.ptr.style.display = ''; this.el.classList.remove('lesson', 'away', 'back', 'calm'); this.body.classList.remove('sw'); requestAnimationFrame(() => this.el.classList.add('on'));
     this.last = performance.now(); this.go(0, 1);
-    const f = (now) => { if (!this.touring) return; if (G.state !== 'title') return this.close(); const dt = Math.min(0.12, Math.max(0, (now - this.last) / 1000)); this.last = now; this.watch(); this.place(dt); requestAnimationFrame(f); }; requestAnimationFrame(f);
+    const f = (now) => { if (!this.touring) return; if (G.state !== 'title') return this.close(); const dt = Math.min(0.12, Math.max(0, (now - this.last) / 1000)); this.last = now; this.watch(); if (!this.visiting) this.place(dt); requestAnimationFrame(f); }; requestAnimationFrame(f);
   },
   // a stop (and, going that way, past the ones that have nothing to point at)
   go(i, dir) {
@@ -243,8 +245,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const s = this.STOPS[this.at]; if (!s || this.busy) return;
     if (s.go === 'drag' && !this.ok1 && Math.hypot(WMAP.D.x - this.map0.x, WMAP.D.z - this.map0.z) > 30) { this.mark(); }
     if (s.go === 'open') {
-      const o = s.open(); if (o && !this.visiting) { this.visiting = true; this.el.classList.add('away'); this.there.textContent = s.there; this.there.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.there.classList.remove('on'), 5000); }
-      else if (!o && this.visiting) { this.visiting = false; this.there.classList.remove('on'); this.el.classList.remove('away'); this.mark(); this.go(this.at + 1, 1); }
+      const o = s.open(); if (o && !this.visiting) { this.visiting = performance.now(); this.el.classList.add('back'); this.there.textContent = s.there; this.there.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.there.classList.remove('on'), 5000); }
+      else if (o) { if (performance.now() - this.visiting < 5000) this.ptrAt(s.out()); else this.el.classList.add('away'); } // the way out, pointed at for a moment
+      else if (this.visiting) { this.visiting = false; this.there.classList.remove('on'); this.el.classList.remove('away', 'back'); this.ring.style.display = this.ptr.style.display = ''; this.mark(); this.go(this.at + 1, 1); }
     }
   },
   // done: the chip turns green and Next is the thing to press
@@ -283,11 +286,11 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.was = v; const px = (n) => n.toFixed(1) + 'px';
     this.ring.style.width = px(v.R - v.L); this.ring.style.height = px(v.B - v.T); this.ring.style.transform = `translate(${px(v.L)},${px(v.T)})`;
     c.style.transform = `translate(${px(v.x)},${px(v.y)})`; this.ptr.style.transform = `translate(${px(v.px)},${px(v.py)}) rotate(${v.a.toFixed(1)}deg)`;
-    this.ptr.classList.toggle('off', map); this.drag.classList.toggle('on', map && !this.ok1 && this.u >= 1); this.drag.style.transform = `translate(${px((v.L + v.R) / 2)},${px((v.T + v.B) / 2)})`;
+    this.ptr.classList.toggle('off', map); this.drag.classList.toggle('on', map && !this.ok1 && !WMAP.drag && this.u >= 1); this.drag.style.transform = `translate(${px((v.L + v.R) / 2)},${px((v.T + v.B) / 2)})`;
     // only a stop the player does something at lets presses through, in its ring
     const hole = s.go && !this.busy && this.u > 0.5 ? `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${px(g.L)} ${px(g.T)},${px(g.R)} ${px(g.T)},${px(g.R)} ${px(g.B)},${px(g.L)} ${px(g.B)},${px(g.L)} ${px(g.T)})` : 'none'; if (hole !== this.hole) { this.hole = hole; this.blk.style.clipPath = hole; }
   },
-  close() { this.touring = this.busy = this.visiting = false; clearTimeout(this.ft); this.el.classList.remove('on', 'away'); this.el.hidden = true; this.there.classList.remove('on'); $('title').inert = false; },
+  close() { this.touring = this.busy = this.visiting = false; clearTimeout(this.ft); this.el.classList.remove('on', 'away', 'back'); this.el.hidden = true; this.there.classList.remove('on'); $('title').inert = false; },
   // skipped (or over): nothing of it comes back by itself
   end() {
     if (this.busy && this.touring || this.wiping) return; store.set('qg:tut', 'done'); if (this.touring) this.close();
@@ -339,11 +342,12 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.snd.bowl();
     if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
   },
-  ok() { if (this.choosing) return $('tsGo').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
+  ok() { if (this.well && !this.well.hidden) return $('twGo').click(); if (this.choosing) return $('tsGo').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
   // each frame: the next lesson once the car gets there; the game's time held until the player does it, and back at once when they do
   frame(dt) {
     const s = G.state;
-    if (this.el && !this.done.hidden && s !== 'results') this.done.hidden = true;
+    if (this.el && !this.done.hidden && s !== 'results') { this.done.hidden = true; this.hide(); this.el.classList.remove('calm'); }
+    if (this.active() && s === 'results') return this.doneFrame();
     if (!this.active() || !this.list) { this.k = 1; this.sink = 0; return; }
     const deep = this.bogT > 0 && !G.lift ? Math.min(1, this.bogT / 1.2) * TUT_BOG.sink : 0; if (s === 'run') this.sink += (deep - this.sink) * (1 - Math.exp(-dt * 3));
     if (s !== 'run') { this.k = 1; if (this.cur) { if (s === 'paused' || s === 'photo') { this.coach.hidden = true; this.el.hidden = true; } else { this.cur = null; this.hide(); } } return; }
@@ -367,9 +371,10 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   },
   lit(a, v) { const b = $('tcK').querySelector(`[data-k="${a}"]`); if (!b) return v; if (v == null) return b.classList.contains('dn'); b.classList.toggle('dn', v); },
   // the pointer alone (a lesson about something on the screen)
-  ptrAt(t) {
+  ptrAt(t, below) {
     const r = t && t.getBoundingClientRect(); this.ring.style.display = this.ptr.style.display = r && r.width ? '' : 'none'; if (!r) return;
     const left = r.left + r.width / 2 > innerWidth / 2; this.ring.style.width = r.width + 12 + 'px'; this.ring.style.height = r.height + 12 + 'px'; this.ring.style.transform = `translate(${r.left - 6}px,${r.top - 6}px)`;
+    if (below) { this.ptr.style.transform = `translate(${r.left + r.width / 2}px,${r.bottom + 10}px) rotate(-90deg)`; return; }
     const under = r.width > innerWidth * 0.5 || Math.abs(r.left + r.width / 2 - innerWidth / 2) < innerWidth * 0.1;
     this.ptr.style.transform = under ? `translate(${r.left + r.width / 2}px,${r.bottom + 10}px) rotate(-90deg)` : `translate(${left ? r.left - 10 : r.right + 10}px,${r.top + r.height / 2}px) rotate(${left ? 0 : 180}deg)`;
   },
@@ -422,11 +427,27 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // the crane (resetToRoad): out of the mud, it sets the car down past it
   unstick() { const B = G.st.bog; if (!this.active() || !B || !(this.bogT > 0) || this.freed) return; this.freed = true; this.bogT = 0; const i = Math.round((B.s1 + TUT_BOG.past) / DS); G.car.hint = i; G.progIdx = Math.max(G.progIdx, i); },
 
-  // over the line (showResults): no times, on to stage 1
-  results() {
-    this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); $('results').hidden = true; this.done.hidden = false; AU.fanfare();
-    $('tdGo').textContent = `Start ${STAGE_BY_ID[CAMPAIGN[0]].name}`; setTimeout(() => $('tdGo').focus({ preventScroll: true }), 50);
+  // over the line (showResults): no times; the Replay button pointed out, then the way back to the menu
+  results() { this.build(); store.set('qg:tut', 'done'); this.prebuilt = false; setState('results'); AU.fanfare(); this.doneAt(0); this.doneT = performance.now(); },
+  doneAt(k) {
+    const P = $('tdP'), t = k ? 'Now back to the menu: your first stage is waiting.' : 'Every stage ends with a replay. Press Replay to watch your run.'; this.doneK = k; P.textContent = t;
+    $('tdRv').classList.toggle('ask', !k); $('tdMenu').classList.toggle('ask', !!k);
+  },
+  doneFrame() {
+    if (this.done.hidden) { this.done.hidden = false; this.snd.bowl(); setTimeout(() => $(this.doneK ? 'tdMenu' : 'tdRv').focus({ preventScroll: true }), 50); }
+    if (!this.doneK && performance.now() - this.doneT > 7000) { this.doneAt(1); this.snd.bowl(); $('tdMenu').focus({ preventScroll: true }); }
+    this.el.hidden = WIPE.busy; this.el.classList.add('lesson', 'on', 'calm'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); this.ptrAt($(this.doneK ? 'tdMenu' : 'tdRv'), true);
+  },
+  // back in the menu after the tutorial
+  menu() {
+    store.set('qg:tut', 'done'); this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
+      $('twH').textContent = `Well done, ${MP.nick || 'driver'}!`; this.well.hidden = false; $('title').inert = true; this.el.hidden = false; this.el.classList.add('lesson', 'on', 'calm'); this.ptrAt($('setBtn')); this.snd.bowl(); setTimeout(() => $('twGo').focus({ preventScroll: true }), 60);
+    });
   },
   leave() { store.set('qg:tut', 'done'); this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
-  title() { const b = $('tutTour'); if (!b && this.active()) this.build(); if ($('tutTour')) $('tutTour').hidden = !this.active(); },
+  // the menu tour's button in the settings (beside the account; in the Game tab where there are no accounts)
+  setting(grp) {
+    const g = grp('New here?'), l = el('div', 'pline'), b = el('button', 'primary', 'Take the menu tour'); b.disabled = G.state !== 'title'; l.style.marginBottom = '22px'; g.appendChild(el('div', 'pnote', b.disabled ? 'Go back to the menu to take the tour.' : 'A short walk round the menu. The tutorial is the T on the campaign map.'));
+    b.onclick = () => { closeSettings(); this.begin(); }; l.appendChild(b); g.appendChild(l);
+  },
 };
