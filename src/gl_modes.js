@@ -9,6 +9,8 @@
    - Run: the code is evaluated (new Function, or a script element where the page forbids eval), its LAB.add replaces an
      earlier run of the same id and switches it on. Every hook is wrapped: an error shows in the builder's console and on
      a red strip in the game instead of stopping the loop (after 30 errors that hook is switched off until the next Run).
+   - Modes that come with the builder are files in modes/ (tools/build_modes.sh builds them in as window.MB_SEEDS): each
+     shows up once in Your modes, to try, change or delete. Every saved mode is loaded on start, so the Lab box lists it.
    - Check: the id's form, a LAB.add with that id, and top-level names that would collide with the game's own globals
      once the file sits in the one big script of the real build (there a duplicate const stops the whole game).
    - Drafts are kept on this device (qg:modes:drafts). Submit writes the mode to the artifact's db, collection `modes`,
@@ -183,7 +185,14 @@ LAB.add({
   ],
 
   /* ---------- storage ---------- */
-  load() { try { this.drafts = JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { this.drafts = {}; } },
+  load() {
+    try { this.drafts = JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { this.drafts = {}; }
+    // modes that come with the builder (modes/*.js, built in as window.MB_SEEDS): each lands in your modes once; deleted, it stays deleted
+    let seeded = []; try { seeded = JSON.parse(localStorage.getItem(this.KEY + ':seeded')) || []; } catch (e) { }
+    for (const m of window.MB_SEEDS || []) if (!seeded.includes(m.id)) { if (!this.drafts[m.id]) this.drafts[m.id] = { id: m.id, name: m.name, code: m.code, updatedAt: Date.now() }; seeded.push(m.id); }
+    try { localStorage.setItem(this.KEY + ':seeded', JSON.stringify(seeded)); } catch (e) { }
+    this.save();
+  },
   save() { try { localStorage.setItem(this.KEY, JSON.stringify(this.drafts)); } catch (e) { } },
   initDb() {
     try {
@@ -522,9 +531,13 @@ const mbEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': 
     if (typeof G === 'undefined' || G.state !== 'title' || !document.getElementById('tabLab')) return;
     clearInterval(ready);
     LAB.tuneTab();
-    // the modes saved here run again on load (switched on or off as you left them)
+    // every mode saved here is loaded again (so the Lab box lists it), switched on or off as you left it
     let again = 0;
-    for (const id in MB.drafts) { const d = MB.drafts[id]; if (!LAB.state()[id]) continue; const bad = MB.check(d).some(r => r[0] === 'err'); if (!bad && MB.exec(d, true)) again++; }
+    for (const id in MB.drafts) {
+      const d = MB.drafts[id]; if (MB.check(d).some(r => r[0] === 'err') || !MB.exec(d, true)) continue;
+      const x = LAB.list.find(e => e.id === id);
+      if (LAB.state()[id]) { again++; try { x && x.toggle && x.toggle(true); } catch (e) { MB.err(`${id}.toggle: ${e && e.message || e}`); } }
+    }
     if (G.sel.tab !== 'lab') document.getElementById('tabLab').click(); // the tab's own switch builds the stage (with the modes)
     else { if (again) newStage(G.sel.stageId === 'random' ? G.opts.seed : undefined); renderTitle(); }
     MB.initDb();
