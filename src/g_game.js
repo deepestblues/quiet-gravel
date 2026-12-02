@@ -29,7 +29,7 @@ if (store.get('qg:campaign', 0) < 1) {
   store.set('qg:campaign', 1);
 }
 // when a stage's layout changes, its old times no longer count: bump its version here and its records are cleared once
-const LOOP_SKIP = 30; // seconds for not driving round a loop (about twice what even a slow car takes round the big one)
+const LOOP_SKIP = (lp) => lp.r > 18 ? 15 : 10; // seconds for not driving round a loop: a large one, a small one (the Cuneo takes about 10 and 6 round Harbour Gymkhana's)
 /* a loop counts as driven once the car has been at a quarter, half and three quarters of its bend, in that order (G.loopSeen: how many, per loop) */
 function loopsCheck() {
   const st = G.st, c = G.car;
@@ -41,7 +41,7 @@ function loopsCheck() {
       if (Math.hypot(c.x - st.X[i], c.z - st.Z[i]) < st.half + Math.min(10, lp.r * 0.42)) G.loopSeen[n] = k + 1; // running wide still counts
     }
     if (G.progIdx < lp.b + 4) return;
-    if (G.loopSeen[n] !== 3) { G.pen.cuts++; G.pen.cutS += LOOP_SKIP; popup(`+${LOOP_SKIP} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+    if (G.loopSeen[n] !== 3) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
     G.loopSeen[n] = -1;
   });
 }
