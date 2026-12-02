@@ -926,9 +926,10 @@ function loop(now) {
   }
   if (G.state === 'replay' || G.state === 'crash') DAMAGE.update(G.carMesh, dt * (G.state === 'replay' && G.rp ? G.rp.rate : 1), G.st);
   // on the title screen, shift the projection so the diorama sits beside the menu panel
-  const wantOff = s === 'title' && window.innerWidth > 760 ? Math.round((WMAP.on ? clamp(window.innerWidth * 0.4, 410, 500) : Math.min(960, window.innerWidth * 0.66)) / 2) : 0;
-  if (wantOff !== (G.viewOff || 0)) { G.viewOff = wantOff; if (wantOff) GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); else GFX.cam.clearViewOffset(); }
-  else if (wantOff && G.viewOffW !== window.innerWidth) { G.viewOffW = window.innerWidth; GFX.cam.setViewOffset(window.innerWidth, window.innerHeight, -wantOff, 0, window.innerWidth, window.innerHeight); }
+  // (the 3D map: in the part of the screen its panel leaves free, WMAP.offset; beside it, or above it on a phone held upright)
+  const iw = window.innerWidth, ih = window.innerHeight, off = s !== 'title' ? [0, 0] : WMAP.on ? WMAP.offset(iw, ih) : [iw > 760 ? Math.round(Math.min(960, iw * 0.66) / 2) : 0, 0];
+  const offKey = off[0] || off[1] ? off.join() + ',' + iw + ',' + ih : '';
+  if (offKey !== (G.viewOff || '')) { G.viewOff = offKey; if (offKey) GFX.cam.setViewOffset(iw, ih, -off[0], off[1], iw, ih); else GFX.cam.clearViewOffset(); }
   if (s === 'title') { if (WMAP.on) WMAP.update(dt); else updateTitleCam(dt); } // the campaign's world map, or the stage
   else if (s === 'photo') updatePhotoCam(dt);
   else if (s !== 'replay' && s !== 'results' && s !== 'paused') { updateGameCam(dt, pose); LAB.run('camera', dt); } // an experiment may move the camera after it (gl_lab)
@@ -1074,6 +1075,7 @@ const TOUCH = {
   // joystick or two buttons (TUNE touchSteer); switching lets go of the steering, also mid-stage
   mode() {
     if (!this.el) return;
+    $('pSteer').textContent = TUNE.v.touchSteer === 'arrows' ? 'Steering · arrows' : 'Steering · joystick'; // the pause card's switch
     const a = TUNE.v.touchSteer === 'arrows'; if (a === this.isArrows) return;
     this.isArrows = a; this.el.classList.toggle('arrows', a); this.clear();
   },
@@ -1270,11 +1272,11 @@ function renderTitle() {
   $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
     : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
   LAB.render(); // the Lab tab and its switches (gl_lab)
-  // the campaign map, today's stage (g9d_daily), or (multiplayer) the plain list of every stage
-  const box = $('stageList'); box.innerHTML = ''; box.classList.remove('cmap');
+  // today's stage (g9d_daily), or (multiplayer) the plain list of every stage
+  const box = $('stageList'); box.innerHTML = '';
   if (daily) DAILY.renderList(box);
   else if (traffic) TRAFFIC.renderList(box);
-  else if (camp) { CAMP.renderMap(box); } else {
+  else if (!camp) { // the campaign's is the 3D map (g9w_worldmap)
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
@@ -1327,7 +1329,7 @@ function wireUI() {
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t)); }; // most tab switches build a stage
   const setTab1 = (t) => {
-    if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; CAMP.scrolled = false; setCar(G.sel.cars.rally, true);
+    if (G.sel.tab === t) return; const was = G.sel.tab; G.sel.tab = t; setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     // so does the Traffic tab with the highway (g9t_traffic)
     const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';
@@ -1348,6 +1350,7 @@ function wireUI() {
   $('pRestart').onclick = () => startCountdown();
   $('pMenu').onclick = () => toTitle();
   $('pSnd').onclick = () => toggleMute();
+  $('pSteer').onclick = () => { TUNE.set('touchSteer', TUNE.v.touchSteer === 'arrows' ? 'stick' : 'arrows'); };
   $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
   $('tPhoto').onclick = () => enterPhoto();

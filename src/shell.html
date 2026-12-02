@@ -4,6 +4,10 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232f4a36'/><path d='M14 62 C14 44 50 46 50 30 S20 16 24 2' fill='none' stroke='%23e8742c' stroke-width='11' stroke-linecap='round'/><rect x='42' y='26' width='13' height='8' rx='2.5' transform='rotate(-70 48 30)' fill='%23f6f2ea'/></svg>">
 <link rel="apple-touch-icon" id="touchIcon">
 <script>(() => { if (document.head) for (const l of document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]')) document.head.appendChild(l); // the website wraps the page in its own <head>, so these land in <body>, where browsers never look for a tab icon
+  // added to a phone's home screen it runs as an app of its own: no browser bars, the page under the status bar
+  if (document.head && window.top === window) { const add = (t, a) => document.head.appendChild(Object.assign(document.createElement(t), a));
+    for (const [name, content] of [['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-title', 'Quiet Gravel'], ['apple-mobile-web-app-status-bar-style', 'black-translucent']]) add('meta', { name, content });
+    if (/^http/.test(location.protocol)) add('link', { rel: 'manifest', href: '/manifest.webmanifest' }); } // served by the Worker (server/src/index.js)
   const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 180; c.getContext('2d').drawImage(i, 0, 0, 180, 180); document.getElementById('touchIcon').href = c.toDataURL('image/png'); }; i.src = document.querySelector('link[rel=icon]').href; })();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,6 +24,7 @@
 }
 body.night{ --ink:#ece6da; --ink-2:rgba(236,230,218,.68); --ink-3:rgba(236,230,218,.42); --paper:rgba(16,20,30,.66); --paper-solid:#151a25; --hair:rgba(236,230,218,.18); --accent:#e0a36f; }
 html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);}
+html.intro #ui{visibility:hidden}html.intro,html.intro body{background:#000} /* phone browsers tint their bars with the page's background: black only while the intro shows */
 body{font-family:var(--f-sans);font-weight:300;color:var(--ink);-webkit-font-smoothing:antialiased;font-size:14px;}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none} /* the size the renderer draws at (innerWidth × innerHeight): 100vh is taller than that behind a phone's browser bars */
 #ui{position:fixed;inset:0;pointer-events:none;}
@@ -55,16 +60,7 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 .slist{overflow-y:auto;min-height:0;display:flex;flex-direction:column;scrollbar-width:thin}
 .srow{display:grid;grid-template-columns:2.1em 1fr auto auto;align-items:baseline;gap:10px;text-align:left;padding:6px 6px 5px 0;border-bottom:1px solid transparent;color:var(--ink-2);font-size:14.5px}
 .srow:hover{color:var(--ink)}
-.cmap{padding-right:4px}.cmapsvg{display:block;flex:none;width:100%;height:auto}
-.tcols:has(.cmap){grid-template-columns:minmax(280px,390px) minmax(0,1fr)}
 @media (min-width:761px) and (max-width:1180px){.tabs{gap:14px}.tab{letter-spacing:.14em}} /* five tabs (the lab unlocked) still fit the narrower list */
-.cmapsvg .cnode{cursor:pointer;outline:none}.cmapsvg .cnode.locked{cursor:default}
-.cmapsvg .cnode:hover .clabel,.cmapsvg .cnode:focus .clabel{fill:var(--ink)}
-.cmapsvg .cnum{font:500 10.5px var(--f-mono);fill:#2a2824;text-anchor:middle}
-.cmapsvg .clabel{font:400 11.5px Jost,Futura,"Helvetica Neue",sans-serif;fill:#3a3833}.cmapsvg .clabel.off{fill:#8a857a}
-.cmapsvg .cseason{font:300 18px Jost,Futura,"Helvetica Neue",sans-serif;fill:#2a2824;fill-opacity:.55;letter-spacing:.06em}
-.cmapsvg .cpulse{animation:cpulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
-@keyframes cpulse{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:1;transform:scale(1.18)}}
 .rewards{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 4px}
 .rewards .kicker{width:100%;margin-bottom:-1px}
 .rchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1.5px dashed var(--hair);font-size:12.5px;color:var(--ink-2);background:rgba(255,255,255,.35)}
@@ -91,7 +87,7 @@ body.wmap #stageList{display:none}
 .campsum{font-size:12.5px;color:var(--ink-2);margin:-2px 0 8px;display:flex;align-items:center;gap:10px}
 .campsum strong{color:var(--ink);font-weight:600}.campsum strong.g{color:#b8901f}
 .cbar{position:relative;flex:0 0 120px;height:7px;border-radius:4px;background:var(--hair);overflow:hidden}.cbar i,.cbar b{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.cbar i{background:var(--accent)}.cbar b{background:#d9a82f}.campnote{font-size:12px;color:var(--accent);min-height:0}
-@media (max-width:760px){.cmap{max-height:62vh;overflow-y:auto}.slist{flex:none}.slist:not(.cmap){max-height:50vh;overflow-y:auto}.tlist{min-height:auto}}
+@media (max-width:760px){.slist{flex:none}.slist{max-height:50vh;overflow-y:auto}.tlist{min-height:auto}}
 .srow[aria-pressed="true"]{color:var(--ink);border-color:var(--ink)}
 .srow .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3)}
 .srow .bt{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}.srow .mdot{align-self:center;margin:-4px 0}
@@ -387,8 +383,8 @@ body.touch .keys.tonly{display:grid}
 body.touch .konly{display:none!important}
 #touch{opacity:0;pointer-events:none;transition:opacity .4s;touch-action:none}
 body.touch #touch.on{opacity:1;pointer-events:auto}
-.tpad{position:absolute;border-radius:50%;border:1px solid var(--ink-2);background:var(--paper);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2);box-sizing:border-box;transition:background .12s,color .12s,transform .12s}
+.tpad{position:absolute;border-radius:50%;border:1px solid var(--ink-3);background:color-mix(in srgb,var(--paper-solid) 48%,transparent);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink);box-sizing:border-box;transition:background .12s,color .12s,transform .12s}
 .tpad.on{background:var(--ink);color:var(--paper-solid);transform:scale(.96)}
 .tpad small{font-size:8.5px;letter-spacing:.16em;opacity:.7}
 #tGas{width:80px;height:80px;right:max(22px,env(safe-area-inset-right,0px));bottom:max(22px,env(safe-area-inset-bottom,0px))}
@@ -458,8 +454,7 @@ body.touch .choice{padding:9px 0 8px}
   .tabs{gap:0;margin-bottom:6px}
   .tab{flex:1;min-height:44px;padding:0 4px;text-align:center;font-size:11px;letter-spacing:.16em}
   .srow{min-height:44px;align-items:center}
-  .tcols,.tcols:has(.cmap){grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none} /* one column, one scroll: the panel's */
-  .cmap{max-height:min(46dvh,420px);overflow-y:auto;overscroll-behavior:contain}
+  .tcols{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none} /* one column, one scroll: the panel's */
   .tdetail h2{font-size:clamp(24px,7vw,30px)}
   .tdetail{gap:10px}
   .carbtn{min-height:44px}
@@ -514,11 +509,10 @@ body.touch .choice{padding:9px 0 8px}
 /* landscape phones: two columns, each scrolling on its own, so the stage details sit beside the map */
 @media (max-height:520px) and (orientation:landscape) {
   .tpanel{overflow:hidden;padding-bottom:max(8px,env(safe-area-inset-bottom,0px))}
-  .tcols,.tcols:has(.cmap){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;overflow:hidden;max-width:none;flex:1;min-height:0}
+  .tcols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;overflow:hidden;max-width:none;flex:1;min-height:0}
   .tlist,.tdetail{overflow-y:auto;min-height:0;overscroll-behavior:contain}
   .tdetail{padding-bottom:76px}
-  .cmap{max-height:none;overflow:visible}
-  .slist:not(.cmap){max-height:none}
+  .slist{max-height:none}
   #title .startrow{left:calc(50% + 6px)}
   .tdetail .lede{max-width:none}
   /* the garage: the turntable on the left, the list and stats on the right */
@@ -540,6 +534,33 @@ body.touch .choice{padding:9px 0 8px}
   .card.res .rows{gap:4px 18px;padding-bottom:8px;font-size:13px}
   .bestline{margin-bottom:10px}
 }
+/* the 3D campaign map on a phone: its panel is the left part (on its side) or a header and a sheet at the bottom (upright) */
+@media (max-width:900px), (max-height:520px) {
+  #wmBadges{clip-path:none}
+  .wbadge{touch-action:none}
+  .wbadge .wsh{width:36px;height:46px}.wbadge .wname{font-size:11px;margin-top:1px}
+  body.wmap .tpanel{width:46%;background:var(--paper-solid);padding-right:12px}
+  body.wmap .tcols{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px}
+  body.wmap .thead{min-height:32px}
+  body.wmap .tabs{gap:0}body.wmap .tab{flex:1;padding:0 1px;font-size:9.5px!important;letter-spacing:.07em}
+  body.wmap #title .startrow{left:0;right:54%;padding-right:12px}
+  #wmBadges{clip-path:inset(0 0 0 46%)}
+}
+@media (max-height:520px) { /* on its side: tabs and details scroll as one, or a short screen has no room left for the details */
+  body.wmap .tcols{display:block;overflow-y:auto;overscroll-behavior:contain}
+  body.wmap .tlist,body.wmap .tdetail{overflow:visible}
+}
+@media (max-width:760px) and (min-height:521px) {
+  #wmBadges{clip-path:none}
+  body.wmap .tpanel{width:100%;background:none;overflow:visible;padding:0;gap:0;pointer-events:none}
+  body.wmap .thead,body.wmap .tlist,body.wmap .tdetail{background:var(--paper-solid);pointer-events:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  body.wmap .thead{min-height:48px;padding-top:max(10px,env(safe-area-inset-top,0px));padding-right:118px}
+  body.wmap .tcols{display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0;gap:0}
+  body.wmap .tlist{min-height:0;flex:none;border-bottom:1px solid var(--hair)}
+  body.wmap .tab{font-size:11px!important;letter-spacing:.12em}
+  body.wmap .tdetail{flex:none;max-height:44dvh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding-top:14px;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
+  body.wmap #title .startrow{right:0;padding-right:max(16px,env(safe-area-inset-right,0px))}
+}
 /* touch: sliders and choices big enough for a thumb, buttons on cards at least 44 px tall */
 body.touch input[type=range]{height:32px}
 body.touch input[type=range]::-webkit-slider-thumb{width:22px;height:22px;margin-top:-11px}
@@ -558,8 +579,17 @@ body.touch .ppanel .linkbtn,body.touch .ppanel .primary,body.touch .grades .choi
 body.touch #shot figcaption .linkbtn,body.touch #shot figcaption .primary{min-height:44px}
 /* driving on a touch screen: only Reset and Pause stay on screen; Photo and New stage are in the pause card */
 body.touch #tPhoto,body.touch #newStageBtn{display:none}
-body.touch .hud-links .linkbtn{min-height:44px;min-width:56px;padding:0 6px;border:1px solid var(--hair);background:var(--paper);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);text-align:center}
+/* small and see-through (no blur: it costs a phone's GPU a pass over the moving picture); ::after keeps the spot you can tap 44 px tall */
+body.touch .hud-links .linkbtn{position:relative;min-height:32px;min-width:48px;padding:0 8px;border:1px solid var(--hair);background:color-mix(in srgb,var(--paper-solid) 48%,transparent);color:var(--ink);text-align:center}
+body.touch .hud-links .linkbtn::after{content:"";position:absolute;inset:-6px -3px}
 body.touch .hud-links{gap:8px}
+@media (max-height:520px),(max-width:700px){
+  body.touch .hud-tl{gap:5px;top:max(12px,env(safe-area-inset-top,0px))}
+  body.touch .hud-tr{top:max(10px,env(safe-area-inset-top,0px))}body.touch .hud-bl{top:calc(max(10px,env(safe-area-inset-top,0px)) + 42px)}body.touch .speed span{font-size:24px}
+  body.touch .stage-name{font-size:10px;letter-spacing:.2em} body.touch #hudMusic{font-size:9px;margin-top:-2px}
+  body.touch .hud-links .linkbtn{min-height:26px;min-width:42px;padding:0 6px;font-size:9px;letter-spacing:.14em}
+  body.touch .hud-links .linkbtn::after{inset:-9px -3px}
+}
 /* a pinch over the photo panel or a card moves the photo camera or nothing, never zooms the page (menus still zoom) */
 #photoUi .ppanel,.overlay .card{touch-action:pan-x pan-y}
 /* a finger scrolling the settings over a slider scrolls; only a sideways drag moves the slider (g5_settings undoes the jump) */
@@ -584,7 +614,8 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 .ldCar svg{position:absolute;left:41px;top:-1px;width:22px;height:36px;transform:rotate(-122deg)}
 @keyframes ldDonut{to{transform:rotate(-360deg)}}
 .ldBox .kicker{font-size:10px;letter-spacing:.24em}
-#intro{position:fixed;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
+/* absolute, not fixed: Safari tints its bar with a fixed element at the top edge, and stayed black after the intro had gone */
+#intro{position:absolute;inset:0;z-index:1000;background:#000;overflow:hidden;cursor:pointer;transition:opacity .7s ease}
 #intro.out{opacity:0;pointer-events:none}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
 #intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
@@ -610,6 +641,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
   <svg viewBox="0 0 104 104"><g fill="none" stroke="var(--ink)" stroke-opacity=".22"><circle cx="52" cy="52" r="29" stroke-width="2.6"/><circle cx="52" cy="52" r="40" stroke-width="2.6"/></g></svg>
   <div class="ldCar"><svg viewBox="0 0 20 34"><g fill="#26292c"><rect x="0" y="5" width="3" height="7" rx="1"/><rect x="17" y="5" width="3" height="7" rx="1"/><rect x="0" y="23" width="3" height="7" rx="1"/><rect x="17" y="23" width="3" height="7" rx="1"/></g><rect x="2" y="1" width="16" height="32" rx="5" fill="var(--accent)"/><path d="M5 11h10l-1.6 5H6.6z" fill="#26292c"/><rect x="6" y="25" width="8" height="3" rx="1" fill="#26292c"/><rect x="9" y="1" width="2" height="32" fill="#f4efe4" opacity=".85"/></svg></div>
 </div><span class="kicker">Loading</span></div></div>
+<script>document.documentElement.classList.add('intro');</script>
 <div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
@@ -625,22 +657,29 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
   const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches) { document.getElementById('icSkip').textContent = 'Tap to skip'; document.getElementById('icGateTxt').textContent = 'Tap to start'; }
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
-  cv.width = W * dpr; cv.height = H * dpr; cx.scale(dpr, dpr);
-  const mk = document.createElement('canvas'); mk.width = cv.width; mk.height = cv.height; const mx = mk.getContext('2d'); mx.scale(dpr, dpr);
-  const R = Math.min(W, H) * 0.2, C = { x: W / 2, y: H * 0.42 }, L = R * 0.62, BW = L * 0.46;
-  document.getElementById('icTitle').style.top = (C.y + R + Math.max(40, R * 0.36)) + 'px';
+  const mk = document.createElement('canvas'), mx = mk.getContext('2d');
+  let W = 0, H = 0, R = 0, C = { x: 0, y: 0 }, L = 0, BW = 0, vIn = 0, vOrb = 0; // set by size()
   // timeline (s): in, two laps of donut, out; then the game's name under the marks
   const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, LAPS = 2;
-  const vIn = (C.x + L * 2) / (T1 - T0), w = LAPS * 2 * Math.PI / (T2 - T1), vOrb = R * w;
+  const w = LAPS * 2 * Math.PI / (T2 - T1);
   const pose = (t) => {
     if (t < T1) { const u = (t - T0) * vIn; return { x: -L * 2 + u, y: C.y + R, h: 0, d: 0, on: t >= T0 }; }
     if (t < T2) { const u = t - T1, th = Math.PI / 2 - w * u, ramp = Math.min(1, u / 0.25, (T2 - t) / 0.3); return { x: C.x + R * Math.cos(th), y: C.y + R * Math.sin(th), h: -w * u - 1.0 * ramp, d: ramp, on: true }; }
     const u = t - T2; return { x: C.x + vOrb * u + 1.6 * vOrb * u * u, y: C.y + R, h: 0, d: 0, on: t < T3 + 0.3 };
   };
   const wheels = (p) => [[0.31, 0.27], [0.31, -0.27], [-0.32, 0.27], [-0.32, -0.27]].map(([a, b]) => ({ x: p.x + Math.cos(p.h) * a * L - Math.sin(p.h) * b * L, y: p.y + Math.sin(p.h) * a * L + Math.cos(p.h) * b * L }));
-  const smoke = []; let prevW = null;
+  const smoke = []; let prevW = null, lastT = 0;
   const rr = (x, y, w2, h2, r) => { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w2, y, x + w2, y + h2, r); cx.arcTo(x + w2, y + h2, x, y + h2, r); cx.arcTo(x, y + h2, x, y, r); cx.arcTo(x, y, x + w2, y, r); cx.closePath(); };
+  // everything is laid out for the size the intro really has. A phone turned, or its browser's bars coming and going,
+  // changes that (and the size at load can be wrong): lay out again, and the marks so far are drawn again
+  const size = () => {
+    const nw = el.clientWidth, nh = el.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2); if (!nw || !nh || (nw === W && nh === H)) return;
+    W = nw; H = nh; for (const [c, x] of [[cv, cx], [mk, mx]]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    R = Math.min(W, H) * 0.2; C = { x: W / 2, y: H * 0.42 }; L = R * 0.62; BW = L * 0.46; vIn = (C.x + L * 2) / (T1 - T0); vOrb = R * w;
+    document.getElementById('icTitle').style.top = (C.y + R + Math.max(40, R * 0.36)) + 'px';
+    smoke.length = 0; prevW = null; lastT = 0;
+  };
+  size(); if (window.ResizeObserver) new ResizeObserver(size).observe(el); else window.addEventListener('resize', size);
   const drawCar = (p) => {
     cx.save(); cx.translate(p.x, p.y); cx.rotate(p.h);
     // headlight beams first, under the car
@@ -661,9 +700,9 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     cx.fillStyle = '#c0392b'; cx.fillRect(-L * 0.5, -BW * 0.42, L * 0.025, BW * 0.14); cx.fillRect(-L * 0.5, BW * 0.28, L * 0.025, BW * 0.14);
     cx.restore();
   };
-  let start = null, done = false, raf = 0, lastT = 0, lastF = 0, playing = false, actx = null, master = null;
+  let start = null, done = false, raf = 0, lastF = 0, playing = false, actx = null, master = null;
   const end = () => {
-    if (done) return; done = true; el.classList.add('out'); window.removeEventListener('keydown', key, true);
+    if (done) return; done = true; el.classList.add('out'); document.documentElement.classList.remove('intro'); window.removeEventListener('keydown', key, true);
     // the game's own sound (and its music) start now, after the intro: the page has had its gesture by then
     if (playing && typeof firstGesture === 'function') try { firstGesture(); } catch (e) { }
     if (master) { master.gain.setTargetAtTime(0.0001, actx.currentTime, 0.08); setTimeout(() => actx.close(), 900); }
@@ -895,7 +934,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pSnd">Sound on</button><button class="linkbtn" id="pMus">Music</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn tonly" id="pNew">New stage</button><button class="linkbtn" id="pMenu">Menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pSnd">Sound on</button><button class="linkbtn" id="pMus">Music</button><button class="linkbtn tonly" id="pSteer">Steering</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn tonly" id="pNew">New stage</button><button class="linkbtn" id="pMenu">Menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>

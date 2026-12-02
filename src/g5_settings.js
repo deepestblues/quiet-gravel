@@ -136,7 +136,9 @@ function renderSettings() {
     if (SET.tab === 'audio') renderAudioExtras(grp('Sound'));
     if (SET.tab === 'game') renderGameTab(grp);
     let g = null, gname = null;
-    for (const d of TUNE_DEFS) { if (d.tab !== SET.tab) continue; if (d.group !== gname) { gname = d.group; g = grp(gname); } g.appendChild(tuneRow(d)); }
+    const defs = TUNE_DEFS.filter(d => d.tab === SET.tab); // on a touch screen its own group comes first
+    if (G.touchUI) defs.sort((x, y) => (y.group === 'Gamepad and touch') - (x.group === 'Gamepad and touch'));
+    for (const d of defs) { if (d.group !== gname) { gname = d.group; g = grp(gname); } g.appendChild(tuneRow(d)); }
     if (SET.tab === 'controls') renderBinds(grp('Keys'));
   }
   body.scrollTop = scroll; $('settings').scrollTop = sheet;
