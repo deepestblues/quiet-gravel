@@ -82,9 +82,6 @@ function newStage(seed) {
   if (!def) { G.opts.seed = stg.seed; seed = stg.seed; }
   stg.def = def;
   G.stageKey = def ? def.id : `${G.opts.biome}:${seed}`;
-  // each new stage gets the next music style: jazz, piano, ambient, around again
-  G.musicN = G.musicN == null ? Math.floor(Math.random() * MUSIC_STYLES.length) : G.musicN + 1;
-  AU.setStyle(musicIdx(), seed); if (typeof syncAudioLabels === 'function') syncAudioLabels();
   if (G.W) { GFX.scene.remove(G.W.group); G.W.dispose(); }
   G.st = stg;
   G.W = buildWorld(G.st, G.opts.weather);
@@ -200,7 +197,7 @@ function setState(s) {
   if (s !== 'results' && typeof RES !== 'undefined') RES.stop(); // the results screen's show and its previews
   G.state = s;
   if (WMAP.on && s !== 'title') WMAP.leave(); else if (s === 'title') WMAP.sync();
-  soundSync();
+  soundSync(); musicFor(s);
   $('title').hidden = s !== 'title';
   $('hud').classList.toggle('on', ['countdown', 'run', 'finish', 'crash'].includes(s));
   $('replayUi').classList.toggle('on', s === 'replay' && !RV.on);
@@ -425,12 +422,15 @@ function updateTitleBest() {
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null), lap = G.st && G.st.loop, el = $('titleBest'), mt = medalTimes();
   const id = G.st && G.st.def && G.st.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
-  const cb = inCamp ? CAMP.best(id) : null, pmd = mt ? medalFor(medalBest(bestKey()), mt) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null;
+  let cb = inCamp ? CAMP.best(id) : null; const old = cb != null && bestKey() === 'qg:best:' + id && (b == null || cb < b - 0.005), cmd = cb != null && mt ? medalFor(cb, mt) : null;
+  // a campaign time faster than your best is from before the stage's layout changed (RECORD_VERSIONS): its medal stays, the time shown is the new layout's
+  if (old) cb = b == null ? null : medalBest(bestKey());
+  const pmd = mt ? medalFor(medalBest(bestKey()), mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
-  el.className = 'best' + (b == null && cb == null ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
-  if (b == null && cb == null) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
+  el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
+  if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
-  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  const tail = `<span class="bl">${old ? 'medal from the old layout' + (l != null ? ' · ' : '') : ''}${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
     : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
@@ -535,11 +535,21 @@ function crowdCheck() {
 /* ---------- music: rotate per stage, or pin a style ---------- */
 const MUSIC_MODES = ['rotate'].concat(MUSIC_STYLES.map(m => m.key), ['off']);
 function musicIdx() { const m = G.musicMode || 'rotate'; const i = MUSIC_STYLES.findIndex(x => x.key === m); return i >= 0 ? i : (G.musicN || 0) % MUSIC_STYLES.length; }
+// the menu has one piece for the whole visit to the page, whatever stage is looked at; driving a stage starts the next
+// style, kept through restarts (jazz, piano, ambient, around again)
+function musicFor(s) {
+  if (s !== 'title' && s !== 'countdown') return;
+  const key = s === 'title' ? 'menu' : G.stageKey; if (key === G.musicKey) return;
+  if (G.musicMenu == null) { G.musicMenu = G.musicLast = Math.floor(Math.random() * MUSIC_STYLES.length); G.menuSeed = randomSeed(); }
+  if (s === 'title') G.musicN = G.musicMenu; else G.musicN = ++G.musicLast;
+  G.musicKey = key; G.musicSeed = s === 'title' ? G.menuSeed : G.opts.seed;
+  AU.setStyle(musicIdx(), G.musicSeed); syncAudioLabels();
+}
 function cycleMusic() {
   const i = MUSIC_MODES.indexOf(G.musicMode || 'rotate'); G.musicMode = MUSIC_MODES[(i + 1) % MUSIC_MODES.length];
   store.set('qg:musicMode', G.musicMode);
   AU.setMusic(G.musicMode !== 'off'); store.set('qg:music', AU.musicOn);
-  if (G.musicMode !== 'off') AU.setStyle(musicIdx(), G.opts.seed);
+  if (G.musicMode !== 'off') AU.setStyle(musicIdx(), G.musicSeed);
   syncAudioLabels();
 }
 /* ---------- results ---------- */
