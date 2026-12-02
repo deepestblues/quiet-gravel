@@ -33,6 +33,7 @@ const NAMES = {
     }
     return false;
   },
+  tidy(v) { return String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18); }, // as the server keeps it
   clean(name, key) {
     if (!this.bad(name)) return name;
     let h = 7; for (const c of String(key || name)) h = (h * 31 + c.charCodeAt(0)) >>> 0;

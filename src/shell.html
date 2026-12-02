@@ -346,6 +346,11 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
 .card{pointer-events:auto;background:var(--paper);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--hair);padding:34px 38px 30px;width:min(400px,100%);box-sizing:border-box;animation:cardIn .5s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cardIn{from{opacity:0;transform:translateY(14px)}}
+#askName{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45);overflow-y:auto}#askName[hidden]{display:none}
+#askName .card{background:var(--paper-solid);margin:auto}#askName h2{font-size:30px;margin-bottom:12px}#askName p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink-2)}
+#askName input{width:100%;box-sizing:border-box;font:inherit;font-size:20px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--ink-3);border-radius:0;padding:8px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
+#askName input:focus{border-color:var(--accent)}.anerr{min-height:1.5em;margin:6px 0 10px;font-size:13px;color:var(--accent)}
+@media (max-height:520px){#askName{align-items:flex-start}#askName .card{padding:14px 24px;margin:0 auto}#askName h2{font-size:26px;margin:2px 0 6px}#askName p{margin-bottom:4px;font-size:13px}.anerr{margin:2px 0 4px}}
 .card h2{font-weight:200;font-size:40px;margin:8px 0 22px;letter-spacing:.005em}
 .rows{display:grid;grid-template-columns:1fr auto;gap:9px 18px;font-size:14px;color:var(--ink-2);padding-bottom:16px;border-bottom:1px solid var(--hair)}
 .rows .mono{color:var(--ink);text-align:right}
@@ -956,6 +961,16 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     </div>
   </section>
 
+  <section id="askName" class="overlay" hidden>
+    <form class="card" role="dialog" aria-modal="true" aria-labelledby="anTitle" novalidate>
+      <div class="kicker">Welcome</div>
+      <h2 id="anTitle">Choose a username</h2>
+      <p>Others see it on the leaderboards and in online races. You can change it in the Multiplayer tab.</p>
+      <input id="anIn" maxlength="18" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="Username" aria-label="Username" aria-describedby="anErr">
+      <div class="anerr" id="anErr" role="alert"></div>
+      <div class="cardbtns"><button class="primary" type="submit">Continue</button></div>
+    </form>
+  </section>
   <section id="pause" class="overlay" hidden>
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
