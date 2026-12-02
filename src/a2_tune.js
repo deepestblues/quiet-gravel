@@ -133,9 +133,9 @@ const TUNE_DEFS = [
   { id: 'steerFlip', tab: 'controls', group: 'Keyboard steering', label: 'Left to right flick', unit: '1/s', min: 2, max: 30, step: 0.5, def: 9, dp: 1 },
   { id: 'steerHiLock', tab: 'controls', group: 'Keyboard steering', label: 'Full lock at speed', unit: '%', min: 0.3, max: 1, step: 0.01, def: 0.78, disp: 100, dp: 0 },
   { id: 'brakeRamp', tab: 'controls', group: 'Keyboard steering', label: 'Brake ramp', unit: '1/s', min: 1, max: 30, step: 0.5, def: 4, dp: 1, note: 'how fast a key press reaches full braking' },
+  { id: 'touchSteer', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['arrows', 'Arrows'], ['stick', 'Joystick']], def: 'arrows', note: 'arrows steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
   { id: 'padDead', tab: 'controls', group: 'Gamepad and touch', label: 'Stick dead zone', unit: '', min: 0, max: 0.4, step: 0.01, def: 0.12, dp: 2 },
   { id: 'padSmooth', tab: 'controls', group: 'Gamepad and touch', label: 'Analogue steer smoothing', unit: '1/s', min: 2, max: 40, step: 0.5, def: 14, dp: 1 },
-  { id: 'touchSteer', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steering', kind: 'choice', opts: [['stick', 'Joystick'], ['arrows', 'Left / right buttons']], def: 'stick', note: 'buttons steer like the keyboard: hold one, slide your thumb to the other to switch', apply: () => TOUCH.mode() },
   { id: 'touchSlide', tab: 'controls', group: 'Gamepad and touch', label: 'Slide between Gas and Handbrake', kind: 'toggle', def: true, note: 'a thumb keeps Gas (or Handbrake) while it slides onto the other, so one thumb holds both; sliding onto Brake lets go of the gas' },
   { id: 'touchCurve', tab: 'controls', group: 'Gamepad and touch', label: 'Touch steer curve', unit: '', min: 1, max: 2.5, step: 0.01, def: 1.35, dp: 2, note: 'higher = finer near centre' },
   { id: 'touchHbPull', tab: 'controls', group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
@@ -180,6 +180,8 @@ const TUNE = {
   save() { try { localStorage.setItem('qg:tune', JSON.stringify(this.snapshot())); } catch (e) { } },
   init() {
     let saved = null; try { saved = JSON.parse(localStorage.getItem('qg:tune') || 'null'); } catch (e) { }
+    // the arrows became the default: a saved 'stick' was just the old default, which every save wrote out (once per device)
+    try { if (!localStorage.getItem('qg:arrows')) { localStorage.setItem('qg:arrows', '1'); if (saved && saved.values) delete saved.values.touchSteer; } } catch (e) { }
     this.load(saved || { values: this.defaults(), binds: this.defaultBinds() });
   },
 };
