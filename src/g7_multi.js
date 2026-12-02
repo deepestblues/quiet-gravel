@@ -122,14 +122,14 @@ const MP = {
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.last = null; this.lead = null; this.pending = null; this.phase = null; this.rdy = null; clearTimeout(this.buildTm); this.clearRemote(); this.restoreOwn();
     try { this.offPeers && this.offPeers(); this.offConn && this.offConn(); await (r && r.leave()); } catch (e) { }
-    this.status = 'ready'; this.renderUI();
+    this.status = 'ready'; this.renderUI(); this.restoreEnv();
   },
   // a new race: a fresh id in my presence; the others load it when they see it, and I lead its start
   start() {
     if (!this.r) return;
     const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
-    const race = { id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff() };
+    const race = { id: Date.now(), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff(), set: { tod: G.sel.set.tod, weather: G.sel.set.weather } };
     if (G.sel.tab === 'traffic') { const c = TRAFFIC.ownCfg(); race.stage = 'highway'; race.tr = { dens: c.dens, two: c.two, time: c.time, seed: (Math.random() * 1e9) >>> 0 }; } // the Traffic tab: everyone gets the same traffic (g9t_traffic)
     const exp = new Map(); for (const p of this.r.peers()) if (!p.sameTab) exp.set(p.peer, 'wait'); // everyone in the room now: who the start waits for
     this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
@@ -177,11 +177,16 @@ const MP = {
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
       if (race && typeof race.id === 'number' && !ps.out && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
-        const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, by: p.peer };
+        const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
         // still driving someone else's race: finish it first (the host of my race starting a new one has left mine)
         if (this.busy() && p.peer !== this.race.by) { this.pending = r; popup(this.nickOf(p.peer) + ' started a new race · finish yours to join'); }
         else this.begin(r);
+      }
+      // the host of my race changed the hour while it runs
+      else if (race && this.race && this.race.by === p.peer && race.id === this.race.id && this.race.set) {
+        const e = this.envIn(race.set);
+        if (e && e.tod !== this.race.set.tod) { this.race.set.tod = e.tod; if (G.envHost) { G.opts.tod = todOf(e, G.st.def); applyEnv(); } }
       }
       this.seen.set(p.peer, race ? race.id : null);
     }
@@ -256,7 +261,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || G.state === 'replay', jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -289,6 +294,7 @@ const MP = {
     if (G.state === 'title' && this.race && this.phase !== 'load') { this.last = { race: this.race, fin: this.myFin, prog: G.st ? +this.myProg().toFixed(4) : 0 }; this.race = null; this.lead = null; this.phase = null; this.rdy = null; this.send(true); }
     const menu = G.state === 'title' && !(this.race && this.phase === 'load'); // (a race that's loading still shows the menu for a moment)
     if (this.own && menu) this.restoreOwn(); // back in the menu: my own physics again
+    if (menu) this.restoreEnv(); // and my own weather and hour
     if (this.wrecks.length && menu) this.clearWrecks();
     this.leadStep(); this.startStep();
     // a race someone started while I was driving mine: join it once I'm done, if it hasn't gone yet
@@ -408,6 +414,17 @@ const MP = {
     if (!this.own) return;
     for (const id in this.own) TUNE.set(id, this.own[id], true);
     this.own = null; TUNE.save();
+  },
+  /* Host weather and hour: a race carries the starter's Weather and Hour settings (`set`, "stage's own" included);
+     everyone else's stage is built with them (newStage, hostEnv) and built again with their own back in the menu. If the
+     host changes the hour during the race, it changes for everyone. */
+  envIn(s) { return s && typeof s === 'object' ? { tod: s.tod === 0 || s.tod === 1 || s.tod === 2 ? s.tod : 'sig', weather: s.weather === 'clear' || s.weather === 'wet' ? s.weather : 'sig' } : null; },
+  hostEnv() { return this.race && this.race.by ? this.race.set : null; },
+  sendTod() { if (this.race && !this.race.by && this.race.set) { this.race.set.tod = G.sel.set.tod; this.send(true); } },
+  restoreEnv() {
+    if (!G.envHost || this.race || G.state !== 'title') return;
+    G.envHost = false;
+    withLoader(() => { if (!this.race && G.state === 'title') { newStage(G.opts.seed); renderTitle(); } });
   },
   /* Developer cheat: Cmd+Ö (Ctrl+Ö off a Mac) during an online race calls an orbital strike on the nearest other player. The strike travels
      in my presence ({ n, t: their room id }); every screen draws the beam, and the target's own game crashes its car. */
