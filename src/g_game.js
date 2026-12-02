@@ -1056,7 +1056,7 @@ window.addEventListener('keydown', (e) => {
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
   if (e.code === 'KeyG') { setOwnGhost(!ownGhostOn()); showMsg(ownGhostOn() ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
-  if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { G.rp = null; GFX.bars = 0; startCountdown(); return; }
+  if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { if (MP.again()) return; G.rp = null; GFX.bars = 0; startCountdown(); return; }
   if (e.code === 'KeyF' && TRAFFIC.active()) { TRAFFIC.flash(); return; } // the highway: flash your headlights, the cars ahead move over (g9t_traffic)
   if (TUNE.isKey('reset', e.code) && s === 'run') resetToRoad();
   else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) enterPhoto(); // Ctrl/Cmd+P stays the browser's print
@@ -1249,7 +1249,7 @@ function renderKeyHints() {
 function syncAudioLabels() { if (!$('settings').hidden) renderSettings(); $('hudMusic').textContent = AU.musicOn ? '♪ ' + AU.styleName() : ''; $('hudSnd').textContent = AU.muted ? 'Muted' : 'Sound'; renderKeyHints(); }
 function nextStage() {
   if (G.sel.stageId === 'random') newStage(randomSeed());
-  else if (G.sel.tab === 'traffic') { } // the highway again, with new traffic (startCountdown)
+  else if (G.sel.tab === 'traffic') { if (MP.again()) return; } // the highway again, with new traffic (startCountdown)
   else if (G.sel.tab !== 'multi' && G.sel.tab !== 'lab') { const nx = CAMP.next(G.sel.stageId); if (nx && CAMP.unlocked(nx)) { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); } } // locked: run it again
   else { const i = CAMPAIGN.indexOf(G.sel.stageId); G.sel.stageId = CAMPAIGN[(i + 1) % CAMPAIGN.length]; saveSel(); newStage(); }
   startCountdown();
@@ -1396,10 +1396,10 @@ function wireUI() {
   $('menuBtn').onclick = () => { toTitle(); };
   $('resNext').onclick = () => nextStage();
   RV.wire();
-  $('resRetry').onclick = () => startCountdown();
+  $('resRetry').onclick = () => { if (!MP.again()) startCountdown(); };
   $('resMenu').onclick = () => toTitle();
   $('pResume').onclick = () => setState(G.pausedFrom || 'run');
-  $('pRestart').onclick = () => startCountdown();
+  $('pRestart').onclick = () => { if (!MP.again()) startCountdown(); };
   $('pMenu').onclick = () => toTitle();
   $('tReset').onclick = () => resetToRoad();
   $('tPause').onclick = () => { if (['run', 'countdown'].includes(G.state)) { G.pausedFrom = G.state; setState('paused'); } };
