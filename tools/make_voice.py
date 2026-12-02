@@ -17,7 +17,7 @@ for d, name in (("L", "Left"), ("R", "Right")):
     for s in range(1, 7):
         CLIPS[f"{d}{s}"] = f"{name} {WORDS[s-1]}."
 CLIPS.update({
-    "HPL": "Hairpin left.", "HPR": "Hairpin right.",
+    "HPL": "Hairpin left.", "HPR": "Hairpin right.", "LPL": "Loop left.", "LPR": "Loop right.",
     "long": "Long.", "tightens": "Tightens up.", "opens": "Opens.", "dontcut": "Don't cut.",
     "crest": "Crest.", "jump": "Jump.", "finish": "Flying finish.", "into": "Into.",
     "TRL": "Tram left.", "TRR": "Tram right.",
