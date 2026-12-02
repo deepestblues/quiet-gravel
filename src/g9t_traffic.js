@@ -56,7 +56,7 @@ const TR = {
   ONC: 0.45, // the oncoming lanes carry this share of the traffic your way does
   F1: 0.12, // the F1's weight among the cars (every other car 1): a rare sight on a highway
   TRUCK: [0.09, 0.04], // the share of lorries in the lane by the verge and the one beside it (never further over)
-  CARRIER: [0.05, 0.05], // the share of car transporters in the same two lanes, your way only: their ramp is down, drive up it and jump
+  CARRIER: [0.025, 0.025], // the share of car transporters in the same two lanes, your way only: their ramp is down, drive up it and jump
   VT: [70, 86], // km/h a lorry or a transporter wants
   AHEAD: 1.3, // the simulation runs this far ahead of the clock (s), so a blinker can come on before its lane change
   BLINK: 1.1, BLINKHZ: 1.5, // a blinker comes on this long (s) before a lane change, flashing at this rate
