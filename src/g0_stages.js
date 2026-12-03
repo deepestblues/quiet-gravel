@@ -227,7 +227,7 @@ const STAGES = [
 // medal times (seconds): [gold, silver, bronze]. From a scripted test driver's run on each stage:
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
-  'col-du-ciel': [128, 143, 171],
+  'col-du-ciel': [120, 134, 160],
   'harbour-gymkhana': [95, 105, 120], // gold and silver set by hand (Hanno); autodrive Cuneo 103.5 s
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
@@ -248,7 +248,7 @@ const MEDALS = {
   'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
   'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [68, 75, 90], // autodrive Cuneo 89.5 s (k 1.6; the default driver loses a hairpin exit)
-  'frozen-lake': [97, 108, 130], // autodrive Cuneo 128.9 s
+  'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [114, 127, 152], // autodrive Cuneo 151.2 s (S-bends, version 2)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
