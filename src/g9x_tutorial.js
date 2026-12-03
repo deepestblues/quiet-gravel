@@ -53,21 +53,57 @@ const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, c1:
 // road (kv, kl: how hard, how much for being off the middle), its nose points beta further in (up by u0, held to u1, gone by u2, of the bend's length), at v
 const TUT_HP = { brake: 32, a: 9, ve: 13.5, pull: 4, gas: 0.42, out: 0.8, beta: 0.72, u0: 0.28, u1: 0.5, u2: 1.12, kv: 9, kl: 0.09, kw: 7, hb: 0.22, v: 11.5, vmin: 10 };
 const TUT_BOG = { at: 48, len: 16, lat: 22, drag: 3.6, sink: 0.42, wait: 1.1, past: 9 }; // the mud, m after the hairpin; how far off the road it still holds you; how hard; how deep; s stuck before the prompt; m past it the crane sets you down
-// the mud across the road: a dark, wet, rutted sheet just above the ground that fades out at its edge, and a few reeds and tyres round its edge
+// the mud across the road, in hard-edged facets like the rest of the world: damp ground, the mud on it, two churned ruts, puddles
+// with a pale rim of light, clods and splashes round its edge; then a few reeds. One mesh: its layers are drawn in order over
+// the ground (depthWrite off), so they can't flicker against each other
 function tutBog(c) {
   const { st, R } = c, hp = st.notes.find(n => n.kind === 'corner' && n.hairpin); if (!hp) return;
-  const _mud = new THREE.Color(), s0 = hp.s + hp.len + TUT_BOG.at, i0 = Math.round(s0 / DS), n = Math.round(TUT_BOG.len / 1), W = 9, m = 24, pos = [], cols = [], ix = [], C = new THREE.Color();
+  const s0 = hp.s + hp.len + TUT_BOG.at, i0 = Math.round(s0 / DS), n = TUT_BOG.len, W = 9, LIFT = 0.1, pos = [], cols = [], C = new THREE.Color(), C2 = new THREE.Color();
   st.bog = { s0, s1: s0 + TUT_BOG.len };
-  for (let k = -2; k <= n + 2; k++) for (let j = 0; j <= m; j++) {
-    const i = i0 + k / 2, a = Math.floor(i), f = i - a, lat = (j / m * 2 - 1) * W, e = fbm(k / 3, j / 3, 77, 2);
-    const x = lerp(st.X[a], st.X[a + 1], f) + Math.cos(st.H[a]) * lat, z = lerp(st.Z[a], st.Z[a + 1], f) - Math.sin(st.H[a]) * lat;
-    const e1 = Math.hypot((k - n / 2) / (n / 2 + 1.5), lat / W) + e * 0.3, al = clamp((0.96 - e1) / 0.2, 0, 1), rut = Math.abs(Math.abs(lat) - 1.1) < 0.6; // a round puddle of it, fading into the ground
-    pos.push(x, Math.max(Math.abs(lat) < c.half + 1 ? lerp(st.Y[a], st.Y[a + 1], f) : -1e9, c.gy(x, z)) + 0.14 * al + 0.02, z);
-    C.set('#4b3828').lerp(_mud.set(rut ? '#3b2c1f' : '#5f4a36'), rut ? 1 : clamp(e * 2, 0, 1)); cols.push(C.r, C.g, C.b, al * al * (3 - 2 * al));
+  let hs = 0; const rnd = () => hash2(++hs, 31, 977); // its own random numbers: the scenery's don't move
+  // a point u m along the road from the mud's middle, v m to its side, h above the ground
+  const at = (u, v, h = 0) => {
+    const i = i0 + (u + n / 2) / DS, a = Math.floor(i), f = i - a, x = lerp(st.X[a], st.X[a + 1], f) + Math.cos(st.H[a]) * v, z = lerp(st.Z[a], st.Z[a + 1], f) - Math.sin(st.H[a]) * v;
+    return [x, Math.max(Math.abs(v) < c.half + 1 ? lerp(st.Y[a], st.Y[a + 1], f) : -1e9, c.gy(x, z)) + LIFT + h, z];
+  };
+  // a triangle of points [u, v, h], wound to face up, its colour between two by t
+  const tri = (a, b, d, c1, c2, t) => {
+    let p = at(...a), q = at(...b), r = at(...d);
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) < 0) [q, r] = [r, q];
+    C.set(c1).lerp(C2.set(c2), t); for (const w of [p, q, r]) { pos.push(...w); cols.push(C.r, C.g, C.b); }
+  };
+  // an uneven blob; returns a test for points inside it (by a share of its outline)
+  const blob = (cu, cv, ru, rv, m, wob, c1, c2) => {
+    const ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], rim = [];
+    for (let j = 0; j < m; j++) { const t = j / m * Math.PI * 2; rim.push(1 + wob * (0.5 * Math.sin(2 * t + ph[0]) + 0.45 * Math.sin(3 * t + ph[1]) + 0.4 * Math.sin(5 * t + ph[2]) + (rnd() - 0.5) * 0.7)); }
+    const pt = (j) => { const t = j / m * Math.PI * 2, e = rim[j % m]; return [cu + Math.cos(t) * ru * e, cv + Math.sin(t) * rv * e]; }, tint = rnd();
+    for (let j = 0; j < m; j++) tri([cu, cv], pt(j), pt(j + 1), c1, c2, tint);
+    return (u, v, k) => { const x = (u - cu) / ru, y = (v - cv) / rv, t = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1 * m, j = Math.floor(t); return Math.hypot(x, y) < k * Math.min(rim[j % m], rim[(j + 1) % m]); };
+  };
+  blob(0, 0, n / 2 + 2.9, W + 0.9, 38, 0.2, '#9a7f5a', '#9a7f5a'); // damp ground
+  hs = 900; const inside = blob(0, 0, n / 2 + 1.3, W - 0.6, 34, 0.2, '#533d2a', '#533d2a'); // the mud, then its lumps: facets on a jittered grid
+  const GS = 1.15, gp = (a, b) => [(a + (hash2(a, b, 5) - 0.5) * 0.8) * GS, (b + (hash2(a, b, 6) - 0.5) * 0.8) * GS, hash2(a, b, 7) * 0.24];
+  for (let a = -10; a < 10; a++) for (let b = -9; b < 9; b++) {
+    const A = gp(a, b), B = gp(a + 1, b), D = gp(a + 1, b + 1), E = gp(a, b + 1), dry = clamp(fbm(a / 4, b / 4, 41, 2) + 0.35, 0, 1);
+    for (const q of [[A, B, D], [A, D, E]]) if (q.every(w => inside(w[0], w[1], 0.94))) tri(...q, '#46331f', '#69503a', clamp(dry * 0.7 + rnd() * 0.3, 0, 1));
   }
-  for (let k = 0; k < n + 4; k++) for (let j = 0; j < m; j++) { const q = k * (m + 1) + j; ix.push(q, q + 1, q + m + 1, q + 1, q + m + 2, q + m + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 4)); g.setIndex(ix); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; c.W.group.add(mesh);
+  // the ruts: where everyone before you dug in, with a ridge of thrown-up mud along each side
+  for (const sd of [-1, 1]) for (let u = -6.4; u < 6.2; u += 0.8) {
+    const w = (q) => sd * 0.95 + Math.sin(q * 0.9 + sd) * 0.14, a = w(u), b = w(u + 0.8), hw = (q) => 0.34 + 0.07 * Math.sin(q * 2.3 + sd * 2), ha = hw(u), hb = hw(u + 0.8);
+    tri([u, a - ha], [u + 0.8, b - hb], [u + 0.8, b + hb], '#33251a', '#3b2b1e', rnd()); tri([u, a - ha], [u + 0.8, b + hb], [u, a + ha], '#33251a', '#3b2b1e', rnd());
+    for (const e of [-1, 1]) { const o = 0.3 + rnd() * 0.15; tri([u, a + e * ha], [u + 0.8, b + e * hb], [u + 0.4, (a + b) / 2 + e * (ha + o), 0.1 + rnd() * 0.12], '#6d5239', '#7a5d41', rnd()); }
+  }
+  // puddles: a wet dark edge, the brown water, a glint of sky
+  for (const [u, v, a, b] of [[-3.2, 3.4, 2.5, 1.0], [-1.6, 4.3, 1.2, 0.8], [3.8, -4.0, 2.7, 1.1], [5.2, -3.2, 1.1, 0.8], [-4.8, -3.2, 1.3, 0.7], [4.6, 3.0, 1.0, 0.5]]) {
+    blob(u, v, a + 0.25, b + 0.25, 17, 0.24, '#35271a', '#35271a'); blob(u, v, a, b, 17, 0.24, '#655848', '#6b5e4d');
+    blob(u - a * 0.15, v + b * 0.2, a * 0.5, b * 0.2, 9, 0.3, '#8d8576', '#8d8576');
+  }
+  // clods on it and round its edge, and splashes of it further out
+  const clod = (u, v, r, col) => { const t0 = rnd() * 6, h = r * (0.6 + rnd() * 0.4), q = []; for (let j = 0; j < 5; j++) { const t = t0 + j * 1.257, e = r * (0.8 + rnd() * 0.4); q.push([u + Math.cos(t) * e, v + Math.sin(t) * e, 0]); } for (let j = 0; j < 5; j++) tri(q[j], q[(j + 1) % 5], [u, v, h], col, '#6b5038', rnd() * 0.5); };
+  for (let k = 0; k < 70; k++) { const t = rnd() * 6.283, f = k < 24 ? 0.35 + rnd() * 0.5 : 0.93 + rnd() * 0.2; clod(Math.cos(t) * (n / 2 + 1.6) * f, Math.sin(t) * W * f, 0.12 + rnd() * 0.24, '#4f3a27'); }
+  for (let k = 0; k < 26; k++) { const t = rnd() * 6.283, f = 1.12 + rnd() * 0.22, r = 0.15 + rnd() * 0.4; blob(Math.cos(t) * (n / 2 + 1.6) * f, Math.sin(t) * W * f, r * 1.3, r, 7, 0.3, '#5a432e', '#4a3625'); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); mesh.renderOrder = 1; mesh.receiveShadow = true; c.W.group.add(mesh); // after the ground it lies on
   const T = flTools(c);
   for (let k = 0; k < 34; k++) { const sd = k % 2 ? 1 : -1, i = i0 + Math.floor(R.f() * (n / 2)), [x, z] = st.posAt(i, sd, R.range(c.half + 1.5, W + 1.5)); for (let q = 0; q < 3; q++) T.add(P.box, x + q * 0.25, c.gy(x, z), z + (q % 2) * 0.3, R.f() * 3, 0.07, R.range(0.7, 1.3), 0.07, R.pick(['#8a8a4e', '#75793f', '#a39a5c'])); }
 }
