@@ -41,7 +41,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 4 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
@@ -217,7 +217,7 @@ function placeCarAt(idx, lat = 0) {
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
   G.medalOff = '';
-  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -892,12 +892,15 @@ function physicsStep() {
       const p = c.prog;
       // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
       const side = st.sideRoadAt && !st.loop ? st.sideRoadAt(c.x, c.z, 3) : null;
+      const goal = st.P.at && st.P.at.finishGate; // a gate in the middle of a wide finish has to be hit (gen.at.finishGate, half its width)
+      if (goal && p && !G.goal) { const f = st.finishIdx; if (G.goalI != null && (G.goalI < f) !== (p.i < f) && Math.abs(p.i - G.goalI) < 12) { if (Math.abs(p.lat) < goal) G.goal = true; else if (p.i >= f) { showMsg('Missed the finish · drive back through the gate', 3); AU.beep(330, 0.25, 0.1); } } G.goalI = p.i; }
+      const pi = p && goal && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0;
       if (st.loop) lapStep(p);
       else if (side) G.progIdx = Math.max(G.progIdx, side.main);
-      else if (p && p.i >= G.progIdx - 30 && (p.i <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        const skip = p.i - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-        if (p.i - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
-        G.progIdx = Math.max(G.progIdx, p.i);
+      else if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
+        const skip = pi - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
+        if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
+        G.progIdx = Math.max(G.progIdx, pi);
       }
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
@@ -906,6 +909,7 @@ function physicsStep() {
       rivalsStep(); if (RIV.list.length) carsCollide();
       cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
+      if (G.goal) G.progIdx = Math.max(G.progIdx, st.finishIdx);
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
