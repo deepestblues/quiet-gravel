@@ -93,7 +93,16 @@ function tuneRow(d) {
     inp.setAttribute('aria-label', d.label);
     inp.oninput = () => { TUNE.set(d.id, +inp.value); sync(); };
     inp.onchange = () => afterTune(d);
-    inp.addEventListener('pointerup', () => { if (G.state === 'run' || G.state === 'countdown') inp.blur(); }); // hand the keys back to the car
+    // a clicked slider keeps the keys: the arrows step it (one step, Shift ten), and they don't drive the car meanwhile.
+    // Enter or Esc (or a click on the game) hands the keys back to the car
+    inp.addEventListener('keydown', (e) => {
+      const dir = e.code === 'ArrowRight' || e.code === 'ArrowUp' ? 1 : e.code === 'ArrowLeft' || e.code === 'ArrowDown' ? -1 : 0;
+      if (!dir) { if (e.code === 'Enter' || e.code === 'Escape') { inp.blur(); e.preventDefault(); e.stopPropagation(); } return; }
+      e.preventDefault(); e.stopPropagation();
+      const n = Math.round((clamp(TUNE.v[d.id] + dir * d.step * (e.shiftKey ? 10 : 1), d.min, d.max) - d.min) / d.step);
+      const v = clamp(+(d.min + n * d.step).toFixed(6), d.min, d.max); if (v === TUNE.v[d.id]) return;
+      TUNE.set(d.id, v); inp.value = v; sync(); afterTune(d);
+    });
     const dl = el('div', 'td'); dl.append(el('span', null, fmtTune(d, d.min)), el('span', null, 'default ' + fmtTune(d, d.def)), el('span', null, fmtTune(d, d.max)));
     row.append(lab, val, rst, inp, dl);
   } else {
