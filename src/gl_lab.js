@@ -10,7 +10,8 @@
      LAB.add({ id, name, desc, hooks: { stage(), step(), frame(dt), results() }, toggle(on) })
    and gets a switch in the Lab tab. Its hooks run only while it is switched on and you are in the Lab tab; game code
    that has to change for it asks LAB.on('<id>') at that spot. The game calls the hooks at fixed points: stage (a stage
-   was built, newStage), step (each physics step, before the car moves), frame (each frame), results (the results
+   was built, newStage), step (each physics step, before the car moves), after (each physics step, once the car has
+   moved, collided and landed: an experiment may take over its motion there), frame (each frame), results (the results
    screen is up), camera (after the follow camera has moved). An experiment's `tune` (TUNE_DEFS entries) gets a Lab tab in
    Settings.
    Into the game: make its LAB.on checks unconditional, move its code to where it belongs and drop LAB.add, then one
