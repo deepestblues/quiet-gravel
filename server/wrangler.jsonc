@@ -8,5 +8,12 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   // the leaderboard database (created with `npx wrangler d1 create quiet-gravel` on Hanno's account)
-  "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }],
+  // limits per address and minute (src/guard.js): everything, posts, joining rooms, and messages in rooms (one per 50 messages)
+  "ratelimits": [
+    { "name": "RL_API", "namespace_id": "4101", "simple": { "limit": 400, "period": 60 } },
+    { "name": "RL_POST", "namespace_id": "4102", "simple": { "limit": 90, "period": 60 } },
+    { "name": "RL_WS", "namespace_id": "4103", "simple": { "limit": 40, "period": 60 } },
+    { "name": "RL_MSG", "namespace_id": "4104", "simple": { "limit": 720, "period": 60 } }
+  ]
 }

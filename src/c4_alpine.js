@@ -253,7 +253,7 @@ function skiJumpStep() {
   if (G.W && G.W.skiBoard) {
     const rows = [];
     if (G.jumpDist != null) rows.push({ name: (typeof MP !== 'undefined' && MP.nick) || 'You', d: G.jumpDist, me: true });
-    if (typeof MP !== 'undefined' && MP.r && MP.race) for (const q of MP.r.peers()) if (!q.sameTab && q.presence && typeof q.presence.jd === 'number' && q.presence.race && q.presence.race.id === MP.race.id) rows.push({ name: q.presence.nick || 'Driver', d: q.presence.jd });
+    if (typeof MP !== 'undefined' && MP.r && MP.race) for (const q of MP.r.peers()) if (!q.sameTab && q.presence && typeof q.presence.jd === 'number' && q.presence.race && q.presence.race.id === MP.race.id) rows.push({ name: String(q.presence.nick || 'Driver').slice(0, 18), d: q.presence.jd });
     rows.sort((a, b) => b.d - a.d); skiBoardDraw(G.W.skiBoard, rows);
   }
 }
