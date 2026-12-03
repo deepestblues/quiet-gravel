@@ -44,7 +44,7 @@ function bodyKit(m) {
     const pv = new THREE.Group(); pv.position.set(s * x, r, z); body.add(pv); const spin = new THREE.Group(); pv.add(spin);
     for (const [rr, ww, n, mat] of [[r, w, 14, 'tyre'], [r * 0.56, w + 0.02, 8, 'hub'], [r * 0.2, w + 0.05, 6, cap]]) { const g = new THREE.CylinderGeometry(rr, rr, ww, n); g.rotateZ(Math.PI / 2); keep(g, M[mat], spin); }
     wheels.push(spin); if (front) pivots.push(pv);
-    if (arch) { const g = new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.05, 18); g.rotateZ(Math.PI / 2); add(g, 'dark', s * arch, r + 0.04, z); }
+    if (arch) { const g = new THREE.CylinderGeometry(r * 1.2, r * 1.2, 0.05, 18, 1, false, -0.35, Math.PI + 0.7); g.rotateZ(Math.PI / 2); add(g, 'dark', s * arch, r + 0.04, z); }
   } };
   // a flared arch: half a ring, w wide, its middle at half width x
   const flare = (x, y, z, r0, r1, w, mat) => { const sh = new THREE.Shape(); sh.absarc(0, 0, r1, 0, Math.PI, false); sh.absarc(0, 0, r0, Math.PI, 0, true);
@@ -297,27 +297,35 @@ const BODIES = {
     num('66', 0.925, 0.82, 0.2, 0.58, 0.44); flaps(0.9, 0.44, -1.45); mirrors(0.86, 1.2, 0.62);
   },
 };
-// a car that rolls on its wheels (phys.lift: the share of the body's roll the wheels take): the outside wheels stay on the
-// ground and the inside ones nearly lift, while the body rolls the whole way. Worked out from the root's pose whenever its
-// matrices are, so it holds for your car, ghosts, replays and other players alike; looks only
+// a car whose body leans on its wheels (phys.lift: the share of the roll that lifts the inside wheels): every wheel sits on the
+// ground under it, within its travel, the inside ones a little off it in a corner, and the body stays clear of the road
+// (shape.clear: its lowest corners). Worked out from the root's pose whenever its matrices are, so it holds for your car,
+// ghosts, replays and other players alike; looks only
+const LEAN = { up: 0.3, down: 0.2, gap: 0.07, camber: 0.5 }; // a wheel's travel (m), the room kept under the body, how upright a wheel stays
 function leanWheels(cm, share) {
-  const root = cm.root, pv = cm.wheels.map(w => w.parent), base = pv.map(p => p.position.clone()), t = Math.abs(base[0].x); let hint;
-  pv.forEach(p => { p.rotation.order = 'ZYX'; }); // the roll outside the steering
+  const root = cm.root, body = cm.body, S = cm.shape, pv = cm.wheels.map(w => w.parent), base = pv.map(p => p.position.clone()), t = Math.abs(base[0].x), zf = Math.max(...base.map(b => b.z)), zr = Math.min(...base.map(b => b.z)), H = [0, 0, 0, 0]; let hint;
+  pv.forEach(p => { p.rotation.order = 'ZYX'; }); // the lean outside the steering
   const pose = () => {
-    let r = 0;
-    if (root.parent === GFX.scene && G.st && root.visible) {
-      const st = G.st, x = root.position.x, z = root.position.z, c = Math.cos(root.rotation.y) * t, s = -Math.sin(root.rotation.y) * t;
-      const q = st.project(x, z, hint); hint = q ? q.i : undefined;
-      const a = st.heightAt(x + c, z + s, hint), b = st.heightAt(x - c, z - s, hint), rel = wrapA(root.rotation.z - clamp(Math.atan2(a - b, 2 * t), -0.6, 0.6));
-      r = rel * clamp((0.7 - Math.abs(rel)) / 0.3, 0, 1) * clamp(1 - (root.position.y - (a + b) / 2 - 0.1) / 0.4, 0, 1); // none in the air or rolling over
+    const st = G.st, rx = root.rotation.x, rz = root.rotation.z; let w = 0, r = 0, p = 0, up = 0;
+    if (root.parent === GFX.scene && st && root.visible) {
+      const X = root.position.x, Z = root.position.z, sn = Math.sin(root.rotation.y), cs = Math.cos(root.rotation.y), q = st.project(X, Z, hint); hint = q ? q.i : undefined;
+      let l = 0, e = 0, a = 0, d = 0;
+      for (let i = 0; i < 4; i++) { const b = base[i]; H[i] = st.heightAt(X + b.x * cs + b.z * sn, Z - b.x * sn + b.z * cs, hint) - root.position.y; if (b.x > 0) l += H[i] / 2; else e += H[i] / 2; if (b.z > 0) a += H[i] / 2; else d += H[i] / 2; }
+      r = wrapA(rz - Math.atan2(l - e, 2 * t)); p = wrapA(rx + Math.atan2(a - d, zf - zr)); // against the ground
+      w = clamp((0.75 - Math.abs(r)) / 0.3, 0, 1) * clamp((0.75 - Math.abs(p)) / 0.3, 0, 1) * clamp(1 - (-(l + e) / 2 - 0.15) / 0.5, 0, 1); // none rolling over or high in the air
+      up = w * Math.max(0, S.W / 2 * Math.abs(Math.sin(r)) + S.L / 2 * Math.abs(Math.sin(p)) - body.position.y - ((S.clear || 0.3) - LEAN.gap));
     }
-    const f = -r * (1 - share), cs = Math.cos(f), sn = Math.sin(f), up = t * Math.sin(Math.abs(r) * share);
+    const y0 = body.position.y; body.position.y = y0 + up;
+    const cz = Math.cos(rz), sz = Math.sin(rz), cx = Math.cos(rx), sx = Math.sin(rx);
     for (let i = 0; i < pv.length; i++) {
-      if (pv[i].parent !== cm.body || cm.dmg.k > 0) continue; // a crash has them
-      const b = base[i], y = b.y + up; pv[i].position.set(b.x * cs - y * sn, b.x * sn + y * cs, b.z); pv[i].rotation.z = f;
+      if (pv[i].parent !== body || cm.dmg.k > 0) continue; // a crash has them
+      const b = base[i]; let y = b.y;
+      if (w > 0) { const lift = b.x * r > 0 ? 2 * t * share * Math.abs(Math.sin(r)) : 0; y = lerp(b.y, clamp(((H[i] + b.y + lift + sx * b.z) / cx - b.x * sz) / cz - body.position.y, b.y - LEAN.down, b.y + LEAN.up), w); }
+      pv[i].position.set(b.x, y, b.z); pv[i].rotation.z = -r * w * LEAN.camber;
     }
+    return y0;
   };
-  const upd = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { pose(); upd.call(root, force); };
+  const upd = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { const y0 = pose(); upd.call(root, force); body.position.y = y0; };
 }
 function buildLofted(key, S, C, m) {
   const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C }, m));
