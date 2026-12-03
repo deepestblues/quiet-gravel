@@ -48,20 +48,19 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
     const old = (s, name) => L.req('/api/lb', { stage: s, car: 'cuneo', name, time: 50 });
     await old(s2, ln); await L.drive(ln, 60, s3); await L.req('/api/lb/name', { name: ln + 'z', dev: L.dev });
     ok((await bd(s2))[0].name === ln + 'z', 'an old time follows its only driver');
-    const mn = 'Mn' + rnd(4); await old(s2, mn); await M.drive(mn, 60, s3); await L.drive(mn, 61, s3); await M.req('/api/lb/name', { name: mn + 'z', dev: M.dev });
-    ok((await bd(s2)).some(x => x.name === mn), 'but not if two drove under it');
+    const mn = 'Mn' + rnd(4); await M.drive(mn, 60, s3); await L.drive(mn, 59, s3); ok((await bd(s3)).some(x => x.name === mn + ' (2)'), 'a second guest under a name shows as (2)');
     let last; for (let i = 0; i < 13; i++) last = await E.drive(en, 95, st); ok(last.s === 429, 'floods are stopped'); }
   // saves
-  r = await A.a('sync', { camp: { s1: 50, s2: 70 }, best: { 's1@1': { t: 49, m: 50 } }, traffic: { 'one:120@2': 900 }, paints: ['p1'], ghosts: { 's1@1': 50, 's9@1': 9 } });
+  r = await A.a('sync', { camp: { s1: 50, s2: 70 }, best: { 'test-s1@1': { t: 49, m: 50 } }, traffic: { 'one:120@2': 900 }, paints: ['p1'], ghosts: { 'test-s1@1': 50, 'test-s9@1': 9 } });
   ok(r.j.epoch === 0 && r.j.want.length === 2, 'first sync, ghosts wanted');
-  const gh = (t) => ({ key: 's1@1', camp: true, epoch: 0, time: t, g: { car: 'cuneo', ox: 0, oz: 0, sc: 20, d: 'AA' + t }, splits: [1, 2] });
-  await A.a('ghost', gh(50)); await B.a('ghost', gh(60)); ok((await B.a('ghost?key=s1@1')).j.time === 50, 'the faster ghost stays');
-  ok((await C.a('ghost?key=s1@1')).s === 401, 'ghosts are private');
-  r = await B.a('sync', { camp: { s1: 45, s2: 90, s3: 30 }, best: { 's1@1': { t: 52, m: null } }, traffic: { 'one:120@2': 500 }, paints: ['p2'], ghosts: {} });
-  ok(JSON.stringify(r.j.camp) === '{"s1":45,"s2":70,"s3":30}' && r.j.best['s1@1'].t === 49 && r.j.best['s1@1'].m === 50 && r.j.traffic['one:120@2'] === 900 && r.j.paints.join() === 'p1,p2', 'merged by the better');
+  const gh = (t) => ({ key: 'test-s1@1', camp: true, epoch: 0, time: t, g: { car: 'cuneo', ox: 0, oz: 0, sc: 20, d: 'AA' + t }, splits: [1, 2] });
+  await A.a('ghost', gh(50)); await B.a('ghost', gh(60)); ok((await B.a('ghost?key=test-s1@1')).j.time === 50, 'the faster ghost stays');
+  ok((await C.a('ghost?key=test-s1@1')).s === 401, 'ghosts are private');
+  r = await B.a('sync', { camp: { s1: 45, s2: 90, s3: 30 }, best: { 'test-s1@1': { t: 52, m: null } }, traffic: { 'one:120@2': 500 }, paints: ['p2'], ghosts: {} });
+  ok(JSON.stringify(r.j.camp) === '{"s1":45,"s2":70,"s3":30}' && r.j.best['test-s1@1'].t === 49 && r.j.best['test-s1@1'].m === 50 && r.j.traffic['one:120@2'] === 900 && r.j.paints.join() === 'p1,p2', 'merged by the better');
   const rs = await Promise.all([1, 2, 3, 4].map(i => (i % 2 ? A : B).a('sync', { epoch: 0, camp: { ['c' + i]: 10 + i } })));
   r = await A.a('sync', { epoch: 0 }); ok(rs.every(x => x.s === 200) && [1, 2, 3, 4].every(i => r.j.camp['c' + i] === 10 + i), 'four at once: nothing lost');
-  r = await A.a('sync', { epoch: 0, reset: true, camp: { s1: 99 } }); ok(r.j.epoch === 1 && JSON.stringify(r.j.camp) === '{"s1":99}' && !r.j.ghosts['s1@1'] && r.j.paints.length === 2, 'reset: campaign and its ghosts go, paints stay');
+  r = await A.a('sync', { epoch: 0, reset: true, camp: { s1: 99 } }); ok(r.j.epoch === 1 && JSON.stringify(r.j.camp) === '{"s1":99}' && !r.j.ghosts['test-s1@1'] && r.j.paints.length === 2, 'reset: campaign and its ghosts go, paints stay');
   r = await B.a('sync', { epoch: 0, camp: { s1: 45, s2: 1 } }); ok(r.j.stale && JSON.stringify(r.j.camp) === '{"s1":99}', 'a device from before the reset brings nothing back');
   ok((await B.a('ghost', gh(40))).j.ok === false, 'nor its ghosts');
   r = await B.a('sync', { epoch: 1, camp: { s1: 'x', '<b>': 3, s4: -1 }, best: { bad: { t: 1 } }, paints: [{}] }); ok(r.s === 200 && JSON.stringify(r.j.camp) === '{"s1":99}', 'nonsense is ignored');

@@ -86,9 +86,9 @@ const MP = {
     const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
     if (!artifact && !site) { TUT.ready = true; TUT.boot(); return; }
     if (site) await ACCT.init(); // the account this device is logged in to (g8a_account)
-    const own = String(store.get('qg:nick', '') || '').trim(), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
+    const own = NAMES.tidy(store.get('qg:nick', '')), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
     this.nick = String((!ask && own) || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
-    this.code = String(store.get('qg:roomCode', '') || ('rally-' + Math.random().toString(36).slice(2, 6)));
+    this.code = String(store.get('qg:roomCode', '') || (this.newCode()));
     this.buildUI(); this.status = 'checking'; this.renderUI(); TUT.ready = true; TUT.noName = ask; if (!TUT.first) ACCT.opening(ask); // a first opening: after the tutorial (TUT.land)
     const inv = new URLSearchParams(location.search).get('room');
     if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
@@ -111,6 +111,10 @@ const MP = {
     } catch (e) { this.note('Open the page’s Permissions menu (top right) and switch Room on.'); }
     await this.connect();
   },
+  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return 'rally-' + a[0].toString(36).padStart(7, '0').slice(-7); }, // long enough that nobody finds a room by trying names
+  real(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }, // what others send names cars, paints and stages: only real ones ('constructor' isn't)
+  slow: new Map(), // `who`'s last time for something that must not come faster than every ms: true if it does
+  soon(what, ms) { const t = performance.now(), l = this.slow.get(what); if (l != null && t - l < ms) return true; if (this.slow.size > 500) this.slow.clear(); this.slow.set(what, t); return false; },
   /* ---------- lobby ---------- */
   async join(code) {
     code = String(code || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
@@ -191,7 +195,8 @@ const MP = {
       if (this.race && this.race.by && ps.hst === this.race.id) this.race.by = p.peer; // my host, back under a new room id (it reconnected)
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
-      if (race && typeof race.id === 'number' && !ps.out && STAGE_BY_ID[race.stage] && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
+      if (race && Number.isInteger(race.id) && race.id < 1e15 && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
+        if (this.soon('race:' + p.peer, 2500)) continue; // (not marked as seen: a real host's next update starts it)
         const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
         // still driving someone else's race: finish it first (the host of my race starting a new one has left mine)
@@ -331,11 +336,12 @@ const MP = {
       const ps = p.presence || {}, show = mine && ps.race && ps.race.id === mine.id && Array.isArray(ps.pose) && G.st && G.st.def && G.st.def.id === mine.stage && G.state !== 'title' && !RV.on; // (the full replay draws its own)
       let R = this.remote.get(p.peer);
       if (!show) { if (R) { R.cm.root.visible = false; R.tag.hidden = true; if (R.crane) R.crane.g.visible = false; } continue; }
-      const car = CARS[ps.car] ? ps.car : 'cuneo';
-      const skin = SKINS[ps.skin] ? ps.skin : 'factory'; // their paint job, as they see it
+      let car = this.real(CARS, ps.car) ? ps.car : 'cuneo';
+      let skin = this.real(SKINS, ps.skin) ? ps.skin : 'factory'; // their paint job, as they see it
+      if (R && (R.car !== car || R.skin !== skin) && this.soon('car:' + p.peer, 3000)) { car = R.car; skin = R.skin; } // a car is built again at most every 3 s
       if (!R || R.car !== car || R.skin !== skin) { this.dropRemote(p.peer); R = this.addRemote(p.peer, car, skin); }
       const [x, y, z, yaw, rx, rz] = ps.pose.map(Number);
-      if (![x, y, z, yaw].every(isFinite)) continue;
+      if (![x, y, z, yaw, rx || 0, rz || 0].every(n => Math.abs(n) < 1e5)) continue;
       // predict where the car is NOW: its last pose moved on by its velocity and yaw rate for as long as the update
       // has been travelling (time since it arrived, plus ~40 ms on the wire), then ease the drawn car onto that
       const v = +ps.v || 0, pr = this.predict(p, ps, x, z, yaw, v);
@@ -347,17 +353,17 @@ const MP = {
       R.cm.mHead.emissiveIntensity = GFX.nightF * 1.4; R.cm.mTail.emissiveIntensity = GFX.nightF * 0.9; // lamps lit after dark (on the highway their light on the road too: TRAFFIC.peerLights)
       // their crash: dent the car and throw the same parts they see (same seed), once per crash; repaired when they restart
       const cr = ps.crash;
-      if (cr && typeof cr.n === 'number' && cr.n !== R.crashN) {
+      if (cr && typeof cr.n === 'number' && cr.n !== R.crashN && !this.soon('crash:' + p.peer, 1500)) {
         R.crashN = cr.n; o.updateMatrixWorld(true);
-        const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: cr.roll || 1, seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
+        const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: clamp(+cr.roll || 1, -10, 10), seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
         DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
-        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, IMPACT_MAT[cr.mat] ? cr.mat : null);
-        RV.crash('p:' + p.peer, info, +cr.imp || 15, IMPACT_MAT[cr.mat] ? cr.mat : null);
+        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
+        RV.crash('p:' + p.peer, info, +cr.imp || 15, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
-      } else if (!cr && R.crashN != null) R = this.respawn(p.peer, R);
+      } else if (!cr && R.crashN != null && !this.soon('fix:' + p.peer, 1000)) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
       // their crane: same spot, hook on the car as I draw it; the lift time runs on from their last update
-      const lf = Array.isArray(ps.lift) && ps.lift.length === 6 && ps.lift.every(n => isFinite(+n)) ? ps.lift.map(Number) : null;
+      const lf = Array.isArray(ps.lift) && ps.lift.length === 6 && ps.lift.every(n => Math.abs(+n) < 1e5) ? ps.lift.map(Number) : null;
       if (lf) {
         if (!R.crane) R.crane = CRANE.build();
         RV.lift('p:' + p.peer, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] }, lf[4], lf[5]);
@@ -383,6 +389,7 @@ const MP = {
   predict(p, ps, x, z, yaw, v) {
     const age = Math.min(0.25, Math.max(0, (Date.now() - (p.updatedAt || Date.now())) / 1000) + 0.04);
     const vel = Array.isArray(ps.vel) ? ps.vel.map(Number) : [Math.sin(yaw) * v, Math.cos(yaw) * v, 0];
+    for (let i = 0; i < 3; i++) vel[i] = clamp(vel[i] || 0, i < 2 ? -300 : -20, i < 2 ? 300 : 20);
     return { x: x + (vel[0] || 0) * age, z: z + (vel[1] || 0) * age, yaw: yaw + (vel[2] || 0) * age, vx: vel[0] || 0, vz: vel[1] || 0 };
   },
   myProg() { const st = G.st; return st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx); },
@@ -472,6 +479,7 @@ const MP = {
       if (seen === undefined) { this.strikeSeen.set(p.peer, n); continue; } // don't replay old strikes on arrival
       if (n == null || n === seen) continue;
       this.strikeSeen.set(p.peer, n);
+      if (this.soon('strike:' + p.peer, 2500) || (st.t === me && this.soon('struck', 20000))) continue; // an altered game can't fire faster, nor anyone keep you from driving
       if (st.t === me) { // it's me
         this.fire(G.car); showMsg('Orbital strike from ' + this.nickOf(p.peer), 2.5);
         if (G.state === 'run') setTimeout(() => { if (G.state === 'run') { G.car.vy = 7; G.car.lastHit = null; crash(38); } }, 300);
@@ -517,7 +525,7 @@ const MP = {
     for (const p of peers) {
       if (p.sameTab) continue;
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === this.race.id && Array.isArray(ps.pose) && ps.s === 'run')) continue;
-      const [x, y, z, yaw] = ps.pose.map(Number), v = +ps.v || 0; if (![x, y, z, yaw].every(isFinite)) continue;
+      const [x, y, z, yaw] = ps.pose.map(Number), v = +ps.v || 0; if (![x, y, z, yaw].every(n => Math.abs(n) < 1e5)) continue;
       const pr = this.predict(p, ps, x, z, yaw, v), bvx = pr.vx, bvz = pr.vz, bx0 = pr.x, bz0 = pr.z;
       if ((A.x - bx0) ** 2 + (A.z - bz0) ** 2 > 25 || Math.abs(A.y - y) > 1.5) continue;
       const sb = Math.sin(yaw), cb = Math.cos(yaw);
@@ -572,6 +580,7 @@ const MP = {
     RV.repair('p:' + peer);
     const d = R.cm.dmg, keep = d.debris.map(b => b.o).concat(d.extra);
     d.debris = []; d.extra = []; this.wrecks.push(...keep); // these now belong to the road, not the car
+    for (const o of this.wrecks.splice(0, Math.max(0, this.wrecks.length - 400))) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } // the oldest go
     GFX.scene.remove(R.cm.root); R.cm.root.traverse(o => { if (o.geometry && !keep.includes(o)) o.geometry.dispose(); });
     R.tag.remove(); this.remote.delete(peer); if (R.crane) CRANE.drop(R.crane);
     const N = this.addRemote(peer, R.car, R.skin); N.crashN = null; return N;
@@ -626,7 +635,7 @@ const MP = {
     $('mpStart').onclick = () => this.start();
     $('mpCol').onclick = () => { store.set('qg:mpCol', !this.colPref()); this.renderUI(); };
     $('mpColOn').onclick = () => { store.set('qg:mpCol', true); this.renderUI(); }; $('mpColOff').onclick = () => { store.set('qg:mpCol', false); this.renderUI(); };
-    $('mpNew').onclick = () => { if (this.r) return; this.code = 'rally-' + Math.random().toString(36).slice(2, 6); $('mpCode').value = this.code; store.set('qg:roomCode', this.code); };
+    $('mpNew').onclick = () => { if (this.r) return; this.code = this.newCode(); $('mpCode').value = this.code; store.set('qg:roomCode', this.code); };
     $('mpInvite').onclick = async () => {
       const code = String($('mpCode').value || this.code).toLowerCase().replace(/[^a-z0-9_.-]/g, ''), url = location.origin + location.pathname + '?room=' + encodeURIComponent(code);
       try { await navigator.clipboard.writeText(url); this.note('Invite link copied: send it to your friends.'); } catch (e) { this.note(url); }
@@ -662,8 +671,8 @@ const MP = {
     for (const p of peers) {
       const me = p.sameTab, ps = me ? { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
       const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
-      const car = CARS[ps.car] ? CARS[ps.car].name : '—', paint = ps.skin && ps.skin !== 'factory' && SKINS[ps.skin] ? ' · ' + SKINS[ps.skin].name : '';
-      const stg = ps.race && STAGE_BY_ID[ps.race.stage] ? STAGE_BY_ID[ps.race.stage].name : '';
+      const car = this.real(CARS, ps.car) ? CARS[ps.car].name : '—', paint = ps.skin !== 'factory' && this.real(SKINS, ps.skin) ? ' · ' + SKINS[ps.skin].name : '';
+      const stg = ps.race && this.real(STAGE_BY_ID, ps.race.stage) ? STAGE_BY_ID[ps.race.stage].name : '';
       const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${this.fmtFin(ps.fin, ps.race && ps.race.tr)}` : stg ? `racing ${stg}` : 'driving') : 'in the menu';
       row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
       pe.appendChild(row);
