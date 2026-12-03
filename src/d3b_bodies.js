@@ -68,7 +68,7 @@ function bodyKit(m) {
   };
   // placed pieces as one mesh of a parent's own (a wheel's)
   const merged = (gs, mat, parent) => { const pos = []; for (const g of gs) { pos.push(...g.attributes.position.array); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return keep(g, M[mat], parent); };
-  return { box, cylz, add, loft, tris, sec, cabin, wheel, flare, flaps, mirrors, num, merged, flush, wheels, pivots, body };
+  return { box, cylz, add, loft, tris, sec, cabin, wheel, flare, flaps, mirrors, num, numTxt: m.num, merged, flush, wheels, pivots, body };
 }
 // bodyKit's tools for a body given by its sections [z, half width, underside, deck] from tail to nose and its shape o (sec):
 // stripes that lie on it and bend with it, spoked wheels with arches, lamps, wings
@@ -121,13 +121,13 @@ const BODIES = {
     num('1', 0.905, 0.62, 0, 0.56, 0.44); mirrors(0.84, 1.04, 0.55, 'body'); flaps(0.88, 0.35, -1.4);
     cabin({ zf0: 0.72, zf1: 0.15, zr1: -1.0, zr0: -1.55, y0: 0.95, y1: 1.4, wb: 0.8, wt: 0.66, pillars: [0.46], cp: 0.1 });
   },
-  // a Group B longtail: a lamp pod on the nose, huge hips, a big rear wing, a roof snorkel (the Taurus)
+  // a Group B longtail: a lamp pod on the nose, huge hips, a big rear wing, a roof snorkel (the Taurus and the Seiza)
   longtail(k) {
     const { box, cabin, flaps, mirrors, num, cylz } = k, { pair, band, sew, both, spoked, row, wing, pipes, heads } = coach(k, [[-2.15, 0.88, 0.4, 0.9], [-2.0, 0.96, 0.3, 0.96], [-1.2, 1.0, 0.24, 0.98], [-0.4, 0.86, 0.22, 0.82], [0.5, 0.85, 0.22, 0.8], [1.2, 0.92, 0.22, 0.74], [1.75, 0.86, 0.24, 0.6], [1.95, 0.8, 0.26, 0.52]], { k: 0.45, d: 0.86, s: 0.97, c: 0.03 });
     spoked(0.82, 1.22, 0.31, 0.26, true, { n: 8, sw: 0.16, flare: [0.2, 0.96] }); spoked(0.86, -1.22, 0.34, 0.34, false, { n: 8, sw: 0.16, flare: [0.24, 1.02] });
     wing(-1.95, 1.34, 1.86, 0.42, { post: 0.4, px: 0.72, ends: 0.3, two: 0.14 }); box(0.4, 0.16, 0.8, 'body', 0, 1.3, -0.45); box(0.34, 0.1, 0.04, 'dark', 0, 1.31, -0.04); box(1.4, 0.2, 0.3, 'body', 0, 0.74, 1.72); row([-0.5, -0.17, 0.17, 0.5], 0.74, 1.84, 0.13); heads(0.62, 0.43, 1.95, 0.22, 0.1);
     band(-2.0, 1.9, 0, 0.25); band(-2.0, 1.9, 0.55, 0.62); pair(0.7, 1.55, 0.14, 0.26); sew(); both(s => { for (const x of [0.7, 0.44]) cylz(0.1, 0.06, 'tail', s * x, 0.7, -2.18); box(0.6, 0.28, 0.06, 'dark', s * 0.52, 0.7, -2.14); }); box(0.6, 0.2, 0.06, 'dark', 0, 0.5, -2.14); pipes([-0.12, 0.12], 0.5, -2.2, 0.06);
-    num('8', 0.92, 0.56, 0.05, 0.5, 0.42); mirrors(0.84, 0.92, 0.5); flaps(0.9, 0.34, -1.3);
+    num(k.numTxt || '8', 0.92, 0.56, 0.05, 0.5, 0.42); mirrors(0.84, 0.92, 0.5); flaps(0.9, 0.34, -1.3);
     cabin({ zf0: 0.68, zf1: 0.12, zr1: -0.7, zr0: -1.3, y0: 0.8, y1: 1.18, wb: 0.78, wt: 0.6, pillars: [0.55], cp: 0.1 });
   },
   // a crisp little 70s box hatch: striped bonnet, square lamps, a roof lip (the Piuma)
@@ -213,8 +213,30 @@ const BODIES = {
     num('66', 0.925, 0.82, 0.2, 0.58, 0.44); flaps(0.9, 0.44, -1.45); mirrors(0.86, 1.2, 0.62);
   },
 };
+// a car that rolls on its wheels (phys.lift: the share of the body's roll the wheels take): the outside wheels stay on the
+// ground and the inside ones nearly lift, while the body rolls the whole way. Worked out from the root's pose whenever its
+// matrices are, so it holds for your car, ghosts, replays and other players alike; looks only
+function leanWheels(cm, share) {
+  const root = cm.root, pv = cm.wheels.map(w => w.parent), base = pv.map(p => p.position.clone()), t = Math.abs(base[0].x); let hint;
+  pv.forEach(p => { p.rotation.order = 'ZYX'; }); // the roll outside the steering
+  const pose = () => {
+    let r = 0;
+    if (root.parent === GFX.scene && G.st && root.visible) {
+      const st = G.st, x = root.position.x, z = root.position.z, c = Math.cos(root.rotation.y) * t, s = -Math.sin(root.rotation.y) * t;
+      const q = st.project(x, z, hint); hint = q ? q.i : undefined;
+      const a = st.heightAt(x + c, z + s, hint), b = st.heightAt(x - c, z - s, hint), rel = wrapA(root.rotation.z - clamp(Math.atan2(a - b, 2 * t), -0.6, 0.6));
+      r = rel * clamp((0.7 - Math.abs(rel)) / 0.3, 0, 1) * clamp(1 - (root.position.y - (a + b) / 2 - 0.1) / 0.4, 0, 1); // none in the air or rolling over
+    }
+    const f = -r * (1 - share), cs = Math.cos(f), sn = Math.sin(f), up = t * Math.sin(Math.abs(r) * share);
+    for (let i = 0; i < pv.length; i++) {
+      if (pv[i].parent !== cm.body || cm.dmg.k > 0) continue; // a crash has them
+      const b = base[i], y = b.y + up; pv[i].position.set(b.x * cs - y * sn, b.x * sn + y * cs, b.z); pv[i].rotation.z = f;
+    }
+  };
+  const upd = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { pose(); upd.call(root, force); };
+}
 function buildLofted(key, S, C, m) {
-  const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C }, m));
+  const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C, num: S.num }, m));
   BODIES[S.build](k); k.flush();
   const put = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; body.add(o); };
   // paint job extras, where the body has room for them (the F1 has none; shape.deck: the bonnet's height, middle and slope, shape.door: the half width)
@@ -229,5 +251,6 @@ function buildLofted(key, S, C, m) {
   }
   const cm = { root, body, wheels: k.wheels, pivots: k.pivots, mHead, mTail, mGlass, key, shape: S };
   DAMAGE.prepare(cm);
+  if (CARS[key].phys && CARS[key].phys.lift) leanWheels(cm, CARS[key].phys.lift);
   return cm;
 }

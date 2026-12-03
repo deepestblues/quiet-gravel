@@ -401,7 +401,7 @@ class Car {
     if (!onRoad && this.grounded && speed > 3) this.suspV += (Math.random() - 0.5) * speed * 0.05;
     // visual body roll / pitch from weight transfer
     const ln = env.lean || CARP.lean || 1, rv = TV.rollVis * ln, pv = TV.pitchVis * ln; // a car that leans further (the car's own lean; env.lean: the lab's)
-    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * rv, -0.09 * rv, 0.09 * rv), 9, dt);
+    this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * rv, -0.09 * rv, 0.09 * rv), CARP.leanRate || 9, dt);
     this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009 * pv, -0.06 * pv, 0.06 * pv), 9, dt);
     this.wheelAng += vf / CARP.rw * dt * (this.hb ? 0.2 : 1);
 
