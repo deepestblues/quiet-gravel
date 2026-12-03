@@ -3,29 +3,31 @@
    than real. Only in the Lab tab, only while this experiment is on (CARS.kaze.lab); never a rival (RIVAL_MODELS is
    fixed before this file loads). The Cuneo and every other car are untouched: everything here acts only while the
    Kaze is the car.
-   - Arcade drift (HANDLING.arcade): a slide starts without the handbrake too (steer hard into a slip of kzEntrySlip, or
-     flick: steer hard off the throttle or on the brakes above kzFlickV), breaking loose at kzKick at least,
-     countersteer closes the angle fast (kzCounter rad/s, the wheel swings over at kzCounterRate, the nose follows
-     harder: yawK, yawResp) and, once caught, the nose stops swinging for kzCatchT s after the drift (kzCatch: its
-     yaw rate is pulled to the path's while the slip is under 0.15 rad), so it doesn't snap over the other way; on the throttle a slide drives forward (kzSlide m/s² times sin(slip)).
+   - Its own drift (NX.d), not the game's: once a slide starts the tyres stop deciding, so it neither spins nor
+     straightens by itself and needs no correcting. The steering sets two things, both read from where the wheel is
+     (not added up over time): the angle of the slide (kzAngle with the wheel straight, kzAngleIn held into the turn,
+     kzAngleOut countersteered; the body swings to it on a critically damped spring of kzAngleT s, so it never
+     overshoots) and the line, how hard the slide turns (kzPull g, kzPullIn, kzPullOut; less on slippery ground).
+     Let go of the wheel and the car holds its angle and its arc. The throttle keeps the speed up (kzDriftAcc), off it
+     the slide scrubs speed (kzDriftDrag), the brakes and handbrake slow it. Countersteer held kzExitT s straightens
+     it and hands the car back to its tyres; so do a contact, a jump longer than NX.AIR s and speeds under kzExitV.
+     A slide starts with the handbrake and a steer, a flick (steering hard off the throttle or on the brakes above
+     kzFlickV, or just after) or steering hard into a slip of kzEntrySlip on the throttle. Out of a slide the tyres
+     drive it (HANDLING.arcade: no drift controller of the game's own, the carry swings the momentum after the nose).
    - Nitro: three tanks that fill while sliding, in proportion to how hard it slides (the sideways speed, speed times
      sin(slip): kzCharge tanks/s at 20° of slip at 80 km/h, twice that with twice the angle or speed, at most 3 times;
-     about one tank for a good 8 s slide). Shift (or the Nitro button on touch screens) burns what is in the next tank, full or not (at most one tank, at least
+     about one tank for 5 s of a steady slide at 90 km/h). Shift (or the Nitro button on touch screens) burns what is in the next tank, full or not (at most one tank, at least
      NX.MIN of one): kzPush m/s² for kzDur s times that share,
-     never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost.
+     never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost, and
+     along the slide while drifting.
    - Looks: the body leans kzLean times as far (env.lean), its spring kzSusp times as stiff, exhaust flames and a kzFov° wider view while it burns,
      a charge sound while drifting, a chime for a full tank, a whoosh and a roar for the burst.
    Every number is a slider in Settings → Lab, and J (in the Lab tab) docks them on the left while driving.
    ============================================================ */
 HANDLING.arcade = {
-  name: 'Arcade', hidden: true, note: 'the lab: slides without the handbrake, quick to catch, drive on in a slide',
+  name: 'Arcade', hidden: true, note: 'the lab: its own steady drift (x_nitro), the tyres only outside a slide',
   carry: { k: 2.2, base: 0.75, hb: 0.4, aMax: 0.6, scrub: 0.12 },
-  // smooth in and out: the nose swings into a slide and back out of it gently (alphaMax, yawResp, exitAlpha cap how hard
-  // it is turned; blendIn/blendOut ease the drift's hold in and out). From 80 km/h on gravel: 30° of slip 0.77 s after
-  // a handbrake flick, and countersteer straightens a 55° drift in 0.8 s, the yaw acceleration peaking near 4 and 10
-  // rad/s² (it was 0.6 s and 0.54 s, peaking near 7 and 18)
-  // maxAngle: held into the slide the angle opens to 46° at most (DRIFT_V11's 54° felt like a spin)
-  drift: Object.assign({}, DRIFT_V11, { maxAngle: 0.8, freeUp: 0.75, freeDown: 2.5, freeHb: 0.8, counterRate: 12, counterAlpha: 11, alphaMax: 4.5, blendIn: 0.22, blendOut: 0.45, exitAlpha: 5, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 8 }),
+  drift: null, // the Kaze's drift is NX.d (after each step), the game's drift controller stays out of it
 };
 CARS.kaze = {
   mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: '70s Japanese street racer', handling: 'arcade', role: 'Lab',
@@ -42,18 +44,18 @@ const NX = {
   MIN: 0.05, // the least of a tank a press burns
   LAT0: 22.22 * Math.sin(0.35), // the sideways speed kzCharge is given for (20° at 80 km/h)
   FLICK_T: 0.12, LIFT_T: 0.35, flickT: 0, liftT: 0, // a flick: steering hard this long, off the throttle or braking or just after
-  charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0,
+  SWING: 0.5, // the angle's two stages (the target eased, then the spring) each take this share of kzAngleT
+  TOP: 45, // the throttle drives a slide on up to about this (m/s)
+  AIR: 0.35, // longer in the air than this ends a slide (a hop keeps it)
+  COOL: 0.35, // after a slide, this long before the next can start
+  CATCH: 6, CATCH_T: 0.5, // out of a slide: the nose's swing is pulled to the path's while the slip is small, this long
+  GRIP_MU: SURF.gravel.mu, // the ground the pull is given for (gravel); slippier pulls less, grippier a little more
+  charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0, cool: 0, d: null, hit: null,
   on() { return G.carKey === 'kaze' && LAB.on('nitro'); },
-  reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; this.flickT = 0; this.liftT = 0; },
-  // the arcade handling reads the sliders (applied each step, so a slider acts at once)
-  apply() {
-    const V = TUNE.v, D = HANDLING.arcade.drift;
-    D.freeDown = V.kzCounter; D.counterRate = V.kzCounterRate; D.counterAlpha = V.kzCounterRate * 0.92; D.freeUp = V.kzAngleUp;
-  },
+  reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; this.flickT = 0; this.liftT = 0; this.d = null; this.cool = 0; this.endDrift(); },
   step() {
     const c = G.car, s = G.state;
     if (!this.on()) { this.burst = 0; return; }
-    this.apply();
     const V = TUNE.v, m = CARP.m * V.massMul;
     G.labLean = V.kzLean;
     // a harder suspension: the body's spring (visual, d_car) is kzSusp times as stiff, damped to match
@@ -61,21 +63,10 @@ const NX = {
     if (s === 'countdown') { this.reset(); return; }
     if (s !== 'run') { this.burst = 0; this.req = false; return; }
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), vf = c.vx * sn + c.vz * cs, sp = c.speed(), b = Math.abs(c.beta);
-    // a slide starts without the handbrake, two ways: steering hard into a slip that is already there (on the throttle),
-    // or a flick: steering hard above kzFlickV while off the throttle or braking, or within LIFT_T s of it (lift, turn
-    // in, back on the gas: the weight comes off the rear), held FLICK_T s. Either way it breaks loose at kzKick rad at
-    // least, so it is a slide at once rather than a creep into one
-    const hard = Math.abs(c.steer) > 0.55, free = !c.drift && c.grounded && vf > 0 && !(c.driftCool > 0);
-    this.liftT = c.brake > 0.1 || c.throttle < 0.2 ? NX.LIFT_T : Math.max(0, this.liftT - DT);
-    this.flickT = free && hard && sp > V.kzFlickV && this.liftT > 0 ? this.flickT + DT : 0;
-    if (free && sp > V.driftEntry && hard && ((b > V.kzEntrySlip && Math.sign(c.steer) === Math.sign(c.beta)) || this.flickT >= NX.FLICK_T)) {
-      c.drift = { dir: Math.sign(c.steer), t: 0, idle: 0, cnt: 0, ang: Math.max(b, V.kzKick) }; this.flickT = 0;
-    }
-    // caught: for a moment after a drift the nose stops swinging once the slip is nearly gone (no snap the other way)
-    if (c.drift) this.catchT = V.kzCatchT; else if (this.catchT > 0) { this.catchT -= DT; if (b < 0.15) c.w += (c.vdirRate - c.w) * Math.min(1, V.kzCatch * DT); }
+    // out of a slide: for a moment the nose stops swinging once the slip is nearly gone (no snap the other way)
+    if (this.catchT > 0 && !this.d) { this.catchT -= DT; if (b < 0.15) c.w += (c.vdirRate - c.w) * Math.min(1, NX.CATCH * DT); }
+    this.hit = c.lastHit;
     let push = 0;
-    // on the throttle, a slide drives on
-    if (c.drift && c.grounded) push += V.kzSlide * m * c.throttle * Math.sin(Math.min(b, 0.9));
     // charging: sliding at speed fills the tanks one after another
     this.chg = 0;
     if (c.grounded && vf > 0 && sp > 8 && b > 0.08 && this.burst <= 0) {
@@ -89,9 +80,86 @@ const NX = {
     if (this.burst > 0) {
       this.burst = Math.max(0, this.burst - DT);
       const cap = V.kzCap / 3.6; // the push fades out over the last 3 m/s below the cap, and stops at it
-      if (c.grounded) push += V.kzPush * m * clamp((cap - vf) / 3, 0, 1);
+      if (c.grounded) push += V.kzPush * m * clamp((cap - sp) / 3, 0, 1);
     }
     G.labBoost = push;
+  },
+
+  /* ---------- the drift: after the car's own step, the slide takes over its motion on the ground ---------- */
+  // where the wheel is, -1 (full countersteer) to 1 (full into the slide), whatever the lock at this speed
+  steerIn(c, dir, sp) { return clamp(c.steer * dir / lerp(1, TUNE.v.steerHiLock, clamp((sp - 10) / 25, 0, 1)), -1, 1); },
+  angleFor(s, hb) { const V = TUNE.v; return (s >= 0 ? lerp(V.kzAngle, V.kzAngleIn, s) : lerp(V.kzAngle, V.kzAngleOut, -s)) + (hb ? 0.1 : 0); },
+  pullFor(s) { const V = TUNE.v; return s >= 0 ? lerp(V.kzPull, V.kzPullIn, s) : lerp(V.kzPull, V.kzPullOut, -s); },
+  startDrift(c, dir) {
+    const vd = Math.atan2(c.vx, c.vz), off = wrapA(c.yaw - vd), sp = c.speed();
+    // carried on from the motion it has: its slip, the nose's swing and the path's turn, so it starts without a jolt
+    const beta = Math.max(0, off * dir);
+    this.d = { dir, beta, tg: beta, bv: clamp((c.w - c.vdirRate) * dir, -1, 3), vdir: c.yaw - off, v: sp, g: Math.abs(c.vdirRate) * sp / TUNE.v.gravity, cnt: 0, air: 0, t: 0, exit: false };
+    this.flickT = 0;
+  },
+  // back to the tyres, turning as the slide turned (no jolt), the nose caught for a moment
+  endDrift(c) {
+    if (c && this.d) { c.w = this.d.dir * (this.d.g * TUNE.v.gravity / Math.max(this.d.v, 6) + this.d.bv); this.catchT = NX.CATCH_T; this.cool = NX.COOL; }
+    this.d = null; if (c) c.drift = null;
+  },
+  after() {
+    const c = G.car, V = TUNE.v, GR = V.gravity;
+    if (!this.on()) return;
+    if (G.state !== 'run' || c.tumble) { if (this.d) this.endDrift(c); return; }
+    this.cool = Math.max(0, this.cool - DT);
+    const sp = c.speed(), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), vf = c.vx * sn + c.vz * cs, b = Math.abs(c.beta);
+    // a slide starts three ways (rolling forward on the ground, above the Physics tab's drift speed):
+    //   the handbrake with a steer; a flick: steering hard while off the throttle or braking, or within LIFT_T s of it
+    //   (lift, turn in, back on the gas), held FLICK_T s; steering hard into a slip of kzEntrySlip that is there already
+    if (!this.d) {
+      const hard = Math.abs(c.steer) > 0.55, free = c.grounded && vf > 0 && !(this.cool > 0) && sp > V.driftEntry;
+      this.liftT = c.brake > 0.1 || c.throttle < 0.2 ? NX.LIFT_T : Math.max(0, this.liftT - DT);
+      this.flickT = free && hard && sp > V.kzFlickV && this.liftT > 0 ? this.flickT + DT : 0;
+      if (free && ((c.hb && Math.abs(c.steer) > 0.25) || (hard && b > V.kzEntrySlip && Math.sign(c.steer) === Math.sign(c.beta)) || this.flickT >= NX.FLICK_T)) this.startDrift(c, Math.sign(c.steer));
+      if (!this.d) return;
+    }
+    const d = this.d;
+    // put somewhere else (the crane, back on the road after a crash) or hit by anything (a wall, a barrier): the
+    // physics has it as it is
+    if (G.lift || G.fly || (d.px != null && Math.hypot(c.x - d.px, c.z - d.pz) > 4)) { this.endDrift(c); return; }
+    // anything that hit the car (a wall, a barrier, another car's contact) hands it back to the physics as it was hit
+    if (c.lastHit !== this.hit) { this.endDrift(c); return; }
+    // in the air the car flies as it flies; a hop keeps the slide, landed it picks up from where the car is
+    if (!c.grounded) { d.air += DT; d.px = c.x + c.vx * DT; d.pz = c.z + c.vz * DT; if (d.air > NX.AIR) this.endDrift(c); return; }
+    if (d.air > 0) { const vd = Math.atan2(c.vx, c.vz), off = wrapA(c.yaw - vd); d.vdir = c.yaw - off; d.v = sp; d.beta = Math.max(0, off * d.dir); d.air = 0; }
+    d.t += DT;
+    const dir = d.dir, s = this.steerIn(c, dir, d.v);
+    // countersteer held kzExitT s straightens it; steering back in before it is straight picks the slide up again
+    d.cnt = s < -0.6 ? d.cnt + DT : 0;
+    if (d.cnt >= V.kzExitT || d.v < V.kzExitV) d.exit = true; else if (d.exit && s > 0.3) d.exit = false;
+    // the angle: a spring, critically damped, to where the wheel says (no overshoot, held while the wheel is held)
+    // (the target itself eased first, so the swing starts and ends softly: no kick in the yaw)
+    const tgt = d.exit ? 0 : this.angleFor(s, c.hb), T = V.kzAngleT * NX.SWING, k = 1 / T;
+    d.tg += (tgt - d.tg) * Math.min(1, DT / T);
+    d.bv += (k * k * (d.tg - d.beta) - 2 * k * d.bv) * DT; d.beta = Math.max(0, d.beta + d.bv * DT);
+    // the line: the wheel sets how hard the slide turns (in g, eased); slippy ground turns it less. Straightening, the
+    // pull goes as the angle does, so the tyres take over a car that is barely turning
+    const muK = clamp(Math.sqrt(c.mu / NX.GRIP_MU), 0.7, 1.15);
+    const gT = this.pullFor(s) * muK * (d.exit ? clamp(d.beta / Math.max(V.kzAngle, 0.1), 0, 1) : 1);
+    d.g += (gT - d.g) * Math.min(1, DT / 0.12);
+    const om = dir * d.g * GR / Math.max(d.v, 6);
+    d.vdir += om * DT;
+    // speed: the throttle drives the slide on, off it the slide scrubs, the brakes and handbrake slow it, slopes and air
+    // drag act as ever, and a nitro burst pushes along it
+    const m = CARP.m * V.massMul, top = NX.TOP;
+    let a = c.throttle * V.kzDriftAcc * clamp((top - d.v) / 8, 0, 1) - (1 - c.throttle) * V.kzDriftDrag - c.brake * 8 - (c.hb ? 3 : 0)
+      - V.drag * (CARP.cd || 1) * d.v * d.v / m - GR * 0.9 * (c.gradX * Math.sin(d.vdir) + c.gradZ * Math.cos(d.vdir)) + G.labBoost / m;
+    d.v = Math.max(0, d.v + a * DT);
+    if (d.exit && d.beta < 0.02) { c.vx = Math.sin(d.vdir) * d.v; c.vz = Math.cos(d.vdir) * d.v; c.yaw = d.vdir + dir * d.beta; this.endDrift(c); return; }
+    // the car takes the slide's motion: its velocity, its heading, its rotation, the wheels countersteered for the look
+    const yaw = d.vdir + dir * d.beta;
+    c.vx = Math.sin(d.vdir) * d.v; c.vz = Math.cos(d.vdir) * d.v;
+    c.yaw = yaw; c.w = om + dir * d.bv;
+    c.vdirRate = om; c.beta = dir * d.beta;
+    c.delta = clamp(-dir * d.beta * 0.85 + c.steer * 0.2, -0.8, 0.8);
+    c.aLat = damp(c.aLat, -dir * d.g * GR, 10, DT); c.aLong = damp(c.aLong, a, 10, DT);
+    c.drift = { dir, t: d.t, idle: 0, cnt: d.cnt, ang: d.beta };
+    d.px = c.x + c.vx * DT; d.pz = c.z + c.vz * DT; // where the next step will have it
   },
   key(e) {
     // J (in the Lab tab): the Kaze's sliders docked on the left, to tune it while driving (g5_settings togglePanel)
@@ -204,15 +272,19 @@ window.addEventListener('keydown', NX.key, true);
 LAB.add({
   id: 'nitro', name: 'Kaze GT: nitro', desc: 'A light-blue 70s coupé with easy arcade drifts and three nitro tanks that fill as you slide. Shift burns one, full or not.',
   tune: [
-    { id: 'kzCounter', group: 'Kaze GT: drift', label: 'Countersteer closes the angle', unit: 'rad/s', min: 1, max: 10, step: 0.1, def: 2.5, dp: 1 },
-    { id: 'kzCounterRate', group: 'Kaze GT: drift', label: 'Wheel swings to countersteer', unit: '1/s', min: 8, max: 40, step: 1, def: 12, dp: 0 },
-    { id: 'kzAngleUp', group: 'Kaze GT: drift', label: 'Steering opens the angle', unit: 'rad/s', min: 0.3, max: 2.5, step: 0.05, def: 0.75, dp: 2 },
-    { id: 'kzCatch', group: 'Kaze GT: drift', label: 'Catch after a drift (no snap back)', unit: '1/s', min: 0, max: 30, step: 0.5, def: 6, dp: 1 },
-    { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
-    { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.1, dp: 2 },
+    { id: 'kzAngle', group: 'Kaze GT: drift', label: 'Slide angle, wheel straight', unit: '°', min: 0.1, max: 1.1, step: 0.01, def: 0.5, disp: 180 / Math.PI, dp: 0 },
+    { id: 'kzAngleIn', group: 'Kaze GT: drift', label: 'Slide angle, steering in', unit: '°', min: 0.1, max: 1.2, step: 0.01, def: 0.7, disp: 180 / Math.PI, dp: 0 },
+    { id: 'kzAngleOut', group: 'Kaze GT: drift', label: 'Slide angle, countersteering', unit: '°', min: 0, max: 1, step: 0.01, def: 0.22, disp: 180 / Math.PI, dp: 0 },
+    { id: 'kzAngleT', group: 'Kaze GT: drift', label: 'Body swings to the angle in', unit: 's', min: 0.06, max: 0.8, step: 0.01, def: 0.26, dp: 2 },
+    { id: 'kzPull', group: 'Kaze GT: drift', label: 'Line turns, wheel straight', unit: 'g', min: 0, max: 1.5, step: 0.01, def: 0.62, dp: 2 },
+    { id: 'kzPullIn', group: 'Kaze GT: drift', label: 'Line turns, steering in', unit: 'g', min: 0.2, max: 2, step: 0.01, def: 1.05, dp: 2 },
+    { id: 'kzPullOut', group: 'Kaze GT: drift', label: 'Line turns, countersteering', unit: 'g', min: 0, max: 1, step: 0.01, def: 0.25, dp: 2 },
+    { id: 'kzDriftAcc', group: 'Kaze GT: drift', label: 'Throttle drives the slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 0.8, dp: 1 },
+    { id: 'kzDriftDrag', group: 'Kaze GT: drift', label: 'Off the throttle the slide slows', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 1.8, dp: 1 },
+    { id: 'kzExitT', group: 'Kaze GT: drift', label: 'Countersteer held to straighten', unit: 's', min: 0.05, max: 1, step: 0.01, def: 0.2, dp: 2 },
+    { id: 'kzExitV', group: 'Kaze GT: drift', label: 'A slide ends under', unit: 'km/h', min: 2, max: 15, step: 0.25, def: 5.5, disp: 3.6, dp: 0 },
+    { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: '°', min: 0.05, max: 0.6, step: 0.01, def: 0.1, disp: 180 / Math.PI, dp: 0 },
     { id: 'kzFlickV', group: 'Kaze GT: drift', label: 'Flick (hard steer off the throttle) slides above', unit: 'km/h', min: 4, max: 33, step: 0.25, def: 12.5, disp: 3.6, dp: 0 },
-    { id: 'kzKick', group: 'Kaze GT: drift', label: 'A slide breaks loose at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.3, dp: 2 },
-    { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
     { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (20° slip at 80 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.13, dp: 2 },
     { id: 'kzPush', group: 'Kaze GT: nitro', label: 'Push', unit: 'm/s²', min: 1, max: 20, step: 0.1, def: 7, dp: 1 },
     { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.2, dp: 2 },
@@ -225,6 +297,7 @@ LAB.add({
   hooks: {
     stage() { NX.reset(); },
     step() { NX.step(); },
+    after() { NX.after(); },
     frame(dt) { NX.hud(dt); NX.flameStep(); NX.sound(); },
     camera(dt) {
       const want = NX.on() && NX.burst > 0 && G.state === 'run' ? 1 : 0;
@@ -238,7 +311,7 @@ LAB.add({
 // Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's numbers over new
 // defaults. When the defaults change, bump KZ_DEFS_V: once per device every Kaze slider then goes back to its default,
 // hand-set ones too (the player's call). The rest of the physics changed in the lab is never kept (LAB.sync)
-const KZ_DEFS_V = 4;
+const KZ_DEFS_V = 5;
 try {
   if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
     const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
