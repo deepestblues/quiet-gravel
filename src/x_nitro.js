@@ -214,8 +214,8 @@ LAB.add({
     { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.2, dp: 2 },
     { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 150, dp: 0 },
     { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 2.1, dp: 2 },
-    { id: 'kzSusp', group: 'Kaze GT: look', label: 'Suspension stiffness', unit: '×', min: 0.5, max: 3, step: 0.05, def: 1.3, dp: 2 },
-    { id: 'kzFov', group: 'Kaze GT: look', label: 'Wider view during a burst', unit: '°', min: 0, max: 30, step: 0.5, def: 10, dp: 1 },
+    { id: 'kzSusp', group: 'Kaze GT: look', label: 'Suspension stiffness', unit: '×', min: 0.5, max: 3, step: 0.05, def: 1.5, dp: 2 },
+    { id: 'kzFov', group: 'Kaze GT: look', label: 'Wider view during a burst', unit: '°', min: 0, max: 30, step: 0.5, def: 5, dp: 1 },
     { id: 'kzVol', group: 'Kaze GT: look', label: 'Nitro sound', unit: '×', min: 0, max: 2, step: 0.05, def: 1, dp: 2 },
   ],
   hooks: {
