@@ -182,8 +182,8 @@ const TUNE = {
   isKey(action, code) { return (this.binds[action] || []).includes(code); },
   changed(id) { const d = TUNE_BY_ID[id]; return this.v[id] !== d.def; },
   save() { try { localStorage.setItem('qg:tune', JSON.stringify(this.saved())); } catch (e) { } },
-  // in someone else's race v holds the host's physics: what is kept on the device is your own (g7_multi)
-  saved() { const s = this.snapshot(); try { if (MP.own) Object.assign(s.values, MP.own); } catch (e) { } return s; },
+  // in someone else's race v holds the host's physics: what is kept on the device is your own (g7_multi); so it is in the Lab tab (LAB.own)
+  saved() { const s = this.snapshot(); try { if (LAB.own) Object.assign(s.values, LAB.own); if (MP.own) Object.assign(s.values, MP.own); } catch (e) { } return s; },
   init() {
     let saved = null; try { saved = JSON.parse(localStorage.getItem('qg:tune') || 'null'); } catch (e) { }
     // the arrows became the default: a saved 'stick' was just the old default, which every save wrote out (once per device)

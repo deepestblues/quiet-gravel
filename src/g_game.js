@@ -1441,7 +1441,7 @@ function wireUI() {
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t), { campaign: 'Campaign', multi: 'Multiplayer', daily: 'Daily', traffic: 'Traffic', lab: 'Lab' }[t]); }; // most tab switches build a stage
   const setTab1 = (t) => {
-    if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial'; G.sel.tab = t; if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign */ setCar(G.sel.cars.rally, true);
+    if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial'; G.sel.tab = t; LAB.sync(); if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign */ setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     // so does the Traffic tab with the highway (g9t_traffic)
     const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';

@@ -158,6 +158,7 @@ const MP = {
     this.race = race; this.last = null; this.pending = null; this.myFin = null; this.phase = 'load'; this.rdy = null; this.goLocal = null;
     this.sync = { s: [], u: null, one: null }; this.clearWrecks();
     G.sel.tab = race.tr ? 'traffic' : 'multi'; // online races ignore the campaign: they live in the Multiplayer tab (the highway's in the Traffic tab)
+    LAB.sync(); // out of the lab: your own physics first, so useHost keeps those
     if (!mine) this.useHost(race.phys);
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     this.send(true);
