@@ -117,7 +117,7 @@ SETPIECES.flight.reserve = (c) => {
   const { st, occAdd } = c, F = flightOf(st); if (!F) return;
   for (let lane = 0; lane < (F.lanes || FLIGHT.lanes); lane++) for (const q of [cageSpot(st, lane), dropSpot(st, lane)]) occAdd(q.x, q.z, 6);
 };
-function flightReset() { const W = G.W; if (W && W.flight) for (const p of W.flight.pairs) p.t0 = null; G.fly = null; }
+function flightReset() { const W = G.W; if (W && W.flight) for (const p of W.flight.pairs) p.t0 = null; G.fly = null; G.flyT0 = null; }
 // the free lane nearest a lateral position
 function flightLane(lat) {
   const F = flightOf(G.st), pairs = G.W.flight.pairs; let best = null, bd = 1e9;
@@ -130,6 +130,7 @@ function flightCheck(c) {
   const i0 = st.flyIdx - Math.round((F.cage || FLIGHT.cage) / DS) - 1;
   if (c.prog.i < i0 || c.prog.i > st.flyIdx) return null;
   const pair = flightLane(c.prog.lat); pair.t0 = G.runTime;
+  if (c === G.car) G.flyT0 = G.runTime;
   return { pair, lane: pair.lane, t0: G.runTime };
 }
 // one step of a carried car: in its cage on the clock; set down at the end. Returns true while it is still flying
@@ -139,6 +140,15 @@ function flightCarry(c, fly) {
   const b = dropSpot(st, fly.lane); c.reset(b.x, b.y, b.z, b.yaw); c.hint = b.i; c.lastGy = b.y; c.y = b.y;
   return false;
 }
+// is your car in the air under its helicopter (a replay's clock too)? Its engine is off
+function flightCarried() { const F = flightOf(G.st), t = F && G.flyT0 != null ? worksTime() - G.flyT0 : -1; return t >= 0 && t < (F.T || FLIGHT.T); }
+// how loud the helicopters are: the nearest one to what the camera looks at (0..1); the start's, the pickup's, yours
+function heliLevel() {
+  const W = G.W; if (!W || !(W.flight || W.heliStart) || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state)) return 0;
+  let d = 1e9; for (const h of (W.flight ? W.flight.pairs : []).concat(W.heliStart ? W.heliStart.helis : [])) if (h.root.visible) d = Math.min(d, h.root.position.distanceTo(G.camT));
+  return smoothstep(HELI_HEAR.far, HELI_HEAR.near, d) ** 2;
+}
+const HELI_HEAR = { near: 10, far: 130 }; // m
 // every frame: the waiting helicopters hover over their cages; one carrying a cage flies its path; after setting it
 // down it climbs away and is gone
 function flightStep(dt) {
@@ -391,20 +401,15 @@ LANDMARKS.alpine = (c) => {
   street(m('village'), m('villageEnd'), 17, 9);
   { const i = Math.round((m('village') + m('villageEnd')) / 2), [x, z] = st.posAt(i, 1, edge(i) + 16); if (c.occFree(x, z, 12)) A.church(x, z, T.face(i, 1)); }
   fill(m('village'), m('villageEnd'), 40, 3.5, (x, z, d, i, side) => { const r = R.f(); if (d < 4) { if (r < 0.2) A.person(x, z, T.face(i, side) + R.range(-1, 1)); else if (r < 0.26) A.bench(x, z, T.face(i, side)); else if (r < 0.3) A.sled(x, z, R.f() * 6); } else if (r < 0.1) A.woodpile(x, z, T.face(i, side)); else if (d > 22) forest(x, z, d); else if (r < 0.3) A.drift(x, z, 1); });
-  // the freestyle park and the landing hill: spectators, flags and banners along the sides, pines behind
-  fill(m('k1') - 30, m('pass'), 42, 4, (x, z, d, i, side) => { if (d < 6) { if (R.chance(0.22)) A.person(x, z, T.face(i, side) + R.range(-0.6, 0.6)); else if (R.chance(0.06)) A.flag(x, z); } else if (d > 12) forest(x, z, d); });
-  // the pass: forest and rocks; the ski race slope: spectators behind its nets
-  fill(m('pass'), m('slope'), 45, 4, (x, z, d) => forest(x, z, d));
+  // down to the railway: forest; the ski race slope: spectators behind its nets
+  fill(m('villageEnd'), m('slope'), 45, 4, (x, z, d) => forest(x, z, d));
   fill(m('slope'), m('cam'), 42, 4, (x, z, d, i, side) => { if (d < 7 && d > 3 && R.chance(0.3)) A.person(x, z, T.face(i, side)); else if (d > 10) forest(x, z, d); });
-  // the valley town
-  street(m('town'), m('lake') - 10, 15, 8);
-  { const i = Math.round((m('town') + m('lake')) / 2), [x, z] = st.posAt(i, -1, edge(i) + 15); if (c.occFree(x, z, 12)) A.church(x, z, T.face(i, -1)); }
-  fill(m('town'), m('lake') - 10, 38, 3.5, (x, z, d, i, side) => { const r = R.f(); if (d < 4) { if (r < 0.22) A.person(x, z, T.face(i, side) + R.range(-1, 1)); else if (r < 0.3) T.car(x, z, T.face(i, side) + Math.PI / 2, R.pick(['#a8493c', '#2f4a52', '#e8e2d6', '#3a3a3a'])); else if (r < 0.34) A.bench(x, z, T.face(i, side)); } else if (d > 20) forest(x, z, d); });
-  // the frozen lake: snow drifts along the road, ice-fishing huts and skaters further out
-  fill(m('lake'), m('runway'), 40, 5, (x, z, d, i, side) => { const r = R.f(); if (d < 3) { if (r < 0.5) A.drift(x, z, R.range(0.7, 1.2)); } else if (r < 0.06) A.hut(x, z, R.f() * 6); else if (r < 0.14) A.person(x, z, R.f() * 6); });
-  // the finale: spectators packed along the ski jump's outrun, flags
+  // the airfield: open snow, a few people
+  fill(m('cam'), m('runway'), 40, 4, (x, z, d) => { if (d > 8) forest(x, z, d); });
+  fill(m('runway'), L1 - 4, 46, 5, (x, z, d) => { if (d < 16) return; const r = R.f(); if (r < 0.12) A.drift(x, z, R.range(0.8, 1.5)); else if (r < 0.16) A.person(x, z, R.f() * 6); });
+  // the finale: spectators packed along the ski jump's outrun
   const sj = st.P.at.skiJump ? Math.round((st.P.at.skiJump.lip - 35) / DS) : F0 + Math.round(120 / DS); // from just above the lip
-  fill(sj, st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d < 10 && R.chance(0.05)) A.flag(x, z); else if (d > 14) forest(x, z, d); });
+  fill(sj, st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d > 14) forest(x, z, d); });
   fill(F0, sj, 40, 4.5, (x, z, d) => { if (d > 8) forest(x, z, d); });
 };
 
@@ -454,20 +459,10 @@ SETPIECES.gondola = (c) => {
     W.movers.push({ mesh, pose: (t) => { const s = ((((t * 5 / (2 * S)) * dir + off) % 1 + 1) % 1) * 2 * S - S; return { x: cx + lx * s + Math.sin(h) * side, y: yAt(s), z: cz + lz * s + Math.cos(h) * side, ry: h }; } });
   }
 };
-// the freestyle park: rails and boxes beside the line, an arch over the entry, banners
-SETPIECES.park = (c) => {
-  const { st, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'k1') - 30, b = alMark(st, 'big');
-  { const [x, z] = st.posAt(a, 1, 0), y = c.gy(x, z), h = st.H[a], w = st.edge(a) + 1.5; for (const s of [-1, 1]) { const [px, pz] = st.posAt(a, s, w); T.add(P.box, px, c.gy(px, pz) - 0.2, pz, h, 0.6, 7, 0.6, AL.orange); } T.add(P.box, x, y + 6.4, z, h, 2 * w + 0.6, 1.4, 0.5, AL.orange); } // the crossbar, across the road
-  { const [x, z] = st.posAt(a, 1, 0), h = st.H[a]; T.sign(x - Math.sin(h) * 0.34, z - Math.cos(h) * 0.34, h + Math.PI, 7, 1.3, 'FREESTYLE PARK', { bg: '#1d1f22', fg: '#ef7424', lift: 6.45, posts: false, weight: 700, y: c.gy(x, z) }); } // the banner on its face toward the run
-  for (let i = a + 10; i < b - 10; i += 14) { const side = (i / 14) % 2 < 1 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 2.2), y = c.gy(x, z), h = st.H[i];
-    if (R.chance(0.5)) { T.add(P.box, x, y, z, h, 0.5, 0.8, 7, AL.dark); T.add(P.box, x, y + 0.8, z, h, 0.12, 0.08, 7.2, AL.steel); } else T.add(P.box, x, y, z, h, 1.4, 0.7, 6, R.pick(['#f2c11d', AL.blue, AL.red])); c.addBox(x, z, 0.7, 3.6, h, 'wall'); }
-};
-// the mountain railway (scenery only: it never touches a car): from the south-east it crosses over the pass road on a
-// stone viaduct, runs down the far side of the pass in view of the road, into a tunnel, out of its portal just before
-// the third jump's cut, through the cut under the jumpers and on to a station below the town. A red train runs it,
-// through the cut as a silver-pace driver flies over
-const RAIL_IN = [[330, 470], [300, 385], [262, 300], [250, 230], [215, 170], [150, 112], [100, 90]], RAIL_OUT = [[45, 335], [15, 410], [-60, 480], [-200, 496], [-380, 502]]; // [x, z] before and after the cut
-const RAIL = RAIL_IN.concat(RAIL_OUT);
+// the mountain railway (scenery only: it never touches a car): out of a tunnel's portal just before the third jump's
+// cut, through the cut under the jumpers and away to the south. A red train runs it, through the cut as a silver-pace
+// driver flies over
+const RAIL_IN = [[-230, 150], [-180, 110], [-110, 85], [-50, 80]], RAIL_OUT = [[30, 335], [52, 420], [40, 520], [0, 600]]; // [x, z] before and after the cut
 SETPIECES.railway = (c) => {
   const { st, W, R } = c, A = alTools(c), T = A.T, g = gapNear(st, 'train'); if (!g) return;
   const [jx, jz] = st.posAt((g.a + g.b) / 2, 1, 0), floor = c.gy(jx, jz) + 0.2;
@@ -527,22 +522,29 @@ SETPIECES.skiRace = (c) => {
 // the speed camera at the foot of the ski slope: a grey box on a post that flashes as you pass and shows your speed,
 // on its housing (a lens in a ring, the flash) and on a speed display below it that faces the oncoming cars: dashes
 // until you pass, then your speed in LED digits, red over the limit
-const SPEEDCAM = { limit: 80, w: 1.4, h: 0.7, px: 512 };
+// the limit and the fine (Swiss francs, rounded to `step`): `base` from the first km/h over, and it climbs with the square
+// of what is over; snap: how far before the gantry (m) it takes its picture; the gantry's clear height and the display
+const SPEEDCAM = { limit: 40, base: 40, sq: 0.6, step: 10, snap: 10, up: 5.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 480, ph: 320 };
+const speedFine = (kmh) => kmh <= SPEEDCAM.limit ? 0 : Math.round((SPEEDCAM.base + SPEEDCAM.sq * (kmh - SPEEDCAM.limit) ** 2) / SPEEDCAM.step) * SPEEDCAM.step;
+// the speed camera hangs from a gantry over the middle of the road: the camera and, beside it, a display that shows your speed
 SETPIECES.speedCam = (c) => {
-  const { st, W } = c, T = alTools(c).T, i = alMark(st, 'cam'), side = 1, [x, z] = st.posAt(i, side, st.edge(i) + 2.2), y = c.gy(x, z), yaw = T.face(i, side) + 0.5;
-  T.add(P.box, x, y - 0.2, z, yaw, 0.18, 3.4, 0.18, AL.steel); T.add(P.box, x, y + 3.2, z, yaw, 0.7, 0.9, 1.1, '#5c6064');
-  T.add(P.box, x, y + 4.08, z, yaw, 0.82, 0.08, 1.3, '#3a3d40'); // the hood
-  { const [lx, lz] = T.at(x, z, yaw, 0.56, 0.12); T.add(P.box, lx, y + 3.36, lz, yaw, 0.46, 0.46, 0.05, '#3a3d40'); const [gx, gz] = T.at(x, z, yaw, 0.58, 0.12); T.add(P.box, gx, y + 3.42, gz, yaw, 0.32, 0.32, 0.05, '#1c1d1f'); } // the lens in its ring
-  { const [fx, fz] = T.at(x, z, yaw, 0.56, -0.24); T.add(P.box, fx, y + 3.3, fz, yaw, 0.16, 0.6, 0.05, '#e8ecee'); } // the flash
-  // the display, on the post below, turned to the oncoming cars and a little to the road
-  const dy = st.H[i] + Math.PI + side * 0.4, nx = Math.sin(dy), nz = Math.cos(dy), K = SPEEDCAM;
-  T.add(P.box, x + nx * 0.17, y + 1.85, z + nz * 0.17, dy, K.w + 0.14, K.h + 0.14, 0.16, '#26282a');
+  const { st, W } = c, T = alTools(c).T, K = SPEEDCAM, i = alMark(st, 'cam'), y = st.Y[i], yaw = st.H[i] + Math.PI, hw = st.edge(i) + 1.1;
+  for (const side of [1, -1]) {
+    const [px, pz] = st.posAt(i, side, hw), py = c.gy(px, pz);
+    T.add(P.box, px, py - 0.4, pz, yaw, 0.28, y + K.up + 0.4 - py, 0.28, AL.steel); c.addBox(px, pz, 0.3, 0.3, yaw, 'pole');
+  }
+  const [x, z] = st.posAt(i, 1, 0); T.add(P.box, x, y + K.up, z, yaw, hw * 2 + 0.28, 0.3, 0.3, AL.steel);
+  const box = (f, r, dy, w, h, d, col) => { const [bx, bz] = T.at(x, z, yaw, f, r); T.add(P.box, bx, y + K.up + dy, bz, yaw, w, h, d, col); };
+  box(0.2, 0, -0.35, 2.2, 1.5, 1.1, '#e8862e'); box(0.2, 0, 1.15, 2.35, 0.1, 1.3, '#e8862e'); // the camera and its hood, orange to be seen from above
+  box(0.76, 0.3, -0.05, 0.6, 0.6, 0.06, '#3a3d40'); box(0.79, 0.3, 0.04, 0.42, 0.42, 0.06, '#1c1d1f'); box(0.76, -0.36, -0.1, 0.3, 0.75, 0.06, '#f4f6f6'); // the lens in its ring, the flash
+  // the display beside it, tipped up towards the following camera
+  const side = 3.3, [dx, dz] = T.at(x, z, yaw, 0.35, side), nx = Math.sin(yaw), nz = Math.cos(yaw);
+  box(0.1, side, 0.1, K.w + 0.14, 0.9, 0.2, '#26282a');
   const cv = document.createElement('canvas'); cv.width = K.px; cv.height = Math.round(K.px * K.h / K.w);
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(K.w, K.h), new THREE.MeshLambertMaterial({ map: tex })); // the signs' material: no new shader
-  mesh.position.set(x + nx * 0.26, y + 1.85 + 0.07 + K.h / 2, z + nz * 0.26); mesh.rotation.y = dy; W.group.add(mesh);
-  c.addBox(x, z, 0.3, 0.3, yaw, 'pole');
-  W.speedCam = { i, disp: { cv, tex, key: null } };
+  mesh.position.set(dx + nx * 0.12, y + K.up + 0.85, dz + nz * 0.12); mesh.rotation.set(-K.tilt, yaw, 0, 'YXZ'); W.group.add(mesh);
+  W.speedCam = { i, eye: [x + nx * 0.9, y + K.up + 0.2, z + nz * 0.9], disp: { cv, tex, key: null } };
   speedCamDraw(W.speedCam.disp, null);
 };
 // the display: kmh, or dashes (null). Redrawn only when it changes
@@ -562,29 +564,44 @@ function speedCamStep() {
   const W = G.W, c = G.car; if (!W || !W.speedCam) return;
   if (W.speedCam.disp) speedCamDraw(W.speedCam.disp, G.camFlash ? G.camKmh : null);
   if (G.state !== 'run' || !c.prog) return;
-  if (!G.camFlash && c.prog.i >= W.speedCam.i && c.prog.i < W.speedCam.i + 6) {
-    G.camFlash = true; G.camKmh = Math.round(c.speed() * 3.6); popup(`📸 ${G.camKmh} km/h`);
+  const at = W.speedCam.i - Math.round(SPEEDCAM.snap / DS);
+  if (!G.camFlash && c.prog.i >= at && c.prog.i < at + 6) {
+    G.camFlash = true; G.camKmh = Math.round(c.speed() * 3.6); G.camSnap = true; popup(`📸 ${G.camKmh} km/h`); AU.shutter();
     let f = document.getElementById('camFlash'); if (!f) { f = document.createElement('div'); f.id = 'camFlash'; f.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s;z-index:5'; document.body.appendChild(f); }
     f.style.transition = 'none'; f.style.opacity = '0.75'; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
   }
 }
-// the frozen lake: a sheet of ice under the road's stretch on the lake, wider than the camera sees
-SETPIECES.lake = (c) => {
-  const { st, W } = c, a = alMark(st, 'lake'), b = alMark(st, 'runway') + 40, sb = new Batch();
-  const ti = st.thinIce, w0 = ICE.w - 2; // over the thin ice's hole (c1_ice) the sheet leaves the shard field to itself
-  for (let i = a; i < b; i += 4) {
-    const y = Math.min(st.Y[i], 0.3) - 0.28;
-    if (ti && i * DS > ti.s0 - 8 && i * DS < ti.s1 + 8) { for (const sd of [1, -1]) { const [x, z] = st.posAt(i, sd, w0 + (75 - w0) / 2); sb.add(P.box, mkMat(x, y, z, st.H[i], 75 - w0, 0.2, 9), col(AL.ice), 0.03, c.R.f); } continue; }
-    const [x, z] = st.posAt(i, 1, 0); sb.add(P.box, mkMat(x, y, z, st.H[i], 150, 0.2, 9), col(AL.ice), 0.03, c.R.f);
-  }
-  const m = new THREE.Mesh(sb.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
-};
-// the airfield on the lake: the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and
+// its picture: one frame from the camera on the gantry, without the tilt-shift blur, just before the game's own frame is
+// drawn (frame, g_game); the middle of the canvas is kept, whatever the screen's shape
+function speedCamShoot() {
+  G.camSnap = false; const sc = G.W && G.W.speedCam; if (!sc || !G.carMesh) return;
+  const K = SPEEDCAM, gl = $('gl'), W = gl.width, H = gl.height, w = Math.min(W, H * K.pw / K.ph), h = w * K.ph / K.pw, p = G.carMesh.root.position;
+  const cam = new THREE.PerspectiveCamera(Math.atan(Math.tan(K.fov * Math.PI / 360) * H / h) * 360 / Math.PI, W / H, 0.5, GFX.cam.far);
+  cam.position.set(sc.eye[0], sc.eye[1], sc.eye[2]); cam.lookAt(p.x, p.y + 0.5, p.z); cam.updateMatrixWorld();
+  const was = GFX.cam, blur = GFX.post.strength; GFX.cam = cam; GFX.post.strength = 0;
+  try { renderFrame(G.time); } finally { GFX.cam = was; GFX.post.strength = blur; }
+  const cv = document.createElement('canvas'); cv.width = K.pw; cv.height = K.ph;
+  cv.getContext('2d').drawImage(gl, (W - w) / 2, (H - h) / 2, w, h, 0, 0, K.pw, K.ph);
+  G.camPhoto = cv;
+}
+// the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it
+function speedCamCard() {
+  const old = document.getElementById('resCam'); if (old) old.remove();
+  if (!G.camPhoto) return;
+  const f = document.createElement('figure'), fine = speedFine(G.camKmh); f.id = 'resCam';
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `<span>Speed</span><b class="mono">${G.camKmh} km/h</b><span>Allowed</span><b class="mono">${SPEEDCAM.limit} km/h</b><span>Fine</span><b class="mono chf">CHF ${String(fine).replace(/\B(?=(\d{3})+$)/g, '’')}</b>`;
+  f.append(G.camPhoto, cap);
+  const wide = window.matchMedia('(min-width:780px)').matches;
+  f.className = wide ? 'side' : 'in';
+  if (wide) $('results').append(f); else $('results').querySelector('.cardbtns').before(f);
+}
+// the airfield on the snow below the slope (gen.at.flats levels its ground): the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and
 // a windsock; two helicopter pads where helicopters land and take off, and propeller planes that land on runway 2 as
 // you drive (scenery only)
 // runway paint: runway 1's slab (half-width, the road's half-width inside it), its edge lines and threshold bars (|lat|
 // ranges), how many samples the bars run at each end; runway 2's bars
-const AIRFIELD = { inner: 4, half: 17, edge: [15.4, 15.9], keys: [[6.6, 7.9], [8.8, 10.1], [11, 12.3], [13.2, 14.5]], thr: 15, keys2: [[1, 2.4], [3.4, 4.8], [5.8, 7.2], [8.2, 9.6], [10.6, 12]], grey: '#6b6e72', white: '#eef0f0' };
+const AIRFIELD = { L2: 300, touch: 60, glide: 0.19, inner: 4, half: 17, edge: [15.4, 15.9], keys: [[6.6, 7.9], [8.8, 10.1], [11, 12.3], [13.2, 14.5]], thr: 15, keys2: [[1, 2.4], [3.4, 4.8], [5.8, 7.2], [8.2, 9.6], [10.6, 12]], grey: '#6b6e72', white: '#eef0f0' };
 SETPIECES.airfield = (c) => {
   const { st, W, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'runway'), b = st.flyIdx - Math.round(110 / DS);
   // runway 1: one smooth slab along the road (a box every few metres left steps along its edges), its edge lines and
@@ -600,7 +617,7 @@ SETPIECES.airfield = (c) => {
         for (const v of q) { bt.p.push(v[0], v[1], v[2]); bt.c.push(v[3].r, v[3].g, v[3].b); } } } }
   for (let i = a; i < b; i += 3) { const [x, z] = st.posAt(i, 1, 0); if (i % 9 === 0) T.add(P.box, x, st.Y[i] + 0.06, z, st.H[i], 0.4, 0.02, 3, '#f2f2f2'); for (const s of [1, -1]) if (i % 12 === 0) { const [lx, lz] = st.posAt(i, s, 16.5); T.add(P.cyl5, lx, st.Y[i] - 0.1, lz, 0, 0.12, 0.45, 0.12, '#f2c11d'); } }
   // runway 2: across the lake, crossing runway 1 at its middle
-  const im = Math.round((a + b) / 2), [mx, mz] = st.posAt(im, 1, 0), h2 = st.H[im] + 0.75, L2 = 420;
+  const im = Math.round((a + b) / 2), [mx, mz] = st.posAt(im, 1, 0), h2 = st.H[im] + 0.75, L2 = AIRFIELD.L2;
   for (let s = -L2 / 2; s < L2 / 2; s += 12) { const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue; T.add(P.box, x, 0.02, z, h2, 30, 0.28, 12.4, '#74777b'); if ((s / 12 | 0) % 2 === 0) T.add(P.box, x, 0.32, z, h2, 0.4, 0.02, 4, '#f2f2f2'); }
   for (let s = -L2 / 2; s < L2 / 2; s += 12) { // its edge lines, and the threshold bars at both ends
     const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue;
@@ -625,7 +642,7 @@ SETPIECES.airfield = (c) => {
   // propeller planes landing on runway 2, one every 11 s, the second offset
   for (let n = 0; n < 2; n++) {
     const pl = alPlane(c), ox = Math.sin(h2), oz = Math.cos(h2);
-    W.movers.push({ mesh: pl, pose: (t) => { const u = ((t - n * 11) % 22 + 22) % 22; if (u > 14) return null; const s = -L2 / 2 - 260 + u * 42 - Math.max(0, u - 7) ** 2 * 1.4, y = Math.max(0.35, 24 - u * 3.4); return { x: mx + ox * s, y, z: mz + oz * s, ry: h2, rx: y > 0.4 ? -0.08 : 0 }; } });
+    W.movers.push({ mesh: pl, pose: (t) => { const u = ((t - n * 11) % 22 + 22) % 22; if (u > 14) return null; const s = -L2 / 2 - 260 + u * 42 - Math.max(0, u - 7) ** 2 * 1.4, y = Math.max(0.35, (-s - AIRFIELD.touch) * AIRFIELD.glide); return { x: mx + ox * s, y, z: mz + oz * s, ry: h2, rx: y > 0.4 ? -0.08 : 0 }; } });
   }
 };
 // a small helicopter (one rotor) and a high-wing propeller plane, their own meshes (they move)
@@ -642,10 +659,32 @@ function alPlane(c) {
 }
 // the ski-flying hill: the judges' tower beside the landing hill, distance lines across it every 10 m up to the hill
 // size (gen.at.skiJump.hs; the K-point, .k, red), rails along the whole inrun, flags along the landing hill and outrun
+const SKIMARK = { off: 2.2, up: 1.1, w: 3.4, h: 1.7, lean: 0.7 }; // a distance board (m, rad leaned back)
 SETPIECES.skiHill = (c) => {
   const { st } = c, A = alTools(c), T = A.T, SJ = st.P.at.skiJump, lip = Math.round(SJ.lip / DS), K = SJ.k || 100;
-  for (let d = 20; d <= (SJ.hs || 150); d += 10) { const i = lip + d / DS; if (i >= st.N - 2) break; T.add(P.box, ...st.posAt(i, 1, 0).flatMap((p, q) => q ? [st.Y[Math.round(i)] + 0.05, p] : [p]), st.H[Math.round(i)] + Math.PI / 2, 2 * st.edge(Math.round(i)), 0.02, 0.35, d === K ? AL.red : AL.blue); }
+  // a line across the hill every 10 m from the lip (red at the K-point), its distance on a board at either end, leaned
+  // back so it reads from above; the boards are one mesh off one painted sheet
+  const hs = SJ.hs || 150, n = Math.floor(hs / 10), cols = 8, rows = Math.ceil(n / cols), cv = document.createElement('canvas'), pos = [], uv = [], idx = [];
+  cv.width = cols * 128; cv.height = rows * 64; const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 46px Arial';
+  for (let k = 0; k < n; k++) {
+    const d = (k + 1) * 10, i = lip + Math.round(d / DS); if (i >= st.N - 2) break;
+    const red = d === K, cx = k % cols, cy = Math.floor(k / cols), [x, z] = st.posAt(i, 1, 0), rx = Math.atan2(st.Y[i - 1] - st.Y[i + 1], 2 * DS), h = st.H[i];
+    g.fillStyle = red ? AL.red : '#f7f9fa'; g.fillRect(cx * 128, cy * 64, 128, 64); g.fillStyle = red ? '#ffffff' : '#16324f'; g.fillText(String(d), cx * 128 + 64, cy * 64 + 34);
+    T.add(P.box, x, st.Y[i] + 0.08, z, h, 2 * st.edge(i), 0.06, red ? 0.7 : 0.4, red ? AL.red : AL.blue, 0, rx);
+    for (const sd of [1, -1]) {
+      const [bx, bz] = st.posAt(i, sd, st.edge(i) + SKIMARK.off), by = Math.max(c.gy(bx, bz), st.Y[i]) + SKIMARK.up, fx = Math.sin(h), fz = Math.cos(h), b0 = pos.length / 3;
+      T.add(P.box, bx, by - SKIMARK.up - 0.4, bz, h, 0.16, SKIMARK.up + 0.4, 0.16, AL.dark); c.occAdd(bx, bz, 2);
+      // its face looks back up the hill and to the sky: the car comes at it with the board's right on its left (-left vector)
+      for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { // a: across (left of the road is +), b: up the board
+        const ux = Math.cos(h) * -a * SKIMARK.w / 2, uz = -Math.sin(h) * -a * SKIMARK.w / 2, up = b * SKIMARK.h;
+        pos.push(bx + ux + fx * up * Math.sin(SKIMARK.lean), by + up * Math.cos(SKIMARK.lean), bz + uz + fz * up * Math.sin(SKIMARK.lean));
+        uv.push((cx + (a + 1) / 2) / cols, 1 - (cy + 1 - b) / rows);
+      }
+      idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    }
+  }
+  { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    c.W.group.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide }))); }
   { const i = lip + Math.round(K / 2 / DS), [x, z] = st.posAt(i, 1, st.edge(i) + 14), y = c.gy(x, z); T.add(P.box, x, y - 0.3, z, 0, 4, 16, 4, AL.plaster); T.add(P.box, x, y + 15, z, T.face(i, 1), 5, 3, 5, AL.glass); T.add(P.box, x, y + 18, z, 0, 5.6, 0.5, 5.6, AL.dark); T.solid(x, z, 0, 4, 4); c.occAdd(x, z, 5); }
   for (let i = lip - Math.round((SJ.inrun || 80) / DS); i < lip; i += 6) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 1), rx = Math.atan2(st.Y[i - 3] - st.Y[Math.min(i + 3, lip)], (Math.min(i + 3, lip) - i + 3) * DS); T.add(P.box, x, st.Y[i] - 0.6, z, st.H[i], 0.3, 1.4, DS * 6.1, AL.wood, 0, rx); } // the inrun's rails, pitched with it
-  for (let i = lip + 10; i < st.N - 10; i += 10) for (const s of [1, -1]) { const [x, z] = st.posAt(i, s, st.edge(i) + 3); A.flag(x, z, s > 0 ? AL.red : '#f2f2f2'); }
 };
