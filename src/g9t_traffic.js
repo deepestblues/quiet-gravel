@@ -292,7 +292,7 @@ const TRAFFIC = {
   flashOut() { return this.online() && this.mine && this.mine.length ? this.mine : null; }, // in my presence (g7_multi)
   peerFlashes() {
     const R = MP.r, me = MP.race, now = this.clock(); if (!R || !me) return;
-    for (const p of R.peers()) { if (p.sameTab) continue; const ps = p.presence || {}; if (!(ps.race && ps.race.id === me.id) || !Array.isArray(ps.fl)) continue; for (const f of ps.fl) if (f && isFinite(f.t) && isFinite(f.s) && isFinite(f.lat) && f.t > now - TR.FLASH.REACT && f.t < now + 2) this.queue( /* not one long past due or not yet flashed: a race before this one */{ t: +f.t, s: +f.s, lat: +f.lat, v: +f.v || 0 }, p.peer); }
+    for (const p of R.peers()) { if (p.sameTab) continue; const ps = p.presence || {}; if (!(ps.race && ps.race.id === me.id) || !Array.isArray(ps.fl)) continue; for (const f of ps.fl) if (f && isFinite(f.t) && isFinite(f.s) && isFinite(f.lat) && f.t > now - TR.FLASH.REACT && f.t < now + 2 && !this.flashSeen.has(p.peer + ':' + f.t) && !MP.soon('fl:' + p.peer, 200)) this.queue( /* not one long past due or not yet flashed: a race before this one */{ t: +f.t, s: +f.s, lat: +f.lat, v: +f.v || 0 }, p.peer); }
   },
   // each live physics step, after the car has moved
   live() {

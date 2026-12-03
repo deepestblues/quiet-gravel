@@ -43,13 +43,13 @@ const LB = {
     if (off) { this.note(`Not sent to the leaderboard: ${off} changed from the default.`); return; }
     const t = Math.round(time * 100) / 100, key = this.stageKey(def.id), rec = !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     try {
-      const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
+      const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
       if (r.ok) {
         for (const k of [...this.cache.keys()]) if (k.startsWith(key + '|')) this.cache.delete(k);
-        const a = await r.json(); this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
+        const a = await r.json(); this.fresh = key; this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
         // the fastest run on the board: its ghost becomes the one everyone races
         if (rec && a.lead) {
-          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
+          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
           const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; }
         }
       }
@@ -60,14 +60,15 @@ const LB = {
   async rows(id, car) {
     const key = this.stageKey(id), ck = key + '|' + (car || ''), c = this.cache.get(ck);
     if (c && performance.now() - c.t < 20000) return c.rows; // rows.you: your place on the whole board, if you have one
-    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
+    const fresh = this.fresh === key; if (fresh) this.fresh = null; // right after a time was sent: not the server's 10 s old copy
+    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (fresh ? '&fresh=1' : '') + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
     const j = await r.json(); this.renamed(j.rename); const rows = Array.isArray(j.rows) ? j.rows : []; rows.you = j.you || null; rows.total = j.total || rows.length;
     this.cache.set(ck, { t: performance.now(), rows }); return rows;
   },
   // a new username without an account: your rows on the boards and the ghosts you left take it
   async rename(name) {
     if (!this.on || ACCT.user) return;
-    try { const r = await fetch('/api/lb/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, dev: this.dev() }) }); if (r.ok) { this.cache.clear(); this.lg = null; this.render(); } } catch (e) { } // the next run tells the server anyway
+    try { const r = await fetch('/api/lb/name', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify({ name, dev: this.dev() }) }); if (r.ok) { this.cache.clear(); this.lg = null; this.render(); } } catch (e) { } // the next run tells the server anyway
   },
   // your row: the server marks your device's; a time from before devices (old) is yours if it has your name
   mine(r) { const n = (s) => String(s).trim().toLowerCase(); return !!r.me || (!!r.old && n(r.name) === n(this.name())); },
@@ -117,8 +118,8 @@ const LB = {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }
     const key = this.stageKey(G.st.def.id); if (this.lg && this.lg.key === key) return;
     this.clearGhost(); this.lg = { key }; this.ghostLabel();
-    let j = null; try { const r = await fetch('/api/ghost?stage=' + encodeURIComponent(key), { cache: 'no-store' }); j = r.ok ? await r.json() : null; } catch (e) { }
-    if (!this.lg || this.lg.key !== key || !j || j.none || !CARS[j.car]) { this.ghostLabel(); return; }
+    let j = null; try { const r = await fetch('/api/ghost?stage=' + encodeURIComponent(key), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); j = r.ok ? await r.json() : null; } catch (e) { }
+    if (!this.lg || this.lg.key !== key || !j || j.none || !MP.real(CARS, j.car)) { this.ghostLabel(); return; }
     try {
       const mat = this.goldMat || (this.goldMat = new THREE.MeshStandardMaterial({ color: '#ffd98a', emissive: '#ffae2e', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0, flatShading: true, transparent: true, opacity: 0.42, depthWrite: false }));
       const g = Object.assign({ cm: ghostCar(j.car, mat) }, ghostDecode(j));

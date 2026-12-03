@@ -8,7 +8,8 @@
    GET/POST /api/account/ghost             one of your own ghosts
    The session is an HttpOnly cookie for a year. The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
 import NAMES from '../../src/a3_names.js';
-const json = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
+import { ipOf, json, body, banned, full } from './guard.js';
+import { stageOk } from './stages.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
 const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/;
 const COOKIE = 'qg_session';
@@ -70,7 +71,7 @@ async function enter(req, env, a, dev) {
 }
 
 export async function account(req, url, env) {
-  const op = url.pathname.slice('/api/account/'.length), ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const op = url.pathname.slice('/api/account/'.length), ip = ipOf(req);
   if (req.method === 'GET') {
     if (op === 'me') {
       const a = await accountOf(req, env); if (!a) return json({ none: true });
@@ -93,23 +94,21 @@ export async function account(req, url, env) {
     }
     return json({ error: 'not found' }, 404);
   }
-  if (req.method !== 'POST' || !/^application\/json/.test(req.headers.get('content-type') || '')) return json({ error: 'bad request' }, 400);
-  if (Number(req.headers.get('content-length') || 0) > 500000) return json({ error: 'too big' }, 413);
-  let b; try { b = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
-  if (!b || typeof b !== 'object') return json({ error: 'bad json' }, 400);
+  const b = await body(req, 500000); if (!b) return json({ error: 'bad json' }, 400);
   const dev = HEX32.test(String(b.dev || '')) ? String(b.dev) : null;
 
   if (op === 'create') {
     const name = NAMES.tidy(b.name);
     if (!okName(name) || !HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
+    if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
-    if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429);
+    if (await limited(env, [['c:' + ip, 300, 60]])) return json({ error: 'slow down' }, 429);
     const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
   if (op === 'login') {
-    const nk = nkOf(b.name);
-    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 40, 60], ['i:' + ip, 60, 15]])) return json({ error: 'slow down' }, 429);
+    const nk = nkOf(b.name); if (!HEX64.test(String(b.key))) return json({ error: 'wrong' }, 403);
+    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 300, 60], ['i:' + ip, 600, 15]])) return json({ error: 'slow down' }, 429);
     const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
     if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
@@ -122,6 +121,8 @@ export async function account(req, url, env) {
   const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
   if (op === 'rename') {
     const name = NAMES.tidy(b.name); if (!okName(name)) return json({ error: 'bad' }, 400);
+    if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
+    if (await limited(env, [['r:' + a.id, 20, 60]])) return json({ error: 'slow down' }, 429);
     const why = await claimWhy(env, name, dev, a.id); if (why) return json({ error: why }, 409);
     try { await env.DB.prepare('UPDATE accounts SET name = ?, nk = ? WHERE id = ?').bind(name, nkOf(name), a.id).run(); } catch (e) { return json({ error: 'account' }, 409); }
     await env.DB.batch([...(nkOf(name) === a.nk ? [] : [adopt(env, 'acc = ?1', a.id, null, a.id, a.nk)]), ghostNames(env, name, 't.acc = ?2', a.id)]);
@@ -135,9 +136,10 @@ export async function account(req, url, env) {
   if (op === 'sync') return sync(env, a, b);
   if (op === 'ghost') {
     const key = String(b.key || ''), time = Number(b.time), g = b.g;
-    if (!KEY.test(key) || !(time > 0 && time < 3600) || !g || typeof g !== 'object' || typeof g.d !== 'string' || (b.splits != null && !Array.isArray(b.splits))) return json({ error: 'rejected' }, 400);
+    if (!KEY.test(key) || !stageOk(key, env) || !(time > 0 && time < 3600) || !g || typeof g !== 'object' || typeof g.d !== 'string' || (b.splits != null && !Array.isArray(b.splits))) return json({ error: 'rejected' }, 400);
     if (b.camp && Number(b.epoch) !== a.epoch) return json({ ok: false }); // from before a campaign reset
-    const data = JSON.stringify({ time, g, splits: b.splits || null }); if (data.length > 450000) return json({ error: 'too big' }, 413);
+    const data = JSON.stringify({ time, g, splits: b.splits || null }); if (data.length > Math.min(200000, time * 400 + 8000)) return json({ error: 'too big' }, 413); // 320 characters a second (12 bytes a pose at 20 Hz)
+    if (await full(env)) return json({ error: 'full' }, 507);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM save_ghosts WHERE acc = ? AND k <> ?').bind(a.id, key).first();
     if (n.n >= 60) return json({ error: 'full' }, 400);
     // the epoch is checked again with the write, and only a faster ghost replaces one
@@ -175,7 +177,7 @@ async function sync(env, a, b) {
     d.epoch = reset ? epoch + 1 : epoch;
     merge(d, b, !stale);
     const s = JSON.stringify(d); if (s.length > 60000) return json({ error: 'too big' }, 413);
-    const w = row ? await env.DB.prepare('UPDATE saves SET data = ?, rev = rev + 1 WHERE acc = ? AND rev = ?').bind(s, a.id, row.rev).run()
+    const w = row && s === row.data ? { meta: { changes: 1 } } : row ? await env.DB.prepare('UPDATE saves SET data = ?, rev = rev + 1 WHERE acc = ? AND rev = ?').bind(s, a.id, row.rev).run()
       : await env.DB.prepare('INSERT INTO saves (acc, data, rev) VALUES (?, ?, 1) ON CONFLICT(acc) DO NOTHING').bind(a.id, s).run();
     if (!w.meta.changes) continue; // another device wrote in between: again on its save
     if (d.epoch > a.epoch) await env.DB.batch([env.DB.prepare('UPDATE accounts SET epoch = ?1 WHERE id = ?2 AND epoch < ?1').bind(d.epoch, a.id)].concat(reset ? [env.DB.prepare('DELETE FROM save_ghosts WHERE acc = ? AND camp = 1').bind(a.id)] : []));
@@ -183,7 +185,7 @@ async function sync(env, a, b) {
     await env.DB.prepare("DELETE FROM save_ghosts WHERE acc = ? AND k LIKE 'daily-%' AND k < ?").bind(a.id, 'daily-' + today).run();
     const { results } = await env.DB.prepare('SELECT k, time FROM save_ghosts WHERE acc = ?').bind(a.id).all();
     const ghosts = Object.fromEntries(results.map(g => [g.k, g.time]));
-    const want = stale ? [] : entries(b.ghosts, KEY, 100).filter(([k, t]) => num(t, 3600) != null && !(ghosts[k] <= t)).map(([k]) => k);
+    const want = stale ? [] : entries(b.ghosts, KEY, 100).filter(([k, t]) => num(t, 3600) != null && stageOk(k, env) && !(ghosts[k] <= t)).map(([k]) => k);
     return json({ name: a.name, epoch: d.epoch, stale, camp: d.camp, best: d.best, traffic: d.traffic, paints: d.paints, ghosts, want });
   }
   return json({ error: 'busy' }, 503);
