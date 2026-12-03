@@ -7,8 +7,8 @@
    animated scene of its signature moment (petals off a cherry tree, a jet's fly-by, a helicopter, a tram...). A click on
    the card shows the rest at once. items: CAMP.record's [{ kind: stage | random | car | paint, key, text }]
    ============================================================ */
-// FALL: a medal's drop (s, the CSS animation's length); LAND: when it touches its shadow; GAP: from one medal to the next
-const RES = { timers: [], on: false, FALL: 0.95, LAND: 0.66, GAP: 0.75 };
+// FALL: a medal's drop (s, the CSS animation's length); LAND: when it touches its shadow; GAP: from one medal to the next; FINE: when the speeding picture's drop (CSS camdrop) touches down
+const RES = { timers: [], on: false, FALL: 0.95, LAND: 0.66, GAP: 0.75, FINE: 0.3 };
 RES.at = (ms, fn) => RES.timers.push(setTimeout(fn, ms));
 RES.stop = () => { RES.timers.forEach(clearTimeout); RES.timers = []; RES.on = false; UNL.stop(); };
 RES.play = (items) => {
@@ -19,8 +19,9 @@ RES.play = (items) => {
   const total = card.querySelector('.total'), rows = [...$('resRows').children];
   const lines = [...$('resDelta').children, ...rows.filter((e, k) => k % 2 === 0).map((e, k) => [e, rows[k * 2 + 1]]), $('resBest')].concat($('resRace').hidden ? [] : [$('resRace')]);
   lines.unshift(...$('resMedals').querySelectorAll('.medal.miss'));
-  const all = [...medals, total, ...lines.flat(), panel].filter(Boolean);
-  all.forEach(e => { e.classList.remove('hit', 'rise'); e.classList.add('pre'); });
+  const fine = $('resCam'); // a speeding fine (speedCamCard, c4_alpine)
+  const all = [...medals, total, ...lines.flat(), fine, panel].filter(Boolean);
+  all.forEach(e => { e.classList.remove('hit', 'rise', 'drop'); e.classList.add('pre'); });
   panel.hidden = !items.length; panel.classList.remove('show');
   const jolt = () => { card.classList.remove('jolt'); void card.offsetWidth; card.classList.add('jolt'); };
   const land = (e, cls) => { for (const x of [].concat(e)) if (x) { x.classList.remove('pre'); x.classList.add(cls); } };
@@ -31,6 +32,8 @@ RES.play = (items) => {
   t += (RES.LAND - RES.GAP) * 1000 + 250;
   RES.at(t, () => { land(total, 'hit'); jolt(); AU.lineHit && AU.lineHit(); }); t += 380;
   lines.forEach((e, k) => { RES.at(t, () => { land(e, 'rise'); if (k < 4 && AU.lineHit) AU.lineHit(); }); t += 120; });
+  // after the times, the speeding picture drops into place and slaps down
+  if (fine) { t += 250; RES.at(t, () => { land(fine, 'drop'); if (fine.classList.contains('in')) fine.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); RES.at(t + RES.FINE * 1000, () => { if (!$('results').hidden) AU.photoDrop(); }); t += 550; }
   const unlock = () => { panel.classList.remove('pre'); panel.classList.add('show'); AU.fanfare && AU.fanfare(); UNL.start(items); RES.on = false; setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120); };
   if (items.length) RES.at(t + 250, unlock); else RES.at(t, () => { RES.on = false; });
   // a click shows everything at once
