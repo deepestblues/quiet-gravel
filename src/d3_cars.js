@@ -7,7 +7,8 @@ const CARP_BASE = Object.assign({}, CARP);
    with iK, the yaw inertia; grip multiplies tyre friction (gripF / gripR shift it between the axles: below 1 at the
    front understeers); brake is the pedal force in kN; top is the gearing's top speed in 6th at the redline (drag may
    stop the car short of it); handling picks a HANDLING preset. Optional: fd front torque share, aero downforce in
-   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and pitches; looks only). */
+   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and pitches), leanRate (how fast it follows), lift (the share of the roll its wheels take,
+   leanWheels); the last three are looks only. */
 const HP_PEAK = (() => { let b = 0; for (let r = 1000; r <= 7800; r += 10) b = Math.max(b, torqueAt(r) * r * TAU / 60); return b / 745.7; })();
 // top speed the gearing gives for a final drive (so the two original cars keep their exact ratios)
 const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * final) * 3.6;
@@ -21,10 +22,10 @@ const CARS = {
     phys: { I: 1350, a: 1.3, b: 1.0, final: 5.6 },
   },
   seiza: {
-    mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift_v9', role: 'Balanced', // the Seiza 555 until 2026-12-03 (the key stays: saved times and picks use it)
+    mode: 'rally', name: 'Seiza 555', homage: '90s Japanese rally legend, as a longtail', handling: 'drift_v9', role: 'Balanced', // called Fjord 245 for a day (2026-12-03); physics never changed
     feel: 'Balanced: the handbrake breaks it loose, steering sets the angle, and countersteer eases it straight.',
-    colors: { body: '#d8662c', stripe: '#26262a', hub: '#d8d2c4' },
-    shape: { build: 'fjord', L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
+    colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
+    shape: { build: 'longtail', num: '5', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
     stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
     phys: { I: 1750, final: 5.6 },
   },
@@ -52,6 +53,14 @@ const CARS = {
     stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
     phys: { iK: 1.38, a: 1.2, b: 1.25 },
   },
+  fjord: {
+    mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift', role: 'Estate', noRival: true,
+    feel: 'A tall, heavy estate: it rolls until the inside wheels nearly lift, then slides like the Cuneo.',
+    colors: { body: '#d8662c', stripe: '#26262a', hub: '#d8d2c4' },
+    shape: { build: 'fjord', L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
+    stats: { hp: 284, mass: 1340, grip: 1.0, brake: 15, top: 180 },
+    phys: { iK: 1.4, a: 1.25, b: 1.15, hcg: 0.64, lean: 2.8, leanRate: 5.5, lift: 0.22 },
+  },
   mesa: {
     mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'soft', role: 'Soft', noRival: true,
     feel: 'Soft and forgiving: it leans a long way, slides on a flick without the handbrake, and catches itself.',
@@ -69,7 +78,7 @@ const CARS = {
     phys: { iK: 1.5, a: 1.75, b: 1.25, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62, gripF: 0.96, gripR: 1.12, tc: 0.88 },
   },
 };
-const CARS_BY_MODE = { rally: ['cuneo', 'seiza', 'taurus', 'piuma', 'meridian', 'mesa', 'vortex'] };
+const CARS_BY_MODE = { rally: ['meridian', 'cuneo', 'seiza', 'taurus', 'piuma', 'fjord', 'mesa', 'vortex'] };
 const RIVAL_MODELS = CARS_BY_MODE.rally.filter(k => !CARS[k].noRival);
 // stats -> physics. Cuneo and Seiza come out exactly as version 29 had them.
 function carPhysFromStats(spec) {
