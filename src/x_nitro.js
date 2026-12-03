@@ -8,9 +8,9 @@
      harder: yawK, yawResp) and, once caught, the nose stops swinging for kzCatchT s after the drift (kzCatch: its
      yaw rate is pulled to the path's while the slip is under 0.15 rad), so it doesn't snap over the other way; on the throttle a slide drives forward (kzSlide m/s² times sin(slip)).
    - Nitro: three tanks that fill while sliding (faster with more angle and speed, kzCharge tanks/s from 20° of slip at
-     80 km/h: about one tank for a good 3 s slide). Shift (or the Nitro button on touch screens) burns exactly one full tank: kzPush m/s² for kzDur s,
+     80 km/h: about one tank for a good 8 s slide). Shift (or the Nitro button on touch screens) burns exactly one full tank: kzPush m/s² for kzDur s,
      never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost.
-   - Looks: the body leans kzLean times as far (env.lean), exhaust flames and a kzFov° wider view while it burns,
+   - Looks: the body leans kzLean times as far (env.lean), its spring kzSusp times as stiff, exhaust flames and a kzFov° wider view while it burns,
      a charge sound while drifting, a chime for a full tank, a whoosh and a roar for the burst.
    Every number is a slider in Settings → Lab.
    ============================================================ */
@@ -64,6 +64,8 @@ const NX = {
     this.apply();
     const V = TUNE.v, m = CARP.m * V.massMul;
     G.labLean = V.kzLean;
+    // a harder suspension: the body's spring (visual, d_car) is kzSusp times as stiff, damped to match
+    if (V.kzSusp !== 1) { const k = V.kzSusp - 1, d = Math.sqrt(V.kzSusp) - 1; c.suspV += (-c.susp * V.suspK * k - c.suspV * V.suspC * d) * DT; }
     if (s === 'countdown') { this.reset(); return; }
     if (s !== 'run') { this.burst = 0; this.req = false; return; }
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), vf = c.vx * sn + c.vz * cs, sp = c.speed(), b = Math.abs(c.beta);
@@ -203,11 +205,12 @@ LAB.add({
     { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
     { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.14, dp: 2 },
     { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
-    { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (20° slip or more, 80 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.42, dp: 2 },
+    { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (20° slip or more, 80 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.13, dp: 2 },
     { id: 'kzPush', group: 'Kaze GT: nitro', label: 'Push', unit: 'm/s²', min: 1, max: 20, step: 0.1, def: 7, dp: 1 },
-    { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.5, dp: 2 },
-    { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 215, dp: 0 },
-    { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 2.4, dp: 2 },
+    { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.2, dp: 2 },
+    { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 150, dp: 0 },
+    { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 2.1, dp: 2 },
+    { id: 'kzSusp', group: 'Kaze GT: look', label: 'Suspension stiffness', unit: '×', min: 0.5, max: 3, step: 0.05, def: 1.3, dp: 2 },
     { id: 'kzFov', group: 'Kaze GT: look', label: 'Wider view during a burst', unit: '°', min: 0, max: 30, step: 0.5, def: 10, dp: 1 },
     { id: 'kzVol', group: 'Kaze GT: look', label: 'Nitro sound', unit: '×', min: 0, max: 2, step: 0.05, def: 1, dp: 2 },
   ],
