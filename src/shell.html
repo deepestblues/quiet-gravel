@@ -335,6 +335,9 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 .nmods .warn{color:var(--accent)}
 #msg{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:13px;letter-spacing:.24em;text-transform:uppercase;text-align:center;opacity:0;transition:opacity .4s;white-space:nowrap}
 #msg.on{opacity:1}
+#powerHint{position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(340px,42vw);padding:10px 16px;box-sizing:border-box;background:var(--paper);border:1px solid var(--hair);font-size:13px;line-height:1.35;text-align:center;color:var(--ink-2);opacity:0;visibility:hidden;transition:opacity .4s,visibility .4s;pointer-events:none;z-index:40}
+#powerHint b{display:block;color:var(--ink);font-weight:600}
+#powerHint.on{opacity:1;visibility:visible}
 #countdown{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:120px;font-weight:200;opacity:0}
 #countdown.pop{animation:cd .9s ease-out both}
 @keyframes cd{0%{opacity:0;transform:translate(-50%,-40%) scale(1.1)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-56%) scale(.96)}}
@@ -965,6 +968,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="hud-br konly"><span><b>M</b><span id="hudSnd">Sound</span></span><span><b>P</b>Photo</span></div>
     <div class="progress"><div class="track"><div class="fill" id="hudProg"></div></div><div class="pdist mono" id="hudDist"></div></div>
     <div id="msg"></div>
+    <div id="powerHint" role="status"><b></b>Low power mode or your browser’s energy saver may be limiting the frame rate. Plug in or turn it off for smoother driving.</div>
     <div id="countdown"></div>
     <div id="popups"></div>
     <div id="split" aria-live="polite"></div>

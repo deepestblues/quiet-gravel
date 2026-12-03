@@ -134,7 +134,7 @@ Prove changes before publishing, with the checks that cover what changed and not
 
 ## Rules learned the hard way
 
-- **Performance:** the game is GPU-bound on pixel fill (CPU is ~0.3 ms per frame; physics ~5 µs per step). Resolution is the big lever (`pixelRatio`, auto resolution). Land and scenery use `MeshLambertMaterial` (flat faces, same look as the old rough PBR), the road stays PBR for its wet look, and headlight spotlights are only `visible` at night. Draw calls are ~100 per frame thanks to chunk batching; keep new scenery in `getB` batches.
+- **Performance:** the game is GPU-bound on pixel fill (CPU is ~0.3 ms per frame; physics ~5 µs per step). Resolution is the big lever (`pixelRatio`, auto resolution; a rate that three drops don't raise is held down by the browser or a low power mode: the resolution goes back up and `powerHint` says so once). Film grain uses a hash without `sin()` (the sin one drew diagonal stripes). Land and scenery use `MeshLambertMaterial` (flat faces, same look as the old rough PBR), the road stays PBR for its wet look, and headlight spotlights are only `visible` at night. Draw calls are ~100 per frame thanks to chunk batching; keep new scenery in `getB` batches.
 
 - **Drawn maps** (`gen.path`): control points `[x, z, y]` in metres through a Catmull-Rom spline. **The game's +x is on a north-bound car's right only when z points south**, so map coordinates go in as x = east, z = south. A loop (`loop: true`) times laps: `G.progIdx` keeps counting past the end of the lap, `lapStep`/`lapDone` in `g_game`, best lap stored as the stage's best. No ghost, splits or rivals on a loop. Check a new layout never comes within ~40 m of itself (it once crossed), except where it is meant to pass over or under itself.
 
