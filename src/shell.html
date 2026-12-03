@@ -149,7 +149,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 /* settings: a large window centred over a dimmed screen (a click on the dimmed part closes it); phones get one sheet */
 #settings{position:absolute;inset:0;z-index:6;pointer-events:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
   background:rgba(24,22,18,.46);padding:max(28px,env(safe-area-inset-top,0px)) max(28px,env(safe-area-inset-right,0px)) max(28px,env(safe-area-inset-bottom,0px)) max(28px,env(safe-area-inset-left,0px))}
-#settings[hidden]{display:none!important}
+#settings[hidden],#setTabs[hidden]{display:none!important}
 /* K: docked on the left over the running game; only the panel takes the pointer */
 #settings.dock{right:auto;width:min(420px,100%);background:none;pointer-events:none;padding:12px 0 12px 12px;justify-content:flex-start}
 #settings.dock .setwin{pointer-events:auto;height:100%;padding:16px 20px 0;animation:none}
