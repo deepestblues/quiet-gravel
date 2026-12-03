@@ -179,7 +179,7 @@ function renderBinds(g) {
     r.append(el('span', null, label), keys, ch); g.appendChild(r);
   }
   const r = el('div', 'pline'), b = el('button', 'linkbtn', 'Default keys'); b.onclick = () => { const s = TUNE.snapshot(); s.binds = TUNE.defaultBinds(); TUNE.load(s); renderSettings(); }; r.appendChild(b); g.appendChild(r);
-  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · Shift+P physics beside the road · Esc pause. Arrows always drive too.'));
+  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · K physics beside the road · Esc pause. Arrows always drive too.'));
 }
 // a captured key during rebinding; returns true when it consumed the key
 function settingsKey(e) {
@@ -256,11 +256,11 @@ function parsePreset(t) {
   const values = {}; for (const d of TUNE_DEFS) if (d.id in o.values) values[d.id] = o.values[d.id];
   return { name: String(o.name || 'Imported').slice(0, 40), values: Object.assign(TUNE.defaults(), values), binds: o.binds && typeof o.binds === 'object' ? o.binds : TUNE.defaultBinds() };
 }
-function openSettings(tab, dock) { if (tab) SET.tab = tab; SET.dock = !!dock; $('settings').classList.toggle('dock', SET.dock); $('setClose').querySelector('.hint').textContent = SET.dock ? 'Shift+P' : 'O'; $('settings').hidden = false; SET.open = true; renderSettings(); }
+function openSettings(tab, dock) { if (tab) SET.tab = tab; SET.dock = !!dock; $('settings').classList.toggle('dock', SET.dock); $('setClose').querySelector('.hint').textContent = SET.dock ? 'K' : 'O'; $('settings').hidden = false; SET.open = true; renderSettings(); }
 function closeSettings() { $('settings').hidden = true; SET.open = false; SET.waitKey = null; SET.dock = false; $('settings').classList.remove('dock'); if (document.activeElement && $('settings').contains(document.activeElement)) document.activeElement.blur(); if (G.state === 'title') renderTitle(); }
 function toggleSettings() { if ($('settings').hidden) openSettings(); else closeSettings(); }
-// Shift+P: the settings docked on the left, on the Physics tab, over a game that keeps running (no dimming, no pause),
-// so a car can be driven while its numbers change. Shift+P again (or O, Esc, Close) closes it
+// K: the settings docked on the left, on the Physics tab, over a game that keeps running (no dimming, no pause),
+// so a car can be driven while its numbers change. K again (or O, Esc, Close) closes it
 function toggleDock() { if (!$('settings').hidden && SET.dock) closeSettings(); else openSettings(SET.dock || $('settings').hidden ? 'physics' : null, true); }
 function wireSettings() {
   // touch: a finger that lands on a slider and then scrolls the list leaves the slider where it was (a touch jumps a
