@@ -490,6 +490,12 @@ const AU = {
     hit(0, 1900, 0.9, 0.035); hit(0.012, 4200, 0.6, 0.02); hit(0.085, 2600, 0.8, 0.03); hit(0.1, 900, 0.5, 0.05);
     for (let k = 0; k < 7; k++) hit(0.15 + k * 0.018, 3200, 0.16, 0.012);
   },
+  // a photo dropped onto a table: the slap of the card, a low knock, then its edge settling
+  photoDrop() {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    const hit = (at, type, f, peak, d) => { const n = this.noise(false), bf = c.createBiquadFilter(), g = c.createGain(); bf.type = type; bf.frequency.value = f; this.env1(g, t + at, 0.001, peak, d); n.connect(bf); bf.connect(g); g.connect(this.sfx); n.start(t + at, Math.random()); n.stop(t + at + d + 0.05); };
+    hit(0, 'bandpass', 1500, 0.9, 0.06); hit(0, 'lowpass', 320, 0.9, 0.12); hit(0.07, 'bandpass', 2600, 0.3, 0.03); this.thump(3);
+  },
   // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
   carHit(k) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, s = clamp(k / 12, 0.15, 1);
