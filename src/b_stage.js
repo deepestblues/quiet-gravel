@@ -5,7 +5,7 @@
    len [min,max] m · w corner mix {hp,tight,med,fast} · hpR [min,max] hairpin radius · straightP / straight [min,max]
    jumps / jumpP / crests / crestP / crestAmp · surfaces [[name,w]] · villages n · relief × · half road half-width
    loops [{ at, r }] (a corner that turns 270 degrees and crosses its own road on the level, at that share of the length) ·
-   city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · gates (slalom) · crowd × */
+   city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · crowd × */
 function generateStage(seed, biomeKey, P = {}, depth = 0) {
   if (P.path) return tryStage(seed, biomeKey, 0, P); // a drawn stage is the same every time
   let fallback = null;
@@ -290,8 +290,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (hasTar) for (const v of villages) for (let k = v.a - 10; k < v.b + 10; k++) if (k >= 0 && k < N) surf[k] = 0;
   }
 
-  /* ---- stage features: river fords, logs, slalom gates ---- */
-  const rivers = [], logs = [], gates = [];
+  /* ---- stage features: river fords, logs ---- */
+  const rivers = [], logs = [];
   {
     const busy = (i, r) => feats.some(f => Math.abs(f.i0 - i) < r) || rivers.some(o => Math.abs(o.i - i) < r) || logs.some(o => Math.abs(o.i - i) < r);
     const pick = (n, gap, out, make) => {
@@ -372,11 +372,6 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     else if (gap >= 30) { let best = DIST[0]; for (const d of DIST) if (Math.abs(d - gap) < Math.abs(best - gap)) best = d; a.link = String(best); }
   }
 
-  /* ---- gymkhana: slalom gates every ~44 m, alternating sides (none on the run-up, over or after a jump) ---- */
-  if (P.gates) {
-    let sd2 = 1;
-    for (let i = startIdx + 16; i < finishIdx - 10; i += 22) { if (gaps.some(g => i > g.a - 40 && i < g.b + 70) || loops.some(lp => i > lp.a - 8 && i < lp.b + 8)) continue; gates.push({ i, lat: sd2 * 1.5, w: 3.6 }); sd2 = -sd2; }
-  }
   /* ---- set pieces placed on the finished road (they never move it) ---- */
   // a rock gallery over a gentle stretch in the middle of the stage: the window with the least curvature
   let tunnel = null;
@@ -415,7 +410,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (let i = 0; i < N; i++) { const k = rk(Math.floor(X[i] / RC), Math.floor(Z[i] / RC)); let a = rh.get(k); if (!a) { a = []; rh.set(k, a); } a.push(i); }
   const st = {
     seed, key: biomeKey, biome: B, N, X, Z, H, K: ks, Y, YB: yb, surf, notes, feats, zones, villages,
-    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gates, gaps, loops, loop: !!P.loop, tunnel, crossing, flyIdx: fly,
+    half: P.half || 3.6, startIdx, finishIdx, base, len: N * DS, P, rivers, logs, gaps, loops, loop: !!P.loop, tunnel, crossing, flyIdx: fly,
     downX: -Math.sin(goal), downZ: -Math.cos(goal), // the mountain falls away against the direction of travel
     sea: null,
   };
