@@ -236,7 +236,7 @@ const MEDALS = {
   'olive-terraces': [97, 108, 130],
   'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)
   'snowbound': [119, 132, 159],
-  'night-pines': [76, 84, 101],
+  'night-pines': [80, 84, 101], // gold 1:20 (set by hand)
   'autumn-ford': [75, 83, 100], // gold 1:15 (set by hand)
   'vineyard-villages': [60, 66, 80],
   'coastal-tarmac': [54, 60, 72],
