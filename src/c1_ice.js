@@ -1,5 +1,5 @@
 /* ============================================================
-   Ice, shared by every frozen lake (Frozen Lake, Alpine Lift).
+   Ice, shared by every frozen lake (Frozen Lake).
    - Thin ice (gen.at.thinIce: { s0, s1 }, SETPIECES.thinIce): a stretch of road whose ice is a field of irregular
      shards over a hole cut in the lake (gen.at.water.strips). Once you are on it the ice breaks up behind and beside
      you; a broken shard tips and slides under, and if the break catches you (you average under vMin across it, or you

@@ -41,7 +41,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
@@ -217,7 +217,7 @@ function placeCarAt(idx, lat = 0) {
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
   G.medalOff = '';
-  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -662,6 +662,7 @@ function showResults() {
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (newGhost) ghostLoad();
+  speedCamCard(); // Alpine Lift's speeding fine (c4_alpine)
   setState('results');
   RES.play(rec.items || []); // the medals thump in, then the lines, then what it unlocked (g9u_unlock)
   LAB.run('results'); // experiments (gl_lab)
@@ -1085,10 +1086,12 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: live || (s === 'replay' && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
+  AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
+  AU.heli(heliLevel()); // helicopters near (c4_alpine)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   TUT.frame(dt); // the tutorial's lessons (g9x_tutorial)
   RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
+  if (G.camSnap) speedCamShoot(); // the speed camera's picture (c4_alpine)
   if (RV.on) RVL.lit();
   renderFrame(G.time);
   RVL.unlit();

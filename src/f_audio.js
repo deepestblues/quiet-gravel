@@ -13,6 +13,7 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
   rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
   hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
+const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
@@ -465,6 +466,29 @@ const AU = {
     const r = this.noise(true), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
     const rg = c.createGain(); rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.5, t + 1.2); rg.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
     r.connect(lp); lp.connect(rg); rg.connect(g0); r.start(t, Math.random()); r.stop(t + 3.7);
+  },
+  // helicopters: the blades' slap (noise and a low thump, chopped at the blade rate) over the turbine's whine (k 0..1: how
+  // close). Made the first time one is near, then only its loudness changes
+  heli(k) {
+    if (!this.ready || (k < 0.01 && !this.chop)) return; const c = this.ctx, t = c.currentTime, K = HELI_SND;
+    if (!this.chop) {
+      const out = c.createGain(); out.gain.value = 0; out.connect(this.sfx);
+      const slap = c.createGain(); slap.gain.value = 0.35; slap.connect(out); // chopped: a saw at the blade rate, so each blade hits and dies away
+      const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'sawtooth'; lfo.frequency.value = K.hz; lg.gain.value = -0.35; lfo.connect(lg); lg.connect(slap.gain); lfo.start();
+      const n = this.noise(true), lp = c.createBiquadFilter(), ng = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.Q.value = 0.8; ng.gain.value = 1.1; n.connect(lp); lp.connect(ng); ng.connect(slap); n.start(t, Math.random());
+      const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.value = 52; og.gain.value = 0.9; o.connect(og); og.connect(slap); o.start();
+      const w = this.noise(true), bp = c.createBiquadFilter(), wg = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 9; wg.gain.value = 0.22; w.connect(bp); bp.connect(wg); wg.connect(out); w.start(t, Math.random());
+      const l2 = c.createOscillator(), l2g = c.createGain(); l2.frequency.value = 0.35; l2g.gain.value = 0.5; l2.connect(l2g); l2g.connect(lfo.frequency); l2.start(); // the rotors drift in and out of step
+      this.chop = out;
+    }
+    this.chop.gain.setTargetAtTime(k * K.vol, t, 0.12);
+  },
+  // a camera's shutter: the mirror's clack, the second curtain, then the motor winding on
+  shutter() {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    const hit = (at, f, peak, d) => { const n = this.noise(false), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.2; this.env1(g, t + at, 0.001, peak, d); n.connect(bp); bp.connect(g); g.connect(this.sfx); n.start(t + at, Math.random()); n.stop(t + at + d + 0.05); };
+    hit(0, 1900, 0.9, 0.035); hit(0.012, 4200, 0.6, 0.02); hit(0.085, 2600, 0.8, 0.03); hit(0.1, 900, 0.5, 0.05);
+    for (let k = 0; k < 7; k++) hit(0.15 + k * 0.018, 3200, 0.16, 0.012);
   },
   // two cars touching: a crunch of sheet metal, a low thump and a clank, louder for a harder hit (k: closing speed m/s)
   carHit(k) {
