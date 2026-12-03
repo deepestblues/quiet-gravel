@@ -7,7 +7,7 @@ const CARP_BASE = Object.assign({}, CARP);
    with iK, the yaw inertia; grip multiplies tyre friction (gripF / gripR shift it between the axles: below 1 at the
    front understeers); brake is the pedal force in kN; top is the gearing's top speed in 6th at the redline (drag may
    stop the car short of it); handling picks a HANDLING preset. Optional: fd front torque share, aero downforce in
-   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road. */
+   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and pitches; looks only). */
 const HP_PEAK = (() => { let b = 0; for (let r = 1000; r <= 7800; r += 10) b = Math.max(b, torqueAt(r) * r * TAU / 60); return b / 745.7; })();
 // top speed the gearing gives for a final drive (so the two original cars keep their exact ratios)
 const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * final) * 3.6;
@@ -23,12 +23,10 @@ const CARS = {
     phys: { I: 1350, a: 1.3, b: 1.0, final: 5.6 },
   },
   seiza: {
-    mode: 'rally', name: 'Seiza 555', homage: 'blue-and-gold 90s saloon', handling: 'drift_v9', role: 'Balanced',
+    mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift_v9', role: 'Balanced', // the Seiza 555 until 2026-12-03 (the key stays: saved times and picks use it)
     feel: 'Balanced: the handbrake breaks it loose, steering sets the angle, and countersteer eases it straight.',
-    colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
-    shape: { L: 4.35, W: 1.78, bodyH: 0.55, bodyY: 0.62, noseLen: 0.6, noseDrop: 0.15,
-      cab: { w: 1.58, h: 0.62, l: 2.3, z: -0.35, tx: 0.82, tz: 0.7, shift: -0.1 }, wheel: { r: 0.34, w: 0.27, x: 0.85, zf: 1.35, zr: -1.32 },
-      spoiler: 'wing', pod: false, scoop: true },
+    colors: { body: '#2c5d86', stripe: '#f0b93a', hub: '#e9e6dd' },
+    shape: { build: 'fjord', L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
     stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
     phys: { I: 1750, final: 5.6 },
   },
@@ -55,12 +53,20 @@ const CARS = {
   meridian: {
     mode: 'rally', name: 'Meridian R4', homage: '90s Japanese turbo four-wheel-drive hatch', handling: 'drift', role: 'All-rounder',
     feel: 'No weak spot: decent pull, decent brakes, and a slide that’s easy to hold.',
-    colors: { body: '#e8e4da', stripe: '#2f5f8a', hub: '#c9c4b8' },
+    colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
     shape: { L: 4.15, W: 1.8, bodyH: 0.54, bodyY: 0.62, noseLen: 0.7, noseDrop: 0.14, flares: true,
       cab: { w: 1.6, h: 0.62, l: 2.15, z: -0.3, tx: 0.84, tz: 0.72, shift: -0.08 }, wheel: { r: 0.34, w: 0.28, x: 0.86, zf: 1.3, zr: -1.28 },
       spoiler: 'wing', pod: true },
     stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
     phys: { iK: 1.38, a: 1.2, b: 1.25 },
+  },
+  mesa: {
+    mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'soft', role: 'Soft', noRival: true,
+    feel: 'Soft and forgiving: it leans a long way, slides on a flick without the handbrake, and catches itself.',
+    colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
+    shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
+    stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // the lab's Kaze GT as it was before its retuning (PR 169)
+    phys: { I: 1480, final: 5.9, lean: 2.4 },
   },
   vortex: {
     mode: 'rally', name: 'Vortex F1', homage: 'V10-era open-wheel single seater', handling: 'grip', role: 'Circuit', noRival: true,
@@ -72,7 +78,7 @@ const CARS = {
     phys: { iK: 1.5, a: 1.75, b: 1.25, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62, gripF: 0.96, gripR: 1.12, tc: 0.88 },
   },
 };
-const CARS_BY_MODE = { rally: ['cuneo', 'seiza', 'taurus', 'piuma', 'meridian', 'vortex'] };
+const CARS_BY_MODE = { rally: ['cuneo', 'seiza', 'taurus', 'piuma', 'meridian', 'mesa', 'vortex'] };
 const RIVAL_MODELS = CARS_BY_MODE.rally.filter(k => !CARS[k].noRival);
 // stats -> physics. Cuneo and Seiza come out exactly as version 29 had them.
 function carPhysFromStats(spec) {
@@ -161,6 +167,7 @@ function buildCarFor(key, colorsOverride) {
   const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', Object.assign({ roughness: 0.5 }, C.shine ? Object.assign({ metalness: 1, roughness: C.rough }, env) : {}));
   const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
   if (S.f1) return skinShine(buildF1(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub, add }), C);
+  if (S.build) return skinShine(buildLofted(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub }), C); // d3b_bodies
   const L = S.L, W = S.W, hz = L / 2, top = S.bodyY + S.bodyH / 2;
   // lower body, nose sloped down over noseLen (a wedge when long)
   const lower = new THREE.BoxGeometry(W, S.bodyH, L, 4, 2, 8);

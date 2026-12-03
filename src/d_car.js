@@ -62,6 +62,16 @@ const HANDLING = {
     // angleSpeed: held angle shrinks by this much (rad) between angleV0 and angleV1 (m/s)
     drift: Object.assign({}, DRIFT_V9, { angleSpeed: 0.14, angleV0: 11, angleV1: 33 }),
   },
+  // the Mesa's (the lab's Kaze GT before its retuning, without the nitro). assist (Car.assistStep): a slide starts without
+  // the handbrake once the car slips entrySlip rad and steers into it past entrySteer; on the throttle a slide drives on
+  // (push m/s² times sin(slip)); and for catchT s after a drift, once the slip is under catchB rad, the nose's swing is
+  // pulled to the path's at catch 1/s, so it doesn't snap over the other way
+  soft: {
+    name: 'Soft', note: 'slides without the handbrake, quick to catch, drives on in a slide',
+    carry: { k: 2.2, base: 0.75, hb: 0.4, aMax: 0.6, scrub: 0.12 },
+    drift: Object.assign({}, DRIFT_V11, { freeUp: 0.95, freeDown: 8, freeHb: 1.1, counterRate: 26, counterAlpha: 26 * 0.92, blendIn: 0.08, blendOut: 0.24, exitAlpha: 8, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 13 }),
+    assist: { entrySlip: 0.14, entrySteer: 0.55, push: 3, pushMax: 0.9, catchT: 0.8, catchB: 0.15, catch: 12 },
+  },
   // kept for reverting; not in the menu cycle
   drift_v8: {
     name: 'Drift v8', hidden: true, note: 'version 8: handbrake-entry drifts that hold an angle (slow to break out)',
@@ -136,13 +146,23 @@ class Car {
       aLong: 0, aLat: 0, grounded: true, airT: 0, lastGy: y, hint: -1, surface: 'gravel', onRoad: true, lat: 0,
       slipF: 0, slipR: 0, spin: false, throttle: 0, brake: 0, hb: false, wheelAng: 0, susp: 0, suspV: 0,
       prog: null, delta: 0, beta: 0, drift: null, driftM: 0, driftDir: 0, vdirRate: 0, mu: 1, visRoll: 0, visPitch: 0, gPitch: 0, gRoll: 0, tumble: null, roll: 0, pitch: 0, lastImpact: 0, landed: 0,
-      hbT: 0, brkRamp: 0, driftCool: 0, driftTarget: 0, loadF: 1, gradX: 0, gradZ: 0, lastHit: null, // nothing of the last drive (a handbrake pull just before a crash or the crane)
+      hbT: 0, brkRamp: 0, driftCool: 0, driftTarget: 0, catchT: 0, loadF: 1, gradX: 0, gradZ: 0, lastHit: null, // nothing of the last drive (a handbrake pull just before a crash or the crane)
     });
   }
   speed() { return Math.hypot(this.vx, this.vz); }
 
+  // a handling preset's drift assists (HANDLING.*.assist), before the car moves; returns the push straight ahead (N)
+  assistStep(A, dt) {
+    const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), vf = this.vx * sn + this.vz * cs, b = Math.abs(this.beta);
+    if (!this.drift && this.grounded && this.speed() > TUNE.v.driftEntry && vf > 0 && !(this.driftCool > 0) && Math.abs(this.steer) > A.entrySteer && b > A.entrySlip && Math.sign(this.steer) === Math.sign(this.beta))
+      this.drift = { dir: Math.sign(this.steer), t: 0, idle: 0, cnt: 0, ang: b };
+    if (this.drift) this.catchT = A.catchT;
+    else if (this.catchT > 0) { this.catchT -= dt; if (b < A.catchB) this.w += (this.vdirRate - this.w) * Math.min(1, A.catch * dt); }
+    return this.drift && this.grounded ? A.push * CARP.m * TUNE.v.massMul * this.throttle * Math.sin(Math.min(b, A.pushMax)) : 0;
+  }
   step(dt, inp, st, W, env, ev) {
     if (this.tumble) return this.stepTumble(dt, st, ev);
+    const push = HCFG.assist && !env.frozen && !env.autoBrake ? this.assistStep(HCFG.assist, dt) : 0;
     const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     const fx = sn, fz = cs, rx = -cs, rz = sn;
     const vf = this.vx * fx + this.vz * fz, vr = this.vx * rx + this.vz * rz;
@@ -259,6 +279,7 @@ class Car {
       // resistances
       const cdA = TV.drag * (CARP.cd || 1), rr = sf.roll * TV.rollMul;
       Fwd -= cdA * vf * speed + rr * vf;
+      if (push) Fwd += push;
       if (env.boost) Fwd += env.boost; // nitro (the lab), a push straight ahead
       Rgt -= cdA * vr * speed + rr * 0.4 * vr;
       tau -= TV.yawDamp * this.w;
@@ -379,7 +400,7 @@ class Car {
     this.suspV += (-this.susp * TV.suspK - this.suspV * TV.suspC) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22, 0.12);
     if (!onRoad && this.grounded && speed > 3) this.suspV += (Math.random() - 0.5) * speed * 0.05;
     // visual body roll / pitch from weight transfer
-    const rv = TV.rollVis * (env.lean || 1), pv = TV.pitchVis * (env.lean || 1); // env.lean: a car that leans further (the lab)
+    const ln = env.lean || CARP.lean || 1, rv = TV.rollVis * ln, pv = TV.pitchVis * ln; // a car that leans further (the car's own lean; env.lean: the lab's)
     this.visRoll = damp(this.visRoll, clamp(-this.aLat * 0.011 * rv, -0.09 * rv, 0.09 * rv), 9, dt);
     this.visPitch = damp(this.visPitch, clamp(-this.aLong * 0.009 * pv, -0.06 * pv, 0.06 * pv), 9, dt);
     this.wheelAng += vf / CARP.rw * dt * (this.hb ? 0.2 : 1);
