@@ -131,7 +131,7 @@ function renderSettings() {
   $('setPreset').textContent = cur ? 'Preset: ' + cur.name + (mod ? ' · modified' : '') : TUNE_DEFS.some(d => TUNE.changed(d.id)) ? 'Custom settings' : 'Default settings'; $('setPreset').hidden = !!P || SET.tab === 'account' || SET.tab === 'game'; // the preset is about the sliders
   const body = $('setBody'), scroll = body.scrollTop, sheet = $('settings').scrollTop; body.innerHTML = ''; // phones scroll the whole sheet
   const grp = (name) => { const g = el('div', 'setgrp'); g.appendChild(el('div', 'kicker', name)); body.appendChild(g); return g; };
-  if (P && P.groups) { for (const [name, ids] of P.groups()) { const ds = ids.map(id => TUNE_BY_ID[id]).filter(Boolean); if (!ds.length) continue; const g = grp(name); for (const d of ds) g.appendChild(tuneRow(d)); } } // named groups of chosen sliders
+  if (P && P.groups) { for (const [name, ids] of P.groups()) { const ds = ids.map(x => typeof x === 'string' ? TUNE_BY_ID[x] : x).filter(Boolean); if (!ds.length) continue; const g = grp(name); for (const d of ds) g.appendChild(tuneRow(d)); } } // named groups of chosen sliders
   else if (P) { let g = null, gname = null; for (const d of TUNE_DEFS.filter(P.filter)) { if (d.group !== gname) { gname = d.group; g = grp(gname); } g.appendChild(tuneRow(d)); } }
   else if (SET.tab === 'account') ACCT.tab(grp);
   else if (SET.tab === 'presets') renderPresets(body, grp);
@@ -264,10 +264,14 @@ function closeSettings() { $('settings').hidden = true; SET.open = false; SET.wa
 function toggleSettings() { if ($('settings').hidden) openSettings(); else closeSettings(); }
 // K: the settings docked on the left, on the Physics tab, over a game that keeps running (no dimming, no pause),
 // so a car can be driven while its numbers change. K again (or O, Esc, Close) closes it
-// K: the car's physics only, in four short groups (the nitro's once the lab is unlocked: it is the Kaze's, x_nitro)
+// K: the car's physics only, in short groups (the Kaze's nitro and suspension once the lab is unlocked, x_nitro)
+// Drive: the Car tab's front torque share as three choices. Every rally car is four-wheel drive with 42% to the front
+// (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42). A car with no front drive (the F1) stays so
+const DRIVE_CHOICE = { id: 'frontDrive', kind: 'choice', label: 'Drive', def: 1, opts: [[0, 'RWD'], [1, 'AWD'], [1.19, 'AWD 50:50']] };
 const CAR_PANEL = { title: 'Car physics', key: 'K', groups: () => [
-  ['Engine', ['engineMul', 'finalMul', 'upRpm', 'shiftT']],
+  ['Engine', [DRIVE_CHOICE, 'engineMul', 'finalMul', 'upRpm', 'shiftT']],
   ['Steering', ['steerMax', 'steerMaxHi', 'steerSlide', 'assist']],
+  ['Suspension', ['suspK', 'suspC', 'rollVis', 'pitchVis'].concat(LAB.url ? ['kzSusp', 'kzLean'] : [])],
   ['Nitro', LAB.url ? ['kzCharge', 'kzPush', 'kzDur', 'kzCap'] : []],
   ['Braking', ['brakeMul', 'brakeBias', 'hbGrip']],
 ] };

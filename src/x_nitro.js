@@ -19,7 +19,11 @@
 HANDLING.arcade = {
   name: 'Arcade', hidden: true, note: 'the lab: slides without the handbrake, quick to catch, drive on in a slide',
   carry: { k: 2.2, base: 0.75, hb: 0.4, aMax: 0.6, scrub: 0.12 },
-  drift: Object.assign({}, DRIFT_V11, { freeUp: 0.95, freeDown: 8, freeHb: 1.1, counterRate: 26, counterAlpha: 24, blendIn: 0.08, blendOut: 0.24, exitAlpha: 8, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 13 }),
+  // smooth in and out: the nose swings into a slide and back out of it gently (alphaMax, yawResp, exitAlpha cap how hard
+  // it is turned; blendIn/blendOut ease the drift's hold in and out). From 80 km/h on gravel: 30° of slip 0.77 s after
+  // a handbrake flick, and countersteer straightens a 55° drift in 0.8 s, the yaw acceleration peaking near 4 and 10
+  // rad/s² (it was 0.6 s and 0.54 s, peaking near 7 and 18)
+  drift: Object.assign({}, DRIFT_V11, { freeUp: 0.75, freeDown: 2.5, freeHb: 0.8, counterRate: 12, counterAlpha: 11, alphaMax: 4.5, blendIn: 0.22, blendOut: 0.45, exitAlpha: 5, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 8 }),
 };
 CARS.kaze = {
   mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: 'early-70s Japanese coupé', handling: 'arcade', role: 'Lab',
@@ -51,7 +55,9 @@ CARS.kaze = {
 CARS_BY_MODE.rally.push('kaze');
 
 const NX = {
-  pipes: [0.5, 0.62], pipeY: 0.37, MIN: 0.05, // the least of a tank a press burns LAT0: 22.22 * Math.sin(0.35), // the sideways speed kzCharge is given for (20° at 80 km/h)
+  pipes: [0.5, 0.62], pipeY: 0.37,
+  MIN: 0.05, // the least of a tank a press burns
+  LAT0: 22.22 * Math.sin(0.35), // the sideways speed kzCharge is given for (20° at 80 km/h)
   charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0,
   on() { return G.carKey === 'kaze' && LAB.on('nitro'); },
   reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; },
@@ -202,13 +208,28 @@ body.lab #tNitro.on{display:flex}
 };
 window.addEventListener('keydown', NX.key, true);
 
+// Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's old defaults over new
+// ones. Once per change of them, a saved value still at an old default takes the new one; one set by hand stays.
+// [id, the old defaults, the new one]; bump KZ_DEFS_V when adding to it
+const KZ_DEFS_V = 2, KZ_MOVED = [
+  ['kzCharge', [0.42], 0.13], ['kzDur', [1.5], 1.2], ['kzCap', [215], 150], ['kzLean', [2.4], 2.1], ['kzSusp', [1.3], 1.5], ['kzFov', [10], 5],
+  ['kzCounter', [8], 2.5], ['kzCounterRate', [26], 12], ['kzAngleUp', [0.95], 0.75], ['kzCatch', [12], 6],
+];
+try {
+  if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
+    const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
+    if (t && t.values) { for (const [id, old, now] of KZ_MOVED) if (old.includes(t.values[id])) t.values[id] = now; localStorage.setItem('qg:tune', JSON.stringify(t)); }
+    localStorage.setItem('qg:lab:kzDefs', String(KZ_DEFS_V));
+  }
+} catch (e) { } // no storage (headless tests)
+
 LAB.add({
   id: 'nitro', name: 'Kaze GT: nitro', desc: 'A light-blue 70s coupé with easy arcade drifts and three nitro tanks that fill as you slide. Shift burns one, full or not.',
   tune: [
-    { id: 'kzCounter', group: 'Kaze GT: drift', label: 'Countersteer closes the angle', unit: 'rad/s', min: 1, max: 10, step: 0.1, def: 8, dp: 1 },
-    { id: 'kzCounterRate', group: 'Kaze GT: drift', label: 'Wheel swings to countersteer', unit: '1/s', min: 8, max: 40, step: 1, def: 26, dp: 0 },
-    { id: 'kzAngleUp', group: 'Kaze GT: drift', label: 'Steering opens the angle', unit: 'rad/s', min: 0.3, max: 2.5, step: 0.05, def: 0.95, dp: 2 },
-    { id: 'kzCatch', group: 'Kaze GT: drift', label: 'Catch after a drift (no snap back)', unit: '1/s', min: 0, max: 30, step: 0.5, def: 12, dp: 1 },
+    { id: 'kzCounter', group: 'Kaze GT: drift', label: 'Countersteer closes the angle', unit: 'rad/s', min: 1, max: 10, step: 0.1, def: 2.5, dp: 1 },
+    { id: 'kzCounterRate', group: 'Kaze GT: drift', label: 'Wheel swings to countersteer', unit: '1/s', min: 8, max: 40, step: 1, def: 12, dp: 0 },
+    { id: 'kzAngleUp', group: 'Kaze GT: drift', label: 'Steering opens the angle', unit: 'rad/s', min: 0.3, max: 2.5, step: 0.05, def: 0.75, dp: 2 },
+    { id: 'kzCatch', group: 'Kaze GT: drift', label: 'Catch after a drift (no snap back)', unit: '1/s', min: 0, max: 30, step: 0.5, def: 6, dp: 1 },
     { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
     { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.14, dp: 2 },
     { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
