@@ -227,7 +227,7 @@ const STAGES = [
 // medal times (seconds): [gold, silver, bronze]. From a scripted test driver's run on each stage:
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
-  'col-du-ciel': [128, 143, 171],
+  'col-du-ciel': [120, 134, 160],
   'harbour-gymkhana': [95, 105, 120], // gold and silver set by hand (Hanno); autodrive Cuneo 103.5 s
   'kuusi-jumps': [82, 91, 109],
   'olive-terraces': [97, 108, 130],
