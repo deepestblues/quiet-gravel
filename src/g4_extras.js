@@ -72,13 +72,18 @@ function ghostClear() {
 // pose a ghost { cm, f, n } at the run clock; fade its material when it sits on top of you, with a faint flicker
 /* which ghosts show. In the Multiplayer tab and online races both start off and have their own switches (G.sel.mpGhost,
    LGHOST.mp), so turning them on there doesn't touch the others'. The leader's ghost is off on every page load; switched
-   on, it is on for every stage until it is switched off or the page is reloaded (LGHOST is never saved) */
-const LGHOST = { on: false, mp: false };
+   on, it is on for every stage until it is switched off or the page is reloaded (LGHOST is never saved). Switching it
+   on hides your own ghost (hide), switching it off brings yours back as it was; yours can still be switched on beside it */
+const LGHOST = { on: false, mp: false, hide: { on: false, mp: false } };
 function ghostMp() { return G.sel.tab === 'multi' || (typeof MP !== 'undefined' && !!MP.race); }
-function ownGhostOn() { return ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost; }
-function setOwnGhost(v) { if (ghostMp()) G.sel.mpGhost = !!v; else G.sel.ghost = !!v; saveSel(); }
-function leaderGhostOn() { return ghostMp() ? LGHOST.mp : LGHOST.on; }
-function setLeaderGhost(v) { LGHOST[ghostMp() ? 'mp' : 'on'] = !!v; }
+const ghostTab = () => (ghostMp() ? 'mp' : 'on');
+function ownGhostOn() { return !LGHOST.hide[ghostTab()] && (ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost); }
+function setOwnGhost(v) {
+  if (leaderGhostOn()) { LGHOST.hide[ghostTab()] = !v; if (!v) return; } // off beside the leader's: only hidden, so it comes back
+  if (ghostMp()) G.sel.mpGhost = !!v; else G.sel.ghost = !!v; saveSel();
+}
+function leaderGhostOn() { return LGHOST[ghostTab()]; }
+function setLeaderGhost(v) { LGHOST[ghostTab()] = LGHOST.hide[ghostTab()] = !!v; }
 function ghostPoseOne(g, mat, show) {
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
