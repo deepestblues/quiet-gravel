@@ -54,7 +54,8 @@ const RV = {
     R.S[o] = t;
     R.S[o + 1] = after && n ? R.S[o - 3] + (t - R.S[o - 4]) : G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0); // online the trams run on for those still driving
     R.S[o + 2] = TRAFFIC.active() && TRAFFIC.sim ? TRAFFIC.clock() : 0; R.S[o + 3] = G.runTime;
-    const put = (id, meta, f) => { let T = R.cars.get(id); if (!T) { T = Object.assign({ id, b: new Float32Array(R.cap * RV_F).fill(NaN) }, meta()); R.cars.set(id, T); } f(T.b, n * RV_F, T); };
+    const put = (id, meta, f) => { let T = R.cars.get(id); if (!T) { if (R.cars.size > 30) return; // (someone joining over and over)
+      T = Object.assign({ id, b: new Float32Array(R.cap * RV_F).fill(NaN) }, meta()); R.cars.set(id, T); } f(T.b, n * RV_F, T); };
     const car = (q) => (b, p) => {
       b[p] = q.x; b[p + 1] = q.y; b[p + 2] = q.z; b[p + 3] = q.yaw; b[p + 4] = q.tumble ? q.roll : q.gRoll + q.visRoll; b[p + 5] = q.tumble ? q.pitch : q.gPitch + q.visPitch;
       b[p + 6] = q.delta || 0; b[p + 7] = q.wheelAng; b[p + 8] = q.susp; b[p + 9] = q.speed(); b[p + 10] = q.brake; b[p + 11] = q === G.car ? G.revs || q.rpm : q.rpm; b[p + 12] = q.tumble ? 0 : Math.abs(q.slipR || 0) + (q.spin ? 0.35 : 0); b[p + 13] = q.surface === 'tarmac' ? 0 : q.surface === 'snow' || q.surface === 'ice' ? 2 : 1; b[p + 14] = q.hint;

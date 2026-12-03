@@ -36,13 +36,13 @@ device drove before. Test on a local server: `node ../tools/accounts_test.js`. A
 
 One row per player, stage and car: a faster run takes the row's place, a slower one isn't kept (`submit`), so a board's
 reads grow with its players, not with its runs. Older rows from before stay; the board takes the best. Floods are
-counted in `hits` (12 a minute per address). A GET also returns `you` (your place on the whole board) and `total`.
+counted in `hits` (12 a minute per device). A GET also returns `you` (your place on the whole board) and `total`.
 A new username reaches the board: an account's name is read from `accounts`; without one the game POSTs `/api/lb/name`
 (and any run under another name does the same), which renames that device's rows and its ghosts.
 
 ## Names
 
-Names that aren't allowed (`../src/a3_names.js`, shared with the game) are replaced on every time, ghost and online player:
+Names that aren't allowed (`../src/a3_names.js`, shared with the game) are replaced on every time, ghost and online player (`NAMES.tidy` first makes every name one plain line of at most 18 letters; a guest's name that other devices drove under, or an account's, shows as "name (2)"):
 by the device's row in `renames`, else `Driver NN`. To rename a player, add their device to `renames` and update their
 rows in `times` and `ghosts`; the game takes the new name over the next time it loads a leaderboard.
 
@@ -76,7 +76,23 @@ From then on `.github/workflows/deploy.yml` deploys every change that reaches `m
 ## Limits worth knowing
 
 - Times are as honest as the players: the game runs in the browser, so the server only rejects nonsense
-  (under 10 s, over an hour) and floods (12 times a minute per address). Only runs with default Physics and
+  (under 0.75 of a stage's gold, half for the F1; over an hour; stages and cars that don't exist: `stages.js` reads them from the game) and floods. Only runs with default Physics and
   Car settings are sent.
 - A room holds 12 players. Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
-- Free plan limits (requests, Durable Object time, D1 rows) are far above what a group of friends uses.
+- Free plan: 100,000 requests a day, which a bot can use up however we answer, because a request the Worker refuses still
+  counts. Then the API stops until midnight UTC; the game itself still loads (static files are free). Stopping a bot before
+  the Worker takes a domain of our own with a Cloudflare rate limiting rule.
+
+## Trolls
+
+- **Limits a minute** (`ratelimits` in `wrangler.jsonc`, `src/guard.js`): 150 API requests and 12 times per device (requests
+  that name no device share one 150 per address; `/api/health` is free). Per address only a high ceiling, as everyone on a
+  university's wifi can share one: 6000 requests, 1500 posts, 600 room joins, 15000 x 50 race messages, 6000 new board rows a
+  day, 300 new accounts an hour. An IPv6 /64 counts as one address. Ban devices, not addresses.
+- **Rooms:** every presence goes through `src/presence.js` (known fields, types, ranges): a new field in `MP.send` must be
+  added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
+- **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the
+  page's content policy: a new outside script, font or host must be added there.
+- **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device.
+- **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
+  `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).

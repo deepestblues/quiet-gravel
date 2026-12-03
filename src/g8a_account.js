@@ -230,7 +230,7 @@ const ACCT = {
     if (ch) this.refresh();
     for (const k of j.want) {
       const id = this.idOf(k), g = id && store.get('qg:ghost:' + id, null), t = id && this.ghTime(id); if (!g || !t || !fresh()) continue;
-      await this.req('ghost', { key: k, camp: CAMPAIGN.includes(id), epoch: j.epoch, time: t, g: { car: g.car, ox: g.ox, oz: g.oz, sc: g.sc, d: g.d }, splits: store.get('qg:best:' + id + ':splits', null) });
+      try { await this.req('ghost', { key: k, camp: CAMPAIGN.includes(id), epoch: j.epoch, time: t, g: { car: g.car, ox: g.ox, oz: g.oz, sc: g.sc, d: g.d }, splits: store.get('qg:best:' + id + ':splits', null) }); } catch (e) { if (![400, 413, 507].includes(e.status)) throw e; } // one the server won't keep doesn't hold up the rest
     }
     return true;
   },
