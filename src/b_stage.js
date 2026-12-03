@@ -335,7 +335,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     const sg = mark[i]; let j = i; while (j < N && mark[j] === sg) j++;
     let ang = 0, kmax = 0, apex = i;
     for (let k = i; k < j; k++) { ang += ks[k] * DS; if (Math.abs(ks[k]) > kmax) { kmax = Math.abs(ks[k]); apex = k; } }
-    if (Math.abs(ang) >= 0.2) {
+    if (Math.abs(ang) >= 0.2 && !(fly >= 0 && i <= fly + 6 && j >= fly - 6)) { // the turn between a flight's two pieces is no corner
       const Rm = 1 / kmax, arc = (j - i) * DS;
       let sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
       const hairpin = Math.abs(ang) > 2.3 && Rm < 18;
@@ -496,7 +496,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
   if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
   if (P.path && P.at && P.at.water) st.water = P.at.water;
-  // thin ice (Frozen Lake, Alpine Lift): a stretch whose road is a field of shards that can break (SETPIECES.thinIce in c1_ice)
+  // thin ice (Frozen Lake): a stretch whose road is a field of shards that can break (SETPIECES.thinIce in c1_ice)
   if (P.path && P.at && P.at.thinIce) { const t = P.at.thinIce; st.thinIce = Object.assign({}, t, { a: Math.floor(t.s0 / DS), b: Math.ceil(t.s1 / DS) }); }
   return st;
 }

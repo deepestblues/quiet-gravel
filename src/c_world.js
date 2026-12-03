@@ -283,6 +283,11 @@ function buildWorld(st, weather) {
       }
       Hh.set(tmp);
     }
+    // level ground (gen.at.flats: [{ x, z, yaw, hx, hz, y, ease }]): flat at y inside the rectangle (hz along yaw), easing out over ease metres
+    for (const f of (st.P.at && st.P.at.flats) || []) { const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw);
+      for (let id = 0; id < NV; id++) { if (Hh[id] !== Hh[id]) continue;
+        const dx = minX + (id % VW) * CS - f.x, dz = minZ + ((id / VW) | 0) * CS - f.z, e = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - f.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - f.hz));
+        if (e < f.ease && (Ii[id] < 0 || Dd[id] > half + 3 || Math.abs(st.Y[Ii[id]] - f.y) < 0.6)) Hh[id] = lerp(f.y, Hh[id], smoothstep(0, f.ease, e)); } }
     // a desert map (gen.at.dunes: { amp, wave }): away from the road the sand rises into dune ridges across the wind, a long
     // gentle windward slope and a steep lee face, their lines bent by noise
     const DU = st.P.at && st.P.at.dunes;

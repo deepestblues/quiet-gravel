@@ -249,6 +249,17 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .medal.miss{opacity:.42}
 .medal.miss svg,.medal.miss .msh{visibility:hidden} /* a medal you missed: only its time */
 .medal.got b{color:var(--ink)}
+/* a speeding fine on the results screen (speedCamCard, c4_alpine) */
+#resCam{margin:0;padding:10px 10px 12px;background:#fbfaf6;color:#23211d;box-shadow:0 10px 34px rgba(20,18,14,.32);box-sizing:border-box}
+#resCam.side{position:absolute;top:max(22px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));width:clamp(124px,calc(50vw - 270px),320px);transform:rotate(2deg)}
+#resCam.in{margin:0 0 12px;display:grid;grid-template-columns:112px 1fr;gap:12px;align-items:center;padding:7px 10px 7px 7px}
+#resCam canvas{display:block;width:100%;height:auto}
+#resCam figcaption{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:baseline;padding:10px 2px 0;font-size:13px}
+#resCam b{font-weight:500;text-align:right}
+#resCam .chf{font-size:20px;color:#c2281c}
+#resCam.in figcaption{padding:0}
+#resCam.in .chf{font-size:16px}
+@media (max-width:1059px){#resCam.side{right:8px;padding:7px 7px 8px}#resCam.side figcaption{font-size:11px;gap:2px 6px;padding-top:6px}#resCam.side .chf{font-size:13px}}
 /* the results screen's show (g9u_unlock): medals thump in bronze to gold, then the total, the lines, the unlocks */
 .medal{position:relative}
 .medal.gold{color:#d9a82f}.medal.silver{color:#9aa3ad}.medal.bronze{color:#b8733a}
