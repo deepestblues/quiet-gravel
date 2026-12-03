@@ -414,6 +414,7 @@ function buildWorld(st, weather) {
       const c = new THREE.Color(0, 0, 0); let wsum = 0;
       for (let k = -4; k <= 4; k++) { const q = clamp(i + k, 0, N - 1); c.r += surfCols[st.surf[q]].r; c.g += surfCols[st.surf[q]].g; c.b += surfCols[st.surf[q]].b; wsum++; }
       c.multiplyScalar(wetDark / wsum);
+      if (st.flyIdx >= 0 && i > st.flyIdx && st.P.at.white) { const W2 = st.P.at.white, dn = Math.max(0, st.Y[Math.max(st.flyIdx + 1, i - 3)] - st.Y[Math.min(N - 1, i + 3)]) / (6 * DS); c.set(W2.col).multiplyScalar(W2.flat + W2.steep * dn); } // the second piece white, brighter where it is steep (it lies away from the sun)
       const nv = 1 + fbm(i * 0.11, 0.3, sd + 3, 2) * 0.05;
       const verts = [];
       if (RS && RS.on(st, i)) { // the map's own columns and colours
@@ -832,7 +833,7 @@ function buildWorld(st, weather) {
 
   /* ---------- gates ---------- */
   const gate = (i, text) => {
-    const h = H[i], Lx = Math.cos(h), Lz = -Math.sin(h), y = st.Y[i];
+    const half = i === st.startIdx && st.edge ? st.edge(i) : st.half, h = H[i], Lx = Math.cos(h), Lz = -Math.sin(h), y = st.Y[i];
     for (const side of [1, -1]) {
       const px = X[i] + Lx * side * (half + 0.9), pz = Z[i] + Lz * side * (half + 0.9);
       getB(px, pz).add(P.cyl5, mkMat(px, gy(px, pz) - 0.3, pz, 0, 0.14, 5.0, 0.14), col('#3b3936'));
