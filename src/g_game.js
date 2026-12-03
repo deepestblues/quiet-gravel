@@ -11,7 +11,7 @@ const G = {
 };
 window.__QG = G; // exposed for testing
 // menu selections (persisted): stage, a car per mode, setting overrides
-G.sel = { stageId: STAGES[0].id, cars: { rally: 'cuneo' }, skins: {}, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
+G.sel = { stageId: STAGES[0].id, cars: { rally: CARS_BY_MODE.rally[0] }, skins: {}, set: { tod: 'sig', weather: 'sig' }, race: 'solo', ghost: true, tab: 'rally', randBiome: 'sierra' };
 const saveSel = () => store.set('qg:sel', G.sel);
 
 const REC_F = 12, REC_N = 60 * 7;
