@@ -963,14 +963,34 @@ function pollPad() {
   G.padPrev = gp.buttons.map(b => b.pressed);
 }
 /* ---------- auto resolution: below 50 fps for a while, render fewer pixels; back up once 60 holds ----------
-   The GPU cost is almost all per-pixel, so this is the lever that works. Never above the Resolution limit setting. */
+   The GPU cost is almost all per-pixel, so this is the lever that works. Never above the Resolution limit setting.
+   A frame rate held down by the browser (Chrome's Energy Saver holds 30 fps, as does a low power mode) doesn't rise with
+   fewer pixels: if PR_STEPS drops haven't raised it by PR_GAIN, the resolution goes back up and stays, for as long as the
+   rate stays about there (G.prCap). */
+const PR_STEPS = 3, PR_GAIN = 1.1;
+// once per page load: the frame rate is held down, and what usually does it (nothing a page can read says so itself)
+function powerHint(fps) {
+  if (G.powerHinted) return; G.powerHinted = true;
+  const el = $('powerHint'); el.querySelector('b').textContent = `Held at ${Math.round(fps)} fps`;
+  el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 8000);
+}
 function autoResolution() {
   const lim = TUNE.v.pixelRatio, now = G.time;
-  if (!TUNE.v.autoRes || !['run', 'countdown', 'finish'].includes(G.state)) { if (!TUNE.v.autoRes && GFX.autoPR) { GFX.autoPR = 0; resizeRenderer(); } return; }
-  const cur = GFX.autoPR || lim;
-  if (G.fps < 50) { G.lowT = (G.lowT || 0) + 0.5; G.highT = 0; } else if (G.fps > 58.5) { G.highT = (G.highT || 0) + 0.5; G.lowT = 0; } else { G.lowT = 0; G.highT = 0; }
-  if (G.lowT >= 1.5 && cur > 0.8) { GFX.autoPR = Math.max(0.8, cur - 0.15); G.lowT = 0; G.prDropAt = now; resizeRenderer(); }
-  else if (G.highT >= 6 && cur < lim - 0.01 && now - (G.prDropAt || -99) > 20) { GFX.autoPR = Math.min(lim, cur + 0.1); G.highT = 0; resizeRenderer(); }
+  if (!TUNE.v.autoRes) { G.prProbe = null; G.prCap = 0; if (GFX.autoPR) { GFX.autoPR = 0; resizeRenderer(); } return; }
+  if (!['run', 'countdown', 'finish'].includes(G.state)) return;
+  // what is drawn: the limit can be above the screen's own pixels, and a drop up there changes nothing
+  const top = Math.min(lim, window.devicePixelRatio || 1), cur = Math.min(GFX.autoPR || top, top);
+  if (G.prCap && (G.fps > G.prCap * 1.15 || G.fps < G.prCap * 0.85)) G.prCap = 0; // the rate moved: not that cap any more
+  if (G.fps < 50) { G.lowT = (G.lowT || 0) + 0.5; G.highT = 0; } else if (G.fps > 58.5) { G.highT = (G.highT || 0) + 0.5; G.lowT = 0; G.prProbe = null; } else { G.lowT = 0; G.highT = 0; }
+  if (G.lowT >= 1.5 && !G.prCap) {
+    G.lowT = 0;
+    const p = G.prProbe || (G.prProbe = { pr: cur, fps: G.fps, n: 0 });
+    if (p.n >= PR_STEPS || cur <= 0.8) {
+      if (p.n && G.fps < p.fps * PR_GAIN) { G.prCap = G.fps; G.prProbe = null; GFX.autoPR = p.pr; resizeRenderer(); powerHint(G.fps); return; }
+      G.prProbe = { pr: cur, fps: G.fps, n: 0 }; // it helped: go on from here
+    }
+    if (cur > 0.8) { G.prProbe.n++; GFX.autoPR = Math.max(0.8, cur - 0.15); G.prDropAt = now; resizeRenderer(); }
+  } else if (G.highT >= 6 && cur < top - 0.01 && now - (G.prDropAt || -99) > 20) { GFX.autoPR = Math.min(top, cur + 0.1); G.highT = 0; resizeRenderer(); }
 }
 function loop(now) {
   requestAnimationFrame(loop);
