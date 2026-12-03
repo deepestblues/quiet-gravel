@@ -423,7 +423,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       const run = w.rin != null || w.rout != null, a = run ? w.s0 - (w.rin || 0) : Math.min(w.s0, w.s1), b = run ? w.s1 + (w.rout || 0) : Math.max(w.s0, w.s1);
       for (let k = 0; k < N; k++) {
         const s = k * DS; if (s < a || s > b) continue;
-        const f = run ? Math.min(smoothstep(a, w.s0, s), smoothstep(b, w.s1, s)) : 1 - smoothstep(w.s0, w.s1, s);
+        const f = run ? Math.min(w.s0 > a ? smoothstep(a, w.s0, s) : 1, b > w.s1 ? smoothstep(b, w.s1, s) : 1) : 1 - smoothstep(w.s0, w.s1, s);
         hw[k] = Math.max(hw[k], lerp(st.half, w.half, f));
       }
     }

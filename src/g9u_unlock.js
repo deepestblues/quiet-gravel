@@ -7,8 +7,8 @@
    animated scene of its signature moment (petals off a cherry tree, a jet's fly-by, a helicopter, a tram...). A click on
    the card shows the rest at once. items: CAMP.record's [{ kind: stage | random | car | paint, key, text }]
    ============================================================ */
-// FALL: a medal's drop (s, the CSS animation's length); LAND: when it touches its shadow; GAP: from one medal to the next; FINE: when the speeding picture's drop (CSS camdrop) touches down
-const RES = { timers: [], on: false, FALL: 0.95, LAND: 0.66, GAP: 0.75, FINE: 0.3 };
+// FALL: a medal's drop (s, the CSS animation's length); LAND: when it touches its shadow; GAP: from one medal to the next; FINE: when the speeding picture's drop (CSS camdrop) touches down; WAIT: how long its outline waits for it
+const RES = { timers: [], on: false, FALL: 0.95, LAND: 0.66, GAP: 0.75, FINE: 0.17, WAIT: 1 };
 RES.at = (ms, fn) => RES.timers.push(setTimeout(fn, ms));
 RES.stop = () => { RES.timers.forEach(clearTimeout); RES.timers = []; RES.on = false; UNL.stop(); };
 RES.play = (items) => {
@@ -32,8 +32,9 @@ RES.play = (items) => {
   t += (RES.LAND - RES.GAP) * 1000 + 250;
   RES.at(t, () => { land(total, 'hit'); jolt(); AU.lineHit && AU.lineHit(); }); t += 380;
   lines.forEach((e, k) => { RES.at(t, () => { land(e, 'rise'); if (k < 4 && AU.lineHit) AU.lineHit(); }); t += 120; });
-  // after the times, the speeding picture drops into place and slaps down
-  if (fine) { t += 250; RES.at(t, () => { land(fine, 'drop'); if (fine.classList.contains('in')) fine.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); RES.at(t + RES.FINE * 1000, () => { if (!$('results').hidden) AU.photoDrop(); }); t += 550; }
+  // after the times, the speeding picture's place shows as an outline (RES.WAIT s), then it slaps down into it
+  const frame = $('resCamFrame'); if (frame) frame.classList.remove('show');
+  if (fine) { t += 200; RES.at(t, () => { if (frame) { frame.style.height = fine.offsetHeight + 'px'; frame.classList.add('show'); } }); t += RES.WAIT * 1000; RES.at(t, () => { land(fine, 'drop'); if (fine.classList.contains('in')) fine.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); RES.at(t + RES.FINE * 1000, () => { if (!$('results').hidden) { AU.photoDrop(); jolt(); } }); t += 550; }
   const unlock = () => { panel.classList.remove('pre'); panel.classList.add('show'); AU.fanfare && AU.fanfare(); UNL.start(items); RES.on = false; setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 120); };
   if (items.length) RES.at(t + 250, unlock); else RES.at(t, () => { RES.on = false; });
   // a click shows everything at once

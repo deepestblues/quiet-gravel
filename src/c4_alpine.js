@@ -32,10 +32,13 @@ function alpHeli(body) {
    gap metres apart; each car hangs on a cable hang metres above the ground until GO, then drops. You take the middle
    one; rivals and other players the rest, the middle ones first. Afterwards the helicopters climb away. */
 const HELI_START = { gap: 11, hang: 2.8, cable: 4.2, carTop: 1.6, climb: 3.5, ahead: 2.2, spread: 1.4, gone: 9 };
+const HELI_UP = 5; // m: in a V, the left ones hang on longer cables, so their rotors pass over the right ones'
+const heliAlone = () => !RIV.list.length && !(typeof MP !== 'undefined' && MP.race); // alone there is one helicopter at the start and one at the pickup
 const HELI_ORDER = [2, 1, 3, 0, 4]; // which slot the n-th car takes
 function heliStartOf(st) { return st && st.P && st.P.at && st.P.at.heliStart; }
+// where slot k is (row: in a V on a road of normal width, the middle one in front)
 function heliSlot(st, k) {
-  const HS = heliStartOf(st), i = Math.round(HS.s / DS), lat = (k - 2) * (HS.gap || HELI_START.gap), [x, z] = st.posAt(i, 1, lat);
+  const HS = heliStartOf(st), row = Math.abs(k - 2), i = Math.round((HS.s - row * (HS.row || 0)) / DS), lat = HS.row ? Math.sign(k - 2) * HS.lat : (k - 2) * (HS.gap || HELI_START.gap), [x, z] = st.posAt(i, 1, lat);
   return { i, x, z, yaw: st.H[i], ground: st.heightAt(x, z, i), y: st.heightAt(x, z, i) + (HS.hang || HELI_START.hang) };
 }
 // hang car c under the helicopter of slot k
@@ -56,47 +59,39 @@ SETPIECES.heliStart.reserve = (c) => {
 function heliStartStep(dt) {
   const HSW = G.W && G.W.heliStart; if (!HSW) return;
   const t = G.state === 'countdown' ? -G.cd : worksTime(), K = HELI_START;
-  for (const h of HSW.helis) {
-    const q = h.q, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), lx = Math.cos(q.yaw), lz = -Math.sin(q.yaw);
-    const base = q.y + K.carTop + K.cable, u = Math.max(0, t);
-    h.root.visible = u < K.gone;
-    if (!h.root.visible) continue;
+  const alone = heliAlone(), V = heliStartOf(G.st).row;
+  HSW.helis.forEach((h, k) => {
+    const q = h.q, long = K.cable + (V && k < 2 ? HELI_UP : 0), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), lx = Math.cos(q.yaw), lz = -Math.sin(q.yaw);
+    const base = q.y + K.carTop + long, u = Math.max(0, t);
+    h.root.visible = u < K.gone && (!alone || k === HELI_ORDER[0]);
+    if (!h.root.visible) return;
     const d = K.ahead * u * u, sp = h.side * K.spread * u * u, bob = u > 0 ? 0 : 0.25 * Math.sin(G.time * 1.3 + q.x);
     h.root.position.set(q.x + fx * d + lx * sp, base + K.climb * u * u + bob, q.z + fz * d + lz * sp);
     h.root.rotation.set(-Math.min(0.25, u * 0.12), q.yaw, -h.side * Math.min(0.3, u * 0.1), 'YXZ');
     for (const r of h.rotors) r.rotation.y += dt * 24;
-    const len = u > 0 ? Math.max(0.3, K.cable * (1 - u * 1.5)) : K.cable; // the cable reels in after the drop
+    const len = u > 0 ? Math.max(0.3, long * (1 - u * 1.5)) : long; // the cable reels in after the drop
     h.cable.scale.y = len; h.hook.position.y = -len;
-  }
+  });
 }
 
 /* ---------- the helicopter transport ----------
-   A drawn map in two pieces (gen.path, gen.path2) with gen.at.flight: { lanes, gap, cage, T, via: [[x, z, y], ...] }.
-   The first piece ends at a pickup: `lanes` cages side by side across the (widened) road, gap metres apart, cage
-   metres before its end, each under a hovering helicopter. Drive into one and its helicopter lifts it, flies the via
-   points (over the road you have driven) and sets it down at the same place across the start of the second piece,
-   T seconds later on the clock (the same for everyone). The camera takes three shots meanwhile and cuts between them:
-   lifting off, chasing it along the first v * (land - lift) * T metres of the via points, setting down at the top. */
-const FLIGHT = { T: 10, v: 90, lanes: 5, gap: 7, cage: 12, drop: 8, lift: 0.2, land: 0.8, alt: 24, cable: 5, cageH: 2.6, away: 6 };
+   A drawn map in two pieces (gen.path, gen.path2) with gen.at.flight: { lanes, gap, cage, T }. The first piece ends at
+   a pickup: `lanes` cages side by side across the road, gap metres apart, cage metres before its end, each under a
+   hovering helicopter (alone: only the middle one). Drive into one and its helicopter lifts it straight up and flies
+   off ahead; T seconds later on the clock (the same for everyone) the car stands at the same place across the start of
+   the second piece. One shot meanwhile, from the ground ahead of the pickup, looking up as it comes over: everything
+   stays near the pickup, so nothing in the background changes; the cut to the top is under a short white fade. */
+const FLIGHT = { T: 10, lanes: 5, gap: 7, cage: 12, drop: 8, lift: 0.45, alt: 13, climb: 16, ahead: 62, cable: 5, cageH: 2.6, away: 6, up: 18, cam: { ahead: 34, lat: 15, up: 2.2, fov: 52 }, fade: 0.3 };
 function flightOf(st) { return st && st.flyIdx >= 0 && st.P.at && st.P.at.flight; }
 function flightLat(F, lane) { return (lane - ((F.lanes || FLIGHT.lanes) - 1) / 2) * (F.gap || FLIGHT.gap); }
 function cageSpot(st, lane) { const F = flightOf(st), i = st.flyIdx - Math.round((F.cage || FLIGHT.cage) / DS), [x, z] = st.posAt(i, 1, flightLat(F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
 // set down dropGap metres apart (default: as the cages): on a narrow track (a ski jump's inrun) close to its middle, or a
 // car set down at the side slid off down the slope before it could get across
 function dropSpot(st, lane) { const F = flightOf(st), i = st.flyIdx + 1 + Math.round((F.drop || FLIGHT.drop) / DS), [x, z] = st.posAt(i, 1, flightLat(F.dropGap ? Object.assign({}, F, { gap: F.dropGap }) : F, lane)); return { i, x, z, yaw: st.H[i], y: st.heightAt(x, z, i) }; }
-// where the cage of a lane is t seconds into its flight: straight up, along the start of the via points, straight down
+// where the cage of a lane is t seconds into its flight: straight up, then off ahead along the road's heading, climbing
 function flightPose(st, lane, t) {
-  const F = flightOf(st), T = F.T || FLIGHT.T, a = cageSpot(st, lane), b = dropSpot(st, lane), u = clamp(t / T, 0, 1), A = FLIGHT.alt;
-  if (u <= FLIGHT.lift) return { x: a.x, y: a.y + A * smoothstep(0, FLIGHT.lift, u), z: a.z, yaw: a.yaw, dir: a.yaw };
-  if (u >= FLIGHT.land) return { x: b.x, y: b.y + A * smoothstep(1, FLIGHT.land, u), z: b.z, yaw: b.yaw, dir: b.yaw };
-  const pts = [[a.x, a.y + A, a.z]].concat((F.via || []).map(p => [p[0], p[2], p[1]])).concat([[b.x, b.y + A, b.z]]);
-  const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]));
-  const d = Math.min(cum[cum.length - 1], (u - FLIGHT.lift) * T * (F.v || FLIGHT.v)); // the rest is cut
-  let k = 1; while (k < pts.length - 1 && cum[k] < d) k++;
-  const f = (d - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]), p = pts[k - 1], q = pts[k], dir = Math.atan2(q[0] - p[0], q[2] - p[2]);
-  const turn = Math.min(smoothstep(FLIGHT.lift, FLIGHT.lift + 0.08, u), smoothstep(FLIGHT.land, FLIGHT.land - 0.08, u)); // swing round to the road's heading at either end
-  const yaw = u < 0.5 ? a.yaw + wrapA(dir - a.yaw) * turn : b.yaw + wrapA(dir - b.yaw) * turn;
-  return { x: lerp(p[0], q[0], f), y: lerp(p[1], q[1], f), z: lerp(p[2], q[2], f), yaw, dir };
+  const F = flightOf(st), K = FLIGHT, a = cageSpot(st, lane), u = clamp(t / (F.T || K.T), 0, 1), w = clamp((u - K.lift * 0.7) / (1 - K.lift * 0.7), 0, 1), d = K.ahead * w * w;
+  return { x: a.x + Math.sin(a.yaw) * d, y: a.y + K.alt * smoothstep(0, K.lift, u) + K.climb * w * w, z: a.z + Math.cos(a.yaw) * d, yaw: a.yaw, dip: 0.22 * smoothstep(0, 0.3, w) };
 }
 // the cages and their helicopters, waiting over the pickup
 SETPIECES.flight = (c) => {
@@ -120,7 +115,8 @@ SETPIECES.flight.reserve = (c) => {
 function flightReset() { const W = G.W; if (W && W.flight) for (const p of W.flight.pairs) p.t0 = null; G.fly = null; G.flyT0 = null; }
 // the free lane nearest a lateral position
 function flightLane(lat) {
-  const F = flightOf(G.st), pairs = G.W.flight.pairs; let best = null, bd = 1e9;
+  const F = flightOf(G.st), pairs = G.W.flight.pairs; if (heliAlone()) return pairs[((F.lanes || FLIGHT.lanes) - 1) / 2];
+  let best = null, bd = 1e9;
   for (const p of pairs) { const d = Math.abs(flightLat(F, p.lane) - lat) + (p.t0 != null ? 1000 : 0); if (d < bd) { bd = d; best = p; } }
   return best;
 }
@@ -153,32 +149,37 @@ const HELI_HEAR = { near: 10, far: 130 }; // m
 // down it climbs away and is gone
 function flightStep(dt) {
   const W = G.W, st = G.st; if (!W || !W.flight) return;
-  const t = G.state === 'countdown' ? 0 : worksTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT;
+  const t = G.state === 'countdown' ? 0 : worksTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT, alone = heliAlone(), mid = ((F.lanes || K.lanes) - 1) / 2;
   for (const p of W.flight.pairs) {
     const u = p.t0 == null || t < p.t0 ? -1 : t - p.t0;
     let q, cable = K.cable, gone = 0;
+    const spare = u < 0 && alone && p.lane !== mid; p.cage.visible = !spare && u < T + K.away;
     if (u < 0) { const a = cageSpot(st, p.lane); q = { x: a.x, y: a.y, z: a.z, yaw: a.yaw }; }
     else if (u < T) q = flightPose(st, p.lane, u);
     else { const b = dropSpot(st, p.lane); q = { x: b.x, y: b.y, z: b.z, yaw: b.yaw }; gone = u - T; }
     p.cage.position.set(q.x, q.y, q.z); p.cage.rotation.y = q.yaw;
-    const up = gone * gone * 3, fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
-    p.root.visible = gone < K.away;
-    p.root.position.set(q.x + fx * gone * gone * 2, q.y + K.cageH + cable + up + (u < 0 ? 0.25 * Math.sin(G.time * 1.2 + p.lane) : 0), q.z + fz * gone * gone * 2);
-    p.root.rotation.set(gone ? -0.2 : 0, q.yaw, 0, 'YXZ');
-    p.cable.scale.y = gone ? Math.max(0.3, cable - gone * 4) : cable; p.hook.position.y = -p.cable.scale.y;
+    const up = gone ? K.up + gone * gone * 3 : 0, cbl = cable + (u < T && p.lane % 2 ? HELI_UP : 0), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw);
+    p.root.visible = !spare && gone < K.away;
+    p.root.position.set(q.x + fx * gone * gone * 2, q.y + K.cageH + cbl + up + (u < 0 ? 0.25 * Math.sin(G.time * 1.2 + p.lane) : 0), q.z + fz * gone * gone * 2);
+    p.root.rotation.set(gone ? -0.2 : q.dip || 0, q.yaw, 0, 'YXZ');
+    p.cable.scale.y = gone ? Math.max(0.3, cbl - gone * 4) : cbl; p.hook.position.y = -p.cable.scale.y;
     for (const r of p.rotors) r.rotation.y += dt * 24;
   }
 }
-// the camera while you fly: lifting off seen from the pickup, then chasing the helicopter over the road you have
-// driven, then from beside the drop as it sets you down. Returns false when you are not flying
+// the camera while you fly: one shot from the ground beside the road ahead, looking up at the helicopter as it lifts you
+// and comes over; a white fade covers the cut to the top. Returns false when you are not flying
 function flightCam() {
   if (!G.fly || G.state !== 'run') return false;
-  const st = G.st, F = flightOf(st), T = F.T || FLIGHT.T, t = G.runTime - G.fly.t0, u = t / T, q = flightPose(st, G.fly.lane, t), cam = GFX.cam;
-  if (u < FLIGHT.lift) { const a = cageSpot(st, G.fly.lane), [x, z] = st.posAt(a.i - 14, 1, 24); cam.position.set(x, a.y + 6, z); cam.fov = 40; }
-  else if (u < FLIGHT.land) { const fx = Math.sin(q.dir), fz = Math.cos(q.dir); cam.position.set(q.x - fx * 40 + fz * 12, q.y + 16, q.z - fz * 40 - fx * 12); cam.fov = 48; cam.updateProjectionMatrix(); cam.lookAt(q.x + fx * 30, q.y - 14, q.z + fz * 30); G.camT.set(G.car.x, G.car.y, G.car.z); return true; }
-  else { const b = dropSpot(st, G.fly.lane), [x, z] = st.posAt(b.i + 12, -1, 20); cam.position.set(x, b.y + 5, z); cam.fov = 40; }
-  cam.updateProjectionMatrix(); cam.lookAt(q.x, q.y + 1.5, q.z); G.camT.set(G.car.x, G.car.y, G.car.z); G.camYaw = G.car.yaw; G.camDist = null;
+  const st = G.st, F = flightOf(st), K = FLIGHT, T = F.T || K.T, t = G.runTime - G.fly.t0, q = flightPose(st, G.fly.lane, t), a = cageSpot(st, G.fly.lane), cam = GFX.cam;
+  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw), x = a.x + fx * K.cam.ahead + fz * K.cam.lat, z = a.z + fz * K.cam.ahead - fx * K.cam.lat, gy = st.heightAt(x, z, a.i);
+  cam.position.set(x, Math.max(gy, a.y) + K.cam.up, z); cam.fov = K.cam.fov; cam.updateProjectionMatrix(); cam.lookAt(q.x, q.y + 4.5, q.z);
+  G.camT.set(G.car.x, G.car.y, G.car.z); G.camYaw = G.car.yaw; G.camDist = null;
+  if (t > T - K.fade && !G.fly.faded) { G.fly.faded = true; flightFade(K.fade); }
   return true;
+}
+function flightFade(s) {
+  let f = document.getElementById('flyFade'); if (!f) { f = document.createElement('div'); f.id = 'flyFade'; f.style.cssText = 'position:absolute;inset:0;background:#eef2f5;opacity:0;pointer-events:none;z-index:4'; document.body.appendChild(f); }
+  f.style.transition = `opacity ${s}s`; f.style.opacity = '1'; setTimeout(() => { f.style.transition = `opacity ${s * 2}s`; f.style.opacity = '0'; }, s * 1000 + 120);
 }
 
 /* ---------- music near a spot (gen.at.music: [{ x, z, r }]) ----------
@@ -221,7 +222,7 @@ function folkStep() {
   }
 }
 
-/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, k, hs }, the board facing yaw) ----
+/* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, hs }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
 const SKIJUMP = { minAir: 0.4 };
@@ -298,7 +299,6 @@ ROAD_STYLES.alpine = {
     let wSnow = 0; for (let k = -4; k <= 4; k++) wSnow += SURF_IDX[st.surf[clamp(i + k, 0, st.N - 1)]] === 'snow' ? 1 / 9 : 0;
     const sn = col(K.piste).clone().multiplyScalar(1 + fbm(i * 0.07, d * 0.02, st.seed * 3 + 8, 2) * 0.035), ta = base.clone();
     const k = Math.floor((ad + K.pass / 2 - 1e-3) / K.pass), onRidge = Math.abs(ad - (k - 0.5) * K.pass) < 1e-3 && k > 0; // which pass; on a boundary
-    if (i * DS >= st.P.at.marks.runway) { if (ad > hw + 0.01) ta.copy(col(AIRFIELD.grey)); else if (ad < 1.95) ta.multiplyScalar(0.94); return out.copy(ta); } // on runway 1: its own tarmac to the sides
     if (ad > hw + 0.01) { sn.lerp(col(K.bank), 0.85); ta.copy(col(K.bank)).multiplyScalar(0.97); } // the shoulder: snow
     else if (ad > a + 0.01) { sn.copy(col(K.snowEdge)); ta.lerp(col(K.bank), 0.72); } // the edge: the groomer's last ridge, the plough's snow
     else if (ad < 1.95) { sn.multiplyScalar(0.965); ta.multiplyScalar(0.9); } // the cars' tracks down the middle
@@ -403,10 +403,9 @@ LANDMARKS.alpine = (c) => {
   fill(m('village'), m('villageEnd'), 40, 3.5, (x, z, d, i, side) => { const r = R.f(); if (d < 4) { if (r < 0.2) A.person(x, z, T.face(i, side) + R.range(-1, 1)); else if (r < 0.26) A.bench(x, z, T.face(i, side)); else if (r < 0.3) A.sled(x, z, R.f() * 6); } else if (r < 0.1) A.woodpile(x, z, T.face(i, side)); else if (d > 22) forest(x, z, d); else if (r < 0.3) A.drift(x, z, 1); });
   // down to the railway: forest; the ski race slope: spectators behind its nets
   fill(m('villageEnd'), m('slope'), 45, 4, (x, z, d) => forest(x, z, d));
-  fill(m('slope'), m('cam'), 42, 4, (x, z, d, i, side) => { if (d < 7 && d > 3 && R.chance(0.3)) A.person(x, z, T.face(i, side)); else if (d > 10) forest(x, z, d); });
-  // the airfield: open snow, a few people
-  fill(m('cam'), m('runway'), 40, 4, (x, z, d) => { if (d > 8) forest(x, z, d); });
-  fill(m('runway'), L1 - 4, 46, 5, (x, z, d) => { if (d < 16) return; const r = R.f(); if (r < 0.12) A.drift(x, z, R.range(0.8, 1.5)); else if (r < 0.16) A.person(x, z, R.f() * 6); });
+  fill(m('slope'), m('straight'), 42, 4, (x, z, d, i, side) => { if (d < 7 && d > 3 && R.chance(0.3)) A.person(x, z, T.face(i, side)); else if (d > 10) forest(x, z, d); });
+  // the straight past the airfield: its apron on the left, forest on the right
+  fill(m('straight'), L1 + 14, 46, 4.5, (x, z, d, i, side) => { const r = R.f(); if (side < 0) { if (d > 7) forest(x, z, d); else if (r < 0.08) A.person(x, z, T.face(i, side)); } else if (d < 9 ? r < 0.1 : r < 0.12) A.drift(x, z, R.range(0.7, 1.3)); else if (r < 0.2 && d > 5) A.person(x, z, R.f() * 6); });
   // the finale: spectators packed along the ski jump's outrun
   const sj = st.P.at.skiJump ? Math.round((st.P.at.skiJump.lip - 35) / DS) : F0 + Math.round(120 / DS); // from just above the lip
   fill(sj, st.N - 2, 30, 3, (x, z, d, i, side) => { if (d < 8 && d > 2 && R.chance(0.55)) A.person(x, z, T.face(i, side) + R.range(-0.5, 0.5)); else if (d > 14) forest(x, z, d); });
@@ -513,7 +512,7 @@ SETPIECES.railway = (c) => {
 };
 // the ski race slope: gates down both edges in turn, orange nets, a start hut, a timing board at its foot
 SETPIECES.skiRace = (c) => {
-  const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'cam');
+  const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'straight');
   for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4); A.net(x0, z0, x1, z1); }
   let k = 0; for (let i = a + 10; i < b - 10; i += 13, k++) { const side = k % 2 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 1.2); A.gate(x, z, st.H[i], k % 2 ? AL.red : AL.blue); }
   { const [x, z] = st.posAt(a + 2, 1, st.edge(a) + 6); A.hut(x, z, T.face(a, 1), AL.red); }
@@ -524,7 +523,7 @@ SETPIECES.skiRace = (c) => {
 // until you pass, then your speed in LED digits, red over the limit
 // the limit and the fine (Swiss francs, rounded to `step`): `base` from the first km/h over, and it climbs with the square
 // of what is over; snap: how far before the gantry (m) it takes its picture; the gantry's clear height and the display
-const SPEEDCAM = { limit: 40, base: 40, sq: 0.6, step: 10, snap: 10, up: 5.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 480, ph: 320 };
+const SPEEDCAM = { warn: 76, limit: 40, base: 40, sq: 0.6, step: 10, snap: 10, up: 5.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 480, ph: 320 };
 const speedFine = (kmh) => kmh <= SPEEDCAM.limit ? 0 : Math.round((SPEEDCAM.base + SPEEDCAM.sq * (kmh - SPEEDCAM.limit) ** 2) / SPEEDCAM.step) * SPEEDCAM.step;
 // the speed camera hangs from a gantry over the middle of the road: the camera and, beside it, a display that shows your speed
 SETPIECES.speedCam = (c) => {
@@ -544,6 +543,7 @@ SETPIECES.speedCam = (c) => {
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(K.w, K.h), new THREE.MeshLambertMaterial({ map: tex })); // the signs' material: no new shader
   mesh.position.set(dx + nx * 0.12, y + K.up + 0.85, dz + nz * 0.12); mesh.rotation.set(-K.tilt, yaw, 0, 'YXZ'); W.group.add(mesh);
+  { const j = i - Math.round(K.warn / DS), [sx, sz] = st.posAt(j, 1, st.edge(j) + 5.4); T.sign(sx, sz, st.H[j] + Math.PI - 0.15, 8.4, 4.2, 'CAREFUL!\nSPEED CAMERA\nAHEAD', { bg: '#cf2018', fg: '#ffffff', lift: 1.4, weight: 700 }); c.occAdd(sx, sz, 4); } // the warning, on the left
   W.speedCam = { i, eye: [x + nx * 0.9, y + K.up + 0.2, z + nz * 0.9], disp: { cv, tex, key: null } };
   speedCamDraw(W.speedCam.disp, null);
 };
@@ -586,7 +586,7 @@ function speedCamShoot() {
 }
 // the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it
 function speedCamCard() {
-  const old = document.getElementById('resCam'); if (old) old.remove();
+  for (const id of ['resCam', 'resCamFrame']) { const old = document.getElementById(id); if (old) old.remove(); }
   if (!G.camPhoto) return;
   const f = document.createElement('figure'), fine = speedFine(G.camKmh); f.id = 'resCam';
   const cap = document.createElement('figcaption');
@@ -594,55 +594,34 @@ function speedCamCard() {
   f.append(G.camPhoto, cap);
   const wide = window.matchMedia('(min-width:780px)').matches;
   f.className = wide ? 'side' : 'in';
-  if (wide) $('results').append(f); else $('results').querySelector('.cardbtns').before(f);
+  if (wide) { const o = document.createElement('div'); o.id = 'resCamFrame'; f.style.zIndex = 3; $('results').append(o, f); } else $('results').querySelector('.cardbtns').before(f);
 }
-// the airfield on the snow below the slope (gen.at.flats levels its ground): the road runs on runway 1 (markings, edge lights), runway 2 crosses it; hangars, a tower and
-// a windsock; two helicopter pads where helicopters land and take off, and propeller planes that land on runway 2 as
-// you drive (scenery only)
-// runway paint: runway 1's slab (half-width, the road's half-width inside it), its edge lines and threshold bars (|lat|
-// ranges), how many samples the bars run at each end; runway 2's bars
-const AIRFIELD = { L2: 300, touch: 60, glide: 0.19, inner: 4, half: 17, edge: [15.4, 15.9], keys: [[6.6, 7.9], [8.8, 10.1], [11, 12.3], [13.2, 14.5]], thr: 15, keys2: [[1, 2.4], [3.4, 4.8], [5.8, 7.2], [8.2, 9.6], [10.6, 12]], grey: '#6b6e72', white: '#eef0f0' };
+// the airfield beside the straight below the slope (gen.at.flats levels its apron), all of it on the left of the road:
+// hangars, a tower, a windsock, parked planes, two pads where small helicopters land and take off. Propeller planes fly
+// low over the road, across it and away, never down on it (scenery only)
+const AIRFIELD = { off: 47, planes: 2, every: 8, v: 44, reach: 330, low: 12, rise: 0.0016, at: [0.22, 0.62], turn: [1.15, 1.95] };
 SETPIECES.airfield = (c) => {
-  const { st, W, R } = c, A = alTools(c), T = A.T, a = alMark(st, 'runway'), b = st.flyIdx - Math.round(110 / DS);
-  // runway 1: one smooth slab along the road (a box every few metres left steps along its edges), its edge lines and
-  // the threshold bars at both ends painted in; the road covers its middle
-  { const K = AIRFIELD, cut = []; for (const r of K.keys.concat([K.edge])) cut.push(r[0], r[1]);
-    const offs = [K.inner]; for (const d of cut) offs.push(d - 0.03, d + 0.03); offs.push(K.half, K.half + 0.25);
-    const cols = offs.slice().reverse().map(d => -d).concat(offs), grey = col(K.grey), white = col(K.white), cc = new THREE.Color();
-    const paint = (i, d) => { const ad = Math.abs(d), thr = i < a + K.thr || i >= b - K.thr; return (ad >= K.edge[0] && ad <= K.edge[1]) || (thr && K.keys.some(r => ad >= r[0] && ad <= r[1])) ? white : grey; };
-    const vert = (i, d) => { const [x, z] = st.posAt(i, 1, d), y = st.Y[i] - (Math.abs(d) > K.half + 0.1 ? 0.4 : 0.02), g = paint(i, d), j = 1 + (hash2(i, Math.round(d), 5) - 0.5) * 0.04; return [x, y, z, cc.copy(g).multiplyScalar(g === white ? 1 : j).clone()]; };
-    for (let i = a; i < b; i++) { const ra = cols.map(d => vert(i, d)), rb = cols.map(d => vert(i + 1, d)), bt = c.getB(ra[0][0], ra[0][2]);
-      for (let o = 0; o < cols.length - 1; o++) for (const t of [[ra[o], ra[o + 1], rb[o + 1]], [ra[o], rb[o + 1], rb[o]]]) {
-        const up = (t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0]) < 0, q = up ? t : [t[0], t[2], t[1]]; // wound to face up
-        for (const v of q) { bt.p.push(v[0], v[1], v[2]); bt.c.push(v[3].r, v[3].g, v[3].b); } } } }
-  for (let i = a; i < b; i += 3) { const [x, z] = st.posAt(i, 1, 0); if (i % 9 === 0) T.add(P.box, x, st.Y[i] + 0.06, z, st.H[i], 0.4, 0.02, 3, '#f2f2f2'); for (const s of [1, -1]) if (i % 12 === 0) { const [lx, lz] = st.posAt(i, s, 16.5); T.add(P.cyl5, lx, st.Y[i] - 0.1, lz, 0, 0.12, 0.45, 0.12, '#f2c11d'); } }
-  // runway 2: across the lake, crossing runway 1 at its middle
-  const im = Math.round((a + b) / 2), [mx, mz] = st.posAt(im, 1, 0), h2 = st.H[im] + 0.75, L2 = AIRFIELD.L2;
-  for (let s = -L2 / 2; s < L2 / 2; s += 12) { const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue; T.add(P.box, x, 0.02, z, h2, 30, 0.28, 12.4, '#74777b'); if ((s / 12 | 0) % 2 === 0) T.add(P.box, x, 0.32, z, h2, 0.4, 0.02, 4, '#f2f2f2'); }
-  for (let s = -L2 / 2; s < L2 / 2; s += 12) { // its edge lines, and the threshold bars at both ends
-    const x = mx + Math.sin(h2) * s, z = mz + Math.cos(h2) * s; if (st.roadDist(x, z) < 18) continue;
-    const bars = [[13.4, 13.9]].concat(Math.abs(s) > L2 / 2 - 30 ? AIRFIELD.keys2 : []);
-    for (const r of bars) for (const sg of [-1, 1]) { const [px, pz] = T.at(x, z, h2, 0, sg * (r[0] + r[1]) / 2); T.add(P.box, px, 0.3, pz, h2, r[1] - r[0], 0.02, 12.4, AIRFIELD.white); }
+  const { st, W } = c, A = alTools(c), T = A.T, K = AIRFIELD, a = alMark(st, 'straight') + 6, b = st.flyIdx;
+  for (const [k, w] of [[0.28, 26], [0.6, 30]]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, K.off), yaw = T.face(i, 1), y = c.gy(x, z) - 0.2; T.add(P.box, x, y, z, yaw, w, 9, 22, '#8d949a', 0.03); A.roof(x, y + 9, z, yaw, w * 1.04, 3, 23, '#6b7075'); { const [px, pz] = T.at(x, z, yaw, 11.1, 0); T.add(P.box, px, y + 0.1, pz, yaw, w * 0.7, 7, 0.1, '#3a3d40'); } T.solid(x, z, yaw, w, 22); c.occAdd(x, z, 18);
+    for (let q = 1; q < 6; q++) { const [px, pz] = T.at(x, z, yaw, 11.17, (q / 6 - 0.5) * w * 0.7); T.add(P.box, px, y + 0.1, pz, yaw, 0.14, 7, 0.06, '#5a5e62'); } // the door's leaves
+    { const [px, pz] = T.at(x, z, yaw, 11.04, 0); T.add(P.box, px, y + 7.6, pz, yaw, w * 0.86, 0.9, 0.06, AL.glass); } // a band of windows over it
   }
-  // hangars, the tower, a windsock, beside runway 1 on its left
-  for (const [k, w] of [[0.25, 26], [0.55, 30]]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 46), yaw = T.face(i, 1); T.add(P.box, x, -0.2, z, yaw, w, 9, 22, '#8d949a', 0.03); A.roof(x, 8.8, z, yaw, w * 1.04, 3, 23, '#6b7075'); T.add(P.box, ...T.at(x, z, yaw, 11.1, 0).flatMap((p, q) => q ? [-0.1, p] : [p]), yaw, w * 0.7, 7, 0.1, '#3a3d40'); T.solid(x, z, yaw, w, 22); c.occAdd(x, z, 18);
-    for (let k = 1; k < 6; k++) { const [px, pz] = T.at(x, z, yaw, 11.17, (k / 6 - 0.5) * w * 0.7); T.add(P.box, px, -0.1, pz, yaw, 0.14, 7, 0.06, '#5a5e62'); } // the door's leaves
-    { const [px, pz] = T.at(x, z, yaw, 11.04, 0); T.add(P.box, px, 7.4, pz, yaw, w * 0.86, 0.9, 0.06, AL.glass); } // a band of windows over it
-  }
-  { const i = Math.round(lerp(a, b, 0.8)), [x, z] = st.posAt(i, 1, 40); T.add(P.box, x, -0.2, z, 0, 5, 14, 5, AL.plaster); T.add(P.box, x, 13.8, z, 0, 6.4, 3, 6.4, AL.glass); T.add(P.box, x, 16.8, z, 0, 7, 0.5, 7, AL.dark); T.solid(x, z, 0, 5, 5); c.occAdd(x, z, 6); }
-  { const i = Math.round(lerp(a, b, 0.1)), [x, z] = st.posAt(i, -1, 24); T.add(P.cyl5, x, -0.2, z, 0, 0.08, 6, 0.08, AL.steel); T.add(P.cone5, x + 1.4, 5.2, z, 0, 0.5, 2.8, 0.5, AL.orange, 0, 0, Math.PI / 2); }
+  { const i = Math.round(lerp(a, b, 0.86)), [x, z] = st.posAt(i, 1, 30), y = c.gy(x, z) - 0.2; T.add(P.box, x, y, z, 0, 5, 14, 5, AL.plaster); T.add(P.box, x, y + 14, z, 0, 6.4, 3, 6.4, AL.glass); T.add(P.box, x, y + 17, z, 0, 7, 0.5, 7, AL.dark); T.solid(x, z, 0, 5, 5); c.occAdd(x, z, 6); }
+  { const i = Math.round(lerp(a, b, 0.95)), [x, z] = st.posAt(i, 1, 16), y = c.gy(x, z); T.add(P.cyl5, x, y - 0.2, z, 0, 0.08, 6, 0.08, AL.steel); T.add(P.cone5, x + 1.4, y + 5.2, z, 0, 0.5, 2.8, 0.5, AL.orange, 0, 0, Math.PI / 2); }
+  // parked planes on the apron, nose to the road
+  for (const k of [0.25, 0.44, 0.72]) { const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 22), pl = alPlane(c); pl.position.set(x, c.gy(x, z) + 0.45, z); pl.rotation.y = T.face(i, 1) + 0.25; T.solid(x, z, T.face(i, 1) + 0.25, 3, 9); c.occAdd(x, z, 8); }
   W.movers = W.movers || [];
-  // two helicopter pads on the right of runway 1, a helicopter on each, landing and taking off in turn
-  for (const k of [0.3, 0.62]) {
-    const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, -1, 40), yaw = st.H[i];
-    T.add(P.cyl8, x, 0.02, z, 0, 9, 0.3, 9, '#5c6064'); T.add(P.box, x, 0.33, z, yaw, 0.8, 0.02, 5, '#f2f2f2'); T.add(P.box, x, 0.33, z, yaw, 4, 0.02, 0.8, '#f2f2f2');
-    const hl = alHeliSmall(c), ph = k * 9;
-    W.movers.push({ mesh: hl.root, pose: (t) => { const u = ((t + ph) % 18 + 18) % 18, up = u < 6 ? 0 : u < 9 ? smoothstep(6, 9, u) : u < 15 ? 1 : 1 - smoothstep(15, 18, u); for (const r of hl.rotors) r.rotation.y = t * 30; return { x, y: 0.35 + up * 38, z, ry: yaw + up * 0.6 }; } });
+  // two helicopter pads, a helicopter on each, landing and taking off in turn
+  for (const k of [0.34, 0.52]) {
+    const i = Math.round(lerp(a, b, k)), [x, z] = st.posAt(i, 1, 22), yaw = st.H[i], y = c.gy(x, z);
+    T.add(P.cyl8, x, y - 0.1, z, 0, 7, 0.3, 7, '#5c6064'); T.add(P.box, x, y + 0.21, z, yaw, 0.8, 0.02, 5, '#f2f2f2'); T.add(P.box, x, y + 0.21, z, yaw, 4, 0.02, 0.8, '#f2f2f2'); c.occAdd(x, z, 7);
+    const hl = alHeliSmall(c), ph = k * 18;
+    W.movers.push({ mesh: hl.root, pose: (t) => { const u = ((t + ph) % 18 + 18) % 18, up = u < 6 ? 0 : u < 9 ? smoothstep(6, 9, u) : u < 15 ? 1 : 1 - smoothstep(15, 18, u); for (const r of hl.rotors) r.rotation.y = t * 30; return { x, y: y + 0.25 + up * 38, z, ry: yaw + up * 0.6 }; } });
   }
-  // propeller planes landing on runway 2, one every 11 s, the second offset
-  for (let n = 0; n < 2; n++) {
-    const pl = alPlane(c), ox = Math.sin(h2), oz = Math.cos(h2);
-    W.movers.push({ mesh: pl, pose: (t) => { const u = ((t - n * 11) % 22 + 22) % 22; if (u > 14) return null; const s = -L2 / 2 - 260 + u * 42 - Math.max(0, u - 7) ** 2 * 1.4, y = Math.max(0.35, (-s - AIRFIELD.touch) * AIRFIELD.glide); return { x: mx + ox * s, y, z: mz + oz * s, ry: h2, rx: y > 0.4 ? -0.08 : 0 }; } });
+  // the planes: each crosses the road at its place, lowest over it, from the right to the left
+  for (let n = 0; n < K.planes; n++) {
+    const i = Math.round(lerp(a, b, K.at[n])), [x, z] = st.posAt(i, 1, 0), h = st.H[i] + K.turn[n], ox = Math.sin(h), oz = Math.cos(h), pl = alPlane(c), y0 = st.Y[i] + K.low, T0 = K.every * K.planes;
+    W.movers.push({ mesh: pl, pose: (t) => { const u = (((t - n * K.every) % T0) + T0) % T0, s = u * K.v - K.reach; return s > K.reach ? null : { x: x + ox * s, y: y0 + K.rise * s * s * 0.4, z: z + oz * s, ry: h, rx: -0.0012 * s }; } });
   }
 };
 // a small helicopter (one rotor) and a high-wing propeller plane, their own meshes (they move)
@@ -658,19 +637,19 @@ function alPlane(c) {
   const m = new THREE.Mesh(b.geometry(), MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; c.W.group.add(m); return m;
 }
 // the ski-flying hill: the judges' tower beside the landing hill, distance lines across it every 10 m up to the hill
-// size (gen.at.skiJump.hs; the K-point, .k, red), rails along the whole inrun, flags along the landing hill and outrun
+// size (gen.at.skiJump.hs), rails along the whole inrun
 const SKIMARK = { off: 2.2, up: 1.1, w: 3.4, h: 1.7, lean: 0.7 }; // a distance board (m, rad leaned back)
 SETPIECES.skiHill = (c) => {
   const { st } = c, A = alTools(c), T = A.T, SJ = st.P.at.skiJump, lip = Math.round(SJ.lip / DS), K = SJ.k || 100;
-  // a line across the hill every 10 m from the lip (red at the K-point), its distance on a board at either end, leaned
+  // a line across the hill every 10 m from the lip its distance on a board at either end, leaned
   // back so it reads from above; the boards are one mesh off one painted sheet
   const hs = SJ.hs || 150, n = Math.floor(hs / 10), cols = 8, rows = Math.ceil(n / cols), cv = document.createElement('canvas'), pos = [], uv = [], idx = [];
   cv.width = cols * 128; cv.height = rows * 64; const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 46px Arial';
   for (let k = 0; k < n; k++) {
     const d = (k + 1) * 10, i = lip + Math.round(d / DS); if (i >= st.N - 2) break;
-    const red = d === K, cx = k % cols, cy = Math.floor(k / cols), [x, z] = st.posAt(i, 1, 0), rx = Math.atan2(st.Y[i - 1] - st.Y[i + 1], 2 * DS), h = st.H[i];
-    g.fillStyle = red ? AL.red : '#f7f9fa'; g.fillRect(cx * 128, cy * 64, 128, 64); g.fillStyle = red ? '#ffffff' : '#16324f'; g.fillText(String(d), cx * 128 + 64, cy * 64 + 34);
-    T.add(P.box, x, st.Y[i] + 0.08, z, h, 2 * st.edge(i), 0.06, red ? 0.7 : 0.4, red ? AL.red : AL.blue, 0, rx);
+    const cx = k % cols, cy = Math.floor(k / cols), [x, z] = st.posAt(i, 1, 0), rx = Math.atan2(st.Y[i - 1] - st.Y[i + 1], 2 * DS), h = st.H[i];
+    g.fillStyle = '#f7f9fa'; g.fillRect(cx * 128, cy * 64, 128, 64); g.fillStyle = '#16324f'; g.fillText(String(d), cx * 128 + 64, cy * 64 + 34);
+    T.add(P.box, x, st.Y[i] + 0.08, z, h, 2 * st.edge(i), 0.06, 0.4, AL.blue, 0, rx);
     for (const sd of [1, -1]) {
       const [bx, bz] = st.posAt(i, sd, st.edge(i) + SKIMARK.off), by = Math.max(c.gy(bx, bz), st.Y[i]) + SKIMARK.up, fx = Math.sin(h), fz = Math.cos(h), b0 = pos.length / 3;
       T.add(P.box, bx, by - SKIMARK.up - 0.4, bz, h, 0.16, SKIMARK.up + 0.4, 0.16, AL.dark); c.occAdd(bx, bz, 2);
