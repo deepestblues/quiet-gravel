@@ -971,7 +971,7 @@ function pollPad() {
 const PR_STEPS = 3, PR_GAIN = 1.1;
 // once per page load: the frame rate is held down, and what usually does it (nothing a page can read says so itself)
 function powerHint(fps) {
-  if (G.powerHinted) return; G.powerHinted = true;
+  if (G.powerHinted || TUT.active()) return; G.powerHinted = true; // never over the tutorial's cards: on the next stage
   const el = $('powerHint'); el.querySelector('b').textContent = `Held at ${Math.round(fps)} fps`;
   el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 8000);
 }
@@ -982,6 +982,7 @@ function autoResolution() {
   // what is drawn: the limit can be above the screen's own pixels, and a drop up there changes nothing
   const top = Math.min(lim, window.devicePixelRatio || 1), cur = Math.min(GFX.autoPR || top, top);
   if (G.prCap && (G.fps > G.prCap * 1.15 || G.fps < G.prCap * 0.85)) G.prCap = 0; // the rate moved: not that cap any more
+  if (G.prCap) powerHint(G.prCap);
   if (G.fps < 50) { G.lowT = (G.lowT || 0) + 0.5; G.highT = 0; } else if (G.fps > 58.5) { G.highT = (G.highT || 0) + 0.5; G.lowT = 0; G.prProbe = null; } else { G.lowT = 0; G.highT = 0; }
   if (G.lowT >= 1.5 && !G.prCap) {
     G.lowT = 0;
