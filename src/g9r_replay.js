@@ -98,7 +98,7 @@ const RV = {
     const c = this.can();
     for (const [id, show] of [['resReplay', G.state === 'results'], ['pReplay', G.state === 'paused' && G.st && G.st.loop]]) {
       const b = $(id), h = !(show && c); if (b.hidden !== h) b.hidden = h;
-      if (!h) { b.disabled = c !== 'go'; const s = c === 'go' ? 'Replay' : 'Replay once everyone has finished'; if (b.textContent !== s) b.lastChild.textContent = s; } // after its play icon
+      if (!h) { b.disabled = c !== 'go'; const s = c === 'go' ? 'Replay' : 'Replay once everyone has finished'; if (b.textContent !== s) b.lastChild.textContent = s; } // after its film camera
     }
   },
 
