@@ -25,15 +25,15 @@ const CARS = {
     mode: 'rally', name: 'Seiza 555', homage: '90s Japanese rally legend, as a longtail', handling: 'drift_v9', role: 'Balanced', // called Fjord 245 for a day (2026-12-03); physics never changed
     feel: 'Balanced: the handbrake breaks it loose, steering sets the angle, and countersteer eases it straight.',
     colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
-    shape: { build: 'longtail', num: '5', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
+    shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
     stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
     phys: { I: 1750, final: 5.6 },
   },
   taurus: {
-    mode: 'rally', name: 'Taurus V8', homage: 'heavy V8 Group B longtail', handling: 'drift_v9', role: 'Heavy',
+    mode: 'rally', name: 'Taurus V8', homage: 'late-60s V8 muscle car', handling: 'drift_v9', role: 'Heavy',
     feel: 'Huge pull and a high top speed, but it pushes wide in corners and needs braking early.',
     colors: { body: '#7d2f2a', stripe: '#e9dfc9', hub: '#bdb7aa' },
-    shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
+    shape: { build: 'pony', L: 4.8, W: 1.96, bodyH: 0.6, bodyY: 0.6, deck: [0.965, 1.86, 0.13], door: 0.945, roof: [1.42, -0.48], wheel: { r: 0.36, w: 0.3, x: 0.83, zf: 1.4, zr: -1.35 } },
     stats: { hp: 440, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
     phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 },
   },
@@ -49,7 +49,7 @@ const CARS = {
     mode: 'rally', name: 'Meridian R4', homage: '90s Japanese turbo four-wheel-drive saloon', handling: 'drift', role: 'All-rounder',
     feel: 'No weak spot: decent pull, decent brakes, and a slide that’s easy to hold.',
     colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
-    shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.86, 1.65, 0.17], door: 0.9, roof: [1.48, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
+    shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.9, 1.61, 0.12], door: 0.9, roof: [1.48, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
     stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
     phys: { iK: 1.38, a: 1.2, b: 1.25 },
   },

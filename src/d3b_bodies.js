@@ -66,9 +66,14 @@ function bodyKit(m) {
       keep(g, M[ps[0].mat]).position.copy(c);
     }
   };
+  // a flat piece from its half plan [[x, z], ...] (from the middle of one edge round to the middle of the other), h thick, its middle at y
+  const plate = (pts, y, h, mat = 'body', bev = 0.018) => { const sh = new THREE.Shape(); pts.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])); pts.slice().reverse().forEach(p => sh.lineTo(-p[0], p[1])); const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1 }); g.rotateX(Math.PI / 2); add(g, mat, 0, y + h / 2, 0); };
+  // a scoop: a box that falls away to the back, its mouth dark; a pair of round lamps set in dark rings, d deep
+  const scoop = (w, l, h, z, y, mat = 'body') => { const g = new THREE.BoxGeometry(w, h, l), q = g.attributes.position; for (let i = 0; i < q.count; i++) { if (q.getZ(i) < 0 && q.getY(i) > 0) q.setY(i, -h * 0.3); if (q.getY(i) > 0) q.setX(i, q.getX(i) * 0.86); } add(g, mat, 0, y, z); box(w * 0.74, h * 0.55, 0.03, 'dark', 0, y, z + l / 2); };
+  const spot = (x, y, z, r, mat = 'fog', d = 0.12, ring = 'dark') => { for (const s of [1, -1]) { cylz(r * 1.17, d, ring, s * x, y, z - d / 2, 16); cylz(r, 0.03, mat, s * x, y, z + 0.012, 16); } };
   // placed pieces as one mesh of a parent's own (a wheel's)
   const merged = (gs, mat, parent) => { const pos = []; for (const g of gs) { pos.push(...g.attributes.position.array); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return keep(g, M[mat], parent); };
-  return { box, cylz, add, loft, tris, sec, cabin, wheel, flare, flaps, mirrors, num, numTxt: m.num, merged, flush, wheels, pivots, body };
+  return { box, cylz, add, loft, tris, sec, cabin, wheel, flare, flaps, mirrors, num, merged, flush, plate, scoop, spot, wheels, pivots, body };
 }
 // bodyKit's tools for a body given by its sections [z, half width, underside, deck] from tail to nose and its shape o (sec):
 // stripes that lie on it and bend with it, spoked wheels with arches, lamps, wings
@@ -110,6 +115,69 @@ function coach(k, S, o) {
   k.loft(S.map(q => k.sec(...q, o)), 'body');
   return { deck, pair, band, sew, both, spoked, lamp, row, wing, pipes, heads, tails };
 }
+// a body with smooth curves: w, t and b give its half width, deck and underside along z as points [z, value], f its fenders'
+// swellings { z, l, dw, dy } (half length, how much wider and higher), o its shape (sec; sh the shoulder's height, hood [z0, z1, h]
+// a raised bonnet). Returns tools like coach's that follow it, and cab: a shelled cabin with its glass set in
+function curve(P) {
+  const n = P.length, d = []; for (let i = 0; i < n - 1; i++) d.push((P[i + 1][1] - P[i][1]) / (P[i + 1][0] - P[i][0]));
+  const m = P.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])); // never overshoots its points
+  return z => { if (z <= P[0][0]) return P[0][1]; if (z >= P[n - 1][0]) return P[n - 1][1]; let i = 0; while (z > P[i + 1][0]) i++; const h = P[i + 1][0] - P[i][0], t = (z - P[i][0]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * P[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * P[i + 1][1] + (t3 - t2) * h * m[i + 1]; };
+}
+function smooth(k, { w, t, b, f = [], o }) {
+  const { box, add, cylz, tris, wheels, pivots, body, plate } = k, fw = curve(w), ft = curve(t), fb = curve(b), z0 = w[0][0], z1 = w[w.length - 1][0];
+  o = Object.assign({ k: 0.46, sh: 0.78, s: 0.985, d: 0.86, c: 0.04, tuck: 0.9 }, o);
+  const bump = (z, key) => f.reduce((a, q) => { const u = Math.abs(z - q.z) / q.l; return a + (u < 1 ? q[key] * (1 - u * u) * (1 - u * u) : 0); }, 0);
+  const ring = (z) => { const W = fw(z), yt = ft(z), yb = fb(z), h = yt - yb, g = bump(z, 'dw'), q = bump(z, 'dy'); let hb = 0; if (o.hood && z > o.hood[0] && z < o.hood[1]) { const u = (z - o.hood[0]) / (o.hood[1] - o.hood[0]); hb = o.hood[2] * Math.min(1, u * 5, (1 - u) * 5); }
+    return [[W * o.tuck + g * 0.6, yb], [W + g, yb + h * o.k], [W * o.s + g, yb + h * o.sh], [W * o.d + g * 0.7, yt + q], [W * 0.5, yt + o.c * 0.7 + q * 0.15], [W * 0.26, yt + o.c + hb]]; };
+  const Z = [z0, z0 + 0.05, z1 - 0.05, z1, ...f.map(q => q.z)]; for (let z = z0 + 0.15; z < z1 - 0.1; z += 0.2) Z.push(z);
+  if (o.hood) { const [a, e] = o.hood, l = (e - a) * 0.2; Z.push(a, a + l, e - l, e); }
+  const S = [...new Set(Z.map(z => +z.toFixed(3)))].sort((a, e) => a - e), R = S.map(ring);
+  for (const e of [0, S.length - 1]) R[e] = R[e].map(([x, y]) => [x - 0.03, y - (y > 0.5 ? 0.025 : -0.015)]); // the ends drawn in a little, for a rounded edge
+  k.loft(S.map((z, i) => [z, R[i]]), 'body');
+  const at = (z) => { let i = 0; while (i < S.length - 2 && z > S[i + 1]) i++; const u = clamp((z - S[i]) / (S[i + 1] - S[i]), 0, 1); return R[i].map((p, j) => [lerp(p[0], R[i + 1][j][0], u), lerp(p[1], R[i + 1][j][1], u)]); };
+  const deckY = (z, x) => { const r = at(z), T = [r[3], r[4], r[5], [0, r[5][1]]]; x = Math.abs(x); for (let i = 0; i < 3; i++) if (x >= T[i + 1][0]) return lerp(T[i + 1][1], T[i][1], clamp((x - T[i + 1][0]) / (T[i][0] - T[i + 1][0] || 1), 0, 1)); return T[3][1]; };
+  const side = (z, q) => { const r = at(z), i = Math.min(2, Math.floor(q)); return [lerp(r[i][0], r[i + 1][0], q - i), lerp(r[i][1], r[i + 1][1], q - i)]; };
+  const sx = (z) => { const r = at(z); return Math.max(r[1][0], r[2][0]); };
+  const zs = (a, e) => [a, ...S.filter(z => z > a + 0.01 && z < e - 0.01), e];
+  // triangles into an array, facing away from the point (0, 0.5, zc)
+  const face = (p, A, B, C, zc) => { const u = B.map((v, i) => v - A[i]), v = C.map((q, i) => q - A[i]), m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3 - 0.5, (A[2] + B[2] + C[2]) / 3 - zc];
+    const d = (u[1] * v[2] - u[2] * v[1]) * m[0] + (u[2] * v[0] - u[0] * v[2]) * m[1] + (u[0] * v[1] - u[1] * v[0]) * m[2]; d >= 0 ? p.push(...A, ...B, ...C) : p.push(...A, ...C, ...B); };
+  const quad = (p, A, B, C, D, zc) => { face(p, A, B, C, zc); face(p, A, C, D, zc); };
+  const rib = {}, grid = (G, mat) => { const p = rib[mat] || (rib[mat] = []); for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < G[i].length - 1; j++) quad(p, G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1], G[i][j][2]); };
+  // stripes as coach's; a band lies between two places round the section (0 sill, 1 waist, 2 shoulder, 3 deck's edge)
+  const deck = (a, e, x0, x1, mat = 'stripe') => { for (let i = 0, n = 4; i < n; i++) grid(zs(a, e).map(z => [0, 1].map(j => { const x = lerp(x0, x1, (i + j) / n); return [x, deckY(z, x) + 0.016, z]; })), mat); };
+  const pair = (a, e, x0, x1, mat) => { deck(a, e, x0, x1, mat); deck(a, e, -x1, -x0, mat); };
+  const band = (a, e, q0, q1, mat = 'stripe') => { const Q = [q0, ...[1, 2].filter(q => q > q0 && q < q1), q1]; for (const v of [1, -1]) grid(zs(a, e).map(z => Q.map(q => { const p = side(z, q); return [v * (p[0] + 0.012), p[1] + 0.004, z]; })), mat); };
+  const seam = (z) => band(z - 0.008, z + 0.008, 0.3, 2.9, 'dark');
+  const sew = () => { for (const m in rib) tris(rib[m], m).castShadow = false; };
+  const both = (fn) => { fn(1); fn(-1); };
+  // a pair of wheels, as coach's spoked, set to the body's side: lip wide and lipR times its radius the arch's edge
+  const spoked = (z, r, ww, front, { n = 5, sw = 0.26, rf = 0.66, lip = 0.14, lipR = 1.25 } = {}) => { const X = sx(z) + 0.02; both(s => {
+    const pv = new THREE.Group(); pv.position.set(s * (X - ww / 2), r, z); body.add(pv); const spin = new THREE.Group(); pv.add(spin); wheels.push(spin); if (front) pivots.push(pv);
+    const Rf = r * rf, cyl = (rr, l, m) => { const g = new THREE.CylinderGeometry(rr, rr, l, m); g.rotateZ(Math.PI / 2); return g.toNonIndexed(); }, hub = [cyl(Rf, ww + 0.012, 16), cyl(Rf * 0.24, ww + 0.06, 8)];
+    for (let i = 0; i < n; i++) { const g = new THREE.BoxGeometry(0.035, Rf * 0.84, Rf * sw).toNonIndexed(); g.translate(s * (ww / 2 + 0.006), Rf * 0.44, 0); g.rotateX(i / n * TAU); hub.push(g); }
+    k.merged([cyl(r, ww - 0.05, 18), cyl(r * 0.94, ww, 18)], 'tyre', spin); k.merged(hub, 'hub', spin); k.merged([cyl(Rf * 0.87, ww + 0.018, 16)], 'dark', spin);
+    const arch = new THREE.CylinderGeometry(r * 1.16, r * 1.16, 0.1, 22); arch.rotateZ(Math.PI / 2); add(arch, 'dark', s * (X - 0.07), r + 0.03, z);
+    const sh = new THREE.Shape(); sh.absarc(0, 0, r * lipR, -0.25, Math.PI + 0.25, false); sh.absarc(0, 0, r * 1.13, Math.PI + 0.25, -0.25, true);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: lip, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1, curveSegments: 14 }); g.translate(0, 0, -lip / 2); g.rotateY(Math.PI / 2); add(g, 'body', s * (X - lip / 2), r + 0.03, z); }); };
+  // a bumper: its middle at z, hw half wide, h high, d deep, swept back by sweep at its ends
+  const bumper = (z, y, hw, h, d, sweep, mat = 'body') => { const e = Math.sign(z); plate([[0, z], [hw * 0.6, z - e * sweep * 0.15], [hw, z - e * sweep], [hw, z - e * (sweep + d + 0.18)], [hw - 0.06, z - e * (sweep + d + 0.18)], [0, z - e * d]], y, h, mat); };
+  // the cabin: as bodyKit's, but a body-coloured shell with the glass on it (win: the side windows as shares of its length, at
+  // the belt and at the roof; fm, rm the frames' widths; fv, rv, wv the panes' shares of the height), a crowned roof
+  const cab = ({ zf0, zf1, zr1, zr0, y0, y0r = y0, y1, y1r = y1, wb, wt, wbr = wb, wtr = wt, crown = 0.06, fm = 0.07, rm = 0.08, win, fv = [0.06, 0.92], rv = [0.12, 0.9], wv = [0.1, 0.88] }) => {
+    const mix = (a, e, u) => a.map((v, i) => lerp(v, e[i], u)), zc = (zf1 + zr1) / 2, C = (s) => ({ a: [s * wb, y0, zf0], b: [s * wt, y1, zf1], c: [s * wtr, y1r, zr1], d: [s * wbr, y0r, zr0] }), A = C(1), B = C(-1), foot = (X) => [mix(X.a, X.b, -0.16), X.b, X.c, mix(X.d, X.c, -0.16)], P = foot(A), Q = foot(B), shell = [], roof = [], glass = [];
+    quad(shell, ...P, zc); quad(shell, ...Q, zc); quad(shell, P[0], Q[0], Q[1], P[1], zc); quad(shell, P[3], P[2], Q[2], Q[3], zc);
+    const xs = [-1, -0.6, 0, 0.6, 1], G = [0, 1, 2, 3, 4].map(i => { const u = i / 4, hw = lerp(wt, wtr, u), y = lerp(y1, y1r, u), cr = crown * (0.45 + 0.55 * Math.sin(Math.PI * u)); return xs.map(x => [x * hw, y + cr * (1 - Math.pow(Math.abs(x), 2.2)), lerp(zf1, zr1, u)]); });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) quad(roof, G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1], zc);
+    for (const i of [0, 4]) for (let j = 0; j < 4; j++) { const y = i ? y1r : y1, [p, q] = [G[i][j], G[i][j + 1]], zo = p[2] + (i ? 1 : -1); quad(roof, p, q, [q[0], y - 0.001, q[2]], [p[0], y - 0.001, p[2]], zo); }
+    const pane = (E) => { const u = new THREE.Vector3(...E[1]).sub(new THREE.Vector3(...E[0])), v = new THREE.Vector3(...E[2]).sub(new THREE.Vector3(...E[0])), n = u.cross(v).normalize(), m = mix(E[0], E[2], 0.5); if (n.x * m[0] + n.y * (m[1] - 0.5) + n.z * (m[2] - zc) < 0) n.negate(); quad(glass, ...E.map(p => [p[0] + n.x * 0.012, p[1] + n.y * 0.012, p[2] + n.z * 0.012]), zc); };
+    const end = (l0, l1, r0, r1, m, v) => { const e = (u, h) => mix(mix(l0, l1, h), mix(r0, r1, h), u); pane([e(m, v[0]), e(1 - m, v[0]), e(1 - m, v[1]), e(m, v[1])]); };
+    end(A.a, A.b, B.a, B.b, fm, fv); end(A.d, A.c, B.d, B.c, rm, rv);
+    for (const X of [A, B]) for (const [u0, u1, U0 = u0, U1 = u1] of win) { const e = (u, h) => mix(mix(X.a, X.d, u), mix(X.b, X.c, u), h); pane([e(u0, wv[0]), e(u1, wv[0]), e(U1, wv[1]), e(U0, wv[1])]); }
+    tris(shell.concat(roof), 'roof'); tris(glass, 'glass').castShadow = false;
+  };
+  return { deckY, sx, deck, pair, band, seam, sew, both, spoked, bumper, cab };
+}
 const BODIES = {
   // an 80s touring-car wide body: box arches, a deep air dam, a hoop wing (the Cuneo)
   boxer(k) {
@@ -121,13 +189,13 @@ const BODIES = {
     num('1', 0.905, 0.62, 0, 0.56, 0.44); mirrors(0.84, 1.04, 0.55, 'body'); flaps(0.88, 0.35, -1.4);
     cabin({ zf0: 0.72, zf1: 0.15, zr1: -1.0, zr0: -1.55, y0: 0.95, y1: 1.4, wb: 0.8, wt: 0.66, pillars: [0.46], cp: 0.1 });
   },
-  // a Group B longtail: a lamp pod on the nose, huge hips, a big rear wing, a roof snorkel (the Taurus and the Seiza)
+  // a Group B longtail: a lamp pod on the nose, huge hips, a big rear wing, a roof snorkel (the Seiza)
   longtail(k) {
     const { box, cabin, flaps, mirrors, num, cylz } = k, { pair, band, sew, both, spoked, row, wing, pipes, heads } = coach(k, [[-2.15, 0.88, 0.4, 0.9], [-2.0, 0.96, 0.3, 0.96], [-1.2, 1.0, 0.24, 0.98], [-0.4, 0.86, 0.22, 0.82], [0.5, 0.85, 0.22, 0.8], [1.2, 0.92, 0.22, 0.74], [1.75, 0.86, 0.24, 0.6], [1.95, 0.8, 0.26, 0.52]], { k: 0.45, d: 0.86, s: 0.97, c: 0.03 });
     spoked(0.82, 1.22, 0.31, 0.26, true, { n: 8, sw: 0.16, flare: [0.2, 0.96] }); spoked(0.86, -1.22, 0.34, 0.34, false, { n: 8, sw: 0.16, flare: [0.24, 1.02] });
     wing(-1.95, 1.34, 1.86, 0.42, { post: 0.4, px: 0.72, ends: 0.3, two: 0.14 }); box(0.4, 0.16, 0.8, 'body', 0, 1.3, -0.45); box(0.34, 0.1, 0.04, 'dark', 0, 1.31, -0.04); box(1.4, 0.2, 0.3, 'body', 0, 0.74, 1.72); row([-0.5, -0.17, 0.17, 0.5], 0.74, 1.84, 0.13); heads(0.62, 0.43, 1.95, 0.22, 0.1);
     band(-2.0, 1.9, 0, 0.25); band(-2.0, 1.9, 0.55, 0.62); pair(0.7, 1.55, 0.14, 0.26); sew(); both(s => { for (const x of [0.7, 0.44]) cylz(0.1, 0.06, 'tail', s * x, 0.7, -2.18); box(0.6, 0.28, 0.06, 'dark', s * 0.52, 0.7, -2.14); }); box(0.6, 0.2, 0.06, 'dark', 0, 0.5, -2.14); pipes([-0.12, 0.12], 0.5, -2.2, 0.06);
-    num(k.numTxt || '8', 0.92, 0.56, 0.05, 0.5, 0.42); mirrors(0.84, 0.92, 0.5); flaps(0.9, 0.34, -1.3);
+    num('5', 0.92, 0.56, 0.05, 0.5, 0.42); mirrors(0.84, 0.92, 0.5); flaps(0.9, 0.34, -1.3);
     cabin({ zf0: 0.68, zf1: 0.12, zr1: -0.7, zr0: -1.3, y0: 0.8, y1: 1.18, wb: 0.78, wt: 0.6, pillars: [0.55], cp: 0.1 });
   },
   // a crisp little 70s box hatch: striped bonnet, square lamps, a roof lip (the Piuma)
@@ -139,13 +207,29 @@ const BODIES = {
     num('6', 0.8, 0.6, -0.05, 0.46, 0.4); mirrors(0.76, 1.0, 0.5); flaps(0.74, 0.29, -1.05);
     cabin({ zf0: 0.72, zf1: 0.25, zr1: -1.0, zr0: -1.55, y0: 0.9, y1: 1.36, wb: 0.72, wt: 0.6, pillars: [0.46], cp: 0.1 });
   },
-  // a 90s turbo saloon: bonnet scoop, fog lamps, a tall boot wing (the Meridian)
+  // a late-60s muscle car, a fastback: long striped bonnet with a shaker scoop, chrome bumpers, triple tail lamps, a ducktail (the Taurus)
+  pony(k) {
+    const { box, cylz, flaps, mirrors, num, plate, scoop, spot } = k, { deckY, sx, deck, pair, band, seam, sew, both, spoked, bumper, cab } = smooth(k, {
+      w: [[-2.3, 0.86], [-1.9, 0.91], [-0.3, 0.9], [1.4, 0.91], [2.1, 0.88], [2.32, 0.84]], t: [[-2.3, 0.94], [-1.9, 0.95], [-0.8, 0.94], [0.8, 0.93], [1.8, 0.88], [2.32, 0.82]], b: [[-2.3, 0.44], [-1.8, 0.3], [1.6, 0.28], [2.32, 0.42]],
+      f: [{ z: -1.35, l: 0.8, dw: 0.07, dy: 0.05 }, { z: 1.4, l: 0.6, dw: 0.05, dy: 0.02 }], o: { d: 0.88, c: 0.03, hood: [0.95, 2.2, 0.035] } });
+    spoked(1.4, 0.35, 0.27, true, { sw: 0.3 }); spoked(-1.35, 0.36, 0.34, false, { sw: 0.3 });
+    cab({ zf0: 0.53, zf1: -0.09, zr1: -0.87, zr0: -1.95, y0: 0.93, y0r: 0.95, y1: 1.36, y1r: 1.35, wb: 0.79, wt: 0.6, wbr: 0.74, wtr: 0.58, crown: 0.05, win: [[0.06, 0.36, 0.12, 0.6], [0.4, 0.5, 0.68, 0.86]], rv: [0.3, 0.95], rm: 0.12 });
+    box(1.5, 0.3, 0.05, 'dark', 0, 0.64, 2.3); spot(0.62, 0.65, 2.36, 0.13, 'head', 0.1, 'chrome'); box(0.2, 0.13, 0.02, 'chrome', 0, 0.64, 2.335); bumper(2.42, 0.46, 0.9, 0.08, 0.08, 0.14, 'chrome'); plate([[0, 2.36], [0.6, 2.34], [0.84, 2.2], [0.84, 2.0], [0, 2.0]], 0.3, 0.06, 'dark');
+    spot(0.3, 0.63, 2.52, 0.12, 'fog', 0.22); scoop(0.46, 0.6, 0.15, 1.25, deckY(1.25, 0) + 0.05, 'dark'); box(0.44, 0.12, 0.56, 'dark', 0, deckY(1.25, 0) - 0.03, 1.25, 0.06); pair(0.82, 2.3, 0.12, 0.3); pair(-2.28, -1.97, 0.12, 0.3); band(-1.95, 1.9, 0.05, 0.2); band(-1.95, 1.9, 0.28, 0.34); seam(0.62); seam(-0.5); sew();
+    both(s => { box(0.05, 0.16, 0.34, 'dark', s * 0.93, 0.78, -0.82); for (const x of [0.28, 0.44, 0.6]) box(0.11, 0.2, 0.05, 'tail', s * x, 0.74, -2.32); for (const x of [0.43, 0.55]) { cylz(0.05, 0.25, 'chrome', s * x, 0.42, -2.3, 10); cylz(0.037, 0.01, 'dark', s * x, 0.42, -2.427, 10); } });
+    plate([[0, -2.12], [0.84, -2.1], [0.82, -2.42], [0, -2.44]], 1.03, 0.04); box(1.5, 0.06, 0.2, 'body', 0, 0.99, -2.22); box(1.5, 0.26, 0.05, 'dark', 0, 0.74, -2.29); cylz(0.07, 0.04, 'chrome', 0, 0.74, -2.32); bumper(-2.42, 0.5, 0.9, 0.08, 0.08, 0.12, 'chrome');
+    num('8', sx(0.05) + 0.018, 0.6, 0.05, 0.5, 0.36); mirrors(0.78, 1.03, 0.33, 'body'); flaps(0.9, 0.36, -1.4);
+  },
+  // a 90s turbo saloon: bonnet scoop, a pod of four spots over slim headlamps, a mesh mouth, a tall boot wing (the Meridian)
   saloon(k) {
-    const { box, cylz, cabin, flaps, mirrors, num } = k, { deck, band, sew, both, spoked, row, wing, pipes, heads, tails } = coach(k, [[-2.2, 0.78, 0.36, 0.9], [-2.05, 0.85, 0.28, 0.98], [-1.2, 0.88, 0.24, 0.98], [0.2, 0.86, 0.22, 0.92], [1.2, 0.87, 0.22, 0.86], [1.9, 0.8, 0.24, 0.74], [2.12, 0.7, 0.28, 0.64]], { k: 0.45, d: 0.84, s: 0.96, c: 0.04 });
+    const { box, add, cabin, flaps, mirrors, num, plate, scoop, spot } = k, { deck, pair, band, sew, both, spoked, wing, pipes, tails } = coach(k, [[-2.2, 0.78, 0.36, 0.9], [-2.05, 0.85, 0.28, 0.98], [-1.2, 0.88, 0.24, 0.98], [0.2, 0.86, 0.22, 0.92], [1.2, 0.87, 0.22, 0.87], [1.8, 0.84, 0.23, 0.8], [2.08, 0.77, 0.26, 0.7], [2.15, 0.74, 0.28, 0.64]], { k: 0.45, d: 0.84, s: 0.96, c: 0.04 });
     for (const z of [1.35, -1.3]) spoked(0.8, z, 0.33, 0.25, z > 0, { flare: [0.13, 0.93] });
-    box(0.62, 0.13, 0.5, 'body', 0, 0.94, 1.15, 0.1); box(0.52, 0.08, 0.04, 'dark', 0, 0.96, 1.42); wing(-2.0, 1.42, 1.5, 0.34, { post: 0.5, px: 0.55, ends: 0.16, em: 'body' }); heads(0.45, 0.53, 2.11, 0.34, 0.13); box(0.5, 0.12, 0.05, 'dark', 0, 0.53, 2.12);
-    both(s => { cylz(0.14, 0.06, 'dark', s * 0.52, 0.4, 2.14); cylz(0.12, 0.04, 'fog', s * 0.52, 0.4, 2.18); }); box(0.6, 0.12, 0.05, 'dark', 0, 0.36, 2.14); row([-0.36, -0.12, 0.12, 0.36], 0.74, 2.2, 0.1); box(0.94, 0.05, 0.18, 'dark', 0, 0.62, 2.16); tails(0.56, 0.74, -2.18, 0.4, 0.15);
-    band(-2.05, 0.2, 0.1, 0.5, 0.1, 0.16); band(-2.05, 1.9, 0.02, 0.08); deck(1.45, 2.0, -0.5, -0.28); deck(1.45, 2.0, -0.28, 0.28); deck(1.45, 2.0, 0.28, 0.5); sew(); box(0.36, 0.1, 0.34, 'dark', 0, 1.46, 0); pipes([0.5], 0.4, -2.24, 0.08);
+    scoop(0.62, 0.46, 0.14, 1.1, 0.95); wing(-2.0, 1.42, 1.5, 0.34, { post: 0.5, px: 0.55, ends: 0.16, em: 'body' }); tails(0.56, 0.74, -2.18, 0.4, 0.15); box(0.36, 0.1, 0.34, 'dark', 0, 1.46, 0); pipes([0.5], 0.4, -2.24, 0.08);
+    const pod = new THREE.BoxGeometry(1.06, 0.24, 0.42), q = pod.attributes.position; for (let i = 0; i < q.count; i++) { if (q.getZ(i) < 0 && q.getY(i) > 0) q.setY(i, -0.02); if (q.getY(i) > 0) q.setX(i, q.getX(i) * 0.94); }
+    add(pod, 'body', 0, 0.76, 2.04); box(0.98, 0.19, 0.03, 'dark', 0, 0.77, 2.25); spot(0.12, 0.77, 2.3, 0.1, 'fog', 0.06); spot(0.36, 0.77, 2.3, 0.1, 'fog', 0.06);
+    both(s => { box(0.26, 0.11, 0.05, 'dark', s * 0.6, 0.585, 2.15); box(0.21, 0.07, 0.04, 'head', s * 0.6, 0.585, 2.17); box(0.05, 0.05, 0.12, 'stripe', s * 0.58, 0.31, 2.3); }); box(0.86, 0.11, 0.05, 'dark', 0, 0.585, 2.145);
+    plate([[0, 2.27], [0.58, 2.25], [0.84, 2.06], [0.87, 1.78], [0, 1.78]], 0.38, 0.18); box(0.9, 0.12, 0.05, 'dark', 0, 0.38, 2.275); for (let i = -4; i <= 4; i++) box(0.012, 0.11, 0.02, 'chrome', i * 0.1, 0.38, 2.3); plate([[0, 2.36], [0.55, 2.33], [0.88, 2.1], [0.88, 1.8], [0, 1.8]], 0.24, 0.035, 'dark');
+    band(-2.05, 0.2, 0.1, 0.5, 0.1, 0.16); band(-2.05, 1.2, 0.02, 0.08); deck(1.4, 1.84, -0.28, 0.28); pair(1.4, 1.84, 0.28, 0.5); sew();
     num('4', 0.895, 0.6, 0.02, 0.48, 0.42); mirrors(0.8, 1.02, 0.55, 'body'); flaps(0.82, 0.33, -1.4);
     cabin({ zf0: 0.85, zf1: 0.25, zr1: -0.95, zr0: -1.55, y0: 0.92, y1: 1.38, wb: 0.78, wt: 0.6, pillars: [0.36, 0.68], cp: 0.12 });
   },
@@ -236,7 +320,7 @@ function leanWheels(cm, share) {
   const upd = root.updateMatrixWorld; root.updateMatrixWorld = function (force) { pose(); upd.call(root, force); };
 }
 function buildLofted(key, S, C, m) {
-  const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C, num: S.num }, m));
+  const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C }, m));
   BODIES[S.build](k); k.flush();
   const put = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; body.add(o); };
   // paint job extras, where the body has room for them (the F1 has none; shape.deck: the bonnet's height, middle and slope, shape.door: the half width)
