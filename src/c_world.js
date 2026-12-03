@@ -22,6 +22,40 @@ function initMaterials() {
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 
+/* A corner whose inside may be cut (gen.cuts: [{ i, r }]: its middle sample, metres round it): a patch of worn dirt, finer
+   than the 6 m ground grid, that runs straight from one leg's road edge to the other's, so a car crosses it level. Its
+   grip is the ground's (off the road). */
+const CUT = { fade: 4, ease: 22, under: 0.25, cell: 1, reach: 8, lift: 0.02, sub: 0.25, soft: 0.15 }; // fade: the patch's rim easing into the ground; ease: the ground grid's, beyond it (m)
+function cornerCuts(st) {
+  return ((st.P && st.P.cuts) || []).map(({ i: m, r }) => {
+    const { X, Z, Y, H, half } = st, n = Math.ceil(r / DS) + CUT.reach, a0 = Math.max(0, m - n), b0 = Math.min(st.N - 1, m + n);
+    const sg = Math.sign(wrapA(H[b0] - H[a0])) || 1, P = [], ct = { m, r, x: X[m], z: Z[m] };
+    for (let i = a0; i < b0; i++) for (let t = 0; t < 1; t += CUT.sub) P.push([lerp(X[i], X[i + 1], t), lerp(Z[i], Z[i + 1], t), lerp(Y[i], Y[i + 1], t), H[i] + wrapA(H[i + 1] - H[i]) * t]);
+    // every bit of road near weighs by its nearness (from its edge), so the ground meets each leg at its own height, smoothly
+    ct.y = (x, z) => { let sw = 0, sy = 0; for (const p of P) { const u = Math.max(0, Math.hypot(x - p[0], z - p[1]) - half) + CUT.soft, w = 1 / (u * u); sw += w; sy += w * p[2]; } return sy / sw + 0.03; };
+    ct.inside = (x, z, road) => { // off the road, on the corner's inside (road: or on the road)
+      let best = 1e18, k = P[0]; for (const p of P) { const d = (x - p[0]) ** 2 + (z - p[1]) ** 2; if (d < best) { best = d; k = p; } }
+      return Math.sqrt(best) <= half ? !!road : ((x - k[0]) * Math.cos(k[3]) - (z - k[1]) * Math.sin(k[3])) * sg > 0;
+    };
+    ct.weight = (x, z) => { const d = Math.hypot(x - ct.x, z - ct.z); return d < r && ct.inside(x, z) ? smoothstep(r, r - CUT.fade, d) : 0; };
+    return ct;
+  });
+}
+function cutMesh(st, ct) {
+  const pos = [], cl = [], n = Math.ceil(ct.r / CUT.cell), base = col('#8d7a5c'), R = rngTools(mulberry32(ct.m + 77)), e = CUT.cell;
+  const v = (a, b) => { // under the road's edge it dips out of sight
+    const x = ct.x + a * e, z = ct.z + b * e;
+    return [x, ct.inside(x, z) ? st.heightAt(x, z, ct.m) + CUT.lift : ct.y(x, z) - 0.06, z];
+  };
+  for (let a = -n; a < n; a++) for (let b = -n; b < n; b++) {
+    if (!(ct.weight(ct.x + (a + 0.5) * e, ct.z + (b + 0.5) * e) > 0)) continue;
+    const A = v(a, b), B = v(a, b + 1), C = v(a + 1, b + 1), D = v(a + 1, b), tri = (...p) => { const k = R.range(0.93, 1.05); for (const q of p) { pos.push(...q); cl.push(base.r * k, base.g * k, base.b * k); } };
+    tri(A, B, C); tri(A, C, D);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, MAT.vc); mesh.receiveShadow = true; return mesh;
+}
 // the road's ends (see melt in the road ribbon): samples of 2 m; edge: how much sooner the shoulders fade
 const ROAD_END = { len: 12, cap: 3, edge: 0.3, wobble: 0.18, spread: 0.08 }; // spread: wider at the very end by this share
 function buildWorld(st, weather) {
@@ -123,6 +157,13 @@ function buildWorld(st, weather) {
       Hh[id] = Math.min(Hh[id], lerp(Hh[id], st.riverY(rv, t) - 0.9, bank));
     }
   }
+  // corners whose inside may be cut (cornerCuts): the ground grid runs a little under the patch, easing back outside it
+  const cuts = cornerCuts(st);
+  for (const ct of cuts) for (let id = 0; id < NV; id++) {
+    if (Hh[id] !== Hh[id]) continue;
+    const vx = minX + (id % VW) * CS, vz = minZ + ((id / VW) | 0) * CS, d = Math.hypot(vx - ct.x, vz - ct.z), w = smoothstep(ct.r + CUT.ease, ct.r + CS, d);
+    if (w > 0 && ct.inside(vx, vz, true)) Hh[id] = lerp(Hh[id], ct.y(vx, vz) - CUT.under, w);
+  }
   const terrainAt = (x, z) => {
     const fx = (x - minX) / CS, fz = (z - minZ) / CS;
     const i = Math.floor(fx), j = Math.floor(fz);
@@ -167,7 +208,7 @@ function buildWorld(st, weather) {
   // logs across the track: a round bump the wheels climb over
   // the wheels ride a gentle 2.6 m hump rather than the log's own steep profile, so a log jolts the car without launching it
   const logBump = (sAlong) => { for (const L of st.logs) { const ds = sAlong - L.i * DS; if (ds > -1.3 && ds < 1.3) { const c = Math.cos(Math.PI * ds / 2.6); return L.r * 0.95 * c * c; } } return 0; };
-  const roadHeightAt = (x, z, hint) => {
+  const plainHeightAt = (x, z, hint) => {
     const p = st.project(x, z, hint);
     if (st.thinIce && st.thinIce.hole) { const h = st.thinIce.hole(p, x, z); if (h != null) return h; } // a broken shard, or flat ice beside the road
     if (p && st.gaps.length && st.gaps.some(g => p.i >= g.a && p.i < g.b)) return terrainAt(x, z);
@@ -180,6 +221,11 @@ function buildWorld(st, weather) {
       }
     }
     return terrainAt(x, z);
+  };
+  const roadHeightAt = !cuts.length ? plainHeightAt : (x, z, hint) => {
+    const y = plainHeightAt(x, z, hint);
+    for (const ct of cuts) { const w = ct.weight(x, z); if (w > 0) return lerp(y, ct.y(x, z), w); }
+    return y;
   };
   // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
   // top you are over. A stage without them keeps the plain road model.
@@ -1109,10 +1155,12 @@ function buildWorld(st, weather) {
     }
   };
   // city: street lamps and shipping containers on the corners
+  for (const ct of cuts) W.group.add(cutMesh(st, ct));
   if (PP.city) {
     const metal = col('#4a4c4f'), lamp = col('#fff1cf'), cc = ['#a8493c', '#3e6676', '#c08a3e', '#5d6670', '#4e6a45'];
     for (let i = 10, sd2 = 1; i < N - 10; i += 12, sd2 = -sd2) {
       const [x, z] = st.posAt(i, sd2, half + 1.6); if (!roadOK(x, z, 1.2) || !occFree(x, z, 0.4)) continue;
+      if (cuts.some(ct => Math.hypot(x - ct.x, z - ct.z) < ct.r && ct.inside(x, z))) { occAdd(x, z, 0.6); continue; } // no lamp in the way of a cut
       const y = gy(x, z); getB(x, z).add(P.cyl5, mkMat(x, y - 0.2, z, 0, 0.09, 5.4, 0.09), metal);
       getB(x, z, true).add(P.box, mkMat(x, y + 5.0, z, H[i], 0.5, 0.18, 0.3), lamp); addCircle(x, z, 0.2, 'pole'); occAdd(x, z, 0.6);
     }
