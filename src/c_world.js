@@ -1123,14 +1123,6 @@ function buildWorld(st, weather) {
         addBox(x, z, 1.2, 3, yaw, 'container'); occAdd(x, z, 3.2); }
     }
   }
-  // slalom gates: two striped pylons per gate (visual only; the game checks you went between them)
-  for (const gt of st.gates) {
-    for (const e of [-1, 1]) {
-      const la = gt.lat + e * gt.w / 2, [x, z] = st.posAt(gt.i, la >= 0 ? 1 : -1, Math.abs(la)), y = st.heightAt(x, z);
-      getB(x, z).add(P.cyl5, mkMat(x, y - 0.05, z, 0, 0.11, 1.7, 0.11), col('#f1ede4'));
-      for (const hh of [0.25, 0.85, 1.45]) getB(x, z).add(P.cyl5, mkMat(x, y + hh, z, 0, 0.115, 0.22, 0.115), col('#d0673c'));
-    }
-  }
   // extra crowds for spectator stages
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
 

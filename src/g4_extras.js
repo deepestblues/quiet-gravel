@@ -1,8 +1,8 @@
 /* ============================================================
-   In-run extras: your own best-run ghost, gymkhana gates, water and puddles,
+   In-run extras: your own best-run ghost, water and puddles,
    cosmetic rockfall, and falling off a cliff.
    ============================================================ */
-const penTotal = () => G.pen.recS + G.pen.cutS + (G.pen.gateS || 0);
+const penTotal = () => G.pen.recS + G.pen.cutS;
 
 /* ---------- ghost: your best run on this stage since the last campaign reset, recorded at 20 Hz ----------
    The ghost keeps its own time (g.time) and its splits (qg:best:<id>:splits, the in-run split reference), apart from
@@ -93,7 +93,6 @@ function ghostPose() {
   ghostPoseOne(g, G.holoMat, ownGhostOn() && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state));
 }
 
-/* ---------- gymkhana gates ---------- */
 // does any part of the car (its collision shape: 4.6 m long, 1.9 m wide) touch the line from a to b?
 function carTouches(c, ax, az, bx, bz, margin) {
   const dx = bx - ax, dz = bz - az, dd = dx * dx + dz * dz, sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
@@ -103,20 +102,6 @@ function carTouches(c, ax, az, bx, bz, margin) {
   }
   return false;
 }
-// a gate is passed if any part of the car touches it, its pylons included; missed once the car is wholly past it
-function gatesCheck() {
-  const st = G.st;
-  while (G.gateNext < st.gates.length) {
-    const gt = st.gates[G.gateNext];
-    if (G.progIdx < gt.i - 3) return;
-    const [ax, az] = st.posAt(gt.i, 1, gt.lat - gt.w / 2), [bx, bz] = st.posAt(gt.i, 1, gt.lat + gt.w / 2);
-    if (carTouches(G.car, ax, az, bx, bz, 0.15)) AU.beep(1320, 0.07, 0.06);
-    else if (G.progIdx < gt.i + 2) return;
-    else { G.pen.gates = (G.pen.gates || 0) + 1; G.pen.gateS = (G.pen.gateS || 0) + 3; popup('+3 s · missed gate'); AU.beep(300, 0.25, 0.1); }
-    G.gateNext++;
-  }
-}
-
 /* ---------- water: river fords and rain puddles ---------- */
 const _wc = new THREE.Color('#dfe8ec');
 function splash(x, y, z, vx, vz, n, power) {

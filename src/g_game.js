@@ -219,7 +219,7 @@ function resetRun() {
   G.medalOff = '';
   CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.sj = null; G.jumpDist = null; G.camFlash = false;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
-  G.cpNext = 0; G.splits = []; G.splitT = 0; G.gateNext = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
+  G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
   if (RIV.list.length) rivalsReset();
   placeCarAt(G.st.startIdx - 3);
@@ -227,7 +227,7 @@ function resetRun() {
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
-  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0, gates: 0, gateS: 0 }; G.progIdx = G.st.startIdx - 3; G.loopSeen = []; G.noteIdx = 0;
+  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = G.st.startIdx - 3; G.loopSeen = []; G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
@@ -649,10 +649,9 @@ function showResults() {
     const sd = rivalsStandings(), box = $('resRace'); box.innerHTML = ''; box.hidden = false;
     sd.forEach((e, i) => { const a = document.createElement('span'); a.textContent = `${i + 1} · ${e.name}${e.r && e.r.projected ? ' (still running)' : ''}`; if (e.me) a.className = 'me'; const b = document.createElement('span'); b.className = 'mono' + (e.me ? ' me' : ''); b.textContent = fmtTime(e.time); box.append(a, b); });
   } else $('resRace').hidden = true;
-  $('resTitle').textContent = G.pen.rec === 0 && G.pen.cuts === 0 && !G.pen.gates ? 'Clean run' : G.pen.rec ? 'Survived it' : 'Stage complete';
+  $('resTitle').textContent = G.pen.rec === 0 && G.pen.cuts === 0 ? 'Clean run' : G.pen.rec ? 'Survived it' : 'Stage complete';
   $('resKicker').textContent = G.st.def ? `${G.st.def.name} · ${CARS[G.carKey].name}` : `${G.st.biome.name} · seed ${G.opts.seed} · ${CARS[G.carKey].name}`;
   $('resRows').innerHTML = `<span>Driving time</span><span class="mono">${fmtTime(G.runTime)}</span>`
-    + (G.pen.gates ? `<span>Missed gates · ${G.pen.gates}</span><span class="mono">+${G.pen.gateS.toFixed(1)} s</span>` : '')
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
@@ -904,7 +903,7 @@ function physicsStep() {
       skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
-      gatesCheck(); cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
+      cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
       // off course / stuck
