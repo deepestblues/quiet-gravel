@@ -1,5 +1,5 @@
 /* ============================================================
-   Lab experiment "nitro": the Kaze GT, a light-blue early-70s Japanese coupé (an homage, no badges) that is more fun
+   Lab experiment "nitro": the Kaze GT, a light-blue 70s Japanese street racer (an homage, no badges) that is more fun
    than real. Only in the Lab tab, only while this experiment is on (CARS.kaze.lab); never a rival (RIVAL_MODELS is
    fixed before this file loads). The Cuneo and every other car are untouched: everything here acts only while the
    Kaze is the car.
@@ -26,36 +26,17 @@ HANDLING.arcade = {
   drift: Object.assign({}, DRIFT_V11, { freeUp: 0.75, freeDown: 2.5, freeHb: 0.8, counterRate: 12, counterAlpha: 11, alphaMax: 4.5, blendIn: 0.22, blendOut: 0.45, exitAlpha: 5, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 8 }),
 };
 CARS.kaze = {
-  mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: 'early-70s Japanese coupé', handling: 'arcade', role: 'Lab',
+  mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: '70s Japanese street racer', handling: 'arcade', role: 'Lab',
   feel: 'Light, eager and forgiving: it slides on a flick, catches itself, and every slide fills the nitro.',
-  colors: { body: '#9cc9dc', stripe: '#8dbdd2', hub: '#cfd3d6' },
-  shape: {
-    L: 4.3, W: 1.72, bodyH: 0.5, bodyY: 0.58, noseLen: 1.5, noseDrop: 0.08, round: true, flares: true, spoiler: 'lip',
-    cab: { w: 1.52, h: 0.56, l: 1.95, z: -0.5, tx: 0.84, tz: 0.68, shift: -0.12 }, wheel: { r: 0.32, w: 0.25, x: 0.82, zf: 1.36, zr: -1.3 },
-    // the details that make it the coupé: a dark grille with doubled round headlights, chrome bumper bars, black window
-    // frames, door mirrors and twin exhausts (the flames come out of these)
-    extra({ add, mBody, mDark, mHead, std, S, W, hz, top, cabY, cb, ly, fz }) {
-      const chrome = std('#d6dadd', { roughness: 0.28, metalness: 0.55 });
-      add(new THREE.BoxGeometry(W * 0.86, 0.2, 0.05), mDark, 0, ly + 0.05, fz - 0.015);
-      for (const x of [-0.31, 0.31]) { const g = new THREE.CylinderGeometry(0.12, 0.12, 0.06, 8); g.rotateX(Math.PI / 2); add(g, mHead, x, ly + 0.05, fz + 0.005); }
-      const by = S.bodyY - S.bodyH / 2 + 0.1;
-      add(new THREE.BoxGeometry(W + 0.12, 0.11, 0.06), chrome, 0, by, hz + 0.15);
-      add(new THREE.BoxGeometry(W + 0.12, 0.11, 0.06), chrome, 0, by, -hz - 0.15);
-      add(new THREE.BoxGeometry(cb.w * cb.tx * 1.03, 0.05, cb.l * cb.tz * 1.02), mDark, 0, cabY + cb.h / 2 - 0.005, cb.z + cb.shift);
-      for (const sv of [1, -1]) {
-        add(new THREE.BoxGeometry(0.1, 0.03, 0.03), mDark, sv * (W / 2 + 0.03), top + 0.1, cb.z + cb.l / 2 - 0.12);
-        add(new THREE.BoxGeometry(0.15, 0.1, 0.08), mBody, sv * (W / 2 + 0.1), top + 0.14, cb.z + cb.l / 2 - 0.12);
-      }
-      for (const x of NX.pipes) { const g = new THREE.CylinderGeometry(0.045, 0.045, 0.2, 6); g.rotateX(Math.PI / 2); add(g, mDark, x, NX.pipeY, -hz - 0.06); }
-    },
-  },
+  colors: { body: '#9cc9dc', stripe: '#2b4a63', hub: '#cfd3d6' },
+  shape: { build: 'kaido', L: 4.4, W: 1.9, bodyH: 0.6, bodyY: 0.56, deck: [0.86, 1.35, 0.09], door: 0.875, roof: [1.34, -0.42], wheel: { r: 0.31, w: 0.34, x: 0.84, zf: 1.38, zr: -1.28 } },
   stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) },
   phys: { I: 1480, final: 5.9 },
 };
 CARS_BY_MODE.rally.push('kaze');
 
 const NX = {
-  pipes: [0.5, 0.62], pipeY: 0.37,
+  pipes: [0.3, -0.3], pipeY: 1.32, pipeZ: -3.07, pipeUp: 0.55, // the mouths of the pipes (BODIES.kaido)
   MIN: 0.05, // the least of a tank a press burns
   LAT0: 22.22 * Math.sin(0.35), // the sideways speed kzCharge is given for (20° at 80 km/h)
   charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0,
@@ -155,12 +136,12 @@ body.lab #tNitro.on{display:flex}
   flames() {
     const cm = G.carMesh; if (!cm || cm.key !== 'kaze') return null;
     if (cm.kzFl) return cm.kzFl;
-    const hz = CARS.kaze.shape.L / 2, fl = [];
+    const fl = [];
     const mk = (r, h, col, op) => { const g = new THREE.ConeGeometry(r, h, 7, 1, true); g.translate(0, h / 2, 0); g.rotateX(-Math.PI / 2); return [g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })]; };
     // a wide soft glow, the orange flame, a white-hot core (big enough to read from the follow camera's height)
     const parts = [mk(0.5, 2.0, '#ff5a10', 0.35), mk(0.26, 3.2, '#ff7a1c', 0.9), mk(0.13, 1.8, '#fff0b0', 0.95)];
     for (const x of this.pipes) for (const [g, mt] of parts) {
-      const f = new THREE.Mesh(g, mt); f.position.set(x, this.pipeY, -hz - 0.16); f.scale.setScalar(0.001); f.renderOrder = 2; f.frustumCulled = false;
+      const f = new THREE.Mesh(g, mt); f.position.set(x, this.pipeY, this.pipeZ); f.rotation.x = this.pipeUp; f.scale.setScalar(0.001); f.renderOrder = 2; f.frustumCulled = false;
       cm.body.add(f); fl.push(f);
     }
     return (cm.kzFl = fl); // always in the scene (scaled to nothing when off), so the first burst compiles no shader
