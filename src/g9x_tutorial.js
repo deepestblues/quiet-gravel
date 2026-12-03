@@ -199,10 +199,10 @@ body.touch .tutrow button{min-height:44px}
 .tutbig h3{font-size:34px;margin-bottom:6px}.tutopt{display:flex;flex-direction:column;gap:10px;margin-top:4px}.tutopt button{text-align:left;padding:14px 18px;border:2px solid var(--ink);font:600 18px/1.2 var(--f-sans);color:var(--ink);letter-spacing:0;transition:background .18s,color .18s,border-color .18s,transform .18s}.tutopt button small{display:block;font-weight:500;font-size:14px;margin-top:3px;opacity:.8}
 .tutopt button:hover,.tutopt button:focus-visible{transform:translateX(4px)}.tutopt .go{background:var(--accent);border-color:var(--accent);color:#fff;padding:18px;font-size:21px}.tutopt .go small{opacity:.95}.tutopt .sk{border-color:transparent;padding:8px 18px;font-size:15px;color:var(--ink-2)}
 #tutCoach{position:absolute;left:50%;bottom:max(58px,calc(env(safe-area-inset-bottom,0px) + 46px));z-index:31;width:min(460px,calc(100vw - 32px));box-sizing:border-box;pointer-events:none;background:var(--paper-solid);color:var(--ink);border:1px solid var(--hair);border-top:4px solid var(--accent);padding:14px 20px 12px;box-shadow:0 14px 44px rgba(20,18,14,.4);display:flex;flex-direction:column;gap:8px;opacity:0;transform:translate(-50%,36px) scale(.97);transition:opacity .22s,transform .42s cubic-bezier(.2,.95,.3,1.15)}#tutCoach.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#tutCoach.good{border-top-color:#4d8a50}
-#tutCoach h3{font-weight:600;font-size:25px;line-height:1.1;margin:0}#tutCoach p{margin:0;font-size:16px;font-weight:500;line-height:1.35;color:var(--ink)}#tcSkip{pointer-events:inherit}#tutCoach:not(.on) button{pointer-events:none}
+#tutCoach h3{font-weight:600;font-size:25px;line-height:1.1;margin:0}#tutCoach p{margin:0;font-size:16px;font-weight:500;line-height:1.35;color:var(--ink)}#tcSkip{pointer-events:inherit}.tcg{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;align-items:center;font-size:15px;font-weight:500;line-height:1.3;border-top:1px solid var(--hair);padding-top:9px}.tcg[hidden]{display:none}.tcg .k{display:flex;align-items:center;justify-content:center;gap:8px;min-width:88px;white-space:nowrap}.tcg svg{width:32px;height:32px;flex:none}.tcg b.nsev{font-weight:300}.tcg b{font-weight:700}.tcg small{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:500}.tcg .more{grid-column:1/-1;font-size:13.5px;color:var(--ink-2)}#tutCoach:not(.on) button{pointer-events:none}
 .tutkeys{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;font-weight:600}.tutkeys b{font-family:var(--f-sans);font-weight:600;font-size:20px;min-width:28px;text-align:center;padding:6px 12px;border:2px solid var(--ink);border-bottom-width:5px;border-radius:8px;animation:tutkey .9s ease-in-out infinite;transition:background .12s,border-color .12s,color .12s}.tutkeys b.dn{animation:none;background:#4d8a50;border-color:#4d8a50;color:#fff;transform:translateY(2px)}
 @keyframes tutkey{50%{background:var(--accent);border-color:var(--accent);color:#fff;transform:translateY(3px)}}
-body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:104px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
+body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:104px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach.wide{width:min(350px,42vw)}body.touch .tcg{font-size:12.5px;line-height:1.22;gap:3px 10px;padding-top:5px}body.touch .tcg .k{min-width:66px;gap:4px}body.touch .tcg svg{width:24px;height:24px}body.touch .tcg .nsev{font-size:20px}body.touch .tcg small{font-size:9.5px;letter-spacing:.1em}body.touch .tcg .more{font-size:12px}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
 .tsil.tutp,#tSteer.tutp{color:#ff6a00!important;opacity:1!important;z-index:1}.tsil.tutp svg{opacity:1!important;filter:none!important;position:relative}.tsil.tutp .stud{fill:#ffd2ab!important}.tsil.tutp path.stud{fill:none!important;stroke:#ffd2ab!important}
 .tsil.tutp:before,#tSteer.tutp:after{content:"";position:absolute;inset:-10px;border-radius:22px;border:4px solid #ff6a00;background:rgba(255,140,40,.35);box-shadow:0 0 26px 8px rgba(255,120,20,.85);animation:tutpad .6s ease-in-out infinite alternate;pointer-events:none}#tSteer.tutp:after{border-radius:50%}
 #tReset.tutp{background:#ff6a00!important;border-color:#ff6a00!important;color:#fff!important;box-shadow:0 0 26px 8px rgba(255,120,20,.85)}
@@ -226,7 +226,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.slide = mk('tutSlide', '<i></i>' + this.drag.querySelector('svg').outerHTML);
     this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>Want a quick look round the menu? It’s in Settings, next to your account, if you need it later.</p><div class="tutopt"><button class="go" id="tsTour">Take the menu tour<small>Recommended</small></button><button id="tsSkip">Skip</button></div></div>`);
     $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
-    this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
+    this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tcg" id="tcG" hidden></div><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
     this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay if you want, or go back to the main menu.</p><p id="tdJoy">Prefer a joystick? Switch from the arrows in <b>Settings → Controls</b>.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv"><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button></div></div>');
     this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') withLoader(() => RV.open(), 'Replay'); }; $('tdMenu').onclick = () => this.menu();
@@ -359,7 +359,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
 
   /* ---------- the driving lessons ---------- */
   // s: where it comes (m along the road, from the corners in st.notes); key: what to press (all of a list at once);
-  // info: only to read; hold: how slow the game runs meanwhile; stuck: it comes when the car is stuck in the mud
+  // info: only to read (wait: how long it stays, s); parts: the note whose card it takes apart; hold: how slow the game runs meanwhile; stuck: it comes when the car is stuck in the mud
   lessons() {
     const c = G.st.notes.filter(n => n.kind === 'corner'), hp = c.find(n => n.hairpin), q = c.filter(n => n !== hp), [c1, c2] = q; // c1 a left, c2 a tight right
     const lr = (n) => n.dir === 'L' ? 'left' : 'right', out = (n) => n.s + n.len;
@@ -367,7 +367,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     for (const n of q.slice(2)) this.zones.push({ s0: n.s - 30, s: n.s, s1: out(n) + 20, end: out(n), A: TUT_A.rest });
     return [
       { id: 'gas', s: 0, key: ['up'], hold: 1, head: 'Go', text: 'Hold it down to drive.' },
-      { id: 'notes', s: c1.s - 66, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next. The number is how tight the corner is: 1 very slow, 6 nearly flat out.' },
+      { id: 'notes', s: c1.s - 66, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next.', parts: c1, wait: 20 },
       { id: 'steer', s: c1.s - 10, key: ['up', lr(c1)], head: `Steer ${lr(c1)}`, text: 'An easy one: stay on the gas and steer. Let go as the road straightens.' },
       { id: 'brake', s: c2.s - 38, key: ['down'], head: 'Brake', text: 'A tight corner. Off the gas, and brake while the car is still straight.', slide: ['up', 'down'], touch: 'A tight corner. Slide your thumb from Gas to Brake while the car is still straight.' },
       { id: 'turn', s: c2.s - 5, key: ['up', lr(c2)], head: `Now turn ${lr(c2)}`, text: 'Off the brake: steer in, and gas to pull it through.' },
@@ -391,12 +391,22 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   show(l) {
     this.build(); this.cur = l; this.t = this.held = 0; this.did = false; this.was1 = {}; clearTimeout(this.ct);
     $('tcH').textContent = l.head; const sl = l.slide && G.touchUI && !G.padOn && TUNE.v.touchSlide; $('tcP').textContent = sl ? l.touch : l.text; this.slideOn(this.sl = sl ? l.slide : null); $('tcOk').hidden = !l.info; $('tcOk').style.display = l.info ? '' : 'none';
+    const G$ = $('tcG'); G$.hidden = !l.parts; this.coach.classList.toggle('wide', !!l.parts); G$.innerHTML = l.parts ? this.parts(l.parts) : '';
     const K = $('tcK'); K.innerHTML = '';
     (l.key || []).forEach((a, i) => { if (i) { const s = document.createElement('span'); s.textContent = '+'; K.append(s); } const b = document.createElement('b'); b.textContent = this.label(a); b.dataset.k = a; K.append(b); this.was1[a] = this.pressed(a); });
     K.style.display = K.children.length && !sl ? '' : 'none'; // a slide is shown on the pads themselves
     this.coach.classList.remove('good'); this.coach.hidden = false; this.put(); void this.coach.offsetWidth; this.coach.classList.add('on'); this.pads(l.key || []);
     this.snd.bowl();
     if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
+  },
+  // a pace note card taken apart: each piece as it is on the card, and what it says
+  parts(n) {
+    const row = (k, t) => `<span class="k">${k}</span><span>${t}</span>`, w = (m) => `<small>${m}</small>`, W = { long: 'A long corner.', tightens: 'It gets tighter towards its end.', opens: 'It gets wider towards its end.', "don't cut": 'There is a rock on the inside.' };
+    const side = n.dir === 'L' ? 'left' : 'right';
+    return row(iconSVG(n) + w(side), `The road turns <b>${side}</b>. The sharper, the more the arrow bends.`) + row(`<b class="nsev">${n.sev}</b>`, 'How tight it is: <b>1</b> very slow, <b>6</b> nearly flat out.')
+      + n.mods.map(m => row(w(m), W[m] || '')).join('')
+      + (n.link ? row(w(n.link), n.link === 'into' ? 'The next call comes straight after it.' : `Metres of road after this corner until the <b>next call</b>.`) : '')
+      + `<span class="more">Others say more: ${['long', 'tightens', 'opens', "don't cut"].filter(m => !n.mods.includes(m)).map(w).join(', ')}, or ${w('into')}: straight into the next.</span>`;
   },
   // on a phone the card goes under the Reset and Pause buttons, above the steering
   put() { const c = this.coach; if (!G.touchUI) { c.style.top = ''; return; } c.style.top = $('tReset').getBoundingClientRect().bottom + (this.cur.below ? 88 : 14) + 'px'; }, // below: room for the pointer between them
@@ -421,7 +431,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     if (l) {
       this.t += dt; if (this.coach.hidden) { this.coach.hidden = false; this.coach.classList.add('on'); if (l.at) this.el.hidden = false; this.slideOn(this.sl); this.put(); }
       if (l.at) this.ptrAt(l.at(), l.below);
-      if (l.info) { if (this.t > TUT_K.info) this.did = true; }
+      if (l.info) { if (this.t > (l.wait || TUT_K.info)) this.did = true; }
       else {
         let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); } }
         this.held = all ? this.held + dt : 0; if (all && l.off && l.off.some(a => this.pressed(a))) all = false; // a key to let go of
