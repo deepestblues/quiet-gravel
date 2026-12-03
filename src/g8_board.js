@@ -11,7 +11,7 @@
    ============================================================ */
 const LB_ENABLED = true;
 const LB = {
-  on: false, cache: new Map(), car: 'all', panel: null, TOP: 5, // TOP: how many are shown, and your own row below them
+  on: false, cache: new Map(), car: 'all', panel: null, TOP: 10, SEE: 5, // TOP: how many are listed (SEE of them in view, scroll for the rest), and your own row below them
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
     try { const r = await fetch('/api/health', { cache: 'no-store' }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
@@ -79,6 +79,11 @@ const LB = {
   background:var(--paper);border:1px solid var(--hair);padding:18px 22px 16px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:auto}
 #lbPanel h3{font-weight:200;font-size:32px;margin:0;line-height:1.05}
 .lbrows{display:grid;grid-template-columns:2em minmax(0,1fr) auto auto;gap:8px 14px;align-items:center;font-size:14px;color:var(--ink-2)}
+.lbscroll{flex:none;overflow-y:auto;scrollbar-width:thin}
+#lbPanel.wide .lbscroll{overscroll-behavior:contain}
+.lbscroll.more{padding-right:10px;-webkit-mask-image:linear-gradient(#000 calc(100% - 16px),transparent);mask-image:linear-gradient(#000 calc(100% - 16px),transparent)}
+.lbscroll.more.end{-webkit-mask-image:none;mask-image:none}
+.lbrows:empty{display:none}
 .lbrows .t{font-family:var(--f-mono);color:var(--ink);text-align:right}.lbrows .n{font-family:var(--f-mono);font-size:11px;color:var(--ink-3);text-align:center}
 .lbrows .c{font-size:11px;color:var(--ink-3)}.lbrows .me{color:var(--accent)}
 .lbrows .top{font-size:18px;color:var(--ink)}.lbrows .top.t{font-size:18px}
@@ -99,10 +104,21 @@ const LB = {
 #lbPanel[hidden]{display:none}`;
     document.head.appendChild(css);
     const box = document.createElement('div'); box.id = 'lbPanel';
-    box.innerHTML = '<div class="lbhead"><div class="kicker">Leaderboard</div><h3 id="lbStage"></h3></div><div class="lbfilter" id="lbFilter"></div><div class="lbrows" id="lbRows"></div><div class="lbmine" id="lbMine"></div><button class="choice lbghost" id="lbGhost"></button><div class="lbnote" id="lbNote"></div>';
+    box.innerHTML = '<div class="lbhead"><div class="kicker">Leaderboard</div><h3 id="lbStage"></h3></div><div class="lbfilter" id="lbFilter"></div><div class="lbscroll" id="lbScroll"><div class="lbrows" id="lbRows"></div></div><div class="lbrows" id="lbYou"></div><div class="lbmine" id="lbMine"></div><button class="choice lbghost" id="lbGhost"></button><div class="lbnote" id="lbNote"></div>';
     box.querySelector('#lbGhost').onclick = () => { setLeaderGhost(!leaderGhostOn()); this.loadGhost(); this.ghostLabel(); };
+    const sc = box.querySelector('#lbScroll'); sc.onscroll = () => this.fit();
+    new ResizeObserver(() => this.fit()).observe(box.querySelector('#lbRows')); // shown again, or another width
     this.panel = box; this.place();
     window.addEventListener('resize', () => this.place());
+  },
+  // the list is as tall as its first SEE rows (measured: medals make the top three taller); its end fades while there is more
+  fit() {
+    const sc = $('lbScroll'), out = $('lbRows'); if (!sc || !out.offsetHeight) return;
+    const ts = out.querySelectorAll('.t'), more = ts.length > this.SEE;
+    sc.classList.toggle('more', more);
+    const h = more ? Math.round((ts[this.SEE - 1].getBoundingClientRect().bottom + ts[this.SEE].getBoundingClientRect().top) / 2 - out.getBoundingClientRect().top) + 12 + 'px' : '';
+    if (sc.style.height !== h) sc.style.height = h;
+    sc.classList.toggle('end', !more || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2);
   },
   // wide screens: a panel in the empty top-right corner of the title screen; narrow ones: a section after everything else in the stage details
   place() {
@@ -153,26 +169,28 @@ const LB = {
       const b = document.createElement('button'); b.className = 'choice'; b.textContent = label; b.setAttribute('aria-pressed', String(v === 'all' ? !mineOnly : mineOnly));
       b.onclick = () => { this.car = v; this.render(); }; fl.appendChild(b);
     }
-    const out = $('lbRows'), want = def.id;
-    let rows; try { rows = await this.rows(def.id, mineOnly ? G.carKey : null); } catch (e) { out.textContent = 'The leaderboard can’t be reached right now.'; $('lbMine').textContent = ''; return; }
+    const out = $('lbRows'), you$ = $('lbYou'), want = def.id, at = def.id + '|' + (mineOnly ? G.carKey : '');
+    let rows; try { rows = await this.rows(def.id, mineOnly ? G.carKey : null); } catch (e) { out.textContent = 'The leaderboard can’t be reached right now.'; you$.textContent = ''; this.fit(); $('lbMine').textContent = ''; return; }
     if (stageDef() !== def || want !== def.id || (this.car !== 'all') !== mineOnly) return; // the player moved on while it loaded
-    out.textContent = '';
+    const back = this.shown === at ? $('lbScroll').scrollTop : 0; this.shown = at; // another board starts at its top
+    out.textContent = ''; you$.textContent = '';
     const list = rows, me = this.name();
-    if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = 'No times yet. Finish this stage to be the first.'; out.appendChild(d); $('lbMine').textContent = ''; return; }
-    const cell = (txt, cls) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
+    if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = 'No times yet. Finish this stage to be the first.'; out.appendChild(d); this.fit(); $('lbMine').textContent = ''; return; }
+    const cell = (txt, cls, out = $('lbRows')) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
     list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
       cell(String(r.name), (top + mine).trim()); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(fmtTime(+r.time), 't' + top);
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
+    this.fit(); $('lbScroll').scrollTop = back; this.fit();
     // not among them: your place, time and what is missing to the last one shown
     if (list.you && !ACCT.user && list.you.name !== me && !this.told) { this.told = true; this.rename(me); } // a name changed before the server was told
     const myIdx = list.findIndex(r => this.mine(r)), you = myIdx >= 0 ? { rank: myIdx + 1, car: list[myIdx].car, time: list[myIdx].time, name: list[myIdx].name } : list.you;
     if (you && you.rank > this.TOP) {
-      const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep);
-      cell(String(you.rank), 'n me'); cell(String(you.name), 'me'); const gap = Math.max(0.01, you.time - list[this.TOP - 1].time); // a tie doesn't get in
-      cell(`${gap.toFixed(2)} s to top ${this.TOP}`, 'c'); cell(fmtTime(+you.time), 't'); $('lbMine').textContent = '';
+      const sep = document.createElement('div'); sep.className = 'sep'; you$.appendChild(sep);
+      cell(String(you.rank), 'n me', you$); cell(String(you.name), 'me', you$); const gap = Math.max(0.01, you.time - list[this.TOP - 1].time); // a tie doesn't get in
+      cell(`${gap.toFixed(2)} s to top ${this.TOP}`, 'c', you$); cell(fmtTime(+you.time), 't', you$); $('lbMine').textContent = '';
     } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${fmtTime(+you.time)}` : `Finish this stage to get on the board as ${me}.`;
   },
 };
