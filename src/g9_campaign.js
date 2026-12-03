@@ -10,7 +10,7 @@ const SKIN_FOR_GOLD = {
   'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
   'frozen-lake': 'aurora', 'alpine-lift': 'edelweiss',
 };
-const CAR_UNLOCKS = { piuma: 'super-special', seiza: 'pedal-to-the-metal', meridian: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park' };
+const CAR_UNLOCKS = { piuma: 'super-special', meridian: 'pedal-to-the-metal', seiza: 'marathon', taurus: 'col-du-ciel', vortex: 'quiet-park', mesa: 'florida-keys' };
 const CAMP = {
   // campaign progress keeps its own best time per stage, set only by runs that count (medalWhy in g4_extras)
   // (a 3x engine would make every gold easy). 
