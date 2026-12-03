@@ -594,7 +594,7 @@ const MP = {
 .mphead{display:flex;align-items:center;gap:8px}.mpstat{font-family:var(--f-mono);font-size:12px;color:var(--ink-2);margin-left:auto}
 .mpdot{width:9px;height:9px;border-radius:50%;background:#b8b3a8;display:inline-block}.mpdot.on{background:#3aa36b;box-shadow:0 0 0 3px rgba(58,163,107,.18)}.mpdot.wait{background:#e3b23c}
 .mprow{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.mpfield{display:flex;gap:10px;align-items:baseline}.mpfield .hint{width:5.6em;flex:none}
+.mpfield{display:flex;gap:10px;align-items:baseline}.mpfield .hint{width:5.6em;flex:none}#mpNick:disabled{color:var(--ink-3);-webkit-text-fill-color:var(--ink-3);opacity:1;cursor:not-allowed;border-bottom-style:dashed}
 .mpbox input{font:inherit;font-family:var(--f-mono);font-size:13px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);padding:3px 0;flex:1;min-width:0}
 .mpbox input:disabled{color:var(--ink-2);border-color:transparent}
 .mpjoin{padding:7px 14px;font-size:11px}
@@ -617,7 +617,7 @@ const MP = {
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
     // the lobby: its own card at the top of the Multiplayer tab's left column; the race box beside the stage details
     box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Room</span><span class="mpstat" id="mpStat"></span></div>
-<label class="mpfield"><span class="hint">Your name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"></label>
+<div class="mpfield"><span class="hint">Your name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><button class="linkbtn" id="mpName" title="Your username is set in Settings">Settings</button></div>
 <div class="mpfield"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpNew" title="A fresh room name">New</button></div>
 <div class="mprow"><button class="primary mpjoin" id="mpJoin"></button><button class="linkbtn" id="mpInvite" title="Copy a link that opens this game straight into the room">Copy invite link</button></div>
 <div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mpnote" id="mpNote"></div>`;
@@ -631,6 +631,7 @@ const MP = {
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
     $('mpNick').onchange = () => { const n = NAMES.tidy($('mpNick').value); if (NAMES.bad(n)) { $('mpNick').value = this.nick; this.note('That name isn’t allowed. Pick another one.'); popup('That name isn’t allowed'); return; } if (n && n !== this.nick) ACCT.rename(n).then(v => this.setNick(v), e => { $('mpNick').value = this.nick; this.note(ACCT.err(e)); popup(ACCT.err(e)); }); else $('mpNick').value = this.nick; };
+    $('mpName').onclick = () => openSettings('account');
     $('mpJoin').onclick = () => { if (!this.lobby) return; if (this.r) this.leave(); else this.join($('mpCode').value); };
     $('mpCode').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.stopPropagation(); this.join($('mpCode').value); } });
     $('mpStart').onclick = () => this.start();
@@ -663,6 +664,7 @@ const MP = {
     dot.className = 'mpdot' + (live ? ' on' : inRoom || joining ? ' wait' : '');
     stat.textContent = inRoom ? (this.connected === false ? 'reconnecting…' : this.code) : joining ? 'joining…' : 'not in a room';
     $('mpJoin').textContent = inRoom ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = joining;
+    $('mpNick').disabled = ACCT.on; $('mpName').hidden = !ACCT.on; // the website: the username, set in Settings → Account (the artifact has no accounts)
     $('mpCode').disabled = inRoom; $('mpNew').hidden = inRoom;
     $('mpColOn').setAttribute('aria-pressed', String(this.colPref())); $('mpColOff').setAttribute('aria-pressed', String(!this.colPref()));
     const pe = $('mpPeers'); pe.textContent = '';
