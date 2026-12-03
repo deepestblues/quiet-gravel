@@ -1101,6 +1101,7 @@ window.addEventListener('keydown', (e) => {
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
+  if (e.code === 'KeyP' && e.shiftKey && !e.ctrlKey && !e.metaKey) { toggleDock(); return; } // physics docked on the left, driving on (g5_settings)
   if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
