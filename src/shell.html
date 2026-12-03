@@ -530,7 +530,7 @@ body.touch .choice{padding:9px 0 8px}
   .tpanel h1{font-size:clamp(24px,7vw,30px);margin:0;line-height:1}
   #setBtn{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));min-height:44px;min-width:44px}
   .tabs{gap:0;margin-bottom:6px}
-  .tab{flex:1;min-height:44px;padding:0 4px;text-align:center;font-size:11px;letter-spacing:.16em}
+  .tab{flex:1 1 auto;min-height:44px;padding:0 3px;text-align:center;font-size:11px;letter-spacing:.12em} /* each as wide as its name needs: equal shares ran Multiplayer into its neighbours */
   .srow{min-height:44px;align-items:center}
   .tcols{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none} /* one column, one scroll: the panel's */
   .tdetail h2{font-size:clamp(24px,7vw,30px)}
@@ -591,7 +591,8 @@ body.touch .choice{padding:9px 0 8px}
   .tlist,.tdetail{overflow-y:auto;min-height:0;overscroll-behavior:contain}
   .tdetail{padding-bottom:76px}
   .slist{max-height:none}
-  #title .startrow{left:calc(50% + 6px)}
+  #title .startrow{left:calc(50% + 6px);padding-left:6px} /* the notch is on the list's side */
+  .tab{font-size:clamp(8.5px,1.45vw,11px);letter-spacing:.05em}
   .tdetail .lede{max-width:none}
   /* the garage: the turntable on the left, the list and stats on the right */
   #carsel{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
@@ -599,7 +600,7 @@ body.touch .choice{padding:9px 0 8px}
   .cslist{grid-column:2;grid-row:1}
   .csstage{grid-column:1;grid-row:1/3;height:auto}
   .csstats{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;padding-bottom:76px;overscroll-behavior:contain}
-  #carsel .startrow{left:calc(42% + 10px)}
+  #carsel .startrow{left:calc(42% + 10px);padding-left:12px}
   /* results and pause: compact enough to fit without scrolling */
   .card.res{padding:16px 22px 14px}
   .card.res h2{margin:2px 0 8px}
@@ -621,10 +622,11 @@ body.touch .choice{padding:9px 0 8px}
   body.night.wmap .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper) 74%,rgba(16,20,30,0) 100%)}
   body.wmap .tcols{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px}
   body.wmap .thead{min-height:32px}
-  body.wmap .tabs{gap:0}body.wmap .tab{flex:1;padding:0 1px;font-size:9.5px!important;letter-spacing:.07em}
+  body.wmap .tabs{gap:0}body.wmap .tab{flex:1 1 auto;padding:0 1px;font-size:9.5px!important;letter-spacing:.07em}
   body.wmap #title .startrow{left:0;right:54%;padding-right:0;background:none;border:0}
   #wmBadges{clip-path:inset(0 0 0 46%)}
 }
+@media (min-width:761px) and (max-width:900px) and (min-height:521px){ body.wmap .tab{font-size:11px!important;letter-spacing:.1em} } /* a tablet upright has the room */
 @media (max-height:520px) { /* on its side: tabs and details scroll as one, or a short screen has no room left for the details */
   /* it scrolls above Start, so Start needs no bar of its own */
   body.wmap .tcols{display:block;overflow-y:auto;overscroll-behavior:contain;margin-bottom:calc(58px + env(safe-area-inset-bottom,0px));border-bottom:1px solid var(--hair)} /* no mask: it would clip the fixed Start row inside it */
