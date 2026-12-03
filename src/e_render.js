@@ -59,7 +59,7 @@ function initRenderer(canvas) {
         c = (c-0.5)*con+0.5; c = c*tint + lift;
         float l = dot(c, vec3(0.299,0.587,0.114)); c = mix(vec3(l), c, sat);
         vec2 q = vUv-0.5; q.x *= res.x/res.y*0.75; c *= 1.0 - vig*smoothstep(0.32, 0.95, length(q));
-        float n = fract(sin(dot(vUv*res + time*61.7, vec2(12.9898,78.233)))*43758.5453); c += (n-0.5)*grain;
+        vec3 h = fract(vec3(gl_FragCoord.xyx + mod(floor(time*60.0)*vec3(47.0,17.0,47.0), 4096.0))*0.1031); h += dot(h, h.yzx + 33.33); c += (fract((h.x+h.y)*h.z)-0.5)*grain; // a hash without sin(): the sin one drew faint diagonal stripes
         c *= bright; if (gam != 1.0) c = pow(max(c, vec3(0.0)), vec3(gam));
         float bb = step(vUv.y, bars) + step(1.0-bars, vUv.y); c = mix(c, vec3(0.06,0.06,0.065), clamp(bb,0.0,1.0));
         gl_FragColor = vec4(clamp(c,0.0,1.0),1.0); }`,
