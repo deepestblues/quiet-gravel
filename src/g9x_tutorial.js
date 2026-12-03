@@ -53,21 +53,21 @@ const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, c1:
 // road (kv, kl: how hard, how much for being off the middle), its nose points beta further in (up by u0, held to u1, gone by u2, of the bend's length), at v
 const TUT_HP = { brake: 32, a: 9, ve: 13.5, pull: 4, gas: 0.42, out: 0.8, beta: 0.72, u0: 0.28, u1: 0.5, u2: 1.12, kv: 9, kl: 0.09, kw: 7, hb: 0.22, v: 11.5, vmin: 10 };
 const TUT_BOG = { at: 48, len: 16, lat: 22, drag: 3.6, sink: 0.42, wait: 1.1, past: 9 }; // the mud, m after the hairpin; how far off the road it still holds you; how hard; how deep; s stuck before the prompt; m past it the crane sets you down
-// the mud across the road: a dark, wet, rutted sheet just above the ground, and a few reeds and tyres round its edge
+// the mud across the road: a dark, wet, rutted sheet just above the ground that fades out at its edge, and a few reeds and tyres round its edge
 function tutBog(c) {
   const { st, R } = c, hp = st.notes.find(n => n.kind === 'corner' && n.hairpin); if (!hp) return;
-  const s0 = hp.s + hp.len + TUT_BOG.at, i0 = Math.round(s0 / DS), n = Math.round(TUT_BOG.len / 1), W = 9, m = 24, pos = [], cols = [], ix = [], C = new THREE.Color();
+  const _mud = new THREE.Color(), s0 = hp.s + hp.len + TUT_BOG.at, i0 = Math.round(s0 / DS), n = Math.round(TUT_BOG.len / 1), W = 9, m = 24, pos = [], cols = [], ix = [], C = new THREE.Color();
   st.bog = { s0, s1: s0 + TUT_BOG.len };
   for (let k = -2; k <= n + 2; k++) for (let j = 0; j <= m; j++) {
     const i = i0 + k / 2, a = Math.floor(i), f = i - a, lat = (j / m * 2 - 1) * W, e = fbm(k / 3, j / 3, 77, 2);
     const x = lerp(st.X[a], st.X[a + 1], f) + Math.cos(st.H[a]) * lat, z = lerp(st.Z[a], st.Z[a + 1], f) - Math.sin(st.H[a]) * lat;
-    const edge = Math.hypot(Math.abs(k - n / 2) / (n / 2 + 2), lat / W * 0.8) + fbm(k / 5, j / 5, 41, 2) * 0.3 > 1, rut = Math.abs(Math.abs(lat) - 1.1) < 0.6;
-    pos.push(x, Math.max(Math.abs(lat) < c.half + 1 ? lerp(st.Y[a], st.Y[a + 1], f) : -1e9, c.gy(x, z)) + (edge ? -0.3 : rut ? 0.1 : 0.15 + e * 0.04), z);
-    C.set(rut ? '#3b2c1f' : e > 0.15 ? '#5f4a36' : '#4b3828'); cols.push(C.r, C.g, C.b);
+    const e1 = Math.hypot((k - n / 2) / (n / 2 + 1.5), lat / W) + e * 0.3, al = clamp((0.96 - e1) / 0.2, 0, 1), rut = Math.abs(Math.abs(lat) - 1.1) < 0.6; // a round puddle of it, fading into the ground
+    pos.push(x, Math.max(Math.abs(lat) < c.half + 1 ? lerp(st.Y[a], st.Y[a + 1], f) : -1e9, c.gy(x, z)) + 0.14 * al + 0.02, z);
+    C.set('#4b3828').lerp(_mud.set(rut ? '#3b2c1f' : '#5f4a36'), rut ? 1 : clamp(e * 2, 0, 1)); cols.push(C.r, C.g, C.b, al * al * (3 - 2 * al));
   }
   for (let k = 0; k < n + 4; k++) for (let j = 0; j < m; j++) { const q = k * (m + 1) + j; ix.push(q, q + 1, q + m + 1, q + 1, q + m + 2, q + m + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setIndex(ix); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; c.W.group.add(mesh);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 4)); g.setIndex(ix); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.05, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, side: THREE.DoubleSide, flatShading: true })); mesh.receiveShadow = true; c.W.group.add(mesh);
   const T = flTools(c);
   for (let k = 0; k < 34; k++) { const sd = k % 2 ? 1 : -1, i = i0 + Math.floor(R.f() * (n / 2)), [x, z] = st.posAt(i, sd, R.range(c.half + 1.5, W + 1.5)); for (let q = 0; q < 3; q++) T.add(P.box, x + q * 0.25, c.gy(x, z), z + (q % 2) * 0.3, R.f() * 3, 0.07, R.range(0.7, 1.3), 0.07, R.pick(['#8a8a4e', '#75793f', '#a39a5c'])); }
 }
@@ -166,11 +166,18 @@ body.touch .tutrow button{min-height:44px}
 #tutCoach h3{font-weight:600;font-size:25px;line-height:1.1;margin:0}#tutCoach p{margin:0;font-size:16px;font-weight:500;line-height:1.35;color:var(--ink)}#tcSkip{pointer-events:inherit}#tutCoach:not(.on) button{pointer-events:none}
 .tutkeys{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;font-weight:600}.tutkeys b{font-family:var(--f-sans);font-weight:600;font-size:20px;min-width:28px;text-align:center;padding:6px 12px;border:2px solid var(--ink);border-bottom-width:5px;border-radius:8px;animation:tutkey .9s ease-in-out infinite;transition:background .12s,border-color .12s,color .12s}.tutkeys b.dn{animation:none;background:#4d8a50;border-color:#4d8a50;color:#fff;transform:translateY(2px)}
 @keyframes tutkey{50%{background:var(--accent);border-color:var(--accent);color:#fff;transform:translateY(3px)}}
-body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:84px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
-.tsil.tutp,#tSteer.tutp{color:var(--accent)!important;opacity:1!important;filter:drop-shadow(0 0 10px var(--accent));animation:tutpad .7s ease-in-out infinite alternate}
-@keyframes tutpad{to{filter:drop-shadow(0 0 22px var(--accent)) brightness(1.3)}}
+body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:translate(-40px,0);top:104px;bottom:auto;width:min(300px,33vw);padding:10px 14px 4px;gap:5px}body.touch #tutCoach.on{transform:none}body.touch #tutCoach h3{font-size:19px}body.touch #tutCoach p{font-size:14px;line-height:1.3}body.touch #tutCoach button{min-height:40px}body.touch #tutCoach .tutrow{gap:8px;flex-wrap:wrap}body.touch .tutkeys b{font-size:14px;padding:4px 8px}body.touch .tutkeys{gap:5px}
+.tsil.tutp,#tSteer.tutp{color:#ff6a00!important;opacity:1!important;z-index:1}.tsil.tutp svg{opacity:1!important;filter:none!important;position:relative}.tsil.tutp .stud{fill:#ffd2ab!important}.tsil.tutp path.stud{fill:none!important;stroke:#ffd2ab!important}
+.tsil.tutp:before,#tSteer.tutp:after{content:"";position:absolute;inset:-10px;border-radius:22px;border:4px solid #ff6a00;background:rgba(255,140,40,.35);box-shadow:0 0 26px 8px rgba(255,120,20,.85);animation:tutpad .6s ease-in-out infinite alternate;pointer-events:none}#tSteer.tutp:after{border-radius:50%}
+#tReset.tutp{background:#ff6a00!important;border-color:#ff6a00!important;color:#fff!important;box-shadow:0 0 26px 8px rgba(255,120,20,.85)}
+@keyframes tutpad{from{opacity:.55;transform:scale(.96)}to{opacity:1;transform:scale(1.06)}}
+#tutSlide{position:fixed;left:0;top:0;z-index:30;pointer-events:none;width:0;height:0}#tutSlide[hidden],#tdJoy[hidden]{display:none}
+#tutSlide i{position:absolute;left:0;top:-7px;width:var(--len);height:14px;border-radius:9px;background:linear-gradient(90deg,rgba(255,255,255,.35),#fff);box-shadow:0 0 0 2px rgba(22,19,15,.65);transform-origin:0 50%;transform:rotate(var(--ang))}
+#tutSlide i:after{content:"";position:absolute;right:-9px;top:-7px;border:14px solid transparent;border-left:20px solid #fff;border-right:0;filter:drop-shadow(0 0 2px rgba(22,19,15,.8))}
+#tutSlide svg{position:absolute;left:-29px;top:-18px;width:64px;height:64px;fill:#fbf8f1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55));animation:tutslide 1.6s cubic-bezier(.45,0,.2,1) infinite}#tutSlide circle{fill:#ff6a00}
+@keyframes tutslide{0%{transform:none;opacity:0}12%,25%{transform:none;opacity:1}65%,88%{transform:translate(var(--dx),var(--dy));opacity:1}100%{transform:translate(var(--dx),var(--dy));opacity:0}}
 #tutDone{z-index:7}#tutDone .card{animation:tutup .5s cubic-bezier(.2,.9,.3,1) both}#tutDone h2{font-weight:600}#tutDone p{font-weight:500;color:var(--ink)}
-@media (prefers-reduced-motion:reduce){.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag *,.tutbig,#tutStart{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.tsil.tutp:before,#tSteer.tutp:after,.tutptr svg,.tutkeys b,.tutp,.tutring.do:after,.tutdrag *,.tutbig,#tutStart{animation:none!important}}
 @media (max-height:430px){.tutin{padding:12px 16px 8px}.tutcard h3{font-size:21px;margin:2px 0 4px}.tutcard p{font-size:14px;margin-bottom:6px}.tutdo{margin-bottom:6px;padding:4px 11px}.tutbig{padding:14px 20px 10px;width:min(560px,100%)}.tutbig h3{font-size:24px}.tutbig p{font-size:14px;margin-bottom:6px}.tutopt{gap:6px}.tutopt button{padding:8px 14px}.tutopt .go{padding:11px 14px}}`;
     document.head.appendChild(css);
     const mk = (id, html) => { const e = document.createElement('div'); e.id = id; e.hidden = true; e.innerHTML = html; $('ui').appendChild(e); return e; };
@@ -180,12 +187,13 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const q = (s) => this.el.querySelector(s); this.ring = q('.tutring'); this.ptr = q('.tutptr'); this.card = q('.tutcard'); this.blk = q('.tutblk'); this.drag = q('.tutdrag'); this.body = q('.tutbody');
     $('tutNext').onclick = () => this.go(this.at + 1, 1); $('tutBack').onclick = () => this.go(this.at - 1, -1); $('tutSkip').onclick = () => this.end();
     this.there = document.createElement('div'); this.there.id = 'tutThere'; $('ui').appendChild(this.there);
+    this.slide = mk('tutSlide', '<i></i>' + this.drag.querySelector('svg').outerHTML);
     this.start = mk('tutStart', `<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="tsH"><div class="kicker">Quiet Gravel</div><h3 id="tsH"></h3><p>Want a quick look round the menu? It’s in Settings, next to your account, if you need it later.</p><div class="tutopt"><button class="go" id="tsTour">Take the menu tour<small>Recommended</small></button><button id="tsSkip">Skip</button></div></div>`);
     $('tsTour').onclick = () => this.chosen(() => this.begin()); $('tsSkip').onclick = () => this.chosen(() => this.end());
     this.coach = mk('tutCoach', '<h3 id="tcH" aria-live="polite"></h3><p id="tcP"></p><div class="tutrow"><div class="tutkeys" id="tcK"></div><button class="primary" id="tcOk">Continue</button><button class="linkbtn sk" id="tcSkip">Skip tutorial</button></div>');
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
-    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay under Playback if you want, or go back to the main menu.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv">Playback</button></div></div>');
-    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') { this.doneT = 0; withLoader(() => RV.open(), 'Playback'); } }; $('tdMenu').onclick = () => this.menu();
+    this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay if you want, or go back to the main menu.</p><p id="tdJoy">Prefer a joystick? Switch from the arrows in <b>Settings → Controls</b>.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv"><svg class="plico" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z"/></svg>Replay</button></div></div>');
+    this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') withLoader(() => RV.open(), 'Replay'); }; $('tdMenu').onclick = () => this.menu();
     this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>If you need it, the menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
     $('twGo').onclick = () => { this.well.hidden = true; $('title').inert = false; this.el.classList.remove('on', 'lesson', 'calm'); this.el.hidden = true; };
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
@@ -325,18 +333,18 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       { id: 'gas', s: 0, key: ['up'], hold: 1, head: 'Go', text: 'Hold it down to drive.' },
       { id: 'notes', s: c1.s - 66, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next. The number is how tight the corner is: 1 very slow, 6 nearly flat out.' },
       { id: 'steer', s: c1.s - 10, key: ['up', lr(c1)], head: `Steer ${lr(c1)}`, text: 'An easy one: stay on the gas and steer. Let go as the road straightens.' },
-      { id: 'brake', s: c2.s - 38, key: ['down'], head: 'Brake', text: 'A tight corner. Off the gas, and brake while the car is still straight.' },
+      { id: 'brake', s: c2.s - 38, key: ['down'], head: 'Brake', text: 'A tight corner. Off the gas, and brake while the car is still straight.', slide: ['up', 'down'], touch: 'A tight corner. Slide your thumb from Gas to Brake while the car is still straight.' },
       { id: 'turn', s: c2.s - 5, key: ['up', lr(c2)], head: `Now turn ${lr(c2)}`, text: 'Off the brake: steer in, and gas to pull it through.' },
       { id: 'hpbrake', s: hp.s - TUT_HP.brake, key: ['down'], head: 'Hairpin: brake!', text: 'The tightest corner there is. Brake late and hard, in a straight line.' },
-      { id: 'hb', s: hp.s - TUT_HP.pull, key: ['up', lr(hp), 'hb'], head: 'Throw it in', text: `Gas, ${lr(hp)} and handbrake together: the back swings round.` },
-      { id: 'hpgas', s: hp.s + hp.len * TUT_HP.gas, key: ['up', lr(hp)], off: ['hb'], head: 'Handbrake off', text: `Let go of the handbrake. Stay on the gas and keep steering ${lr(hp)}: hold the slide.` },
+      { id: 'hb', s: hp.s - TUT_HP.pull, key: ['up', lr(hp), 'hb'], head: 'Throw it in', text: `Gas, ${lr(hp)} and handbrake together: the back swings round.`, slide: ['up', 'hb'], touch: `Steer ${lr(hp)}. Keep your thumb down on Gas and slide it up onto the handbrake: it holds both.` },
+      { id: 'hpgas', s: hp.s + hp.len * TUT_HP.gas, key: ['up', lr(hp)], off: ['hb'], head: 'Handbrake off', text: `Let go of the handbrake. Stay on the gas and keep steering ${lr(hp)}: hold the slide.`, slide: ['hb', 'up'], touch: `Slide your thumb back down to Gas. Keep steering ${lr(hp)}: hold the slide.` },
       { id: 'hpout', s: hp.s + hp.len * TUT_HP.out, key: ['up', lr(hp) === 'left' ? 'right' : 'left'], head: 'Catch it', text: `Steer ${lr(hp) === 'left' ? 'right' : 'left'} to straighten the car, then flat out.` },
-      { id: 'crane', stuck: true, key: ['reset'], hold: 1, head: 'Stuck!', text: 'Call the crane: it lifts you back onto the road. On a stage that costs five seconds.' },
+      { id: 'crane', stuck: true, key: ['reset'], at: () => G.touchUI ? $('tReset') : null, below: true, hold: 1, head: 'Stuck!', text: 'Call the crane: it lifts you back onto the road. On a stage that costs five seconds.' },
       { id: 'end', s: out(hp) + TUT_BOG.at + TUT_BOG.len + 2, toast: 'Flat out to the finish' },
     ];
   },
   reset() { this.k = 1; this.cur = null; this.seen.clear(); this.list = this.active() ? this.lessons() : null; this.bogT = 0; this.freed = false; this.sink = 0; this.hide(); },
-  hide() { if (!this.el) return; this.coach.classList.remove('on'); clearTimeout(this.ct); this.ct = setTimeout(() => { if (!this.cur) this.coach.hidden = true; }, 260); this.pads([]); if (!this.touring) { this.el.classList.remove('on', 'lesson'); this.el.hidden = true; } },
+  hide() { if (!this.el) return; this.coach.classList.remove('on'); clearTimeout(this.ct); this.ct = setTimeout(() => { if (!this.cur) this.coach.hidden = true; }, 260); this.pads([]); this.slideOn(null); if (!this.touring) { this.el.classList.remove('on', 'lesson'); this.el.hidden = true; } },
   pads(list) { const m = { up: 'tGas', down: 'tBrake', hb: 'tHb', left: TUNE.v.touchSteer === 'arrows' ? 'tLeft' : 'tSteer', right: TUNE.v.touchSteer === 'arrows' ? 'tRight' : 'tSteer', reset: 'tReset' }, on = G.touchUI ? list.map(k => m[k]) : []; for (const id of new Set(Object.values(m))) $(id).classList.toggle('tutp', on.includes(id)); },
   label(a) {
     if (G.padOn) return { up: 'RT', down: 'LT', left: 'Stick left', right: 'Stick right', hb: 'A', reset: 'Y' }[a];
@@ -346,12 +354,21 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   pressed(a) { const i = G.input; return a === 'reset' ? !!G.lift : a === 'left' ? !!i.left || i.steerAbs > 0.25 : a === 'right' ? !!i.right || i.steerAbs < -0.25 : !!i[a]; },
   show(l) {
     this.build(); this.cur = l; this.t = this.held = 0; this.did = false; this.was1 = {}; clearTimeout(this.ct);
-    $('tcH').textContent = l.head; $('tcP').textContent = l.text; $('tcOk').hidden = !l.info; $('tcOk').style.display = l.info ? '' : 'none';
+    $('tcH').textContent = l.head; const sl = l.slide && G.touchUI && !G.padOn && TUNE.v.touchSlide; $('tcP').textContent = sl ? l.touch : l.text; this.slideOn(this.sl = sl ? l.slide : null); $('tcOk').hidden = !l.info; $('tcOk').style.display = l.info ? '' : 'none';
     const K = $('tcK'); K.innerHTML = '';
     (l.key || []).forEach((a, i) => { if (i) { const s = document.createElement('span'); s.textContent = '+'; K.append(s); } const b = document.createElement('b'); b.textContent = this.label(a); b.dataset.k = a; K.append(b); this.was1[a] = this.pressed(a); });
-    K.style.display = K.children.length ? '' : 'none'; this.coach.classList.remove('good'); this.coach.hidden = false; void this.coach.offsetWidth; this.coach.classList.add('on'); this.pads(l.key || []);
+    K.style.display = K.children.length && !sl ? '' : 'none'; // a slide is shown on the pads themselves
+    this.coach.classList.remove('good'); this.coach.hidden = false; this.put(); void this.coach.offsetWidth; this.coach.classList.add('on'); this.pads(l.key || []);
     this.snd.bowl();
     if (l.at) { this.el.hidden = false; this.el.classList.add('lesson', 'on'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); }
+  },
+  // on a phone the card goes under the Reset and Pause buttons, above the steering
+  put() { const c = this.coach; if (!G.touchUI) { c.style.top = ''; return; } c.style.top = $('tReset').getBoundingClientRect().bottom + (this.cur.below ? 88 : 14) + 'px'; }, // below: room for the pointer between them
+  // a thumb sliding from one pad to the other
+  slideOn(l) {
+    const S = this.slide; if (!S) return; S.hidden = !l; if (!l) return;
+    const id = { up: 'tGas', down: 'tBrake', hb: 'tHb' }, m = (k) => { const r = $(id[k]).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = m(l[0]), [u, v] = m(l[1]);
+    S.style.transform = `translate(${x}px,${y}px)`; for (const [k, q] of [['--dx', u - x + 'px'], ['--dy', v - y + 'px'], ['--len', Math.hypot(u - x, v - y) + 'px'], ['--ang', Math.atan2(v - y, u - x) + 'rad']]) S.style.setProperty(k, q);
   },
   ok() { if (this.well && !this.well.hidden) return $('twGo').click(); if (this.choosing) return $('tsTour').click(); if (this.touring && !this.visiting) return this.go(this.at + 1, 1); if (this.cur && this.cur.info && this.t > 0.3) this.did = true; },
   // each frame: the next lesson once the car gets there; the game's time held until the player does it, and back at once when they do
@@ -361,13 +378,13 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     if (this.active() && s === 'results') return this.doneFrame();
     if (!this.active() || !this.list) { this.k = 1; this.sink = 0; return; }
     const deep = this.bogT > 0 && !G.lift ? Math.min(1, this.bogT / 1.2) * TUT_BOG.sink : 0; if (s === 'run') this.sink += (deep - this.sink) * (1 - Math.exp(-dt * 3));
-    if (s !== 'run') { this.k = 1; if (this.cur) { if (s === 'paused' || s === 'photo') { this.coach.hidden = true; this.el.hidden = true; } else { this.cur = null; this.hide(); } } return; }
+    if (s !== 'run') { this.k = 1; if (this.cur) { if (s === 'paused' || s === 'photo') { this.coach.hidden = this.el.hidden = this.slide.hidden = true; } else { this.cur = null; this.hide(); } } return; }
     const at = G.progIdx * DS; let want = 1;
     if (!this.cur && !this.wiping) { const l = this.list.find(q => !this.seen.has(q.id) && (q.stuck ? this.bogT > TUT_BOG.wait : at >= q.s)); if (l && !G.lift) { this.seen.add(l.id); if (l.toast) showMsg(l.toast, 2.5); else this.show(l); } }
     const l = this.cur;
     if (l) {
-      this.t += dt; if (this.coach.hidden) { this.coach.hidden = false; this.coach.classList.add('on'); if (l.at) this.el.hidden = false; }
-      if (l.at) this.ptrAt(l.at());
+      this.t += dt; if (this.coach.hidden) { this.coach.hidden = false; this.coach.classList.add('on'); if (l.at) this.el.hidden = false; this.slideOn(this.sl); this.put(); }
+      if (l.at) this.ptrAt(l.at(), l.below);
       if (l.info) { if (this.t > TUT_K.info) this.did = true; }
       else {
         let all = true, fresh = false; for (const a of l.key) { const p = this.pressed(a); if (!p) all = false; else if (!this.was1[a]) fresh = true; if (p !== this.lit(a)) { this.lit(a, p); } }
@@ -438,13 +455,9 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // the crane (resetToRoad): out of the mud, it sets the car down past it
   unstick() { const B = G.st.bog; if (!this.active() || !B || !(this.bogT > 0) || this.freed) return; this.freed = true; this.bogT = 0; const i = Math.round((B.s1 + TUT_BOG.past) / DS); G.car.hint = i; G.progIdx = Math.max(G.progIdx, i); },
 
-  // over the line (showResults): no times; the Playback button pointed out for a moment, and the way back to the menu
-  results() { this.build(); this.fin = true; setState('results'); AU.fanfare(); this.doneT = performance.now(); },
-  doneFrame() {
-    if (this.done.hidden) { this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); }
-    const on = !WIPE.busy && performance.now() - this.doneT < 2000; this.el.hidden = !on; if (!on) return; // the Playback button, pointed out for 2 s
-    this.el.classList.add('lesson', 'on', 'calm'); this.ring.classList.remove('do'); this.drag.classList.remove('on'); this.ptr.classList.remove('off'); this.ptrAt($('tdRv'), true);
-  },
+  // over the line (showResults): no times, the replay, and the way back to the menu
+  results() { this.build(); this.fin = true; setState('results'); AU.fanfare(); },
+  doneFrame() { if (!this.done.hidden) return; $('tdJoy').hidden = !(G.touchUI && TUNE.v.touchSteer === 'arrows'); this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); },
   // back in the menu after the tutorial
   menu() {
     this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
