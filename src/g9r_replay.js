@@ -1,5 +1,5 @@
 /* ============================================================
-   The full replay (RV): the run just finished, watched again from the results screen (its Playback button; never by
+   The full replay (RV): the run just finished, watched again from the results screen (its Replay button; never by
    itself). A bar at the bottom: start/stop, a slider, the speed, the camera and, with several cars, whose car to follow.
    Alone it is there once the run is finished (on a circuit, from the pause card after a lap); in an online race once
    everyone in it has finished or left. Nothing is saved or sent: the recording lives in memory until the next run.
@@ -98,7 +98,7 @@ const RV = {
     const c = this.can();
     for (const [id, show] of [['resReplay', G.state === 'results'], ['pReplay', G.state === 'paused' && G.st && G.st.loop]]) {
       const b = $(id), h = !(show && c); if (b.hidden !== h) b.hidden = h;
-      if (!h) { b.disabled = c !== 'go'; const s = c === 'go' ? 'Playback' : 'Playback once everyone has finished'; if (b.textContent !== s) b.textContent = s; }
+      if (!h) { b.disabled = c !== 'go'; const s = c === 'go' ? 'Replay' : 'Replay once everyone has finished'; if (b.textContent !== s) b.lastChild.textContent = s; } // after its play icon
     }
   },
 
@@ -318,7 +318,7 @@ const RV = {
   },
   wire() {
     const on = (id, fn) => { $(id).onclick = (e) => { fn(); if (e.detail) $(id).blur(); }; };
-    const open = () => withLoader(() => this.open(), 'Playback'); /* its light takes a moment to build */ on('resReplay', open); on('pReplay', open);
+    const open = () => withLoader(() => this.open(), 'Replay'); /* its light takes a moment to build */ on('resReplay', open); on('pReplay', open);
     on('rvPlay', () => this.toggle()); on('rvSpeed', () => this.nextSpeed()); on('rvCam', () => this.nextCam()); on('rvCar', () => this.nextCar()); on('rvExit', () => this.close(true));
     const s = $('rvSlide'); s.onpointerdown = () => { this.drag = true; }; s.oninput = () => { if (this.on) this.seek(this.t0() + +s.value); };
     const up = () => { if (this.drag) { this.drag = false; s.blur(); } }; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
