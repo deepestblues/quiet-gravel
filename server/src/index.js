@@ -28,9 +28,10 @@ export default {
 async function route(req, env) {
   const url = new URL(req.url), path = url.pathname, ws = path.startsWith('/ws/');
   if (ws || path.startsWith('/api/')) {
-    // per address and minute (wrangler.jsonc); a whole lecture hall can share one address, so they are roomy
+    // per device, and a high ceiling per address: a whole university can share one (wrangler.jsonc)
     const ip = ipOf(req), post = req.method !== 'GET';
     if (await over(ws ? env.RL_WS : env.RL_API, ip) || (post && await over(env.RL_POST, ip))) return json({ error: 'slow down' }, 429, { 'retry-after': '60' });
+    if (!ws && path !== '/api/health' && await over(env.RL_DEV, ip + '|' + (devOf(req.headers.get('x-qg-dev')) || 'none'))) return json({ error: 'slow down' }, 429, { 'retry-after': '60' });
     if ((ws || post) && foreign(req, url)) return json({ error: 'forbidden' }, 403);
     if (post && req.method !== 'POST') return json({ error: 'bad request' }, 405);
   }
@@ -118,19 +119,21 @@ async function submit(req, env) {
   const top = await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first();
   const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time LIMIT 1').bind(stage, car, id).first();
   if (best && best.time <= t) return json({ ok: true, kept: false, lead: false });
-  // made-up devices can't fill the boards: so many new rows a day from one address
-  if (!best && (await env.DB.prepare('SELECT COUNT(*) AS n FROM (SELECT 1 FROM times WHERE ip = ? AND created > ? LIMIT 400)').bind(ip, now - 86400e3).first()).n >= 400) return json({ error: 'slow down' }, 429);
+  // made-up devices can't fill the boards: so many new rows a day from one address (a university's worth)
+  if (!best && await count(env, 'new:' + ip, 86400e3) > 6000) return json({ error: 'slow down' }, 429);
   if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time > ?').bind(name, t, now, ip, dev, best.id, t).run();
   else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
   return json({ ok: true, kept: true, lead: top.t == null || t < top.t }); // lead: the fastest on the stage, the game sends its ghost
 }
-// more than 12 a minute from one device (RL_POST limits the address)
+// more than 12 a minute from one device
 async function flooded(req, env, dev) {
-  const now = Date.now(), old = now - 60000;
-  const r = await env.DB.prepare('INSERT INTO hits (ip, t, n) VALUES (?1, ?2, 1) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN t > ?3 THEN n + 1 ELSE 1 END, t = CASE WHEN t > ?3 THEN t ELSE ?2 END RETURNING n')
-    .bind(dev ? 'd:' + dev : ipOf(req), now, old).first();
-  if (Math.random() < 0.002) await env.DB.prepare('DELETE FROM hits WHERE t < ?').bind(old).run(); // now and then, the addresses that are done
-  return r.n > 12;
+  if (Math.random() < 0.002) await env.DB.prepare("DELETE FROM hits WHERE t < ?1 OR (t < ?2 AND ip NOT LIKE 'new:%')").bind(Date.now() - 86400e3, Date.now() - 60000).run(); // now and then, the ones that are done
+  return await count(env, dev ? 'd:' + dev : ipOf(req), 60000) > (dev ? 12 : 120);
+}
+// counts one more under a key, in spans of ms that begin with the first
+async function count(env, key, ms) {
+  const now = Date.now();
+  return (await env.DB.prepare('INSERT INTO hits (ip, t, n) VALUES (?1, ?2, 1) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN t > ?3 THEN n + 1 ELSE 1 END, t = CASE WHEN t > ?3 THEN t ELSE ?2 END RETURNING n').bind(key, now, now - ms).first()).n;
 }
 // a player without an account took another name (one with an account: /api/account/rename)
 async function renamed(req, env) {
@@ -180,7 +183,6 @@ export class Room extends DurableObject {
   async fetch(req) {
     const sockets = this.ctx.getWebSockets(), ip = ipOf(req);
     if (sockets.length >= 12) return json({ error: 'room full' }, 429);
-    if (this.ctx.getWebSockets(ip).length >= 8) return json({ error: 'too many from one address' }, 429); // nobody fills a room alone
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out

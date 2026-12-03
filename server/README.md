@@ -85,9 +85,10 @@ From then on `.github/workflows/deploy.yml` deploys every change that reaches `m
 
 ## Trolls
 
-- **Per address and minute** (an IPv6 /64 counts as one; `ratelimits` in `wrangler.jsonc`, `src/guard.js`): 400 API requests,
-  90 posts, 40 room joins, 720 x 50 race messages; 8 places in a room; 400 new board rows a day. Roomy on purpose: a whole
-  dorm can share one address.
+- **Limits a minute** (`ratelimits` in `wrangler.jsonc`, `src/guard.js`): 150 API requests and 12 times per device (requests
+  that name no device share one 150 per address; `/api/health` is free). Per address only a high ceiling, as everyone on a
+  university's wifi can share one: 6000 requests, 1500 posts, 600 room joins, 15000 x 50 race messages, 6000 new board rows a
+  day, 300 new accounts an hour. An IPv6 /64 counts as one address. Ban devices, not addresses.
 - **Rooms:** every presence goes through `src/presence.js` (known fields, types, ranges): a new field in `MP.send` must be
   added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
 - **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the

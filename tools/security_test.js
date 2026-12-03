@@ -28,9 +28,15 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
     ok((await hit('/api/account/create', { ip, body: { name: n, salt: rnd(16), key: rnd(32), dev: b.dev } })).j.error === 'board', 'and can’t be claimed for an account');
     const z = time({ name: '‮Z͑͒a<b>😀\u0000', time: 93.5 }); await hit('/api/lb', { body: z }); const zy = (await hit('/api/lb?stage=' + st + '&fresh=1', { headers: { 'x-qg-dev': z.dev } })).j.you; ok(/^Zab( \(2\))?$/.test(zy.name), 'a crazy name is made plain: ' + zy.name); }
   // floods (more than two of the limiter's minutes let through, whenever they start)
-  { const ip = addr(); let c = {}; for (let i = 0; i < 24; i++) for (const r of await Promise.all(Array.from({ length: 40 }, () => hit('/api/health', { ip })))) c[r.s] = (c[r.s] || 0) + 1; ok(c[429] > 0, 'a ping bot is stopped: ' + JSON.stringify(c)); ok((await hit('/api/health')).s === 200, 'others aren’t'); }
-  { const ip = addr(); let n = 0; for (let i = 0; i < 200; i++) if ((await hit('/api/lb', { ip, body: time() })).s === 429) n++; ok(n >= 5, 'made-up devices from one address are stopped (' + n + ' of 200)'); }
-  { const pre = '2001:db8:' + rnd(2) + ':1:'; let n = 0; for (let i = 0; i < 200; i++) if ((await hit('/api/lb', { ip: pre + rnd(2) + '::' + (i + 1), body: time() })).s === 429) n++; ok(n >= 5, 'changing addresses inside an IPv6 /64 doesn’t help'); }
+  { const ip = addr(), dev = rnd(16), c = {}; for (let i = 0; i < 360; i++) { const r = await hit('/api/lb?stage=olive-terraces@1', { ip, headers: { 'x-qg-dev': dev } }); c[r.s] = (c[r.s] || 0) + 1; } ok(c[429] >= 50, 'one device flooding is stopped: ' + JSON.stringify(c));
+    ok((await hit('/api/lb?stage=olive-terraces@1', { ip, headers: { 'x-qg-dev': rnd(16) } })).s === 200, 'the others on its network aren’t'); }
+  { const ip = addr(); let n = 0; for (let i = 0; i < 360; i++) if ((await hit('/api/lb?stage=olive-terraces@1', { ip })).s === 429) n++; ok(n >= 50, 'a bot without a device is stopped (' + n + ' of 360)'); }
+  { const pre = '2001:db8:' + rnd(2) + ':1:'; let n = 0; for (let i = 0; i < 360; i++) if ((await hit('/api/lb?stage=olive-terraces@1', { ip: pre + rnd(2) + '::' + (i + 1) })).s === 429) n++; ok(n >= 50, 'changing addresses inside an IPv6 /64 doesn’t help'); }
+  { const ip = addr(); let c = {}; for (let i = 0; i < 100; i++) for (const r of await Promise.all(Array.from({ length: 130 }, () => hit('/api/health', { ip })))) c[r.s] = (c[r.s] || 0) + 1; ok(c[429] > 0, 'the ceiling per address: ' + JSON.stringify(c)); }
+  // a university on one address: 200 players, each looking at boards and a ghost and sending a time, within a minute
+  { const ip = addr(), bad = {}; await Promise.all(Array.from({ length: 200 }, async () => { const dev = rnd(16), h = { 'x-qg-dev': dev };
+      for (const [p, o] of [['/api/health', {}], ['/api/account/me', { headers: h }], ['/api/lb?stage=olive-terraces@1', { headers: h }], ['/api/lb?stage=snowbound@1', { headers: h }], ['/api/ghost?stage=snowbound@1', { headers: h }], ['/api/lb', { headers: h, body: time({ dev }) }]]) { const r = await hit(p, { ip, ...o }); if (r.s !== 200) bad[p + ' ' + r.s] = (bad[p + ' ' + r.s] || 0) + 1; } }));
+    ok(!Object.keys(bad).length, '200 players on one network all get through ' + JSON.stringify(bad)); }
   // rooms
   { const nm = 'sec-' + rnd(3), A = await room(nm), B = await room(nm); await wait(150);
     const last = () => B.got.filter(m => m.t === 'p').at(-1).presence;
@@ -42,7 +48,6 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
     const keys = JSON.stringify(B.got); ok(!/10\.\d+\.\d+\.\d+/.test(keys), 'no addresses go out');
     for (let i = 0; i < 500; i++) A.send({ nick: 'Still', prog: i / 1000 }); await wait(300); ok(!A.got.closed, 'a burst after a stall isn’t punished');
     for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); await wait(800); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); }
-  { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 10; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 8 && await room(nm), 'one address can’t fill a room'); }
-  { const ip = addr(); let no = 0; for (let i = 0; i < 95; i++) { const r = await room('sec-' + rnd(3), ip); if (!r) no++; else r.ws.close(); } ok(no >= 5, 'one address can’t open room after room (' + no + ' of 95)'); }
+  { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

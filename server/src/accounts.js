@@ -102,13 +102,13 @@ export async function account(req, url, env) {
     if (!okName(name) || !HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
     if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
-    if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429);
+    if (await limited(env, [['c:' + ip, 300, 60]])) return json({ error: 'slow down' }, 429);
     const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
   if (op === 'login') {
     const nk = nkOf(b.name); if (!HEX64.test(String(b.key))) return json({ error: 'wrong' }, 403);
-    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 300, 60], ['i:' + ip, 60, 15]])) return json({ error: 'slow down' }, 429);
+    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 300, 60], ['i:' + ip, 600, 15]])) return json({ error: 'slow down' }, 429);
     const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
     if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
