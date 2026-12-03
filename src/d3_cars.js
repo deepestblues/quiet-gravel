@@ -7,8 +7,9 @@ const CARP_BASE = Object.assign({}, CARP);
    with iK, the yaw inertia; grip multiplies tyre friction (gripF / gripR shift it between the axles: below 1 at the
    front understeers); brake is the pedal force in kN; top is the gearing's top speed in 6th at the redline (drag may
    stop the car short of it); handling picks a HANDLING preset. Optional: fd front torque share, aero downforce in
-   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and pitches), leanRate (how fast it follows), lift (the share of the roll its wheels take,
-   leanWheels); the last three are looks only. */
+   N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and, unless leanP says otherwise,
+   pitches), leanP, leanRate (how fast it follows), lift (the share of the roll that lifts the inside wheels,
+   leanWheels); the last four are looks only. */
 const HP_PEAK = (() => { let b = 0; for (let r = 1000; r <= 7800; r += 10) b = Math.max(b, torqueAt(r) * r * TAU / 60); return b / 745.7; })();
 // top speed the gearing gives for a final drive (so the two original cars keep their exact ratios)
 const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * final) * 3.6;
@@ -57,9 +58,9 @@ const CARS = {
     mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift', role: 'Estate', noRival: true,
     feel: 'A tall, heavy estate: it rolls until the inside wheels nearly lift, then slides like the Cuneo.',
     colors: { body: '#d8662c', stripe: '#26262a', hub: '#d8d2c4' },
-    shape: { build: 'fjord', L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
+    shape: { build: 'fjord', clear: 0.22, L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
     stats: { hp: 284, mass: 1340, grip: 1.0, brake: 15, top: 180 },
-    phys: { iK: 1.4, a: 1.25, b: 1.15, hcg: 0.64, lean: 2.8, leanRate: 5.5, lift: 0.22 },
+    phys: { iK: 1.4, a: 1.25, b: 1.15, hcg: 0.64, lean: 2.3, leanP: 1.1, leanRate: 5.5, lift: 0.22 },
   },
   mesa: {
     mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'soft', role: 'Soft', noRival: true,
@@ -67,7 +68,7 @@ const CARS = {
     colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
     shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
     stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // the lab's Kaze GT as it was before its retuning (PR 169)
-    phys: { I: 1480, final: 5.9, lean: 2.4 },
+    phys: { I: 1480, final: 5.9, lean: 2.4, leanP: 1.2, lift: 0.14 },
   },
   vortex: {
     mode: 'rally', name: 'Vortex F1', homage: 'V10-era open-wheel single seater', handling: 'grip', role: 'Circuit', noRival: true,
