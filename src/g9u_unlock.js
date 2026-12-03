@@ -629,7 +629,7 @@ const peekDraw = (() => {
     finish(null);
   };
 
-  /* ---- Harbour Gymkhana: the docks at night, container stacks, cranes, gates on the quay and the container ramp over the basin ---- */
+  /* ---- Harbour Gymkhana: the docks at night, container stacks, cranes and the container ramp over the basin ---- */
   PEEK['harbour-gymkhana'] = () => { HZ = '#1e2433';
     const CC = ['#b8382c', '#2f6fb0', '#d8a23c', '#3d6b52', '#8a4a2c', '#e8e2d6', '#4a7aa0'];
     const lights = [[60, 150], [196, 104], [330, 104], [420, 150], [130, 104]];
@@ -643,7 +643,7 @@ const peekDraw = (() => {
       water(116, 158, '#141c2a', '#1c2636');
       // the ship along the far side
       P([[330, 118], [470, 118], [464, 128], [336, 128]], '#2a2e36'); box(420, 118, 26, 14, 8, '#3a3e46'); for (let k = 0; k < 6; k++) R(424 + k * 4, 108, 2, 2, '#ffe0a0');
-      // the near quay: tarmac, the ramp, gates, stacks
+      // the near quay: tarmac, the ramp, stacks
       R(0, 156, W, H, '#33363a'); facets(158, H, '#33363a', 6, 30, 0.08); R(0, 155, W, 3, '#5a5a5c');
       P([[206, 160], [262, 160], [258, 146], [212, 146]], sh('#b8382c', 0.7)); for (let k = 1; k < 10; k++) L([[206 + k * 5.6, 160], [212 + k * 5, 146]], sh('#b8382c', 0.55), 0.6); P([[212, 146], [258, 146], [254, 143], [216, 143]], sh('#b8382c', 0.85));
       P([[218, 124], [252, 124], [250, 118], [220, 118]], sh('#2f6fb0', 0.7));
@@ -655,8 +655,6 @@ const peekDraw = (() => {
     lights.forEach(([x, y]) => { R(x - 0.6, y - 30, 1.2, 30, '#4a4a4c'); });
     for (let i = 0; i < 40; i++) { const x = rnd(i, 7) * W, y = 120 + rnd(i, 8) * 34, a = 0.3 + 0.3 * Math.sin(T * 3 + i); R(x + Math.sin(T * 2 + i) * 2, y, 6 + rnd(i, 9) * 10, 0.8, rgba('#ffc070', a)); }
     [[87, 40], [297, 40], [397, 40]].forEach(([x, y], k) => { if (wrap(T + k * 0.4, 1.2) < 0.6) add(() => glow(x + 3, y, 8, '#ff2a1a', 0.9)); });
-    // the gymkhana gates: poles and flags on the quay
-    [[120, 210], [370, 210], [176, 180], [296, 180]].forEach(([x, y], k) => { const s = scale(y, 100); for (const o of [-12, 12]) flag(x + o * s, y, 9 * s, k % 2 ? '#e8742c' : '#2f6fb0', k * 2 + (o > 0), null); });
     finish(null);
   };
 
