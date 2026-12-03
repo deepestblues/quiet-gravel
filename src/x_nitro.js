@@ -200,20 +200,6 @@ body.lab #tNitro.on{display:flex}
 };
 window.addEventListener('keydown', NX.key, true);
 
-// Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's old defaults over new
-// ones. Once per change of them, a saved value still at an old default takes the new one; one set by hand stays.
-// [id, the old defaults, the new one]; bump KZ_DEFS_V when adding to it
-const KZ_DEFS_V = 3, KZ_MOVED = [
-  ['kzCharge', [0.42], 0.13], ['kzDur', [1.5], 1.2], ['kzCap', [215], 150], ['kzLean', [2.4, 2.1], 1.8], ['kzSusp', [1.3, 1.5], 1.8], ['kzFov', [10], 5],
-  ['kzCounter', [8], 2.5], ['kzCounterRate', [26], 12], ['kzAngleUp', [0.95], 0.75], ['kzCatch', [12], 6], ['kzEntrySlip', [0.14], 0.1],
-];
-try {
-  if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
-    const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
-    if (t && t.values) { for (const [id, old, now] of KZ_MOVED) if (old.includes(t.values[id])) t.values[id] = now; localStorage.setItem('qg:tune', JSON.stringify(t)); }
-    localStorage.setItem('qg:lab:kzDefs', String(KZ_DEFS_V));
-  }
-} catch (e) { } // no storage (headless tests)
 
 LAB.add({
   id: 'nitro', name: 'Kaze GT: nitro', desc: 'A light-blue 70s coupé with easy arcade drifts and three nitro tanks that fill as you slide. Shift burns one, full or not.',
@@ -248,3 +234,15 @@ LAB.add({
   },
   toggle(on) { if (!on) { NX.reset(); if (NX.snd) { const t = AU.ctx.currentTime; NX.snd.g.gain.setTargetAtTime(0, t, 0.05); NX.snd.rg.gain.setTargetAtTime(0, t, 0.05); } } },
 });
+
+// Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's numbers over new
+// defaults. When the defaults change, bump KZ_DEFS_V: once per device every Kaze slider then goes back to its default,
+// hand-set ones too (the player's call). The rest of the physics changed in the lab is never kept (LAB.sync)
+const KZ_DEFS_V = 4;
+try {
+  if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
+    const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
+    if (t && t.values) { for (const d of TUNE_DEFS) if (/^kz/.test(d.id)) t.values[d.id] = d.def; localStorage.setItem('qg:tune', JSON.stringify(t)); }
+    localStorage.setItem('qg:lab:kzDefs', String(KZ_DEFS_V));
+  }
+} catch (e) { } // no storage (headless tests)
