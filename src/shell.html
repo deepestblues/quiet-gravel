@@ -7,6 +7,7 @@
   // added to a phone's home screen it runs as an app of its own: no browser bars, the page under the status bar
   if (document.head && window.top === window) { const add = (t, a) => document.head.appendChild(Object.assign(document.createElement(t), a));
     for (const [name, content] of [['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-title', 'Quiet Gravel'], ['apple-mobile-web-app-status-bar-style', 'black-translucent']]) add('meta', { name, content });
+    if (navigator.standalone) document.documentElement.classList.add('app');
     if (/^http/.test(location.protocol)) add('link', { rel: 'manifest', href: '/manifest.webmanifest' }); } // served by the Worker (server/src/index.js)
   const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 180; c.getContext('2d').drawImage(i, 0, 0, 180, 180); document.getElementById('touchIcon').href = c.toDataURL('image/png'); }; i.src = document.querySelector('link[rel=icon]').href; })();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,6 +25,9 @@
 }
 body.night{ --ink:#ece6da; --ink-2:rgba(236,230,218,.68); --ink-3:rgba(236,230,218,.42); --paper:rgba(16,20,30,.66); --paper-solid:#151a25; --hair:rgba(236,230,218,.18); --accent:#e0a36f; }
 html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);}
+html.app,html.app body{height:100vh} /* the home-screen app on an iPhone held upright: 100% is a status bar short of the screen there */
+html.app:not(.intro),html.app:not(.intro) body{background:var(--paper-solid)} /* iOS fades the page's colour in under the status bar: the menu's, not the sky's */
+html.app:has(#askName:not([hidden]),#tutStart:not([hidden]),#tutWell:not([hidden])),html.app:has(#askName:not([hidden]),#tutStart:not([hidden]),#tutWell:not([hidden])) body{background:#807b73}
 html.intro #ui{visibility:hidden}html.intro,html.intro body{background:#000} /* phone browsers tint their bars with the page's background: black only while the intro shows */
 body{font-family:var(--f-sans);font-weight:300;color:var(--ink);-webkit-font-smoothing:antialiased;font-size:14px;}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none} /* the size the renderer draws at (innerWidth × innerHeight): 100vh is taller than that behind a phone's browser bars */
@@ -38,6 +42,7 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--ink);outline-of
 .kicker{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-2);font-weight:400}
 .mono{font-family:var(--f-mono);font-weight:300;font-variant-numeric:tabular-nums}
 .linkbtn{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);border-bottom:1px solid transparent;padding-bottom:2px;transition:color .2s,border-color .2s}
+.plico{width:.8em;height:.95em;fill:currentColor;margin-right:.55em;vertical-align:-.06em}
 .linkbtn:hover{color:var(--ink);border-color:var(--ink)}
 .primary{font-size:12px;letter-spacing:.24em;text-transform:uppercase;font-weight:400;border:1px solid var(--ink);padding:13px 24px;transition:background .2s,color .2s}
 .primary:hover{background:var(--ink);color:var(--paper-solid)}
@@ -993,7 +998,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
         <div class="unlchips" id="unlChips"></div>
       </div>
       <div class="rows race" id="resRace" hidden></div>
-      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resReplay" hidden>Playback</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
+      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resReplay" hidden><svg class="plico" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z"/></svg>Replay</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
     </div>
   </section>
 
@@ -1012,7 +1017,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden>Playback</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pMenu">Main menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pMenu">Main menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>

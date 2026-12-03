@@ -1259,7 +1259,10 @@ const TOUCH = {
   apply() {
     let gas = 0, brk = 0, hb = false;
     for (const p of this.ptrs.values()) {
-      const hit = this.padAt(p.x, p.y), k = hit && hit.k;
+      let hit = this.padAt(p.x, p.y); const g = this.pads.gas.getBoundingClientRect();
+      // a thumb off Gas to the left is braking, however far or high it ends up
+      if ((p.from === 'gas' || p.from === 'brake') && (!hit || hit.k !== 'hb') && p.x < g.left - 7 && p.y > g.top - 24) hit = hit && hit.k === 'brake' ? hit : { k: 'brake', depth: 0 };
+      const k = hit && hit.k; if (k === 'brake') p.from = 'brake'; else if (k === 'gas' && p.from === 'brake') p.from = 'gas'; // from Brake it keeps nothing of the gas it came from
       // one thumb for gas and handbrake: a thumb that came down on Gas (or Handbrake) keeps it while it slides onto the
       // other, so sliding from Gas onto Handbrake holds both, and back is gas alone. Brake is never kept, and sliding
       // onto it lets go of the gas
