@@ -35,6 +35,15 @@ const LAB = {
     renderTitle(); const t = $('tabLab'); if (t) t.click(); // the tab's own switch (setTab) builds the stage for it
     showMsg('Lab unlocked until you reload', 1.6);
   },
+  // Physics and Car settings changed in the Lab tab (K, Settings, a preset, Reset all) are the lab's only: going into the tab
+  // keeps your own, leaving it any way puts them back, and a reload in it comes up with them (TUNE.saved). A preset keeps
+  // the lab's numbers. Called on every tab switch and by render
+  own: null,
+  sync() {
+    if (this.active()) { if (!this.own) { this.own = {}; for (const id of MP.physIds()) this.own[id] = TUNE.v[id]; } return; }
+    if (!this.own) return;
+    const o = this.own; this.own = null; for (const id in o) TUNE.set(id, o[id], true); TUNE.save(); medalBanner();
+  },
   on(id) { return this.active() && !!this.state()[id]; },
   set(id, v) {
     const s = this.state(); s[id] = !!v; store.set('qg:lab:on', s);
@@ -45,6 +54,7 @@ const LAB = {
   run(name, a) { if (!this.active()) return; for (const x of this.list) if (this.state()[x.id] && x.hooks && x.hooks[name]) x.hooks[name](a); },
   // the title: the tab only with the lab on; in it, a switch for each experiment
   render() {
+    this.sync();
     if (SET.panel && !this.active()) closeSettings(); // K's and J's panels are the Lab tab's
     const tab = $('tabLab'); if (tab) { tab.hidden = !this.url; tab.setAttribute('aria-selected', String(G.sel.tab === 'lab')); }
     document.body.classList.toggle('lab', this.active());
