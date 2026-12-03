@@ -42,7 +42,7 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--ink);outline-of
 .kicker{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-2);font-weight:400}
 .mono{font-family:var(--f-mono);font-weight:300;font-variant-numeric:tabular-nums}
 .linkbtn{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);border-bottom:1px solid transparent;padding-bottom:2px;transition:color .2s,border-color .2s}
-.plico{width:.8em;height:.95em;fill:currentColor;margin-right:.55em;vertical-align:-.06em}
+.plico{width:1.5em;height:1.25em;fill:currentColor;margin-right:.6em;vertical-align:-.22em}
 .linkbtn:hover{color:var(--ink);border-color:var(--ink)}
 .primary{font-size:12px;letter-spacing:.24em;text-transform:uppercase;font-weight:400;border:1px solid var(--ink);padding:13px 24px;transition:background .2s,color .2s}
 .primary:hover{background:var(--ink);color:var(--paper-solid)}
@@ -398,8 +398,8 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 .rows .mono{color:var(--ink);text-align:right}
 .total{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0 6px}
 .total .mono{font-size:30px;color:var(--ink)}
-.bestline{font-size:12px;color:var(--ink-2);min-height:1.3em;margin-bottom:22px}
-.bestline .nb{color:var(--accent);letter-spacing:.2em;text-transform:uppercase;font-size:11px;margin-left:6px}
+.bestline{font-size:18px;font-weight:500;color:var(--ink);min-height:1.3em;margin:8px 0 22px}
+.bestline .nb{color:var(--accent);letter-spacing:.2em;text-transform:uppercase;font-size:15px;font-weight:600;margin-left:10px}
 .cardbtns{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 body:not(.touch) #pause .card{width:min(600px,100%)}
 [hidden]{display:none!important}
@@ -998,7 +998,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
         <div class="unlchips" id="unlChips"></div>
       </div>
       <div class="rows race" id="resRace" hidden></div>
-      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resReplay" hidden><svg class="plico" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z"/></svg>Replay</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
+      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
     </div>
   </section>
 
@@ -1017,7 +1017,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pMenu">Main menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pMenu">Main menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>
