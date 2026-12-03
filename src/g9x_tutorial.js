@@ -230,7 +230,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     $('tcOk').onclick = () => this.ok(); $('tcSkip').onclick = () => this.leave();
     this.done = mk('tutDone', '<div class="card" role="dialog" aria-labelledby="tdH"><div class="kicker">Tutorial complete</div><h2 id="tdH">Well done</h2><p>Watch your replay if you want, or go back to the main menu.</p><p id="tdJoy">Prefer a joystick? Switch from the arrows in <b>Settings → Controls</b>.</p><div class="cardbtns"><button class="primary" id="tdMenu">Main menu</button><button class="linkbtn" id="tdRv"><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button></div></div>');
     this.done.className = 'overlay'; $('tdRv').onclick = () => { if (RV.can() === 'go') withLoader(() => RV.open(), 'Replay'); }; $('tdMenu').onclick = () => this.menu();
-    this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p>You can drive. Now take it slow, look around and enjoy the road: your first stage is open.</p><p>If you need it, the menu tour is in Settings, next to your account.</p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
+    this.well = mk('tutWell', '<div class="tutbig" role="dialog" aria-modal="true" aria-labelledby="twH"><div class="kicker">Quiet Gravel</div><h3 id="twH"></h3><p id="twP"></p><p id="twP2"></p><div class="tutopt"><button class="go" id="twGo">Enjoy the game</button></div></div>');
     $('twGo').onclick = () => { this.well.hidden = true; $('title').inert = false; this.el.classList.remove('on', 'lesson', 'calm'); this.el.hidden = true; };
     // none of the game's keys during the tour or the first choice (a window the tour had opened takes its own): Enter or → next, ← back, Esc skips.
     // During a lesson that is only to read, Enter carries on
@@ -269,7 +269,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // a stop (and, going that way, past the ones that have nothing to point at)
   go(i, dir) {
     if (this.busy || this.wiping) return;
-    const s = this.STOPS[i]; if (i >= this.STOPS.length) return this.end(); if (!s) return;
+    const s = this.STOPS[i]; if (i >= this.STOPS.length) { this.end(); return this.thanks(); } if (!s) return;
     let tries = 0;
     const show = () => {
       this.busy = false; if (!this.touring) return;
@@ -341,11 +341,22 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     this.was = v; const px = (n) => n.toFixed(1) + 'px';
     this.ring.style.width = px(v.R - v.L); this.ring.style.height = px(v.B - v.T); this.ring.style.transform = `translate(${px(v.L)},${px(v.T)})`;
     c.style.transform = `translate(${px(v.x)},${px(v.y)})`; this.ptr.style.transform = `translate(${px(v.px)},${px(v.py)}) rotate(${v.a.toFixed(1)}deg)`;
-    this.ptr.classList.toggle('off', map); this.drag.classList.toggle('on', map && !this.ok1 && !WMAP.drag && this.u >= 1); this.drag.style.transform = `translate(${px((v.L + v.R) / 2)},${px((v.T + v.B) / 2)})`;
+    this.ptr.classList.toggle('off', map); this.drag.classList.toggle('on', map && !this.ok1 && !WMAP.drag && this.u >= 1); // the hand: in the middle of the map the leaderboard leaves free, its whole way clear of it (a press on it drags nothing)
+    const lb = $('lbPanel'), lr = map && lb && lb.classList.contains('wide') && lb.getBoundingClientRect(), free = lr && lr.width ? Math.min(v.R, lr.left) : v.R;
+    this.drag.style.transform = `translate(${px(lr && lr.width ? Math.min((v.L + free) / 2, free - 150) : (v.L + v.R) / 2)},${px((v.T + v.B) / 2)})`;
     // only a stop the player does something at lets presses through, in its ring
     const hole = s.go && !this.busy && this.u > 0.5 ? `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${px(g.L)} ${px(g.T)},${px(g.R)} ${px(g.T)},${px(g.R)} ${px(g.B)},${px(g.L)} ${px(g.B)},${px(g.L)} ${px(g.T)})` : 'none'; if (hole !== this.hole) { this.hole = hole; this.blk.style.clipPath = hole; }
   },
   close() { this.touring = this.busy = this.visiting = false; clearTimeout(this.ft); this.el.classList.remove('on', 'away', 'back'); this.el.hidden = true; this.there.classList.remove('on'); $('title').inert = false; },
+  // the tour taken to its end: one last card in the middle
+  thanks() {
+    if (this.touring || G.state !== 'title') return;
+    this.say(`Thank you for playing, ${MP.nick || 'driver'}!`, ['We hope you enjoy Quiet Gravel. Take it slow, look around and enjoy the road.', 'The tour and the tutorial are in Settings, next to your account, whenever you want them.']);
+  },
+  // a card in the middle with one button (#tutWell)
+  say(head, ps) {
+    $('twH').textContent = head; $('twP').textContent = ps[0]; $('twP2').textContent = ps[1]; this.well.hidden = false; $('title').inert = true; this.snd.bowl(); setTimeout(() => $('twGo').focus({ preventScroll: true }), 60);
+  },
   // skipped (or over): nothing of it comes back by itself
   end() {
     if (this.busy && this.touring || this.wiping) return; store.set('qg:tut', 'done'); if (this.touring) this.close();
@@ -508,7 +519,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   menu() {
     this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
       if (this.first) return; // the username comes next (land)
-      $('twH').textContent = `Well done, ${MP.nick || 'driver'}!`; this.well.hidden = false; $('title').inert = true; this.el.hidden = false; this.el.classList.add('lesson', 'on', 'calm'); this.ptrAt($('setBtn')); this.snd.bowl(); setTimeout(() => $('twGo').focus({ preventScroll: true }), 60);
+      this.say(`Well done, ${MP.nick || 'driver'}!`, ['You can drive. Now take it slow, look around and enjoy the road: your first stage is open.', 'If you need it, the menu tour is in Settings, next to your account.']); this.el.hidden = false; this.el.classList.add('lesson', 'on', 'calm'); this.ptrAt($('setBtn'));
     });
   },
   leave() { this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
