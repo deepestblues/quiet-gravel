@@ -3,7 +3,8 @@
    than real. Only in the Lab tab, only while this experiment is on (CARS.kaze.lab); never a rival (RIVAL_MODELS is
    fixed before this file loads). The Cuneo and every other car are untouched: everything here acts only while the
    Kaze is the car.
-   - Arcade drift (HANDLING.arcade): a slide starts without the handbrake too (steer hard into a slip of kzEntrySlip),
+   - Arcade drift (HANDLING.arcade): a slide starts without the handbrake too (steer hard into a slip of kzEntrySlip, or
+     flick: steer hard off the throttle or on the brakes above kzFlickV), breaking loose at kzKick at least,
      countersteer closes the angle fast (kzCounter rad/s, the wheel swings over at kzCounterRate, the nose follows
      harder: yawK, yawResp) and, once caught, the nose stops swinging for kzCatchT s after the drift (kzCatch: its
      yaw rate is pulled to the path's while the slip is under 0.15 rad), so it doesn't snap over the other way; on the throttle a slide drives forward (kzSlide m/s² times sin(slip)).
@@ -23,7 +24,8 @@ HANDLING.arcade = {
   // it is turned; blendIn/blendOut ease the drift's hold in and out). From 80 km/h on gravel: 30° of slip 0.77 s after
   // a handbrake flick, and countersteer straightens a 55° drift in 0.8 s, the yaw acceleration peaking near 4 and 10
   // rad/s² (it was 0.6 s and 0.54 s, peaking near 7 and 18)
-  drift: Object.assign({}, DRIFT_V11, { freeUp: 0.75, freeDown: 2.5, freeHb: 0.8, counterRate: 12, counterAlpha: 11, alphaMax: 4.5, blendIn: 0.22, blendOut: 0.45, exitAlpha: 5, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 8 }),
+  // maxAngle: held into the slide the angle opens to 46° at most (DRIFT_V11's 54° felt like a spin)
+  drift: Object.assign({}, DRIFT_V11, { maxAngle: 0.8, freeUp: 0.75, freeDown: 2.5, freeHb: 0.8, counterRate: 12, counterAlpha: 11, alphaMax: 4.5, blendIn: 0.22, blendOut: 0.45, exitAlpha: 5, scrub: 0.06, drag: 0.07, latA0: 0.5, yawK: 7, yawResp: 8 }),
 };
 CARS.kaze = {
   mode: 'rally', lab: 'nitro', noRival: true, name: 'Kaze GT', homage: '70s Japanese street racer', handling: 'arcade', role: 'Lab',
@@ -39,9 +41,10 @@ const NX = {
   pipes: [0.3, -0.3], pipeY: 1.32, pipeZ: -3.07, pipeUp: 0.55, // the mouths of the pipes (BODIES.kaido)
   MIN: 0.05, // the least of a tank a press burns
   LAT0: 22.22 * Math.sin(0.35), // the sideways speed kzCharge is given for (20° at 80 km/h)
+  FLICK_T: 0.12, LIFT_T: 0.35, flickT: 0, liftT: 0, // a flick: steering hard this long, off the throttle or braking or just after
   charge: 0, burst: 0, req: false, fullN: 0, fov: 0, chg: 0, flashT: [0, 0, 0], catchT: 0,
   on() { return G.carKey === 'kaze' && LAB.on('nitro'); },
-  reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; },
+  reset() { this.charge = 0; this.burst = 0; this.req = false; this.fullN = 0; this.catchT = 0; this.flickT = 0; this.liftT = 0; },
   // the arcade handling reads the sliders (applied each step, so a slider acts at once)
   apply() {
     const V = TUNE.v, D = HANDLING.arcade.drift;
@@ -58,9 +61,16 @@ const NX = {
     if (s === 'countdown') { this.reset(); return; }
     if (s !== 'run') { this.burst = 0; this.req = false; return; }
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), vf = c.vx * sn + c.vz * cs, sp = c.speed(), b = Math.abs(c.beta);
-    // a slide starts without the handbrake: steering hard into a slip that is already there
-    if (!c.drift && c.grounded && sp > V.driftEntry && vf > 0 && !(c.driftCool > 0) && Math.abs(c.steer) > 0.55 && b > V.kzEntrySlip && Math.sign(c.steer) === Math.sign(c.beta))
-      c.drift = { dir: Math.sign(c.steer), t: 0, idle: 0, cnt: 0, ang: b };
+    // a slide starts without the handbrake, two ways: steering hard into a slip that is already there (on the throttle),
+    // or a flick: steering hard above kzFlickV while off the throttle or braking, or within LIFT_T s of it (lift, turn
+    // in, back on the gas: the weight comes off the rear), held FLICK_T s. Either way it breaks loose at kzKick rad at
+    // least, so it is a slide at once rather than a creep into one
+    const hard = Math.abs(c.steer) > 0.55, free = !c.drift && c.grounded && vf > 0 && !(c.driftCool > 0);
+    this.liftT = c.brake > 0.1 || c.throttle < 0.2 ? NX.LIFT_T : Math.max(0, this.liftT - DT);
+    this.flickT = free && hard && sp > V.kzFlickV && this.liftT > 0 ? this.flickT + DT : 0;
+    if (free && sp > V.driftEntry && hard && ((b > V.kzEntrySlip && Math.sign(c.steer) === Math.sign(c.beta)) || this.flickT >= NX.FLICK_T)) {
+      c.drift = { dir: Math.sign(c.steer), t: 0, idle: 0, cnt: 0, ang: Math.max(b, V.kzKick) }; this.flickT = 0;
+    }
     // caught: for a moment after a drift the nose stops swinging once the slip is nearly gone (no snap the other way)
     if (c.drift) this.catchT = V.kzCatchT; else if (this.catchT > 0) { this.catchT -= DT; if (b < 0.15) c.w += (c.vdirRate - c.w) * Math.min(1, V.kzCatch * DT); }
     let push = 0;
@@ -88,7 +98,8 @@ const NX = {
     if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && LAB.active() && !(e.target && (e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')))) {
       togglePanel({ title: 'Kaze GT', key: 'J', filter: (d) => /^Kaze GT/.test(d.group || '') }); e.preventDefault(); return;
     }
-    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && G.state === 'run' && NX.on()) { NX.req = true; e.preventDefault(); }
+    // (not while a slider has the keys: Shift is for its big steps there)
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && G.state === 'run' && NX.on() && !(e.target && e.target.type === 'range')) { NX.req = true; e.preventDefault(); }
   },
 
   /* ---------- the gauge: three tanks at the top in the middle (the pace notes move down under it), a Nitro button on touch screens ---------- */
@@ -189,20 +200,6 @@ body.lab #tNitro.on{display:flex}
 };
 window.addEventListener('keydown', NX.key, true);
 
-// Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's old defaults over new
-// ones. Once per change of them, a saved value still at an old default takes the new one; one set by hand stays.
-// [id, the old defaults, the new one]; bump KZ_DEFS_V when adding to it
-const KZ_DEFS_V = 2, KZ_MOVED = [
-  ['kzCharge', [0.42], 0.13], ['kzDur', [1.5], 1.2], ['kzCap', [215], 150], ['kzLean', [2.4], 2.1], ['kzSusp', [1.3], 1.5], ['kzFov', [10], 5],
-  ['kzCounter', [8], 2.5], ['kzCounterRate', [26], 12], ['kzAngleUp', [0.95], 0.75], ['kzCatch', [12], 6],
-];
-try {
-  if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
-    const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
-    if (t && t.values) { for (const [id, old, now] of KZ_MOVED) if (old.includes(t.values[id])) t.values[id] = now; localStorage.setItem('qg:tune', JSON.stringify(t)); }
-    localStorage.setItem('qg:lab:kzDefs', String(KZ_DEFS_V));
-  }
-} catch (e) { } // no storage (headless tests)
 
 LAB.add({
   id: 'nitro', name: 'Kaze GT: nitro', desc: 'A light-blue 70s coupé with easy arcade drifts and three nitro tanks that fill as you slide. Shift burns one, full or not.',
@@ -212,14 +209,16 @@ LAB.add({
     { id: 'kzAngleUp', group: 'Kaze GT: drift', label: 'Steering opens the angle', unit: 'rad/s', min: 0.3, max: 2.5, step: 0.05, def: 0.75, dp: 2 },
     { id: 'kzCatch', group: 'Kaze GT: drift', label: 'Catch after a drift (no snap back)', unit: '1/s', min: 0, max: 30, step: 0.5, def: 6, dp: 1 },
     { id: 'kzCatchT', group: 'Kaze GT: drift', label: 'Catch lasts', unit: 's', min: 0, max: 2, step: 0.05, def: 0.8, dp: 2 },
-    { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.14, dp: 2 },
+    { id: 'kzEntrySlip', group: 'Kaze GT: drift', label: 'Slide starts without handbrake at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.1, dp: 2 },
+    { id: 'kzFlickV', group: 'Kaze GT: drift', label: 'Flick (hard steer off the throttle) slides above', unit: 'km/h', min: 4, max: 33, step: 0.25, def: 12.5, disp: 3.6, dp: 0 },
+    { id: 'kzKick', group: 'Kaze GT: drift', label: 'A slide breaks loose at', unit: 'rad', min: 0.05, max: 0.6, step: 0.01, def: 0.3, dp: 2 },
     { id: 'kzSlide', group: 'Kaze GT: drift', label: 'Throttle drive in a slide', unit: 'm/s²', min: 0, max: 8, step: 0.1, def: 3, dp: 1 },
     { id: 'kzCharge', group: 'Kaze GT: nitro', label: 'Charge rate (20° slip at 80 km/h)', unit: 'tanks/s', min: 0.05, max: 2, step: 0.01, def: 0.13, dp: 2 },
     { id: 'kzPush', group: 'Kaze GT: nitro', label: 'Push', unit: 'm/s²', min: 1, max: 20, step: 0.1, def: 7, dp: 1 },
     { id: 'kzDur', group: 'Kaze GT: nitro', label: 'Burst per tank', unit: 's', min: 0.3, max: 4, step: 0.05, def: 1.2, dp: 2 },
     { id: 'kzCap', group: 'Kaze GT: nitro', label: 'Top speed under nitro', unit: 'km/h', min: 80, max: 320, step: 1, def: 150, dp: 0 },
-    { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 2.1, dp: 2 },
-    { id: 'kzSusp', group: 'Kaze GT: look', label: 'Suspension stiffness', unit: '×', min: 0.5, max: 3, step: 0.05, def: 1.5, dp: 2 },
+    { id: 'kzLean', group: 'Kaze GT: look', label: 'Body lean (roll and pitch)', unit: '×', min: 1, max: 5, step: 0.05, def: 1.8, dp: 2 },
+    { id: 'kzSusp', group: 'Kaze GT: look', label: 'Suspension stiffness', unit: '×', min: 0.5, max: 3, step: 0.05, def: 1.8, dp: 2 },
     { id: 'kzFov', group: 'Kaze GT: look', label: 'Wider view during a burst', unit: '°', min: 0, max: 30, step: 0.5, def: 5, dp: 1 },
     { id: 'kzVol', group: 'Kaze GT: look', label: 'Nitro sound', unit: '×', min: 0, max: 2, step: 0.05, def: 1, dp: 2 },
   ],
@@ -235,3 +234,15 @@ LAB.add({
   },
   toggle(on) { if (!on) { NX.reset(); if (NX.snd) { const t = AU.ctx.currentTime; NX.snd.g.gain.setTargetAtTime(0, t, 0.05); NX.snd.rg.gain.setTargetAtTime(0, t, 0.05); } } },
 });
+
+// Every save writes out all settings (TUNE.save), so a device that opened the lab keeps the Kaze's numbers over new
+// defaults. When the defaults change, bump KZ_DEFS_V: once per device every Kaze slider then goes back to its default,
+// hand-set ones too (the player's call). The rest of the physics changed in the lab is never kept (LAB.sync)
+const KZ_DEFS_V = 4;
+try {
+  if (+(localStorage.getItem('qg:lab:kzDefs') || 0) < KZ_DEFS_V) {
+    const t = JSON.parse(localStorage.getItem('qg:tune') || 'null');
+    if (t && t.values) { for (const d of TUNE_DEFS) if (/^kz/.test(d.id)) t.values[d.id] = d.def; localStorage.setItem('qg:tune', JSON.stringify(t)); }
+    localStorage.setItem('qg:lab:kzDefs', String(KZ_DEFS_V));
+  }
+} catch (e) { } // no storage (headless tests)
