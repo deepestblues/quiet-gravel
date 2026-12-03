@@ -885,6 +885,7 @@ function physicsStep() {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
+    LAB.run('after'); // experiments, once the car has moved (gl_lab)
     if (live) {
       if (TUT.active()) { TUT.hpLead(); TUT.bog(); } // the tutorial's mud (g9x_tutorial)
       G.runTime += DT; if (G.safeT > 0) G.safeT -= DT; // just back on the road: movers can't touch the car yet (safeSpot)
