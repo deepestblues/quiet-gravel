@@ -14,7 +14,7 @@
      never above kzCap km/h; a press while a burst runs does nothing. Pushed through the car's step as env.boost.
    - Looks: the body leans kzLean times as far (env.lean), its spring kzSusp times as stiff, exhaust flames and a kzFov° wider view while it burns,
      a charge sound while drifting, a chime for a full tank, a whoosh and a roar for the burst.
-   Every number is a slider in Settings → Lab, and J (once the lab is unlocked) docks them on the left while driving.
+   Every number is a slider in Settings → Lab, and J (in the Lab tab) docks them on the left while driving.
    ============================================================ */
 HANDLING.arcade = {
   name: 'Arcade', hidden: true, note: 'the lab: slides without the handbrake, quick to catch, drive on in a slide',
@@ -103,8 +103,8 @@ const NX = {
     G.labBoost = push;
   },
   key(e) {
-    // J (once the lab is unlocked): the Kaze's sliders docked on the left, to tune it while driving (g5_settings togglePanel)
-    if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && LAB.url && !(e.target && (e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')))) {
+    // J (in the Lab tab): the Kaze's sliders docked on the left, to tune it while driving (g5_settings togglePanel)
+    if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && LAB.active() && !(e.target && (e.target.tagName === 'TEXTAREA' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')))) {
       togglePanel({ title: 'Kaze GT', key: 'J', filter: (d) => /^Kaze GT/.test(d.group || '') }); e.preventDefault(); return;
     }
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && G.state === 'run' && NX.on()) { NX.req = true; e.preventDefault(); }

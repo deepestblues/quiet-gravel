@@ -45,6 +45,7 @@ const LAB = {
   run(name, a) { if (!this.active()) return; for (const x of this.list) if (this.state()[x.id] && x.hooks && x.hooks[name]) x.hooks[name](a); },
   // the title: the tab only with the lab on; in it, a switch for each experiment
   render() {
+    if (SET.panel && !this.active()) closeSettings(); // K's and J's panels are the Lab tab's
     const tab = $('tabLab'); if (tab) { tab.hidden = !this.url; tab.setAttribute('aria-selected', String(G.sel.tab === 'lab')); }
     document.body.classList.toggle('lab', this.active());
     const box = $('labBox'); if (!box) return; box.hidden = !this.active(); if (box.hidden) return;

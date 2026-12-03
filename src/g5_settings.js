@@ -182,7 +182,7 @@ function renderBinds(g) {
     r.append(el('span', null, label), keys, ch); g.appendChild(r);
   }
   const r = el('div', 'pline'), b = el('button', 'linkbtn', 'Default keys'); b.onclick = () => { const s = TUNE.snapshot(); s.binds = TUNE.defaultBinds(); TUNE.load(s); renderSettings(); }; r.appendChild(b); g.appendChild(r);
-  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · K car physics while driving · Esc pause. Arrows always drive too.'));
+  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · Esc pause. Arrows always drive too.'));
 }
 // a captured key during rebinding; returns true when it consumed the key
 function settingsKey(e) {
@@ -262,17 +262,17 @@ function parsePreset(t) {
 function openSettings(tab, dock, panel) { if (tab) SET.tab = tab; SET.dock = !!dock; SET.panel = panel || null; $('settings').classList.toggle('dock', SET.dock); $('settings').classList.toggle('panel', !!SET.panel); $('setClose').querySelector('.hint').textContent = panel ? panel.key : SET.dock ? 'K' : 'O'; $('settings').hidden = false; SET.open = true; renderSettings(); }
 function closeSettings() { $('settings').hidden = true; SET.open = false; SET.waitKey = null; SET.dock = false; SET.panel = null; $('settings').classList.remove('dock', 'panel'); renderSettingsHead(); if (document.activeElement && $('settings').contains(document.activeElement)) document.activeElement.blur(); if (G.state === 'title') renderTitle(); }
 function toggleSettings() { if ($('settings').hidden) openSettings(); else closeSettings(); }
-// K: the settings docked on the left, on the Physics tab, over a game that keeps running (no dimming, no pause),
-// so a car can be driven while its numbers change. K again (or O, Esc, Close) closes it
-// K: the car's physics only, in short groups (the Kaze's nitro and suspension once the lab is unlocked, x_nitro)
+// K (the Lab tab only): the car's physics docked on the left over a game that keeps running (no dimming, no pause), so a
+// car can be driven while its numbers change. In short groups, the Kaze's nitro and suspension with them (x_nitro). K
+// again (or O, Esc, Close) closes it, and so does leaving the Lab tab (LAB.render)
 // Drive: the Car tab's front torque share as three choices. Every rally car is four-wheel drive with 42% to the front
 // (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42). A car with no front drive (the F1) stays so
 const DRIVE_CHOICE = { id: 'frontDrive', kind: 'choice', label: 'Drive', def: 1, opts: [[0, 'RWD'], [1, 'AWD'], [1.19, 'AWD 50:50']] };
 const CAR_PANEL = { title: 'Car physics', key: 'K', groups: () => [
   ['Engine', [DRIVE_CHOICE, 'engineMul', 'finalMul', 'upRpm', 'shiftT']],
   ['Steering', ['steerMax', 'steerMaxHi', 'steerSlide', 'assist']],
-  ['Suspension', ['suspK', 'suspC', 'rollVis', 'pitchVis'].concat(LAB.url ? ['kzSusp', 'kzLean'] : [])],
-  ['Nitro', LAB.url ? ['kzCharge', 'kzPush', 'kzDur', 'kzCap'] : []],
+  ['Suspension', ['suspK', 'suspC', 'rollVis', 'pitchVis', 'kzSusp', 'kzLean']],
+  ['Nitro', ['kzCharge', 'kzPush', 'kzDur', 'kzCap']],
   ['Braking', ['brakeMul', 'brakeBias', 'hbGrip']],
 ] };
 function toggleDock() { togglePanel(CAR_PANEL); }
