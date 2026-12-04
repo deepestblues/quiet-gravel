@@ -283,7 +283,7 @@ function skiJumpStep() {
     rows.sort((a, b) => b.d - a.d); skiBoardDraw(G.W.skiBoard, rows);
   }
 }
-function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); speedCamStep(); }
+function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); speedCamStep(); railStep(dt); }
 
 /* ============================================================
    Alpine Lift (gen.landmarks 'alpine'): the props of an alpine stage, the dense fill along the road (LANDMARKS.alpine)
@@ -536,58 +536,129 @@ SETPIECES.gondola = (c) => {
     W.movers.push({ mesh, pose: (t) => { const s = ((((t * 5 / (2 * S)) * dir + off) % 1 + 1) % 1) * 2 * S - S; return { x: cx + lx * s + Math.sin(h) * side, y: yAt(s), z: cz + lz * s + Math.cos(h) * side, ry: h }; } });
   }
 };
-// the mountain railway (scenery only: it never touches a car): out of a tunnel's portal just before the third jump's
-// cut, through the cut under the jumpers and away to the south. A red train runs it, through the cut as a silver-pace
-// driver flies over
+// the mountain railway (scenery only: it never touches a car): out of a tunnel's portal before the third jump's cut,
+// through the cut under the jumpers and away to the south. A steam train runs it and is always under you when you jump:
+// it waits in the tunnel and leaves it timed to your own approach (railStep), so the cut is at its middle as you fly over
 const RAIL_IN = [[-230, 150], [-180, 110], [-110, 85], [-50, 80]], RAIL_OUT = [[30, 335], [52, 420], [40, 520], [0, 600]]; // [x, z] before and after the cut
+// V: the train's speed (m/s); eta: how many seconds before you reach the cut it is timed (it is still in the tunnel);
+// drift: once out, how fast (s/s) its timing may still follow you; reach: from how far (m) it listens to you;
+// cars: [length, bogie from each end]; gap between them; steam: puffs a second, their colour
+const RAIL = { V: 14, eta: 9, drift: 0.55, reach: 420, cars: [[11.5, 2.6], [6, 1.5], [12, 2.2], [12, 2.2]], gap: 0.9, steam: 30, steamCol: '#7d7f83' };
 SETPIECES.railway = (c) => {
   const { st, W, R } = c, A = alTools(c), T = A.T, g = gapNear(st, 'train'); if (!g) return;
-  const [jx, jz] = st.posAt((g.a + g.b) / 2, 1, 0), floor = c.gy(jx, jz) + 0.2;
+  const [jx, jz] = st.posAt((g.a + g.b) / 2, 1, 0);
   // through the cut along its axis (square to the road), 85 m each way, from its north end to its south end
   const hc = st.H[Math.round((g.a + g.b) / 2)], ax = Math.cos(hc), az = -Math.sin(hc), sg = az < 0 ? 1 : -1;
-  const pts = RAIL_IN.map(p => p.slice()).concat([[jx + sg * ax * 85, jz + sg * az * 85], [jx, jz], [jx - sg * ax * 85, jz - sg * az * 85]], RAIL_OUT.map(p => p.slice()));
-  const dense = []; for (let k = 0; k < pts.length - 1; k++) { const [a, b] = [pts[k], pts[k + 1]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6); for (let q = 0; q < n; q++) dense.push([lerp(a[0], b[0], q / n), lerp(a[1], b[1], q / n)]); } dense.push(pts[pts.length - 1]);
-  const kb = dense.findIndex(p => Math.hypot(p[0] - jx, p[1] - jz) < 4);
+  const pts = RAIL_IN.map(p => p.slice()).concat([[jx + sg * ax * 85, jz + sg * az * 85], [jx + sg * ax * 40, jz + sg * az * 40], [jx, jz], [jx - sg * ax * 40, jz - sg * az * 40], [jx - sg * ax * 85, jz - sg * az * 85]], RAIL_OUT.map(p => p.slice()));
+  // a smooth line through them (Catmull-Rom), about every 3 m
+  const dense = [];
+  for (let k = 0; k < pts.length - 1; k++) {
+    const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)], n = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 3);
+    for (let q = 0; q < n; q++) { const t = q / n, t2 = t * t, t3 = t2 * t, cr = (a0, a1, a2, a3) => 0.5 * (2 * a1 + (a2 - a0) * t + (2 * a0 - 5 * a1 + 4 * a2 - a3) * t2 + (3 * a1 - a0 - 3 * a2 + a3) * t3); dense.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]); }
+  }
+  dense.push(pts[pts.length - 1]);
+  let kb = 0; for (let k = 1; k < dense.length; k++) if (Math.hypot(dense[k][0] - jx, dense[k][1] - jz) < Math.hypot(dense[kb][0] - jx, dense[kb][1] - jz)) kb = k;
   // where it crosses the pass road: high enough to clear it
-  let kv = -1, kd = 1e9; for (let k = 0; k < kb - 20; k++) { const d = st.roadDist(dense[k][0], dense[k][1]); if (d < kd) { kd = d; kv = k; } } if (kd > 6) kv = -1;
+  let kv = -1, kd = 1e9; for (let k = 0; k < kb - 40; k++) { const d = st.roadDist(dense[k][0], dense[k][1]); if (d < kd) { kd = d; kv = k; } } if (kd > 6) kv = -1;
   const iv = kv >= 0 ? st.nearestIdx(dense[kv][0], dense[kv][1], 3) : -1, over = iv >= 0 ? st.Y[iv] + 8.5 : 0;
-  let ys = dense.map(([x, z]) => c.gy(x, z));
-  for (let pass = 0; pass < 8; pass++) ys = ys.map((y, k) => (ys[Math.max(0, k - 2)] + ys[Math.max(0, k - 1)] + y + ys[Math.min(ys.length - 1, k + 1)] + ys[Math.min(ys.length - 1, k + 2)]) / 5);
-  const cutD = (k) => Math.hypot(dense[k][0] - jx, dense[k][1] - jz); // the cut runs straight across the road, ~100 m each way
-  for (let k = 0; k < ys.length; k++) { ys[k] = lerp(c.gy(dense[k][0], dense[k][1]) + 0.2, ys[k], smoothstep(80, 110, cutD(k))); if (kv >= 0) { const dv = Math.abs(k - kv); ys[k] = lerp(over, ys[k], smoothstep(4, 22, dv)); } }
-  const cum = [0]; for (let k = 1; k < dense.length; k++) cum.push(cum[k - 1] + Math.hypot(dense[k][0] - dense[k - 1][0], dense[k][1] - dense[k - 1][1]));
-  // the tunnel the train comes out of: a rocky hill over the line from 60 to 150 m before the cut, its portal facing the cut
+  const gd = dense.map(([x, z]) => c.gy(x, z)), cutD = (k) => Math.hypot(dense[k][0] - jx, dense[k][1] - jz); // the cut runs straight across the road, ~100 m each way
+  const smooth = (ys, n) => { for (let pass = 0; pass < n; pass++) ys = ys.map((y, k) => (ys[Math.max(0, k - 2)] + ys[Math.max(0, k - 1)] + y + ys[Math.min(ys.length - 1, k + 1)] + ys[Math.min(ys.length - 1, k + 2)]) / 5); return ys; };
+  // the tunnel the train waits in: a rocky hill over the line from 60 to 150 m before the cut, its portal facing the cut
   const tun = (k) => k < kb && cutD(k) > 60 && cutD(k) < 150;
-  const inTunnel = (k) => tun(k) || (c.gy(dense[k][0], dense[k][1]) > ys[k] + 3.5 && cutD(k) > 20);
+  // the bed: the ground smoothed, never under it (outside the tunnel), level with the cut's floor in the cut, high over the road on the viaduct
+  const fix = (ys) => ys.map((y, k) => { let v = tun(k) ? y : Math.max(y, gd[k] + 0.15); v = lerp(gd[k] + 0.2, v, smoothstep(80, 110, cutD(k))); if (kv >= 0) v = lerp(over, v, smoothstep(8, 40, Math.abs(k - kv))); return v; });
+  let ys = fix(smooth(gd.slice(), 10)); for (let r = 0; r < 3; r++) ys = fix(smooth(ys, 3));
+  const cum = [0]; for (let k = 1; k < dense.length; k++) cum.push(cum[k - 1] + Math.hypot(dense[k][0] - dense[k - 1][0], dense[k][1] - dense[k - 1][1]));
   let kp = kb; while (kp > 1 && cutD(kp - 1) <= 60) kp--;
-  for (let k = 0; k < kb; k++) if (tun(k) && k % 3 === 0) { const [x, z] = dense[k]; c.getB(x, z).add(P.dodec, mkMat(x, ys[k] - 2, z, k, 13, 9 + 3 * Math.sin(k), 11), col(R.pick(c.B.rock)), 0.05, R.f); c.getB(x, z).add(P.ico, mkMat(x, ys[k] + 5.5 + 3 * Math.sin(k), z, k, 9, 2.5, 8), col(AL.snow)); c.occAdd(x, z, 10); }
+  for (let k = 0; k < kb; k++) if (tun(k) && k % 6 === 0) { const [x, z] = dense[k]; c.getB(x, z).add(P.dodec, mkMat(x, ys[k] - 2, z, k, 13, 9 + 3 * Math.sin(k), 11), col(R.pick(c.B.rock)), 0.05, R.f); c.getB(x, z).add(P.ico, mkMat(x, ys[k] + 5.5 + 3 * Math.sin(k), z, k, 9, 2.5, 8), col(AL.snow)); c.occAdd(x, z, 10); }
+  // the track: each piece pitched from one point to the next, so it runs on without steps
   for (let k = 0; k < dense.length - 1; k++) {
-    const [x, z] = dense[k], [x2, z2] = dense[k + 1], yaw = Math.atan2(x2 - x, z2 - z), L = Math.hypot(x2 - x, z2 - z), y = ys[k], gd = c.gy(x, z), rd = st.roadDist(x, z);
-    if (inTunnel(k)) continue;
-    if (rd < 9 && cutD(k) > 12 && (kv < 0 || Math.abs(k - kv) > 4)) continue; // only across the road over the viaduct or in the cut
-    T.add(P.box, x, y - 0.1, z, yaw, 2.6, 0.3, L + 0.2, '#8a8580'); for (const v of [-0.72, 0.72]) { const [rx, rz] = T.at(x, z, yaw, 0, v); T.add(P.box, rx, y + 0.2, rz, yaw, 0.08, 0.12, L + 0.1, '#5a5d60'); }
-    if (gd < y - 2.2) { // a stone viaduct: a deck with a parapet, a pier every other span (never on the road)
-      T.add(P.box, x, y - 1.4, z, yaw, 3.8, 1.3, L + 0.3, '#b3aa9c', 0.03);
-      for (const v of [-1.85, 1.85]) { const [px, pz] = T.at(x, z, yaw, 0, v); T.add(P.box, px, y - 0.1, pz, yaw, 0.25, 0.7, L + 0.3, '#a59c90'); }
-      if (k % 2 === 0 && rd > st.half + 2.5) { T.add(P.box, x, gd - 1, z, yaw, 3.4, y - 1.4 - gd + 1, 2.4, '#a59c90', 0.04); c.addBox(x, z, 1.7, 1.2, yaw, 'wall', [gd - 1, y]); }
+    const [x, z] = dense[k], [x2, z2] = dense[k + 1], yaw = Math.atan2(x2 - x, z2 - z), L = Math.hypot(x2 - x, z2 - z), mx = (x + x2) / 2, mz = (z + z2) / 2, my = (ys[k] + ys[k + 1]) / 2, rx = -Math.atan2(ys[k + 1] - ys[k], L), rd = st.roadDist(mx, mz), gm = Math.min(gd[k], gd[k + 1]);
+    if (tun(k)) continue;
+    if (rd < 9 && cutD(k) > 12 && (kv < 0 || Math.abs(k - kv) > 8)) continue; // only across the road over the viaduct or in the cut
+    T.add(P.box, mx, my - 0.15, mz, yaw, 2.6, 0.3, L + 0.15, '#8a8580', 0, rx);
+    for (const v of [-0.72, 0.72]) { const [rx2, rz2] = T.at(mx, mz, yaw, 0, v); T.add(P.box, rx2, my + 0.15, rz2, yaw, 0.08, 0.12, L + 0.1, '#5a5d60', 0, rx); }
+    if (k % 2 === 0) T.add(P.box, mx, my + 0.08, mz, yaw, 2.2, 0.08, 0.3, '#6a5540', 0, rx); // a sleeper
+    if (gm < my - 2.2) { // a stone viaduct: a deck with a parapet, a pier every fourth piece (never on the road)
+      T.add(P.box, mx, my - 1.45, mz, yaw, 3.8, 1.3, L + 0.3, '#b3aa9c', 0.03, rx);
+      for (const v of [-1.85, 1.85]) { const [px, pz] = T.at(mx, mz, yaw, 0, v); T.add(P.box, px, my - 0.15, pz, yaw, 0.25, 0.7, L + 0.3, '#a59c90', 0, rx); }
+      if (k % 4 === 0 && rd > st.half + 2.5) { T.add(P.box, mx, gm - 1, mz, yaw, 3.4, my - 1.45 - gm + 1, 2.4, '#a59c90', 0.04); c.addBox(mx, mz, 1.7, 1.2, yaw, 'wall', [gm - 1, my]); }
     }
   }
   // the tunnel portals: a stone face round a dark mouth, the hillside over it
-  for (const k of [kp, ...(() => { for (let q = kp - 2; q > 0; q--) if (!inTunnel(q)) return [q + 1]; return []; })()]) {
+  for (const k of [kp, ...(() => { for (let q = kp - 2; q > 0; q--) if (!tun(q)) return [q + 1]; return []; })()]) {
     const [px, pz] = dense[k], k2 = Math.min(dense.length - 1, k + 1), pyaw = Math.atan2(dense[k2][0] - px, dense[k2][1] - pz) + (k < kp ? Math.PI : 0), py = ys[k];
     T.add(P.box, px, py - 0.5, pz, pyaw, 7, 7, 1.6, '#8f8a84', 0.04); { const [ix, iz] = T.at(px, pz, pyaw, 0.85, 0); T.add(P.box, ix, py - 0.2, iz, pyaw, 3.8, 4.8, 0.2, '#1c1d1f'); }
     c.occAdd(px, pz, 6);
   }
-  // the train: a red engine and two coaches at 14 m/s, the engine through the cut a second before a silver-pace driver
-  // flies over it; hidden in the tunnel
+  // a point on the line s metres from its start: [x, y, z, k], or null off its ends
+  const at = (s) => { if (s < 0 || s > cum[cum.length - 1]) return null; let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; } const f = (s - cum[lo]) / Math.max(1e-6, cum[hi] - cum[lo]); return [lerp(dense[lo][0], dense[hi][0], f), lerp(ys[lo], ys[hi], f), lerp(dense[lo][1], dense[hi][1], f), lo]; };
+  // the train: a black steam engine, its tender and two red coaches. Each sits on its two bogies on the line, so it
+  // follows the bends and the slopes and they stay coupled; a car in the tunnel is hidden
   W.movers = W.movers || [];
-  const tb = new Batch(); tb.add(P.box, mkMat(0, 0.5, 0, 0, 2.6, 2.6, 11), col(AL.red)); tb.add(P.box, mkMat(0, 1.6, 0, 0, 2.65, 0.8, 10), col(AL.glass)); tb.add(P.box, mkMat(0, 3.1, 0, 0, 2.2, 0.2, 10.5), col('#d8d4cc')); tb.add(P.box, mkMat(0, 0, 0, 0, 2.2, 0.5, 10), col(AL.dark));
-  const tg = tb.geometry(), V = 14, due = () => paceTime(st.P.at.marks.train + 9) - (cum[kb] + 14) / V;
-  for (let n = 0; n < 3; n++) {
-    const mesh = new THREE.Mesh(tg, MAT.vc); mesh.castShadow = true; W.group.add(mesh);
-    W.movers.push({ mesh, pose: (t) => { const s = (t - due()) * V - n * 11.8; if (s < 0 || s > cum[cum.length - 1] - 6) return null; let k = 1; while (k < cum.length - 1 && cum[k] < s) k++; if (inTunnel(k)) return null; const f = (s - cum[k - 1]) / (cum[k] - cum[k - 1]), a = dense[k - 1], b = dense[k]; return { x: lerp(a[0], b[0], f), y: lerp(ys[k - 1], ys[k], f), z: lerp(a[1], b[1], f), ry: Math.atan2(b[0] - a[0], b[1] - a[1]) }; } });
-  }
+  const K = RAIL, rail = W.rail = { sCut: cum[kb], sPortal: cum[kp], log: [], due: null, engine: null, at };
+  const geo = [railEngineGeo(), railTenderGeo(), railCoachGeo(), railCoachGeo()];
+  let off = 0;
+  K.cars.forEach(([len, bog], n) => {
+    const mesh = new THREE.Mesh(geo[n], MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; W.group.add(mesh); if (!n) rail.engine = mesh;
+    const o = off; off += len + K.gap;
+    W.movers.push({ mesh, pose: (t) => {
+      const due = railDue(rail, t); if (due == null) return null;
+      const sf = rail.sCut + K.V * (t - due) - o - bog, a = at(sf), b = at(sf - (len - 2 * bog)); if (!a || !b || tun(a[3]) || tun(b[3])) return null;
+      const dx = a[0] - b[0], dz = a[2] - b[2], h = Math.hypot(dx, dz);
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 + 0.32, z: (a[2] + b[2]) / 2, ry: Math.atan2(dx, dz), rx: -Math.atan2(a[1] - b[1], h) };
+    } });
+  });
+  rail.len = off - K.gap;
 };
+// when the engine's front is at the cut, at time t of the run (from the log railStep keeps, so replays see the same)
+function railDue(rail, t) { const L = rail.log; if (!L.length || t < L[0][0]) return null; let lo = 0, hi = L.length - 1; if (t >= L[hi][0]) return L[hi][1]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m][0] <= t) lo = m; else hi = m; } return L[lo][1]; }
+// every frame of a run: time the train to your approach, and the engine's steam
+function railStep(dt) {
+  const W = G.W, rail = W && W.rail, st = G.st; if (!rail) return;
+  if (G.state === 'run' && !RV.on) {
+    const c = G.car, p = c.prog, g = gapNear(st, 'train'), t = G.runTime, K = RAIL;
+    if (rail.log.length && t < rail.log[rail.log.length - 1][0] - 0.5) rail.log = []; // a new run
+    if (p && g && p.i < (g.a + g.b) / 2 && !G.fly) {
+      const d = ((g.a + g.b) / 2 - p.i) * DS, eta = d / Math.max(c.speed(), 6);
+      if (d < K.reach && eta < K.eta) {
+        const want = t + eta - rail.len / 2 / K.V, cur = rail.log.length ? rail.log[rail.log.length - 1][1] : null;
+        const out = cur != null && rail.sCut + K.V * (t - cur) > rail.sPortal; // the engine has left the tunnel: it can only ease its pace
+        const due = cur == null || !out ? want : cur + clamp(want - cur, -K.drift * dt, K.drift * dt);
+        if (cur == null || Math.abs(due - cur) > 0.002) rail.log.push([t, due]);
+      }
+    }
+  }
+  // steam from the chimney while the engine is out, grey puffs rising and drifting back
+  const e = rail.engine; if (!e || !e.visible || !['run', 'finish', 'crash', 'replay'].includes(G.state)) return;
+  rail.acc = (rail.acc || 0) + dt * RAIL.steam; const cc = rail.col || (rail.col = new THREE.Color(RAIL.steamCol)), fx = Math.sin(e.rotation.y), fz = Math.cos(e.rotation.y);
+  while (rail.acc >= 1) { rail.acc -= 1; const x = e.position.x + fx * 4.3, z = e.position.z + fz * 4.3, y = e.position.y + 4.1; emitDust(x + (Math.random() - 0.5) * 0.3, y, z + (Math.random() - 0.5) * 0.3, -fx * RAIL.V * 0.35 + (Math.random() - 0.5), 3 + Math.random() * 1.5, -fz * RAIL.V * 0.35 + (Math.random() - 0.5), 1.6, 7.5, 3, 0.8, cc, -0.5); }
+}
+// the engine: black boiler, smokebox and chimney, a brass dome, red wheels and buffer beam, a cab at the back (local: +z ahead, 0 on the rails)
+function railEngineGeo() {
+  const b = new Batch(), blk = col('#1f2022'), red = col('#a8231f'), brass = col('#c9a227'), dark = col('#3a3b3d');
+  b.add(P.box, mkMat(0, 0.45, 0.3, 0, 2.3, 0.5, 11.2), blk); // the frame
+  for (const x of [-1.05, 1.05]) { for (const z of [-0.4, 1.4, 3.2]) b.add(P.cyl8, mkMat(x, 0.75, z, 0, 0.75, 0.22, 0.75, 0, Math.PI / 2), red); b.add(P.cyl8, mkMat(x, 0.45, 5.0, 0, 0.45, 0.2, 0.45, 0, Math.PI / 2), red); b.add(P.box, mkMat(x * 1.08, 0.7, 1.4, 0, 0.08, 0.14, 3.8), dark); } // drivers, the leading wheels, coupling rods
+  b.add(P.cyl8, mkMat(0, 1.95, -1.6, 0, 0.95, 6.3, 0.95, Math.PI / 2, 0), blk); // the boiler
+  b.add(P.cyl8, mkMat(0, 1.95, 4.7, 0, 1.0, 1.1, 1.0, Math.PI / 2, 0), dark); // the smokebox
+  b.add(P.cyl8, mkMat(0, 2.7, 4.9, 0, 0.32, 1.1, 0.32), blk); b.add(P.cyl8, mkMat(0, 3.75, 4.9, 0, 0.45, 0.3, 0.45), blk); // the chimney, flared
+  b.add(P.cyl8, mkMat(0, 2.75, 2.3, 0, 0.42, 0.55, 0.42), brass); b.add(P.cyl8, mkMat(0, 2.75, 0.3, 0, 0.3, 0.4, 0.3), brass); // the domes
+  b.add(P.box, mkMat(0, 0.5, 5.75, 0, 2.6, 0.7, 0.3), red); for (const x of [-0.85, 0.85]) b.add(P.cyl8, mkMat(x, 0.85, 5.9, 0, 0.18, 0.35, 0.18, Math.PI / 2, 0), dark); // buffer beam, buffers
+  b.add(P.box, mkMat(0, 0.7, -3.7, 0, 2.6, 2.4, 2.8), red); b.add(P.box, mkMat(0, 3.1, -3.7, 0, 2.9, 0.18, 3.2), blk); // the cab and its roof
+  for (const x of [-1.31, 1.31]) b.add(P.box, mkMat(x, 1.9, -3.4, 0, 0.04, 0.8, 1.2), col(AL.glass));
+  return b.geometry();
+}
+function railTenderGeo() {
+  const b = new Batch(), blk = col('#1f2022'), red = col('#a8231f');
+  b.add(P.box, mkMat(0, 0.4, 0, 0, 2.2, 0.45, 5.8), blk); for (const x of [-1.05, 1.05]) for (const z of [-1.5, 1.5]) b.add(P.cyl8, mkMat(x, 0.5, z, 0, 0.5, 0.2, 0.5, 0, Math.PI / 2), red);
+  b.add(P.box, mkMat(0, 0.85, 0, 0, 2.5, 1.6, 5.6), blk); b.add(P.box, mkMat(0, 2.45, -0.4, 0, 2.2, 0.5, 4.2), col('#2b2826')); // the tender, its coal
+  return b.geometry();
+}
+function railCoachGeo() {
+  const b = new Batch(); b.add(P.box, mkMat(0, 0.25, 0, 0, 2.2, 0.5, 11.4), col(AL.dark)); b.add(P.box, mkMat(0, 0.75, 0, 0, 2.6, 2.1, 12), col(AL.red));
+  b.add(P.box, mkMat(0, 1.75, 0, 0, 2.65, 0.75, 10.6), col(AL.glass)); b.add(P.box, mkMat(0, 2.85, 0, 0, 2.3, 0.3, 12.1), col('#d8d4cc'));
+  return b.geometry();
+}
 // the ski race slope: gates down both edges in turn, orange nets, a start hut, a timing board at its foot
 SETPIECES.skiRace = (c) => {
   const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'straight');
