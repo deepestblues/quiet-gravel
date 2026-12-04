@@ -83,7 +83,7 @@ function wsLobby() {
     },
   };
 }
-const MP_LAPS = 3;
+const MP_LAPS = 2; // an online race on a circuit: this many laps, then the finish and results as on any stage
 const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
 const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
 // private rooms are named with one easy word (anyone can still type their own)
@@ -174,15 +174,21 @@ const MP = {
     this.hosted.add(race.id); this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
     this.begin(race, true);
   },
-  // restarting (R, the pause and results cards) an online race on the highway, which runs on one clock for everyone: the
-  // host starts it again for everyone, anyone else can't. True if it was handled here (elsewhere you restart alone)
+  // restarting (R, the pause and results cards) in an online race: none on a stage (a restart alone left you behind the
+  // others with your own clock); the highway, which runs on one clock for everyone, the host starts again for everyone and
+  // anyone else can't. True if it was handled here (out of a race you restart alone)
   again() {
     if (this.r && this.race && this.pub) { popup('No restarts in the public room'); return true; }
+    if (this.r && this.race && !this.race.tr) { popup('No restarts in an online race'); return true; }
     if (!this.r || !this.race || !this.race.tr) return false;
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) popup('Only the host can restart the race'); else this.start();
     return true;
   },
+  // laps in an online race on a circuit (0 when not in one): lapDone finishes after them (g_game)
+  lapsOf() { return this.r && this.race && !this.race.tr && G.st && G.st.loop && G.st.def && G.st.def.id === this.race.stage ? MP_LAPS : 0; },
+  // can R and the Restart buttons restart now (no in an online race on a stage)
+  canRestart() { return !(this.r && this.race && (!this.race.tr || this.pub)); },
   // the next stage, together: the host's Next stage (results card, Enter, the pad) starts the next stage as a new race
   // for the whole room, through the usual start (loading, grid, shared GO). Anyone else waits for the host. With players
   // still driving, a second press within NEXT_ARM ms confirms (they are pulled into the new race: it is their host's).
@@ -355,7 +361,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut(), rw: railOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic); rw: the railway's train, timed to me (c4_alpine)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -402,7 +408,7 @@ const MP = {
     if (this.pub) this.pubStep();
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.phase === 'go' && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
-      if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
+      if (['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
     }
     this.send();
     // other players' cars
@@ -767,7 +773,7 @@ const MP = {
 .mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
 #pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
 #pubNext .pn{font-size:15px;color:var(--ink)}
-.card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.pub #resRetry{display:none!important}
+.card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.room #resRetry{display:none!important}
 .card.res.room #mpRes{margin:6px 0 4px;font-family:inherit}
 .rstand{display:flex;flex-direction:column;margin:0 -10px}
 .rstand .r{display:grid;grid-template-columns:20px 10px minmax(0,1fr) auto 60px;gap:0 10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--hair)}
