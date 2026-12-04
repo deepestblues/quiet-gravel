@@ -47,6 +47,16 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
+// campaign times got a key per layout (CAMP.key) on 2026-12-04; before, one key kept a time from an older layout, and its
+// medal (Alpine Lift's 1.65 km version gave gold on the 2.4 km one). Once per stage: a time that can be from this layout
+// (no faster than your best here, which the layout change cleared) moves to this layout's key; else your medal-counting
+// best here does. The old key stays: it keeps the stage beaten
+for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
+  if (store.get('qg:campv:' + id, 0) >= v) continue;
+  const nk = 'qg:camp:' + id + '@' + v, lt = store.get('qg:camp:' + id, null), pb = store.get('qg:best:' + id, null), mb = medalBest('qg:best:' + id);
+  if (store.get(nk, null) == null && lt != null) { if (pb != null && lt >= pb - 0.005) store.set(nk, lt); else if (mb != null && pb != null) store.set(nk, mb); }
+  store.set('qg:campv:' + id, v);
+}
 // the highway's distances from before its shoulders went (you could pass all the traffic along the barrier): wiped once
 if (store.get('qg:ver:highway', 1) < 2) {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
@@ -474,15 +484,13 @@ function updateTitleBest() {
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
   const b = store.get(bestKey(), null), l = store.get(lastKey(), null), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
   const id = S && S.def && S.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
-  let cb = inCamp ? CAMP.best(id) : null; const old = cb != null && bestKey() === 'qg:best:' + id && (b == null || cb < b - 0.005), cmd = cb != null && mt ? medalFor(cb, mt) : null;
-  // a campaign time faster than your best is from before the stage's layout changed (RECORD_VERSIONS): its medal stays, the time shown is the new layout's
-  if (old) cb = b == null ? null : medalBest(bestKey());
+  const cb = inCamp ? CAMP.best(id) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null; // this layout's (CAMP.key)
   const pmd = mt ? medalFor(medalBest(bestKey()), mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
   el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
   if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
-  const tail = `<span class="bl">${old ? 'medal from the old layout' + (l != null ? ' · ' : '') : ''}${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
     : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
