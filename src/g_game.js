@@ -1490,6 +1490,7 @@ function wireUI() {
   };
   $('tabCamp').onclick = () => setTab('campaign'); $('tabMulti').onclick = () => setTab('multi'); $('tabDaily').onclick = () => setTab('daily'); $('tabTraffic').onclick = () => setTab('traffic'); $('tabLab').onclick = () => setTab('lab');
   $('setBtn').onclick = () => openSettings(); $('pSet').onclick = () => openSettings(); wireSettings(); wireCarSel();
+  FS.wire();
   $('newStageBtn').onclick = () => { nextStage(); $('newStageBtn').blur(); };
   $('menuBtn').onclick = () => { toTitle(); };
   $('resNext').onclick = () => nextStage();
@@ -1541,4 +1542,24 @@ async function boot() {
   if (typeof LB !== 'undefined') LB.init(); // leaderboards on the hosted website (g8_board.js, optional)
   requestAnimationFrame((t) => { G.last = t; loop(t); });
 }
+// full screen, from the title's corner and the pause card: the Fullscreen API on the whole page. Only where the browser allows it
+// for a page (not iPhone Safari, which only takes videos full screen: there the home-screen web app is full screen; not inside a
+// frame that doesn't allow it, the artifact), so the buttons are hidden elsewhere (html.fsok)
+const FS = {
+  ok: () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled),
+  on: () => !!(document.fullscreenElement || document.webkitFullscreenElement),
+  toggle() {
+    const d = document.documentElement, r = this.on() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' });
+    if (r && r.catch) r.catch(() => {});
+  },
+  sync() { const on = this.on(), b = $('fsBtn'); b.setAttribute('aria-label', b.title = on ? 'Exit full screen' : 'Full screen'); b.classList.toggle('on', on); $('pFull').textContent = on ? 'Exit full screen' : 'Full screen'; },
+  wire() {
+    const ok = this.ok(); document.documentElement.classList.toggle('fsok', ok); $('fsBtn').hidden = $('pFull').hidden = !ok; if (!ok) return;
+    $('fsBtn').onclick = $('pFull').onclick = () => this.toggle();
+    for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => this.sync());
+    this.sync();
+  },
+};
+
 boot();
+
