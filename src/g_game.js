@@ -37,7 +37,7 @@ function loopsCheck() {
     if (G.loopSeen[n] < 0) return; // already counted
     if (!G.loopSeen[n] && carTouches(c, ...lp.gate, 2)) G.loopSeen[n] = 1;
     if (G.progIdx < lp.b + 4) return;
-    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; penPop('Missed the loop', t); AU.beep(330, 0.25, 0.1); }
     G.loopSeen[n] = -1;
   });
 }
@@ -245,7 +245,7 @@ function resetRun() {
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
   TUT.reset(); // the tutorial's lessons come again (g9x_tutorial)
-  $('hudPen').textContent = '';
+  $('hudPen').textContent = ''; $('penPop').classList.remove('on');
 }
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
 // (a phone's browser drops the focus without the player going anywhere)
@@ -455,6 +455,14 @@ function updateNotes() {
 /* ---------- HUD ---------- */
 const fmtTime = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
 function showMsg(t, dur = 0) { const el = $('msg'); el.textContent = t; el.classList.toggle('on', !!t); G.msgT = dur; }
+// a time penalty in the middle of the screen: "Corner cut · +5 s", a quarter of the screen's height above where the car is drawn
+// (no lower than the middle of the screen if the car can't be placed, no higher than the HUD's top line)
+function penPop(why, s) {
+  const el = $('penPop'), h = innerHeight; let y = h / 2;
+  if (G.car && GFX.cam) { const v = new THREE.Vector3(G.car.x, G.car.y, G.car.z).project(GFX.cam); if (v.z < 1) y = (1 - v.y) / 2 * h; }
+  el.textContent = `${why} · +${s} s`; el.style.top = Math.max(96, y - h / 4) + 'px';
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); // restart the animation if two land close together
+}
 function popup(t) { const el = document.createElement('div'); el.className = 'popup'; el.textContent = t; $('popups').appendChild(el); setTimeout(() => el.remove(), 1700); }
 const ORD = ['R', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 const setText = (id, t) => { const e = $(id); if (e._t !== t) { e._t = t; e.textContent = t; } }; // DOM writes only on change
@@ -910,7 +918,7 @@ function physicsStep() {
       else if (side) G.progIdx = Math.max(G.progIdx, side.main);
       else if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
         const skip = pi - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-        if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
+        if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; penPop('Corner cut', 5); AU.beep(330, 0.25, 0.1); }
         G.progIdx = Math.max(G.progIdx, pi);
       }
       if (st.loops.length) loopsCheck();
