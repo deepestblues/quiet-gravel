@@ -246,14 +246,29 @@ const ACCT = {
 /* ---------- notices: a message for this player, shown once as a card on the title ----------
    Written by hand on the server (table notices, tools/moderate.js notice), for an account or a device: e.g. a time that
    was given a penalty. Asked for once the account is known (ACCT.init) and after signing in; shown when the title is free
-   (not under the intro, the username prompt, the tutorial or the menu tour, Settings or the loading sheet); OK marks it seen. */
+   (not under the intro, the username prompt, the tutorial or the menu tour, Settings or the loading sheet); OK marks it seen.
+   Fixes come with them: a run given a penalty by hand (table fixes, tools/moderate.js penalty), on a stage key, its old
+   time and its new one. Wherever this device keeps that time (campaign, best, medal best, its own ghost) it becomes the new
+   one, and the ghost of that run goes; the server does the same to the account's save, so neither brings it back. */
 const NOTE = {
   list: [], shown: null, t: 0,
   async check() {
     if (!ACCT.on) return;
-    try { const r = await fetch('/api/notice', { cache: 'no-store', headers: { 'x-qg-dev': LB.dev() } }); if (!r.ok) return; const j = await r.json(); this.list = (j.notes || []).filter(n => n && n.text); }
+    try { const r = await fetch('/api/notice', { cache: 'no-store', headers: { 'x-qg-dev': LB.dev() } }); if (!r.ok) return; const j = await r.json(); this.list = (j.notes || []).filter(n => n && n.text); this.fix(j.fixes || []); }
     catch (e) { return; }
     if (this.list.length && !this.t) this.t = setInterval(() => this.tryShow(), 700);
+  },
+  fix(fixes) {
+    const near = (v, f) => typeof v === 'number' && Math.abs(v - f.from) < 0.006;
+    let ch = false;
+    for (const f of fixes) {
+      if (!f || typeof f.stage !== 'string' || !(f.to > f.from)) continue;
+      const id = ACCT.idOf(f.stage); if (!id) continue; // a layout this game no longer has
+      const [, v] = f.stage.split('@'), ck = 'qg:camp:' + (v === '1' ? id : f.stage), bk = 'qg:best:' + id, gk = 'qg:ghost:' + id;
+      for (const k of [ck, bk, bk + ':medal']) if (near(store.get(k, null), f)) { store.set(k, f.to); ch = true; }
+      const g = store.get(gk, null); if (g && near(ghostTimeOf(g, bk), f)) { try { localStorage.removeItem(gk); localStorage.removeItem(bk + ':splits'); } catch (e) { } ch = true; }
+    }
+    if (ch) { LB.cache.clear(); if (G.state === 'title') { if (typeof renderTitle === 'function') renderTitle(); if (typeof ghostLoad === 'function' && G.st) ghostLoad(); } }
   },
   free() {
     const h = document.documentElement.classList;
