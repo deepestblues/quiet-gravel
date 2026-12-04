@@ -1,15 +1,22 @@
-# Deploys the test site (rally-staging.fstudents.workers.dev) whenever the `staging` branch changes. Only Hanno can push
-# to `staging` (ruleset "staging: only Hanno"). Its secrets live in the GitHub environment `staging`, which only the
-# staging branch may use (see server/README.md).
-# Until they exist, the job says so and stops without failing.
+# The test site, step 2 of 2: deploys rally-staging (https://rally-staging.fstudents.workers.dev) once staging-build.yml
+# has built a push to `staging`. A workflow_run always runs this file as it is on main, so only what reaches main
+# (Hanno's approval) decides what runs with the Cloudflare key; the environment `staging` lets only main use it.
+# It runs nothing from the staging branch: wrangler, its config (wrangler.jsonc: the Worker's name, its database) and
+# the commands are main's; from the push it takes only files (the built page, the Worker's source, the database
+# migrations), which wrangler bundles and uploads without running them.
 name: deploy-staging
 on:
-  push:
+  workflow_run:
+    workflows: [staging-build]
+    types: [completed]
     branches: [staging]
-  workflow_dispatch:
 concurrency: deploy-staging
+permissions:
+  contents: read
+  actions: read
 jobs:
   deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'staging' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -20,12 +27,31 @@ jobs:
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::Cloudflare secrets not set yet: skipping deploy (see server/README.md)"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4 # main
         if: steps.secrets.outputs.ready == 'yes'
       - uses: actions/setup-node@v4
         if: steps.secrets.outputs.ready == 'yes'
         with:
           node-version: 22
+      - name: Install wrangler (main's lockfile)
+        if: steps.secrets.outputs.ready == 'yes'
+        working-directory: server
+        run: npm ci --no-fund --no-audit
+      - uses: actions/download-artifact@v4
+        if: steps.secrets.outputs.ready == 'yes'
+        with:
+          name: staging-site
+          path: ${{ runner.temp }}/push
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Take the push's files, nothing else
+        if: steps.secrets.outputs.ready == 'yes'
+        env:
+          P: ${{ runner.temp }}/push
+        run: |
+          for d in public src migrations; do test -d "$P/server/$d" && rm -rf "server/$d" && cp -R "$P/server/$d" "server/$d"; done
+          cp "$P/src/a3_names.js" src/a3_names.js
+          echo "Deploying staging at ${{ github.event.workflow_run.head_sha }}"
       - name: Deploy
         if: steps.secrets.outputs.ready == 'yes'
         working-directory: server
@@ -33,5 +59,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npm ci --no-fund --no-audit
-          npm run deploy:staging
+          npx wrangler d1 migrations apply DB --remote --env staging
+          npx wrangler deploy --env staging
