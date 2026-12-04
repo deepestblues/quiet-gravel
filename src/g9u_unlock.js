@@ -79,11 +79,13 @@ UNL.frame = (now) => {
    A little painted diorama of what the stage is about, in layers from the sky to the foreground: Hairpin Ladder's hillside of
    stacked hairpins, the floodlit sprint's crowds, Sakura Pass's torii in the lake under cherry trees... No car: the stage is
    the star. Drawn on a 480 x 218 canvas (the panel's 2.2:1, at 2x for sharp edges); what never moves is painted once into
-   an offscreen layer (pk.layer) and the rest each frame. PEEK[id](t) draws a stage; unknown ids fall back on their region's. */
+   an offscreen layer (pk.layer) and the rest each frame. PEEK[id](t) draws a stage; unknown ids fall back on their region's.
+   peekDraw(ctx, id, t, { top, s }): top adds that much more sky above the frame (the stage cards are taller than 2.2:1: the
+   drawing keeps its 0..218 coordinates and the sky, stars, snow and vignette reach up into the band), s the resolution. */
 const PEEK = {};
 const peekDraw = (() => {
-  const W = 480, H = 218, S = 2;
-  let g = null, T = 0, HZ = '#ffffff', cache = new Map(), cacheId = null;
+  const W = 480, H = 218;
+  let g = null, T = 0, HZ = '#ffffff', cache = null, S = 2, TOP = 0; const caches = new Map(); // a stage's layers, per stage and size: the last few kept
   // ---- colour ----
   const hexes = new Map();
   const rgbOf = (c) => { let v = hexes.get(c); if (!v) { if (hexes.size > 6000) hexes.clear(); const n = parseInt(c.slice(1), 16); v = [n >> 16, (n >> 8) & 255, n & 255]; hexes.set(c, v); } return v; };
@@ -110,9 +112,9 @@ const peekDraw = (() => {
   // a cone of light from (x, y) towards angle a, spread s, length l
   const beam = (x, y, a, s, l, c, k) => { const q = g.createRadialGradient(x, y, 0, x, y, l); q.addColorStop(0, rgba(c, k)); q.addColorStop(1, rgba(c, 0)); g.fillStyle = q; g.beginPath(); g.moveTo(x, y); g.arc(x, y, l, a - s, a + s); g.closePath(); g.fill(); };
   // ---- landscape ----
-  const sky = (cs, y1 = H) => { g.fillStyle = vg(0, y1, cs); g.fillRect(0, 0, W, y1); };
+  const sky = (cs, y1 = H) => { g.fillStyle = vg(0, y1, cs); g.fillRect(0, -TOP, W, y1 + TOP); }; // above 0 (top), the gradient's first colour
   const sun = (x, y, r, c, k = 0.55) => { glow(x, y, r * 6, c, k * 0.6); glow(x, y, r * 2.2, c, k); C(x, y, r, c); };
-  const stars = (n, y1, seed = 1) => { for (let i = 0; i < n; i++) { const a = 0.35 + 0.65 * Math.abs(Math.sin(T * (0.6 + rnd(i, seed + 3)) + i)); C(rnd(i, seed) * W, rnd(i, seed + 1) * y1, 0.35 + rnd(i, seed + 2) * 0.6, rgba('#eef2ff', a)); } };
+  const stars = (n, y1, seed = 1) => { for (let i = 0; i < n; i++) { const a = 0.35 + 0.65 * Math.abs(Math.sin(T * (0.6 + rnd(i, seed + 3)) + i)); C(rnd(i, seed) * W, rnd(i, seed + 1) * (y1 + TOP) - TOP, 0.35 + rnd(i, seed + 2) * 0.6, rgba('#eef2ff', a)); } };
   const cloud = (x, y, s, c, sc = sh(c, 0.9)) => { E(x, y + s * 0.15, s * 1.5, s * 0.35, sc); E(x - s * 0.6, y, s * 0.55, s * 0.4, c); E(x + s * 0.1, y - s * 0.2, s * 0.7, s * 0.55, c); E(x + s * 0.8, y + s * 0.02, s * 0.5, s * 0.36, c); };
   const clouds = (n, y0, y1, s, c, v, seed = 1) => { for (let i = 0; i < n; i++) cloud(wrap(rnd(i, seed) * (W + 160) + T * v * (0.6 + rnd(i, seed + 1) * 0.6), W + 160) - 80, y0 + rnd(i, seed + 2) * (y1 - y0), s * (0.6 + rnd(i, seed + 3) * 0.7), c); };
   // a ridge line: soft noise, cut into facets (lit where it faces the light, from the left)
@@ -214,16 +216,17 @@ const peekDraw = (() => {
   const bird = (x, y, s, c = '#2a2824', k = 0) => { const f = Math.sin(T * 8 + k) * s * 0.5; L([[x - s, y - f], [x, y], [x + s, y - f]], c, Math.max(0.7, s * 0.25)); };
   // particles: falling, blowing or drifting over the whole frame
   const fall = (n, o) => { const seed = o.seed || 1;
-    for (let i = 0; i < n; i++) { const d = 0.5 + rnd(i, seed + 5) * (o.depth ?? 1), y0 = o.y0 ?? -10, span = (o.y1 ?? H + 10) - y0;
+    for (let i = 0; i < n; i++) { const d = 0.5 + rnd(i, seed + 5) * (o.depth ?? 1), y0 = o.y0 ?? -10 - TOP, span = (o.y1 ?? H + 10) - y0;
       const x = wrap(rnd(i, seed) * (W + 40) + T * (o.vx || 0) * d + (o.sway || 0) * Math.sin(T * 1.3 + i), W + 40) - 20, y = y0 + wrap(rnd(i, seed + 1) * span + T * (o.vy || 0) * d, span);
       o.draw(x, y, d, i); } };
   // light and air over everything: a warm or cold wash, and the vignette
-  const finish = (wash, k = 0.12) => { if (wash) { g.fillStyle = vg(0, H, [rgba(wash, k), rgba(wash, 0)]); g.fillRect(0, 0, W, H); }
-    const q = g.createRadialGradient(W / 2, H * 0.55, H * 0.45, W / 2, H * 0.55, W * 0.62); q.addColorStop(0, 'rgba(20,16,12,0)'); q.addColorStop(1, 'rgba(20,16,12,0.32)'); g.fillStyle = q; g.fillRect(0, 0, W, H); };
+  const finish = (wash, k = 0.12) => { const Hf = H + TOP, cy = Hf * 0.55 - TOP;
+    if (wash) { g.fillStyle = vg(-TOP, H, [rgba(wash, k), rgba(wash, 0)]); g.fillRect(0, -TOP, W, Hf); }
+    const q = g.createRadialGradient(W / 2, cy, Hf * 0.45, W / 2, cy, W * 0.62); q.addColorStop(0, 'rgba(20,16,12,0)'); q.addColorStop(1, 'rgba(20,16,12,0.32)'); g.fillStyle = q; g.fillRect(0, -TOP, W, Hf); };
   // what never moves, painted once per stage
   const layer = (name, fn) => { let c = cache.get(name);
-    if (!c) { c = document.createElement('canvas'); c.width = W * S; c.height = H * S; const keep = g; g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0); fn(); g = keep; cache.set(name, c); }
-    g.drawImage(c, 0, 0, W, H); };
+    if (!c) { c = document.createElement('canvas'); c.width = W * S; c.height = (H + TOP) * S; const keep = g; g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, TOP * S); fn(); g = keep; cache.set(name, c); }
+    g.drawImage(c, 0, -TOP, W, H + TOP); };
   // where a road running up the frame is at height y: [x, half-width]
   const roadAt = (pts, y) => { for (let k = 0; k < pts.length - 1; k++) { const a = pts[k], b = pts[k + 1]; if ((y <= a[1] && y >= b[1]) || (y >= a[1] && y <= b[1])) { const u = (y - a[1]) / (b[1] - a[1] || 1); return [a[0] + (b[0] - a[0]) * u, a[2] + (b[2] - a[2]) * u]; } } return [pts[pts.length - 1][0], pts[pts.length - 1][2]]; };
   // is (x, y) at least d from the road (ground distance: y counts double)?
@@ -987,8 +990,8 @@ const peekDraw = (() => {
 
   /* ---- Random stages: a panorama of every region rolling past, any one of them could be next ---- */
   PEEK.random = () => { HZ = '#eeeeee'; const SEG = 220, kinds = ['snow', 'desert', 'autumn', 'sakura', 'coast', 'sierra'], tot = SEG * kinds.length;
-    let c = cache.get('pano'); if (!c) { c = document.createElement('canvas'); c.width = tot * S; c.height = H * S; const keep = g; g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, 0);
-      kinds.forEach((k, i) => { g.save(); g.translate(i * SEG, 0); g.beginPath(); g.rect(0, 0, SEG + 1, H); g.clip();
+    let c = cache.get('pano'); if (!c) { c = document.createElement('canvas'); c.width = tot * S; c.height = (H + TOP) * S; const keep = g; g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, TOP * S);
+      kinds.forEach((k, i) => { g.save(); g.translate(i * SEG, 0); g.beginPath(); g.rect(0, -TOP, SEG + 1, H + TOP); g.clip();
         const L0 = { snow: ['#c6d2dc', '#e8ecef', '#eef1f3', '#4c675d'], desert: ['#a8c8d8', '#f2e0c0', '#e2b77a', '#7f9a44'], autumn: ['#c8a890', '#e8c8a8', '#7d8a58', '#c47b44'], sakura: ['#bcd0e6', '#f2e6ee', '#9fb86a', '#f4b6c8'], coast: ['#8cc4e2', '#dceef2', '#c9ae7e', '#5f9a5a'], sierra: ['#e2a07a', '#f6d6b0', '#c99a64', '#8a956a'] }[k];
         HZ = L0[1]; sky([L0[0], L0[1]], 110); ridge(104, 26, i * 2 + 1, hz(sh(L0[2], 0.8), 0.5), 1, 16); R(0, 104, SEG + 2, H, L0[2]); facets(104, H, L0[2], i + 3, 24, 0.07);
         if (k === 'coast') { water(100, 126, '#4f93b5', '#7cbbd0'); R(0, 124, SEG + 2, 3, '#e6d6b0'); }
@@ -998,15 +1001,16 @@ const peekDraw = (() => {
         scatter(40, 108, 230, 300 + i, [p], (x, y, sc, j) => { if (x > SEG) return; const s = 44 * sc; if (k === 'snow') pine(x, y, s, L0[3], '#f4f6f6'); else if (k === 'desert') (j % 3 ? bush(x, y, 4 * sc, L0[3]) : palm(x, y, s * 0.8, L0[3])); else if (k === 'autumn') tree(x, y, s, ['#c47b44', '#d2a04c', '#aa5b37'][j % 3]); else if (k === 'sakura') sakura(x, y, s); else if (k === 'coast') (j % 2 ? cypress(x, y, s * 0.8, '#566348') : olive(x, y, s * 0.5, '#8a956a')); else olive(x, y, s * 0.5, L0[3]); }, 6);
         g.restore(); });
       g = keep; cache.set('pano', c); }
-    const off = wrap(T * 26, tot); for (let k = -1; k <= 1; k++) g.drawImage(c, k * tot - off, 0, tot, H);
-    for (let s = 0; s <= kinds.length + 1; s++) { const x = s * SEG - off; if (x < -40 || x > W + 40) continue; const q = g.createLinearGradient(x - 24, 0, x + 24, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.5, 'rgba(255,255,255,0.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - 24, 0, 48, H); }
+    const off = wrap(T * 26, tot); for (let k = -1; k <= 1; k++) g.drawImage(c, k * tot - off, -TOP, tot, H + TOP);
+    for (let s = 0; s <= kinds.length + 1; s++) { const x = s * SEG - off; if (x < -40 || x > W + 40) continue; const q = g.createLinearGradient(x - 24, 0, x + 24, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.5, 'rgba(255,255,255,0.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - 24, -TOP, 48, H + TOP); }
     g.fillStyle = 'rgba(42,40,36,0.5)'; g.font = '600 64px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', W / 2, 64 + Math.sin(T * 2) * 3); g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillText('?', W / 2 - 2, 62 + Math.sin(T * 2) * 3);
     finish(null);
   };
-  return function peekDraw(ctx, id, t) {
-    if (ctx.canvas.width !== W * S) { ctx.canvas.width = W * S; ctx.canvas.height = H * S; }
-    if (cacheId !== id) { cache = new Map(); cacheId = id; }
-    g = ctx; T = t; HZ = '#ffffff'; g.setTransform(S, 0, 0, S, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  return function peekDraw(ctx, id, t, o = {}) {
+    S = o.s || 2; TOP = o.top || 0;
+    if (ctx.canvas.width !== W * S || ctx.canvas.height !== (H + TOP) * S) { ctx.canvas.width = W * S; ctx.canvas.height = (H + TOP) * S; }
+    const key = id + '|' + S + '|' + TOP; cache = caches.get(key); if (cache) caches.delete(key); else { cache = new Map(); if (caches.size >= 4) caches.delete(caches.keys().next().value); } caches.set(key, cache);
+    g = ctx; T = t; HZ = '#ffffff'; g.setTransform(S, 0, 0, S, 0, TOP * S); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     const def = STAGE_BY_ID[id], fb = { taiga: 'snowbound', vale: 'autumn-ford', sierra: 'olive-terraces', sakura: 'sakura-pass', desert: 'dakar-dunes', glades: 'everglades', keys: 'florida-keys', industrial: 'iron-works', circuit: 'quiet-park', zurich: 'raemistrasse' };
     (PEEK[id] || PEEK[fb[def && def.biome]] || PEEK.random)();
   };
