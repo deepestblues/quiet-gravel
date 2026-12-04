@@ -254,7 +254,7 @@ const MEDALS = {
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [114, 127, 152], // autodrive Cuneo 151.2 s (S-bends, version 2)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
-  'alpine-lift': [114, 127, 152], // Hanno's gold 1:22 on the 1.65 km version (0.76 of the test driver's driving), kept in proportion on 2.36 km: autodrive Cuneo 148.2 s (l1 0.8) incl. the 9 s flight
+  'alpine-lift': [111, 123, 148], // Hanno's gold 1:22 on the 1.65 km version (0.76 of the test driver's driving), kept in proportion on 2.36 km: autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
