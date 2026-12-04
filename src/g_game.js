@@ -37,7 +37,7 @@ function loopsCheck() {
     if (G.loopSeen[n] < 0) return; // already counted
     if (!G.loopSeen[n] && carTouches(c, ...lp.gate, 2)) G.loopSeen[n] = 1;
     if (G.progIdx < lp.b + 4) return;
-    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; popup(`+${t} s · missed the loop`); AU.beep(330, 0.25, 0.1); }
+    if (!G.loopSeen[n]) { const t = LOOP_SKIP(lp); G.pen.cuts++; G.pen.cutS += t; penPop('Missed the loop', t); AU.beep(330, 0.25, 0.1); }
     G.loopSeen[n] = -1;
   });
 }
@@ -224,12 +224,13 @@ function placeCarAt(idx, lat = 0) {
   c.reset(x, st.Y[idx] + 0.1, z, st.H[idx]);
   c.hint = idx; c.lastGy = st.heightAt(c.x, c.z, idx); c.y = c.lastGy;
   G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
+  G.cut = null; G.goalI = null; // put down somewhere: no trip off the road or crossing of the line runs on from before (cutStep, goalStep)
   breakSkid();
 }
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
   G.medalOff = '';
-  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.goalNag = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -238,14 +239,14 @@ function resetRun() {
   if (G.opts.race === 'rivals') placePlayerOnGrid();
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
-  G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
+  G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? medalBest(bestKey()) : null;
   G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = (heliStartOf(G.st) ? G.car.hint : G.st.startIdx) - 3; G.loopSeen = []; G.noteIdx = 0; // a helicopter start drops you down the road: progress from there, or the drop reads as a corner cut. (The calls start again from the first: once lost at the end of this comment, every run after a longer one had no calls until it got past where that one ended.)
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
   TUT.reset(); // the tutorial's lessons come again (g9x_tutorial)
-  $('hudPen').textContent = '';
+  $('hudPen').textContent = ''; $('penPop').classList.remove('on');
 }
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
 // (a phone's browser drops the focus without the player going anywhere)
@@ -455,6 +456,14 @@ function updateNotes() {
 /* ---------- HUD ---------- */
 const fmtTime = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
 function showMsg(t, dur = 0) { const el = $('msg'); el.textContent = t; el.classList.toggle('on', !!t); G.msgT = dur; }
+// a time penalty in the middle of the screen: "Corner cut · +5 s", a quarter of the screen's height above where the car is drawn
+// (no lower than the middle of the screen if the car can't be placed, no higher than the HUD's top line)
+function penPop(why, s) {
+  const el = $('penPop'), h = innerHeight; let y = h / 2;
+  if (G.car && GFX.cam) { const v = new THREE.Vector3(G.car.x, G.car.y, G.car.z).project(GFX.cam); if (v.z < 1) y = (1 - v.y) / 2 * h; }
+  el.textContent = `${why} · +${s} s`; el.style.top = Math.max(96, y - h / 4) + 'px';
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); // restart the animation if two land close together
+}
 function popup(t) { const el = document.createElement('div'); el.className = 'popup'; el.textContent = t; $('popups').appendChild(el); setTimeout(() => el.remove(), 1700); }
 const ORD = ['R', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 const setText = (id, t) => { const e = $(id); if (e._t !== t) { e._t = t; e.textContent = t; } }; // DOM writes only on change
@@ -484,15 +493,15 @@ function updateTitleBest() {
   if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
+  const b = medalBest(bestKey()), l = lastShown(lastKey()), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
   const id = S && S.def && S.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
   const cb = inCamp ? CAMP.best(id) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null; // this layout's (CAMP.key)
-  const pmd = mt ? medalFor(medalBest(bestKey()), mt) : null;
+  const pmd = mt ? medalFor(b, mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
   el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
   if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
-  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
     : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
@@ -520,7 +529,7 @@ function buildCheckpoints() {
 function checkpoint(i) {
   const t = G.runTime + penTotal();
   G.splits[i] = t;
-  const best = store.get(bestKey() + ':splits', null), ref = best && best[i] != null ? best[i] : null;
+  const best = myGhost() && store.get(bestKey() + ':splits', null), ref = best && best[i] != null ? best[i] : null;
   const el = $('split'); el.innerHTML = '';
   const k = document.createElement('span'); k.className = 'kicker'; k.textContent = `Split ${i + 1} / ${G.cps.length}`;
   const tm = document.createElement('span'); tm.className = 'mono t'; tm.textContent = fmtTime(t);
@@ -624,13 +633,14 @@ function showResults() {
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
   const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
-  const key = bestKey(), prev = store.get(key, null), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
+  // best: the best run that counted (a plain best from one that didn't is kept, never shown)
+  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
   const gPrev = ghostTime(), newGhost = !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
-  const prevMed = medalBest(key); if (!noMedal) medalNote(key, total);
-  if (isBest) store.set(key, total);
+  const prevMed = prev; if (!noMedal) medalNote(key, total);
+  if (isBest && (raw == null || total < raw)) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
-  store.set(lastKey(), total);
+  lastSet(lastKey(), total, noMedal);
   // deltas to your best (before this run) and your last run, green when faster
   const dBox = $('resDelta'); dBox.innerHTML = '';
   const dl = (label, ref) => {
@@ -902,15 +912,13 @@ function physicsStep() {
       const p = c.prog;
       // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
       const side = st.sideRoadAt && !st.loop ? st.sideRoadAt(c.x, c.z, 3) : null;
-      const goal = st.P.at && st.P.at.finishGate; // a gate in the middle of a wide finish has to be hit (gen.at.finishGate, half its width)
-      if (goal && p && !G.goal) { const f = st.finishIdx; if (G.goalI != null && (G.goalI < f) !== (p.i < f) && Math.abs(p.i - G.goalI) < 12) { if (Math.abs(p.lat) < goal) G.goal = true; else if (p.i >= f) { showMsg('Missed the finish · drive back through the gate', 3); AU.beep(330, 0.25, 0.1); } } G.goalI = p.i; }
-      const pi = p && goal && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0;
+      if (!st.loop) goalStep(p);
+      const pi = p && !st.loop && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0; // no progress past the line until you have driven through it
       if (st.loop) lapStep(p);
-      else if (side && side.main != null) G.progIdx = Math.max(G.progIdx, side.main); // (a city map's streets are road too, but no shortcut: main null)
-      else if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        const skip = pi - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-        if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
-        G.progIdx = Math.max(G.progIdx, pi);
+      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true); } // (a city map's streets are road too, but no shortcut: main null)
+      else {
+        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+        if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
       }
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
@@ -920,7 +928,7 @@ function physicsStep() {
       cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (G.goal) G.progIdx = Math.max(G.progIdx, st.finishIdx);
-      if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
+      if (!st.loop && G.goal) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
       if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
@@ -931,26 +939,82 @@ function physicsStep() {
   G.stepN++;
   if (G.stepN % 2 === 0) record();
 }
+/* ---------- the finish: only through the line, forwards ----------
+   The road runs on past the line, so arriving on it from the side or from behind would otherwise count. G.goal is set
+   only when the car crosses finishIdx going forwards in one small step, within the line's width: the road's half-width
+   + 8 m, or a drawn map's gate (gen.at.finishGate, half its width, in the middle of a wide finish). Past the line any
+   other way, the car is told to drive back through it. */
+function roadHalf(st, i) { return st.edge ? st.edge(Math.round(i)) : st.half; } // the drivable half-width at sample i
+function goalStep(p) {
+  const st = G.st, f = st.finishIdx;
+  if (!p || G.goal) return;
+  const gate = st.P.at && st.P.at.finishGate, w = gate || roadHalf(st, f) + 8;
+  if (G.goalI != null && G.goalI < f && p.i >= f && p.i - G.goalI < 12 && Math.abs(p.lat) < w) G.goal = true;
+  else if (p.i >= f && Math.abs(p.lat) < roadHalf(st, p.i) + 8 && G.runTime - (G.goalNag || -9) > 4) { // past it but never through it
+    G.goalNag = G.runTime; showMsg(gate ? 'Missed the finish · drive back through the gate' : 'Missed the finish · drive back through the line', 3); AU.beep(330, 0.25, 0.1);
+  }
+  G.goalI = p.i;
+}
+/* ---------- corner cuts: measured, not counted ----------
+   A trip off the road (more than 3 m beyond its edge) is followed from the last sample on the road (G.cut.i) to where the
+   car comes back on it, with the car's own path length off the road. That path is set against the shortest fair line
+   over the road it skipped: the inside of every bend held CORNER.lee metres beyond the road's edge (cutFair), so drifting
+   over the inside verge, or running wide, costs nothing. Up to CORNER.tol metres shorter than that line is free too.
+   Beyond it the penalty is CORNER.base s plus CORNER.k times the time the saved metres take at the stage's bronze average
+   speed (stage length / bronze time; CORNER.v on stages without medals), so a cut never pays for anyone at bronze pace or
+   faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
+const CORNER = { lee: 6, tol: 10, base: 2, k: 1.5, v: 15 };
+function cutFair(st, a, b) {
+  const N1 = st.N - 1; let L = 0;
+  for (let u = a; u < b; u++) {
+    const i = st.loop ? ((u % N1) + N1) % N1 : u;
+    if (i === st.flyIdx || i + 1 >= st.N) continue;
+    L += Math.max(0, DS - (roadHalf(st, i) + CORNER.lee) * Math.abs(wrapA(st.H[i + 1] - st.H[i])));
+  }
+  return L;
+}
+// called every live step with the car's place along the road (unwrapped on a circuit) and whether it is on the road
+function cutStep(i, on) {
+  const st = G.st, c = G.car;
+  if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
+  if (!on) {
+    if (!G.cut) return; // never on the road since the last reset: nothing to measure from
+    G.cut.path += Math.hypot(c.x - G.cut.x, c.z - G.cut.z); G.cut.x = c.x; G.cut.z = c.z; G.cut.off = true;
+    return;
+  }
+  const k = G.cut;
+  if (k && k.off && i - k.i > 4) {
+    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = cutFair(st, k.i, i) - path;
+    const loopSkip = st.loops.some((lp, n) => k.i < lp.b + 4 && i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
+    if (saved > CORNER.tol && !loopSkip) {
+      if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
+      else {
+        const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
+        const t = Math.round((CORNER.base + CORNER.k * saved / v) * 10) / 10;
+        G.pen.cuts++; G.pen.cutS += t; penPop('Corner cut', t.toFixed(1)); AU.beep(330, 0.25, 0.1);
+      }
+    }
+  }
+  G.cut = { i, x: c.x, z: c.z, path: 0, off: false };
+}
 /* ---------- circuit laps: progress runs on past the end of the loop (G.progIdx counts whole laps of N-1 samples) ---------- */
 function lapStep(p) {
   const st = G.st, N1 = st.N - 1;
-  if (p && Math.abs(p.lat) < st.half + 8) {
+  if (p) {
     let u = p.i + Math.floor(G.progIdx / N1) * N1;
     if (u < G.progIdx - N1 / 2) u += N1; else if (u > G.progIdx + N1 / 2) u -= N1;
-    if (u >= G.progIdx - 30) {
-      if (u - G.progIdx > 14 && G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); }
-      G.progIdx = Math.max(G.progIdx, u);
-    }
+    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+    if (Math.abs(p.lat) < st.half + 8 && u >= G.progIdx - 30) G.progIdx = Math.max(G.progIdx, u);
   }
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
 }
 function lapDone() {
   const t = G.runTime - G.lapStart, first = G.lap === 0, off = medalWatch();
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
-  G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
+  G.lastLap = G.lapValid ? t : null; lastSet(lastKey(), t, off || !G.lapValid);
   if (G.lapValid && G.st.def) { const rec = CAMP.record(G.st.def.id, t); if (!off) medalNote(bestKey(), t); if (off) setTimeout(() => popup(medalMsg(off)), 1800); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
   if (G.lapValid && !off && (G.bestLap == null || t < G.bestLap)) {
-    G.bestLap = t; store.set(bestKey(), t);
+    G.bestLap = t; { const raw = store.get(bestKey(), null); if (raw == null || t < raw) store.set(bestKey(), t); }
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
   G.lapValid = true; G.medalOff = '';
@@ -1016,6 +1080,7 @@ function loop(now) {
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
   if (!G.st) return;
   LAB.run('frame', dt); // experiments, each frame (gl_lab)
+  if (G.state === 'title') SCARD.frame(now); // the picked stage's card plays
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
   if (G.touchUI && G.lastH > G.lastW * 1.05 && G.lastW <= 700 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); } // a phone held upright (the rotate screen shows); a tablet in portrait drives
@@ -1112,7 +1177,7 @@ function loop(now) {
 }
 
 /* ---------- input ---------- */
-function firstGesture() { AU.init(); AU.setMuted(AU.muted); if (!PHONE && !document.hasFocus()) soundSync(); } // (the intro's end calls this too, whoever has the focus by then)
+function firstGesture() { if (!GFX.r) return; AU.init(); AU.setMuted(AU.muted); if (!PHONE && !document.hasFocus()) soundSync(); } // (the intro's end calls this too, whoever has the focus by then)
 window.addEventListener('pointerdown', (e) => { firstGesture(); if (e.pointerType === 'touch') setTouchUI(true); }, { passive: true });
 window.addEventListener('pointerup', firstGesture, { passive: true });
 window.addEventListener('touchend', firstGesture, { passive: true });
@@ -1215,7 +1280,10 @@ const TOUCH = {
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('playing') || G.state === 'photo') e.preventDefault(); }); // no pinch-zoom while driving or in photo mode (a pinch is the camera's); menus and text screens still zoom
+    // no browser zoom anywhere, menus included: a pinch or double tap zoomed the page by accident and there was no getting out of it.
+    // The viewport meta (maximum-scale, user-scalable) and touch-action in shell.html do it elsewhere; iOS Safari ignores both for a pinch, so stop it here
+    for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable && e.scale !== 1) e.preventDefault(); }, { passive: false });
     window.addEventListener('resize', () => { this.layout(); this.orient(); });
     // after a rotation some phones report the old size on the first resize: lay out again once it has settled
     window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
@@ -1331,7 +1399,7 @@ function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted);
 function renderKeyHints() {
   const box = $('titleKeys'); if (!box) return;
   const k = (a) => (TUNE.binds[a] || [])[0], nm = (c) => c ? keyName(c).replace('↑ ', '') : '–';
-  const rows = [['Enter', 'Start'], ['C', 'Garage'], ['O', 'Settings'],
+  const rows = [['Enter', 'Start'], ['↑ ↓ ← →', 'Menus'], ['C', 'Garage'], ['O', 'Settings'],
     [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'], ...(G.sel && G.sel.tab === 'traffic' ? [['F', 'Flash lights']] : []),
     ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
   const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
@@ -1344,13 +1412,14 @@ function nextStage() {
   if (TUT.active()) return G.state === 'results' ? TUT.menu() : TUT.leave();
   const t = G.sel.tab, id = G.sel.stageId;
   if (t === 'traffic') { if (!MP.again()) startCountdown(); return; } // the highway again, with new traffic
+  if (MP.next()) return; // an online race: the host starts the next stage for the whole room (g7_multi)
   let nx = null; // the stage to build; none: run this one again (the next is locked)
   if (id === 'random') nx = id;
   else if (t !== 'multi' && t !== 'lab') { nx = CAMP.next(id); if (nx && !CAMP.unlocked(nx)) nx = null; }
   else nx = CAMPAIGN[(CAMPAIGN.indexOf(id) + 1) % CAMPAIGN.length];
   if (!nx) return startCountdown();
   const build = () => { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); };
-  if (MP.race) { build(); startCountdown(); } else withLoader(build, nx === 'random' ? 'New stage' : STAGE_BY_ID[nx].name, startCountdown);
+  withLoader(build, nx === 'random' ? 'New stage' : STAGE_BY_ID[nx].name, startCountdown);
 }
 
 /* ---------- title UI ---------- */
@@ -1410,6 +1479,16 @@ function medalSVG(key, o = {}) {
 // the small medals (.mdot.gold, .silver, .bronze: the title's medal times and best-time card, the stage list, the
 // leaderboard's top three) are the same drawing, as a CSS background
 { const st = document.createElement('style'); st.textContent = Object.keys(MEDAL_METAL).map(k => `.mdot.${k}{background-image:url("data:image/svg+xml,${encodeURIComponent(medalSVG(k))}")}`).join('\n'); (document.head || document.documentElement).appendChild(st); }
+// The Multiplayer tab's stages as cards, two wide: each its sneak peek (peekDraw in g9u_unlock) with more sky on top for the
+// card's shape (TOP), the number in a tag, and the name, medal and best time on a frosted strip over the picture. A still of
+// each is drawn once per page (at 1x: a card is under 240 px wide); the picked card plays, and so does one under the mouse.
+const SCARD = { TOP: 33, cv: new Map(), t0: 0,
+  canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
+  frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
+    if (!SCARD.t0) SCARD.t0 = now;
+    for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
+  },
+};
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1423,19 +1502,21 @@ function renderTitle() {
     : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
   LAB.render(); // the Lab tab and its switches (gl_lab)
   // today's stage (g9d_daily), or (multiplayer) the plain list of every stage
-  const box = $('stageList'); box.innerHTML = '';
+  const box = $('stageList'); box.innerHTML = ''; box.classList.toggle('sgrid', !camp && !daily && !traffic);
   if (daily) DAILY.renderList(box);
   else if (traffic) TRAFFIC.renderList(box);
   else if (!camp) { // the campaign's is the 3D map (g9w_worldmap)
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }], tab === 'lab' ? LAB.stages() : []);
   rows.forEach((d, n) => {
-    const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
-    const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = d.id === 'random' ? null : medalFor(medalBest('qg:best:' + d.id), MEDALS[d.id]);
+    const b = document.createElement('button'); b.className = 'scard'; b.dataset.id = d.id; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
+    const best = d.id === 'random' ? null : medalBest('qg:best:' + d.id), md = d.id === 'random' ? null : medalFor(best, MEDALS[d.id]);
+    const pk = document.createElement('span'); pk.className = 'pk'; pk.append(SCARD.canvas(d.id));
     const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : d.lab ? 'LB' : String(n + 1).padStart(2, '0');
-    const nm = document.createElement('span'); nm.textContent = d.name;
-    const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
+    const cap = document.createElement('span'); cap.className = 'cap';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
+    const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.hidden = true;
     const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
-    b.append(nn, nm, dot, bt);
+    cap.append(nm, dot, bt); b.append(pk, nn, cap);
     b.onclick = () => { if (G.sel.stageId !== d.id) pickStage(d.id, d.id === 'random' ? randomSeed() : undefined); };
     box.appendChild(b);
   });
@@ -1517,8 +1598,11 @@ function wireUI() {
 }
 
 /* ---------- boot ---------- */
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 async function boot() {
-  initProtos(); initMaterials(); initRenderer($('gl')); initFx(); TUNE.init(); resizeRenderer();
+  // no WebGL (LibreWolf's default, a blocked GPU): say so and how to turn it on, instead of a half-drawn title that throws on every click
+  if (!hasWebGL()) { document.body.classList.add('nogl'); return; }
+  initProtos(); initMaterials(); try { initRenderer($('gl')); } catch (e) { console.error(e); document.body.classList.add('nogl'); return; } initFx(); TUNE.init(); resizeRenderer();
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }

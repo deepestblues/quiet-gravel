@@ -36,6 +36,7 @@ Your best run on each stage comes back as a ghost to race, and the fastest playe
 | T | back on the road |
 | R | restart the stage |
 | Enter | start |
+| ↑ ↓ ← →, then Enter | in the menus: move between the buttons, press one |
 | C | garage (cars and paints) |
 | O | settings (physics, camera, sound, graphics, keys, presets) |
 | G · P · M | ghost · photo mode · sound |
@@ -63,10 +64,12 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
 - Rämistrasse's 3D buildings: © Stadt Zürich, Open Government Data.
 - The Zürich city map (being built): terrain © [swisstopo](https://www.swisstopo.admin.ch) (swissALTI3D); streets,
   buildings and trees: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
-- Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh), CC-BY 3.0, via
-  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop); V8 engine by karlosdearma and crowd cheering
+- Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh),
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), via
+  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma and crowd cheering
   by voicebosch, via Pixabay (Pixabay Content License).
-- Music: the Piano style plays "A melody so beautiful it doesn't feel real" by Lisztopher (YouTube). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
+- Music: the Piano style plays "Emotional cinematic piano music" by leberch and "Piano - gentle and reflective piano
+  music" by AtlasAudio, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 - Fonts: Jost and DM Mono, via Google Fonts.
 
 Want to build it yourself or help out? See [CONTRIBUTING.md](CONTRIBUTING.md).

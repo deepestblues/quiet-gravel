@@ -1,0 +1,98 @@
+/* Players a day. The game calls /api/health once per page load with its device id (header x-qg-dev); seen() keeps the
+   device once per day (Zürich time) in `seen`, and the day it was first seen in `devices` (migrations/0008_seen.sql).
+   /api/stats?key=<STATS_KEY> shows the numbers as a page (&days=N for the range, &json=1 for the data). STATS_KEY is a
+   Worker secret (`npx wrangler secret put STATS_KEY`, and with --env staging for the test site); without it, or with
+   the wrong key, the page is a plain 404. */
+import { json } from './guard.js';
+
+const TZ = 'Europe/Zurich';
+const COUNTED = '2026-12-04'; // the counter went live (16:50); the days before it come from the leaderboard (migrations/0009)
+const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+export const dayOf = (t = new Date()) => DAY_FMT.format(t); // YYYY-MM-DD in Zürich
+const shift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); // n days on (noon: no DST edge)
+
+// a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing)
+const done = new Set();
+export async function seen(env, dev) {
+  const day = dayOf(), k = day + dev;
+  if (done.has(k)) return;
+  if (done.size > 20000) done.clear();
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev),
+    env.DB.prepare('INSERT OR IGNORE INTO devices (dev, first) VALUES (?, ?)').bind(dev, day),
+  ]);
+  done.add(k);
+}
+
+async function keyOk(given, key) {
+  if (!key || !given) return false;
+  const a = new TextEncoder().encode(given), b = new TextEncoder().encode(key);
+  return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
+}
+
+export async function stats(url, env) {
+  if (!(await keyOk(url.searchParams.get('key'), env.STATS_KEY))) return json({ error: 'not found' }, 404);
+  const days = Math.min(366, Math.max(7, Math.round(+url.searchParams.get('days') || 60)));
+  const today = dayOf(), from = shift(today, -(days - 1));
+  const [rows, all, w7, w30, first] = await env.DB.batch([
+    env.DB.prepare('SELECT s.day, COUNT(*) AS players, SUM(d.first = s.day) AS fresh FROM seen s JOIN devices d ON d.dev = s.dev WHERE s.day >= ? GROUP BY s.day').bind(from),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM devices'),
+    env.DB.prepare('SELECT COUNT(DISTINCT dev) AS n FROM seen WHERE day >= ?').bind(shift(today, -6)),
+    env.DB.prepare('SELECT COUNT(DISTINCT dev) AS n FROM seen WHERE day >= ?').bind(shift(today, -29)),
+    env.DB.prepare('SELECT MIN(day) AS d FROM seen'),
+  ]);
+  const by = new Map(rows.results.map(r => [r.day, r])), series = [];
+  for (let i = days - 1; i >= 0; i--) { const d = shift(today, -i), r = by.get(d); series.push({ day: d, players: r ? r.players : 0, fresh: r ? r.fresh : 0 }); }
+  const data = { today, since: first.results[0].d, days: series, last7: w7.results[0].n, last30: w30.results[0].n, allTime: all.results[0].n };
+  if (url.searchParams.get('json')) return json(data);
+  return new Response(page(data, url.searchParams.get('key'), days), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
+}
+
+function page(d, key, days) {
+  const k = encodeURIComponent(key), n = (v) => Number(v).toLocaleString('en-US');
+  const at = (day) => (d.days.find(x => x.day === day) || { players: 0 }).players;
+  const tiles = [['Today', at(d.today), 'so far'], ['Yesterday', at(shift(d.today, -1)), ''], ['Last 7 days', d.last7, 'different players'], ['Last 30 days', d.last30, 'different players'], ['All time', d.allTime, d.since ? 'since ' + d.since : '']];
+  const ranges = [30, 60, 180, 365].map(r => `<a href="?key=${k}&days=${r}"${r === days ? ' aria-current="page"' : ''}>${r} days</a>`).join('');
+  const rowsHtml = d.days.slice().reverse().map(r => `<tr><td>${r.day}</td><td>${r.players}</td><td>${r.fresh}</td><td>${r.players - r.fresh}</td></tr>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Players · Quiet Gravel</title>
+<style>
+:root{--bg:#f6f2ea;--card:#fff;--ink:#1d1d1b;--mute:#6f6a62;--line:#e6e0d6;--ret:#257de0;--new:#e8742c;font:15px/1.45 system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg)}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#191919;--ink:#ecebe8;--mute:#9b978f;--line:#2c2c2a;--ret:#338ced;--new:#e76624}}
+body{margin:0;padding:28px 20px 60px;max-width:1080px;margin:auto}
+h1{font-weight:500;font-size:26px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.tile{background:var(--card);border-radius:10px;padding:14px 16px}.tile b{display:block;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile span{color:var(--mute);font-size:13px}.tile i{font-style:normal;color:var(--mute);font-size:12px;display:block}
+.card{background:var(--card);border-radius:10px;padding:16px 16px 10px;position:relative}
+.head{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.legend{display:flex;gap:16px;color:var(--mute);font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.ranges a{color:var(--mute);text-decoration:none;font-size:13px;margin-left:12px}.ranges a[aria-current]{color:var(--ink);font-weight:600}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--mute);font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:6px;padding:6px 9px;font-size:12px;line-height:1.4;white-space:nowrap;opacity:0;transition:opacity .1s}
+details{margin-top:16px}summary{cursor:pointer;color:var(--mute)}table{border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
+.note{color:var(--mute);font-size:13px;margin-top:18px;max-width:70ch}
+</style></head><body>
+<h1>Players</h1><p class="sub">Quiet Gravel · different players a day (Zürich time)</p>
+<div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
+<div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
+<svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
+<details><summary>Table</summary><table><tr><th>Day</th><th>Players</th><th>New</th><th>Returning</th></tr>${rowsHtml}</table></details>
+<p class="note">A player is a browser that opened the game that day: the same person on a phone and a laptop counts twice, a private window counts each time. Before ${COUNTED} the days come from the leaderboard: everyone who set a time that day, new on the day of their first. That is fewer than really played (only each player's best time per stage and car is kept, and a player who never finished a stage isn't there).</p>
+<script>{
+const D=${JSON.stringify(d.days)},svg=document.getElementById('c'),tip=document.getElementById('tip'),NS='http://www.w3.org/2000/svg';
+const W=1000,H=300,L=34,B=22,T=8,max=Math.max(4,...D.map(x=>x.players)),step=Math.pow(10,Math.floor(Math.log10(max/4))),tick=[1,2,5,10].map(m=>m*step).find(s=>max/s<=5),ymax=Math.ceil(max/tick)*tick;
+svg.setAttribute('viewBox','0 0 '+W+' '+H);const y=v=>T+(H-T-B)*(1-v/ymax),bw=(W-L)/D.length,el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e};
+for(let v=0;v<=ymax;v+=tick){el('line',{x1:L,x2:W,y1:y(v),y2:y(v),stroke:'var(--line)','stroke-width':1});el('text',{x:L-8,y:y(v)+4,'text-anchor':'end'}).textContent=v}
+const every=Math.ceil(D.length/10),gap=Math.min(2,bw*.2),w=Math.max(1,Math.min(28,bw-gap*2));
+const bar=(x,y0,y1,r,c)=>{const h=y0-y1;if(h<=0)return;const rr=Math.min(r,h,w/2);el('path',{d:'M'+x+','+y0+'V'+(y1+rr)+'Q'+x+','+y1+' '+(x+rr)+','+y1+'H'+(x+w-rr)+'Q'+(x+w)+','+y1+' '+(x+w)+','+(y1+rr)+'V'+y0+'Z',fill:c})};
+D.forEach((d,i)=>{const x=L+i*bw+(bw-w)/2,ret=d.players-d.fresh,yr=y(ret),yt=y(d.players);
+ if(ret>0)bar(x,y(0),yr,d.fresh>0?0:4,'var(--ret)');if(d.fresh>0)bar(x,ret>0?yr-2:y(0),yt,4,'var(--new)');
+ if(i%every===0||i===D.length-1)el('text',{x:x+w/2,y:H-6,'text-anchor':'middle'}).textContent=d.day.slice(5).replace('-','.');
+ const hit=el('rect',{x:L+i*bw,y:T,width:bw,height:H-T-B,fill:'transparent'});
+ hit.addEventListener('pointerenter',()=>{const r=svg.getBoundingClientRect(),s=r.width/W;tip.innerHTML='<b>'+d.day+'</b><br>'+d.players+' players<br>'+d.fresh+' new · '+ret+' returning'+(d.day<'${COUNTED}'?'<br><i>from the leaderboard</i>':'');tip.style.opacity=1;
+  const tx=(x+w/2)*s+16,ty=yt*s;tip.style.left=Math.min(tx-tip.offsetWidth/2,r.width-tip.offsetWidth+16)+'px';tip.style.top=Math.max(0,ty-tip.offsetHeight-4)+'px'});
+ hit.addEventListener('pointerleave',()=>tip.style.opacity=0)});
+}</script></body></html>`;
+}

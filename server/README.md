@@ -65,15 +65,26 @@ Open two browser tabs, join the same room in both, and start a race to test onli
 3. `npx wrangler d1 create quiet-gravel`, then paste the `database_id` it prints into `wrangler.jsonc`, replacing the zeros.
 4. `npm run deploy`. It prints the address: `https://rally.<account subdomain>.workers.dev` (the Worker is called `rally`).
 
-## Deploy on every merge to main
+## Deploy on every merge to main, and the test site
 
 In Cloudflare: My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" template, and add the permission
-Account → D1 → Edit. In GitHub: the repo → Settings → Secrets and variables → Actions, add
+Account → D1 → Edit. In GitHub the secrets live in two **environments** (Settings → Environments), never as repository
+secrets: a repository secret can be read by a workflow on any branch, so anyone who can push a branch could deploy the
+live site with it. Each environment only lets `main` in:
 
-- `CLOUDFLARE_API_TOKEN`: that token,
-- `CLOUDFLARE_ACCOUNT_ID`: shown on the Cloudflare dashboard's Workers page.
+- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`.
+- `staging` (branch `main` too): the test site `rally-staging` (https://rally-staging.fstudents.workers.dev). Anyone
+  may push to the `staging` branch; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
+  no secrets, then `.github/workflows/deploy-staging.yml` (a `workflow_run`, so always main's copy) deploys only the
+  built files with the key. Nothing on the `staging` branch runs with the key.
 
-From then on `.github/workflows/deploy.yml` deploys every change that reaches `main`.
+Both hold `CLOUDFLARE_API_TOKEN` (that token) and `CLOUDFLARE_ACCOUNT_ID` (on the dashboard's Workers page), set with
+`gh secret set CLOUDFLARE_API_TOKEN --env production` (and `--env staging`).
+
+The test site is the same Worker under another name (`env.staging` in `wrangler.jsonc`, `npm run deploy:staging`):
+its own rooms, its own database (`quiet-gravel-staging`: its leaderboards and accounts start empty and never touch
+the live ones), its own rate limits, and the test stages on (`TEST_STAGES`). It counts against the same free daily
+limits as the live site (`LIMITS.md`); a few people testing use next to nothing. The page shows a TEST SITE tag there.
 
 ## Limits worth knowing
 
