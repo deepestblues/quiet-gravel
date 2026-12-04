@@ -537,6 +537,11 @@ body.touch .choice{padding:9px 0 8px}
 @keyframes tilt{0%,30%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait) and (max-width:700px){ body.touch.playing #rotate{display:flex} } /* a tablet in portrait has room to drive */
 #rotate .linkbtn{margin-top:10px;min-height:44px;padding:0 12px}
+/* no WebGL (LibreWolf ships with it off; also a blocked GPU): boot stops and says how to turn it on */
+#noGL{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:var(--paper-solid);text-align:center;padding:24px}
+body.nogl #noGL{display:flex}
+#noGL .lede{max-width:46ch}
+#noGL code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
 
 /* ---------- phones (narrow, or short in landscape): the menus keep the one thing you need on screen ----------
    The title's Start, the garage's Drive and the settings' tabs stay put while the rest scrolls; everything you tap is
@@ -909,6 +914,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
 })();
 </script>
 <canvas id="gl" tabindex="0" aria-label="Rally stage"></canvas>
+<section id="noGL" role="alert"><div class="kicker">WebGL is switched off</div><div class="lede">Quiet Gravel draws its stages with WebGL, and this browser has it turned off or blocked.</div><div class="lede"><b>LibreWolf:</b> Settings &rarr; LibreWolf &rarr; tick <i>Enable WebGL</i>, then reload.<br>Other Firefox-based browsers: in <code>about:config</code> set <code>webgl.disabled</code> to <code>false</code>, then reload.<br>Elsewhere: turn on hardware acceleration in the browser's settings.</div></section>
 <div id="ui">
   <section id="touch" class="screen" aria-hidden="true">
     <div id="tSteer" class="idle"><div id="tKnob"></div></div><div class="tcap" id="tSteerCap">Steer<small>pull down: handbrake</small></div>
