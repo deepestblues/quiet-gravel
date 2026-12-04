@@ -335,7 +335,7 @@ function record() {
   RV.step(); // the full replay's recording (g9r_replay)
 }
 function startReplay() {
-  G.rpEndTime = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); // the clock at the last replay frame (set pieces replay on it)
+  G.rpOwnEnd = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); G.rpEndTime = worldNow(); // the clocks at the last replay frame (set pieces replay on them: ownTime, worksTime in g4_extras; online the second is the race's)
   const R_ = G.rec, n = Math.min(R_.count, 60 * 5.5 | 0);
   const frames = new Float32Array(n * REC_F);
   for (let i = 0; i < n; i++) {
@@ -383,7 +383,7 @@ function endReplay() {
   if (RV.on) return RV.close(true);
   RV.repair('me');
   DAMAGE.restore(G.carMesh);
-  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
+  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), worldNow()), ci = sp.i; // clear of the movers (g4_extras; online on the race's clock, which ran on through the replay)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
   TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
   G.pen.rec++; if (!TRAFFIC.active()) G.pen.recS += 5;
@@ -629,6 +629,7 @@ function finish() {
   AU.beep(990, 0.5, 0.14);
 }
 function showResults() {
+  if (typeof MP !== 'undefined' && MP.roomRes) MP.roomRes(); // a race in a room: its standings instead of medals (g7_multi)
   if (TUT.active()) return TUT.results(); // no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
@@ -1198,9 +1199,6 @@ window.addEventListener('keydown', (e) => {
     if (KEYMAP[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') e.preventDefault();
     return;
   }
-  // online race: Cmd+Ö (Ctrl+Ö off a Mac) calls an orbital strike (g7_multi). Ö is the Semicolon key's place on a Swiss or
-  // German layout; checked before the driving keys, so nothing else sees it. A developer cheat: not in the key hints
-  if ((e.metaKey || e.ctrlKey) && (e.key === '\u00f6' || e.key === '\u00d6' || e.code === 'Semicolon')) { e.preventDefault(); if (!e.repeat && typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; }
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
@@ -1484,11 +1482,34 @@ function medalSVG(key, o = {}) {
 // each is drawn once per page (at 1x: a card is under 240 px wide); the picked card plays, and so does one under the mouse.
 const SCARD = { TOP: 33, cv: new Map(), t0: 0,
   canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
+  // the Multiplayer tab's grid shows whole rows only (as many as fit), so its edge never cuts a card, and a line marks
+  // where it ends; it scrolls a row at a time
+  // the grid shows whole rows down to the column's foot: as many as fit, each a little taller or shorter (at most a
+  // fifth) so they fill it exactly; the pictures are cropped, not stretched (object-fit)
+  fit() {
+    const box = $('stageList'); if (!box) return;
+    box.style.maxHeight = ''; box.style.removeProperty('--rowh'); box.classList.remove('fit');
+    if (!box.classList.contains('sgrid') || !box.offsetParent || !box.firstElementChild || getComputedStyle(box).overflowY !== 'auto' || box.scrollHeight <= box.clientHeight + 1) return;
+    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, ch = box.firstElementChild.offsetHeight;
+    const room = box.clientHeight - pt; // .fit drops the bottom padding, where a scrolling box would show the next row
+    let rows = Math.max(1, Math.round((room + gap) / (ch + gap))), h = (room + gap) / rows - gap;
+    if (h < ch * 0.8 && rows > 1) { rows--; h = (room + gap) / rows - gap; }
+    h = Math.min(h, ch * 1.2); if (h < 24) return;
+    box.style.setProperty('--rowh', h + 'px'); box.style.maxHeight = (rows * (h + gap) - gap) + 'px'; box.classList.add('fit'); // (the content box)
+  },
+  // wide screens: the tabs beside the title, giving the list their row; the campaign's narrow panel keeps them in the list
+  tabs() {
+    const t = document.querySelector('#title .tabs'), head = document.querySelector('#title .thead'), list = document.querySelector('#title .tlist'); if (!t || !head || !list) return;
+    const up = matchMedia('(min-width: 901px) and (min-height: 521px)').matches && G.sel.tab !== 'campaign';
+    if (up && t.parentNode !== head) head.insertBefore(t, $('tcorner')); else if (!up && t.parentNode !== list) list.insertBefore(t, list.firstChild);
+    head.classList.toggle('withtabs', up);
+  },
   frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
     if (!SCARD.t0) SCARD.t0 = now;
     for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
   },
 };
+addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => { SCARD.tabs(); SCARD.fit(); }, 120); });
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1499,7 +1520,8 @@ function renderTitle() {
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily)); $('tabTraffic').setAttribute('aria-selected', String(traffic));
   const cs = CAMP.counts();
   $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
-    : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
+    : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : '';
+  $('campSum').style.display = tab === 'multi' ? 'none' : ''; // the Multiplayer tab: the room cards say it
   LAB.render(); // the Lab tab and its switches (gl_lab)
   // today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.toggle('sgrid', !camp && !daily && !traffic);
@@ -1552,6 +1574,7 @@ function renderTitle() {
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
+  SCARD.tabs(); SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {
