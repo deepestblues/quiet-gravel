@@ -1334,7 +1334,7 @@ function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted);
 function renderKeyHints() {
   const box = $('titleKeys'); if (!box) return;
   const k = (a) => (TUNE.binds[a] || [])[0], nm = (c) => c ? keyName(c).replace('↑ ', '') : '–';
-  const rows = [['Enter', 'Start'], ['C', 'Garage'], ['O', 'Settings'],
+  const rows = [['Enter', 'Start'], ['↑ ↓ ← →', 'Menus'], ['C', 'Garage'], ['O', 'Settings'],
     [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'], ...(G.sel && G.sel.tab === 'traffic' ? [['F', 'Flash lights']] : []),
     ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
   const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
