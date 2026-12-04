@@ -240,7 +240,9 @@ function folkStep() {
 /* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, hs }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
-const SKIJUMP = { minAir: 0.4 };
+// tilt: how fast a flying car turns to its landing (1/s); hill: how much of that is the hill's slope below it, the rest
+// its own flight path
+const SKIJUMP = { minAir: 0.4, tilt: 5, hill: 0.7 };
 SETPIECES.skiJump = (c) => {
   const { st, W, gy } = c, SJ = st.P.at.skiJump; if (!SJ || !SJ.board) return;
   const [x, z, yaw] = SJ.board, y = gy(x, z), { box } = lmTools(c);
@@ -267,9 +269,18 @@ function skiGate(c, st) {
   const SJ = st.P.at && st.P.at.skiJump, p = c.prog;
   return SJ && SJ.vmax && p && p.s > SJ.lip - (SJ.inrun || 0) && p.s <= SJ.lip ? SJ.vmax : 0;
 }
+// in the air off the lip a car turns nose-down with its flight and the hill below, so it meets the hill at the hill's
+// own angle (looks only: gPitch is the body's pitch, the physics never reads it). Every car that flies: yours, rivals
+function skiTilt(c, st) {
+  const SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p || c.grounded || c.tumble || p.s < SJ.lip - 1 || p.i >= st.N - 2) return;
+  const vh = Math.hypot(c.vx, c.vz); if (vh < 3) return;
+  const fly = c.vy / vh, hill = (st.Y[p.i + 1] - st.Y[Math.max(p.i - 1, Math.round(SJ.lip / DS) + 2)]) / (2 * DS);
+  c.gPitch = damp(c.gPitch, -Math.atan(lerp(fly, hill, SKIJUMP.hill)), SKIJUMP.tilt, DT);
+}
 // every physics step of a live run: off the lip, and where the car first touches down again
 function skiJumpMeasure(c) {
   const st = G.st, SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p) return;
+  skiTilt(c, st);
   if (!G.sj && p.s >= SJ.lip - 1 && p.s < SJ.lip + 12 && c.airT > 0.05) G.sj = { s: SJ.lip };
   else if (G.sj && c.airT === 0) { const d = p.s - G.sj.s; G.sj = null; if (d > 2) { G.jumpDist = d; popup(`${d.toFixed(1)} m jump`); } }
 }
