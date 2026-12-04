@@ -1,5 +1,6 @@
 /* Quiet Gravel server (Cloudflare Worker).
-   /ws/<room>        WebSocket into a race room (Durable Object `Room`)
+   /ws/<room>        WebSocket into a race room (Durable Object `Room`); ?d=<device> counts the public room's players today
+   /api/room         the public room now: { n, max, today, stage, fin, drv, vote } (Room.status)
    /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
    /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
@@ -12,7 +13,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
-import { seen, stats } from './stats.js';
+import { seen, stats, dayOf } from './stats.js';
 import { CARS, stageOk, floorOf } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -42,8 +43,10 @@ async function route(req, env, ctx) {
     if (!ROOM_RE.test(name)) return json({ error: 'bad room name' }, 400);
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a WebSocket' }, 426);
     if (await banned(env, ipOf(req))) return json({ error: 'forbidden' }, 403);
-    return env.ROOMS.getByName(name).fetch(req); // one object per room name
+    const h = new Headers(req.headers); h.set('x-qg-room', name); // the room tells the public one apart by it
+    return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
+  if (path === '/api/room' && req.method === 'GET') return env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); // the public room's card on the title
   if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
@@ -180,20 +183,42 @@ async function ghostPut(req, env) {
 
 /* A race room: every connected player has a small presence object (nickname, car, race, pose...). The room relays
    each change to everyone else, introduces newcomers to everyone present, and announces who left. It uses the
-   hibernation API, so an idle room costs nothing. */
+   hibernation API, so an idle room costs nothing.
+   Each player's presence also carries `j`, when they joined (set here, never by the player): the public room has no host,
+   and whoever has been in it longest runs its votes and starts (g7_multi). The public room (PUBLIC) also counts the
+   devices that joined it today (its own storage, Zürich days) and answers /status for the card on the title screen. */
+const PUBLIC = 'public', ROOM_MAX = 12; // (the entry file exports only handlers and classes)
 export class Room extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.rate = new Map(); this.nicks = new Map(); } // nothing durable: presence lives on the sockets
   async fetch(req) {
-    const sockets = this.ctx.getWebSockets(), ip = ipOf(req);
-    if (sockets.length >= 12) return json({ error: 'room full' }, 429);
+    const sockets = this.ctx.getWebSockets(), ip = ipOf(req), url = new URL(req.url), pub = req.headers.get('x-qg-room') === PUBLIC;
+    if (url.pathname === '/status') return json(await this.status(sockets));
+    if (sockets.length >= ROOM_MAX) return json({ error: 'room full' }, 429);
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
-    const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12), j = Date.now();
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out
-    server.serializeAttachment({ peer, presence: {} });
-    const peers = sockets.map(ws => ws.deserializeAttachment()).filter(Boolean);
-    server.send(JSON.stringify({ t: 'hello', you: peer, peers }));
-    this.broadcast({ t: 'p', peer, presence: {} }, server);
+    server.serializeAttachment({ peer, j, presence: { j } });
+    const peers = sockets.map(ws => ws.deserializeAttachment()).filter(Boolean).map(a => ({ peer: a.peer, presence: a.presence }));
+    server.send(JSON.stringify({ t: 'hello', you: peer, j, peers }));
+    this.broadcast({ t: 'p', peer, presence: { j } }, server);
+    const dev = url.searchParams.get('d');
+    if (pub && /^[0-9a-f]{32}$/.test(dev || '')) this.ctx.waitUntil(this.count(dev).catch(e => console.error(e)));
     return new Response(null, { status: 101, webSocket: client });
+  }
+  // a device in the public room today (the storage holds only today's: a new day starts it empty)
+  async count(dev) {
+    const S = this.ctx.storage, day = dayOf();
+    if (await S.get('day') !== day) { await S.deleteAll(); await S.put('day', day); }
+    if (await S.get('d:' + dev)) return;
+    await S.put({ ['d:' + dev]: 1, n: ((await S.get('n')) || 0) + 1 });
+  }
+  // the public room as the title screen shows it before joining: how many, what they race, and how many came today
+  async status(sockets) {
+    const ps = sockets.map(ws => { try { return ws.deserializeAttachment(); } catch (e) { return null; } }).filter(Boolean).map(a => a.presence || {});
+    let race = null; for (const p of ps) if (p.race && !p.out && (!race || p.race.id > race.id)) race = p.race;
+    const inR = race ? ps.filter(p => p.race && p.race.id === race.id && !p.out) : [];
+    const S = this.ctx.storage, today = await S.get('day') === dayOf() ? (await S.get('n')) || 0 : 0;
+    return { n: ps.length, max: ROOM_MAX, today, stage: race ? race.stage : null, fin: inR.filter(p => typeof p.fin === 'number').length, drv: inR.filter(p => typeof p.fin !== 'number').length, vote: ps.some(p => p.pv) };
   }
   async webSocketMessage(ws, raw) {
     const att = ws.deserializeAttachment(); if (!att) return;
@@ -208,6 +233,7 @@ export class Room extends DurableObject {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
     const p = clean(m.p); if (p.nick != null) p.nick = this.nickOf(p.nick, att.peer);
+    p.j = att.j; // when they joined: the room's, not theirs to say
     att.presence = p; try { ws.serializeAttachment(att); } catch (e) { return; }
     this.broadcast({ t: 'p', peer: att.peer, presence: p }, ws);
   }
