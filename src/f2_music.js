@@ -1,9 +1,9 @@
 /* ============================================================
    Generative music: one style for the menu, one per stage driven, rotating (musicFor in g_game)
    jazz trio (swung ii-V walking bass, ride, comping, vibes)
-   piano (a recording, sfx/piano.mp3: "A melody so beautiful it doesn't feel real" by Lisztopher, looped)
+   piano (two recordings from Pixabay, sfx/piano.mp3 and sfx/piano2.mp3, played in turn; credits in sfx/CREDITS.md)
    ambient (the original biome pads)
-   The trio and the pads are synthesised; the piano is the one recording.
+   The trio and the pads are synthesised; the piano is recorded.
    ============================================================ */
 const MUSIC_STYLES = [
   { key: 'jazz', name: 'Jazz trio' },
@@ -71,8 +71,8 @@ const MUSIC = {
       s.prog = JZ_PROGS[Math.floor(R() * JZ_PROGS.length)];
       s.ci = 0; s.cb = 0; s.bassM = s.root - 12; s.mel = null; s.melM = s.root + 19;
     } else { s.beat = 0; }
-    this.pianoStop(a); if (st.key === 'piano') this.piano(a);
-    a.mstate = s; a.musicT = Math.max(a.musicT || 0, a.ctx.currentTime + 0.15);
+    this.pianoStop(a); a.mstate = s; a.musicT = Math.max(a.musicT || 0, a.ctx.currentTime + 0.15);
+    if (st.key === 'piano') this.piano(a); // after mstate: with the recordings decoded it plays at once, and checks the style
   },
   // returns the length of this step in seconds
   step(a, t) {
@@ -128,20 +128,26 @@ const MUSIC = {
     v.forEach((m, k) => this.epiano(a, t + k * 0.006, m, 0.028, d));
   },
 
-  /* ---------- piano: the recording (window.SFX.piano), decoded once, looped from the top while the style lasts ---------- */
-  PIANO_GAIN: 0.75, // as loud as the jazz trio on the music bus (measured RMS)
+  /* ---------- piano: the recordings (window.SFX.piano, a list), decoded once, played one after the other while the style
+     lasts; each time the style comes round it starts with the next one, so both are heard ---------- */
+  PIANO_GAIN: 0.75, // as loud as the jazz trio on the music bus (measured RMS; both tracks are at -20 LUFS)
   piano(a) {
     const SF = window.SFX, c = a.ctx;
-    const play = (buf) => {
+    const play = (bufs, k) => {
       if (!a.mstate || a.mstate.key !== 'piano' || a.pianoSrc) return; // another style came first, or already playing
-      const src = c.createBufferSource(), g = c.createGain(); src.buffer = buf; src.loop = true;
+      const src = c.createBufferSource(), g = c.createGain(); src.buffer = bufs[k];
       g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(this.PIANO_GAIN, c.currentTime + 1.2);
-      src.connect(g); g.connect(a.mus); src.start(); a.pianoSrc = { src, g };
+      src.connect(g); g.connect(a.mus); src.start();
+      const me = { src, g }; a.pianoSrc = me;
+      src.onended = () => { if (a.pianoSrc !== me) return; a.pianoSrc = null; play(bufs, (k + 1) % bufs.length); }; // stopped: pianoStop cleared it first
     };
-    if (a.pianoBuf) { play(a.pianoBuf); return; }
-    if (!SF || !SF.piano || a.pianoLoading || !c.decodeAudioData || typeof fetch !== 'function') return;
+    const first = () => { const k = (a.pianoNext || 0) % a.pianoBufs.length; a.pianoNext = k + 1; play(a.pianoBufs, k); };
+    if (a.pianoBufs) { first(); return; }
+    const urls = SF && SF.piano && [].concat(SF.piano);
+    if (!urls || !urls.length || a.pianoLoading || !c.decodeAudioData || typeof fetch !== 'function') return;
     a.pianoLoading = true;
-    fetch(SF.piano).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { a.pianoBuf = buf; play(buf); }).catch(() => { }).finally(() => { a.pianoLoading = false; });
+    Promise.all(urls.map(u => fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))))
+      .then(bufs => { a.pianoBufs = bufs; first(); }).catch(() => { }).finally(() => { a.pianoLoading = false; });
   },
   pianoStop(a) {
     const p = a.pianoSrc; if (!p) return; a.pianoSrc = null;
