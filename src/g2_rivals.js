@@ -104,6 +104,7 @@ function rivalsStep() {
     if (st.thinIce) st.thinIce.solid = true; // the thin ice breaks behind your own car only: rivals ride it whole (c1_ice)
     c.step(DT, inp, st, G.W, { weather: G.opts.weather, autoBrake: r.finished, vmax: skiGate(c, st) }, RIVAL_EV);
     if (st.thinIce) st.thinIce.solid = false;
+    skiTilt(c, st); // a ski jump's flight: nose down to the landing (c4_alpine)
     if (c.prog) r.prog = Math.max(r.prog, c.prog.i);
     if (!r.finished && r.prog >= st.finishIdx) { r.finished = true; r.time = G.runTime; }
     // recover like a marshal would: back to the road where it left it
