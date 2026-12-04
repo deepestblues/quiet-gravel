@@ -45,6 +45,7 @@ function heliSlot(st, k) {
 function heliHang(c, st, k) {
   const q = heliSlot(st, k);
   c.reset(q.x, q.y, q.z, q.yaw); c.hint = q.i; c.lastGy = q.ground; c.y = q.y;
+  if (c === G.car && G.pen) G.progIdx = q.i - 3; // your progress starts where you are dropped (online: a grid slot further back)
 }
 SETPIECES.heliStart = (c) => {
   const { st, W } = c, HS = heliStartOf(st); if (!HS) return;
