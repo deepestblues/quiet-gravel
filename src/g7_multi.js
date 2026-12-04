@@ -85,10 +85,11 @@ function wsLobby() {
 }
 const MP_LAPS = 3;
 const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
-const MP_VOTE_MAX = 45000, MP_VOTE_AFTER = 10000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished
+const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
 // private rooms are named with one easy word (anyone can still type their own)
 const MP_WORDS = ['fox', 'owl', 'rally', 'gravel', 'dune', 'pine', 'ridge', 'comet', 'otter', 'maple', 'canyon', 'harbor', 'meadow', 'summit', 'falcon', 'badger', 'cobalt', 'ember', 'frost', 'lynx', 'marble', 'orbit', 'pebble', 'quartz', 'raven', 'saffron', 'tundra', 'willow', 'zephyr', 'alpine', 'birch', 'cedar', 'drift', 'fjord', 'glacier', 'hazel', 'juniper', 'kestrel', 'lagoon', 'mesa', 'oasis', 'prairie', 'reef', 'sierra', 'thistle', 'velvet', 'tiger', 'mango', 'cactus', 'piston'];
-const MP_WX = [['sig', 'Stage’s own'], ['clear', 'Clear'], ['wet', 'Rain · snow']], MP_HR = [['sig', 'Stage’s own'], [0, 'Day'], [1, 'Golden'], [2, 'Night']]; // the vote's weather and hour
+const MP_WX = [['clear', 'Clear'], ['wet', 'Rain · snow'], ['sig', 'Stage’s own']], MP_HR = [[0, 'Day'], [1, 'Golden'], [2, 'Night'], ['sig', 'Stage’s own']]; // the vote's weather and hour, the first of each what nobody voting for either gets
+const MP_WX0 = MP_WX[0][0], MP_HR0 = MP_HR[0][0];
 const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
 const MP_NEXT_ARM = 4000; // ms: the host's second press of Next stage, with players still driving, counts within this long
 const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
@@ -656,7 +657,7 @@ const MP = {
     o.push('random'); const t = Date.now();
     this.vote = { r: t, o, open: t, done: null, end: t + MP_VOTE_MAX }; this.send(true);
   },
-  // the most votes wins (a tie is drawn; no votes: any of the six); the weather and the hour the same way, else the stage's own
+  // the most votes wins (a tie is drawn; no votes: any of the six); the weather and the hour the same way, else Clear and Day
   closeVote(peers, cur) {
     const V = this.vote; this.vote = null;
     const votes = peers.map(p => p.sameTab ? this.myVote : (p.presence || {}).vt).filter(v => v && v.r === V.r);
@@ -665,7 +666,7 @@ const MP = {
     let stage = top('s', V.o) || any(V.o);
     if (stage === 'random') stage = any(this.votePool(peers, cur)) || CAMPAIGN[0];
     const w = top('w', MP_WX.map(x => x[0])), h = top('h', MP_HR.map(x => x[0]));
-    this.start({ stage, set: { tod: h == null ? 'sig' : h, weather: w || 'sig' } });
+    this.start({ stage, set: { tod: h == null ? MP_HR0 : h, weather: w || MP_WX0 } });
   },
   castVote(k, v) { const V = this.shownVote(); if (!V) return; if (!this.myVote || this.myVote.r !== V.r) this.myVote = { r: V.r }; this.myVote[k] = v; this.send(true); this.voteUI(); },
   // the vote: beside the results card, or in the menu in place of the stage's details. Six stages two wide, then the weather and the hour
@@ -703,9 +704,10 @@ const MP = {
         for (const x of who) { const d = document.createElement('i'); d.style.background = this.colorOf(x.peer); vc.appendChild(d); }
         if (who.length) vc.appendChild(el('span', null, String(who.length)));
       }
-      for (const b of box.querySelectorAll('.vopt button')) {
-        const k = b.dataset.k, v = k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v, c = votes.filter(x => x.v[k] === v).length;
-        b.setAttribute('aria-pressed', String(mv[k] === v)); b.textContent = b.dataset.l + (c ? ' ' + c : '');
+      for (const seg of box.querySelectorAll('.seg')) { // each pill: your vote filled, what would win now outlined (nobody voting: the first)
+        const k = seg.dataset.k, bs = [...seg.querySelectorAll('button')], val = (b) => k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v;
+        const cs = bs.map(b => votes.filter(x => x.v[k] === val(b)).length), top = Math.max(...cs);
+        bs.forEach((b, j) => { b.setAttribute('aria-pressed', String(mv[k] === val(b))); b.classList.toggle('lead', top ? cs[j] === top : j === 0); b.textContent = b.dataset.l; if (cs[j]) b.appendChild(el('sup', null, String(cs[j]))); });
       }
     }
     if (res) this.fitRes();
@@ -784,10 +786,15 @@ const MP = {
 #pvVote .scard .cap{grid-template-columns:1fr auto}#pvVote .scard .bt{color:var(--accent);font-family:inherit;font-size:11.5px}
 #pvVote .vc{position:absolute;right:7px;top:6px;display:flex;gap:3px;align-items:center;background:rgba(42,40,36,.5);border-radius:8px;padding:3px 6px;color:#fff;font:11px var(--f-mono)}#pvVote .vc[hidden]{display:none}
 #pvVote .vc i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.8)}#pvVote .vc span{margin-left:2px}
-#pvVote .vopt{font-size:12.5px;border-radius:16px}#pvVote .vopt .k{color:var(--ink-3);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase}
-#pvVote .vopt button{font:inherit;font-size:12.5px;color:var(--ink-2);background:none;border:0;padding:2px 0;cursor:pointer}#pvVote .vopt button[aria-pressed="true"]{color:var(--ink);box-shadow:inset 0 -1.5px 0 var(--accent)}
-#pvVote .vopt .row{display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap}
+#pvVote .vopts{display:flex;flex-wrap:wrap;gap:8px 10px}
+#pvVote .seg{display:inline-flex;align-items:center;gap:2px;background:var(--paper-solid);border-radius:999px;padding:4px;box-shadow:0 6px 24px rgba(20,18,14,.18)}
+#pvVote .seg .k{color:var(--ink-3);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;padding:0 8px 0 10px}
+#pvVote .seg button{font:inherit;font-size:12.5px;color:var(--ink-2);background:none;border:0;border-radius:999px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+#pvVote .seg button:hover{color:var(--ink)}#pvVote .seg button.lead{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink-3)}
+#pvVote .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper-solid);box-shadow:none}
+#pvVote .seg sup{font:10px var(--f-mono);margin-left:4px;vertical-align:4px;opacity:.8}
 #results.pv{gap:28px}
+.tlist.pubin #stageList{display:none!important}
 .tdetail.pvmenu>:not(#pvVote){display:none!important}.tdetail.pvmenu #pvVote{width:100%;justify-content:flex-start}
 @media (max-width:899px){#results.pv{flex-direction:column;justify-content:flex-start;overflow-y:auto}#results.pv .card.res{max-height:none;flex:none;overflow:visible}#results.pv #pvVote{margin-bottom:16px}}`;
     document.head.appendChild(css);
@@ -812,9 +819,9 @@ const MP = {
     // the vote (voteUI moves it beside the results card or into the menu) and, in the menu, what the public room is doing
     const pv = document.createElement('div'); pv.id = 'pvVote'; pv.hidden = true;
     const opt = (k, list) => list.map(([v, l]) => `<button data-k="${k}" data-v="${v}" data-l="${l}">${l}</button>`).join('');
-    pv.innerHTML = `<div class="pill"><span class="kicker">Vote for the next stage</span><span class="vt"></span><span class="vn"></span></div><div class="vgrid"></div>
-<div class="pill vopt"><div class="row"><span class="k">Weather</span>${opt('w', MP_WX)}</div><div class="row"><span class="k">Time</span>${opt('h', MP_HR)}</div></div>`;
-    for (const b of pv.querySelectorAll('.vopt button')) b.onclick = () => this.castVote(b.dataset.k, b.dataset.k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v);
+    pv.innerHTML = `<div class="pill"><span class="kicker">Vote for the next stage</span><span class="vt"></span><span class="vn"></span></div>
+<div class="vopts"><div class="seg" data-k="w"><span class="k">Weather</span>${opt('w', MP_WX)}</div><div class="seg" data-k="h"><span class="k">Time</span>${opt('h', MP_HR)}</div></div><div class="vgrid"></div>`;
+    for (const b of pv.querySelectorAll('.seg button')) b.onclick = () => this.castVote(b.dataset.k, b.dataset.k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v);
     document.body.appendChild(pv);
     const nx = document.createElement('div'); nx.id = 'pubNext'; nx.style.display = 'none'; nx.innerHTML = '<span class="kicker">Next race</span><span class="pn" id="pubNextT"></span><span class="hint" id="pubNextH"></span>';
     const race = document.createElement('div'); race.className = 'mprace'; race.id = 'mpRace';
@@ -845,6 +852,7 @@ const MP = {
     const tab = G.sel.tab === 'multi' || G.sel.tab === 'traffic', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
     $('mpBox').style.display = tab && !this.pub ? '' : 'none'; $('mpRace').style.display = tab && inRoom && !this.pub ? '' : 'none';
     $('pubBox').style.display = G.sel.tab === 'multi' && this.site && !blocked ? '' : 'none';
+    document.querySelector('.tlist').classList.toggle('pubin', G.sel.tab === 'multi' && !!this.pub); // the public room picks its stages by vote: no list
     if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
     // alone in a room, "Practice alone" is only a trap (pressed by accident, you then miss your friends' race): the race button starts it, and Enter presses that (soloOff)
     $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
