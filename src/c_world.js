@@ -588,7 +588,7 @@ function buildWorld(st, weather) {
   for (const o of st.shortcuts || []) for (let i = 0; i < o.N; i += 2) occAdd(o.X[i], o.Z[i], o.half + 3);
   // keep scenery out of river channels
   for (const rv of st.rivers) for (let t = Math.ceil(rv.tlo); t <= rv.thi; t += 4) { const o = st.riverOff(rv, t); occAdd(rv.x + rv.lx * t + rv.ax * o, rv.z + rv.lz * t + rv.az * o, rv.w / 2 + 1.6); }
-  hairpinBanks({ st, B, N, X, Z, half, getB, addBox, occAdd, occFree, roadOK, gy });
+  const hpCopses = hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy });
   const snowy = B.key === 'taiga';
 
   const addPine = (x, z, s) => {
@@ -698,6 +698,13 @@ function buildWorld(st, weather) {
     const y = gy(x, z), b = getB(x, z), c = col(B.tuft);
     for (let k = 0; k < 4; k++) b.add(P.cone5, mkMat(x + R.range(-.6, .6), y - 0.05, z + R.range(-.6, .6), R.f() * 3, 0.24, R.range(.45, .8), 0.24), c, 0.1, R.f);
   };
+  // the hairpins' copses (hairpinCopses): planted by the usual builders, which draw on the copses' own random numbers
+  // while they do (R's methods swapped for HR's and put back), so the rest of the scenery is the same with them or without
+  if (hpCopses.length) {
+    const keep = { ...R }; Object.assign(R, hpCopses.R);
+    for (const p of hpCopses) p.kind === 'tree' ? addTree(p.x, p.z, p.s) : p.kind === 'rock' ? addRock(p.x, p.z, p.s, true) : p.kind === 'bush' ? addBush(p.x, p.z, p.s) : addTuft(p.x, p.z);
+    Object.assign(R, keep);
+  }
   const addWall = (ax, az, bx, bz) => {
     const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 1) return;
     // a straight wall beside a tight bend can cut across the apex: keep its whole length off the road
@@ -1284,78 +1291,59 @@ const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.V
    height at its outer edge: a car on the ramp passes over all of them, a car sliding off its edge or standing beside it
    is pushed out by the ones above it. Only at jumps and canyon run-ups: an ordinary embankment stays drivable. */
 const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
-/* ---------- the inside of every hairpin: a bank you can't cut straight across ----------
-   Along the inside of each hairpin (a corner note with n.hairpin) and on along both legs while the other leg is within
-   HP_BANK.legW metres and a cut across to it would pay, a bank stands HP_BANK.gap m beyond the road's edge: a
-   dry-stone wall (sierra, vale, sakura, zurich), a row of concrete blocks (industrial) or a bank of boulders (the
-   rest; snow on them on taiga). Clipping the inside verge still works; cutting across doesn't. Solid all along (box
-   colliders under the stones, so no gap lets a car through). buildWorld calls it once the set pieces have reserved
-   their ground and before any other scenery, so everything after keeps clear of it (occAdd); it skips reserved ground,
-   rivers, shortcuts, water and any road. Its own random numbers (HR): a stage without a hairpin builds exactly as
-   before. Not on a circuit, whose run-off belongs to the track. */
-const HP_BANK = { gap: 2.0, legW: 40, legS: 16, legMax: 14, ends: 6 };
-function hairpinBanks({ st, B, N, X, Z, half, getB, addBox, occAdd, occFree, roadOK, gy }) {
-  if (st.loop || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return;
-  const HR = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), snowy = B.key === 'taiga';
-  const style = ['industrial', 'circuit'].includes(B.key) ? 'blocks' : ['sierra', 'vale', 'sakura', 'zurich'].includes(B.key) ? 'wall' : 'rocks';
+/* ---------- the inside of every hairpin: a copse you can't cut straight across ----------
+   Inside each hairpin (a corner note with n.hairpin), and on along both legs while the other leg is within
+   HP_COPSE.legW metres and a cut across to it would pay, a ragged copse starts HP_COPSE.gap m beyond the road's edge
+   (about a car length and a bit; where the legs are too close for that, halfway across the strip between them): the biome's own trees with boulders between them, a second staggered row behind,
+   bushes and tufts in among them. Clipping the apex and running a car length over the inside verge are fine; only a
+   blatant cut straight across meets the trees. In two steps: hairpinCopses plans the spots on its own random numbers
+   (HR) and claims their ground as soon as the set pieces have claimed theirs, so the rest of the scenery keeps clear;
+   once the tree builders exist, buildWorld plants them with those same random numbers (plantCopses), so a stage
+   without a hairpin builds exactly as before. Skips reserved ground, rivers, shortcuts, water, gaps and any road.
+   Not on a circuit, whose run-off belongs to the track. */
+const HP_COPSE = { gap: 5, minGap: 1.5, legW: 40, legS: 16, legMax: 14, ends: 10, step: [1.7, 2.4], row2: [1.6, 2.8], deep: 6 };
+function hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy }) {
+  const spots = []; spots.R = null;
+  if (st.loop || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots;
+  const HR = spots.R = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), C = HP_COPSE;
+  const treeShare = B.key === 'desert' ? 0.3 : B.key === 'industrial' ? 0.5 : 0.68;
   const edgeAt = (u) => st.edge ? st.edge(clamp(Math.round(u), 0, N - 1)) : half;
   const inGap = (u) => (st.gaps || []).some(g => u > g.a - 3 && u < g.b + 3) || (st.flyIdx >= 0 && Math.abs(u - st.flyIdx) < 3);
   // a cut from road sample u straight across to the other leg would pay: some sample in [from, to] is within legW
   // metres and the road to it is more than legS metres longer than the straight line
-  const pays = (u, from, to) => { for (let j = Math.max(2, from); j <= Math.min(N - 3, to); j++) { const d = Math.hypot(X[j] - X[u], Z[j] - Z[u]); if (d < HP_BANK.legW && Math.abs(j - u) * DS - d > HP_BANK.legS) return true; } return false; };
-  const off = style === 'rocks' ? 0.8 : style === 'wall' ? 0.4 : 0.45; // the line's distance behind the bank's inner face
-  const rockC = B.rock, wallC = B.wall, bushC = B.bush || B.tree;
+  const pays = (u, from, to) => { for (let j = Math.max(2, from); j <= Math.min(N - 3, to); j++) { const d = Math.hypot(X[j] - X[u], Z[j] - Z[u]); if (d < C.legW && Math.abs(j - u) * DS - d > C.legS) return true; } return false; };
+  const fits = (x, z, back) => roadOK(x, z, back) && occFree(x, z, 0.6) && !underWater(st.water, gy(x, z), -0.15, x, z);
+  const solid = () => HR.chance(treeShare) ? { kind: 'tree', s: HR.range(0.8, 1.2) } : { kind: 'rock', s: HR.range(0.75, 1.15) };
   for (const n of st.notes) {
     if (n.kind !== 'corner' || !n.hairpin) continue;
     const side = n.dir === 'L' ? 1 : -1, ap = n.apex;
-    let u0 = n.i0 - HP_BANK.ends, u1 = n.i1 + HP_BANK.ends; // a little way past the bend's ends whatever the legs do
-    while (u0 > Math.max(3, n.i0 - HP_BANK.legMax) && pays(u0 - 1, ap, n.i1 + HP_BANK.legMax + 20)) u0--;
-    while (u1 < Math.min(N - 4, n.i1 + HP_BANK.legMax) && pays(u1 + 1, n.i0 - HP_BANK.legMax - 20, ap)) u1++;
-    // the bank's line, a point a metre along the road, in runs broken wherever it may not stand
-    const runs = []; let run = null;
-    for (let u = u0; u <= u1; u += 0.5) {
-      const d = edgeAt(u) + HP_BANK.gap + off, [x, z] = st.posAt(u, side, d);
-      const ok = !inGap(u) && roadOK(x, z, HP_BANK.gap + off - 0.1) && occFree(x, z, 0.5) && !underWater(st.water, gy(x, z), -0.15, x, z);
-      if (!ok) { run = null; continue; }
-      if (!run) runs.push(run = []);
-      const q = run[run.length - 1];
-      if (q && Math.hypot(q.x - x, q.z - z) < 0.7) continue; // round a tight apex the line bunches up
-      const [ox, oz] = st.posAt(u, side, d + 1); run.push({ x, z, u, ox: ox - x, oz: oz - z }); // (ox, oz): away from the road
-    }
-    for (const r of runs) {
-      if (r.length < 3) continue;
-      // solid all along: a box over every stretch of about two metres
-      for (let k = 0; k < r.length - 1; k += 2) {
-        const a = r[k], b = r[Math.min(r.length - 1, k + 2)], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 0.2) continue;
-        addBox((a.x + b.x) / 2, (a.z + b.z) / 2, L / 2 + 0.3, style === 'rocks' ? 0.6 : 0.4, Math.atan2(-(b.z - a.z), b.x - a.x), style === 'rocks' ? 'rock' : 'wall');
+    let u0 = n.i0 - C.ends, u1 = n.i1 + C.ends; // a little way past the bend's ends whatever the legs do
+    while (u0 > Math.max(3, n.i0 - C.legMax) && pays(u0 - 1, ap, n.i1 + C.legMax + 20)) u0--;
+    while (u1 < Math.min(N - 4, n.i1 + C.legMax) && pays(u1 + 1, n.i0 - C.legMax - 20, ap)) u1++;
+    // the front row: a trunk or a boulder every 2-3 m along a line gap m off the edge, set back a little at random
+    let prev = null, next = HR.range(0, C.step[1]), walked = 0, lx = null, lz = null;
+    for (let u = u0; u <= u1; u += 0.25) {
+      const [x, z] = st.posAt(u, side, edgeAt(u) + C.gap + 0.5);
+      if (lx !== null) walked += Math.hypot(x - lx, z - lz); lx = x; lz = z;
+      if (walked < next) continue;
+      next = walked + HR.range(C.step[0], C.step[1]);
+      // where the legs run too close for gap m off both edges, the row steps out towards the middle of the strip
+      const sb = HR.range(0, 0.8); let fx = 0, fz = 0, g = C.gap;
+      for (; g >= C.minGap; g -= 0.5) { [fx, fz] = st.posAt(u, side, edgeAt(u) + g + 0.5 + sb); if (fits(fx, fz, g + sb)) break; }
+      if (inGap(u) || g < C.minGap) { prev = null; continue; }
+      const p = { x: fx, z: fz, ...solid() }; spots.push(p);
+      // the second row, staggered behind the gap between this one and the last
+      if (prev) {
+        const um = (u + prev.u) / 2, [bx, bz] = st.posAt(um, side, edgeAt(um) + C.gap + 0.5 + HR.range(C.row2[0], C.row2[1]));
+        if (fits(bx, bz, C.gap + 1.5)) spots.push({ x: bx, z: bz, ...solid() });
       }
-      for (let k = 0; k < r.length; k++) {
-        const p = r[k], taper = Math.min(1, 0.55 + 0.15 * Math.min(k, r.length - 1 - k)), y = gy(p.x, p.z), b = getB(p.x, p.z);
-        const nx = r[Math.min(r.length - 1, k + 1)], pv = r[Math.max(0, k - 1)], yaw = Math.atan2(-(nx.z - pv.z), nx.x - pv.x);
-        const back = (t) => [p.x + p.ox * t, p.z + p.oz * t];
-        if (style === 'rocks') {
-          const s = HR.range(0.72, 1.1) * taper, j = HR.range(-0.1, 0.4), sx = s * HR.range(0.9, 1.3), sz = s * HR.range(0.9, 1.3), sy = s * HR.range(0.6, 0.95);
-          const [x, z] = back(j);
-          b.add(P.dodec, mkMat(x, y + sy * 0.2, z, HR.f() * TAU, sx, sy, sz, HR.range(-.3, .3), HR.range(-.3, .3)), col(HR.pick(rockC)), 0.06, HR.f);
-          if (snowy) b.add(P.dodec, mkMat(x, y + sy * 0.72, z, HR.f() * TAU, sx * 0.7, sy * 0.35, sz * 0.7), col(B.snowcap));
-          if (HR.chance(0.45)) { const [x2, z2] = back(HR.range(1.1, 1.7)), s2 = HR.range(0.45, 0.75) * taper; b.add(P.dodec, mkMat(x2, gy(x2, z2) + s2 * 0.15, z2, HR.f() * TAU, s2 * 1.1, s2 * 0.75, s2, HR.range(-.3, .3)), col(HR.pick(rockC)), 0.06, HR.f); }
-        } else if (style === 'wall') {
-          // dry stone, a course of stones a metre long, a little ragged in height and line
-          const h = HR.range(0.8, 1.05) * (0.7 + 0.3 * taper), [x, z] = back(HR.range(-0.05, 0.05));
-          b.add(P.box, mkMat(x, y - 0.25, z, yaw + HR.range(-.06, .06), 1.12, h + 0.25, HR.range(0.66, 0.8)), col(HR.pick(wallC)), 0.07, HR.f);
-          b.add(P.box, mkMat(x, y + h - 0.02, z, yaw + HR.range(-.08, .08), 1.05, 0.14, 0.86), col(HR.pick(wallC)).clone().multiplyScalar(0.9), 0.05, HR.f); // the coping
-          if (snowy) b.add(P.box, mkMat(x, y + h + 0.1, z, yaw, 1.0, 0.1, 0.8), col(B.snowcap));
-        } else if (k % 2 === 0) {
-          // concrete blocks, one every two metres, set roughly end to end
-          const [x, z] = back(0);
-          b.add(P.box, mkMat(x, y - 0.15, z, yaw + HR.range(-.05, .05), 1.85, 0.95, 0.9), col(HR.pick(wallC)), 0.05, HR.f);
-        }
-        // behind it, now and then, a shrub or a fallen stone, so it sits in the ground rather than on it
-        if (HR.chance(style === 'blocks' ? 0.12 : 0.28)) { const [x, z] = back(HR.range(1.4, 2.6)), s = HR.range(0.55, 1.0); getB(x, z).add(P.ico, mkMat(x, gy(x, z) + 0.2 * s, z, HR.f() * TAU, 0.95 * s, 0.65 * s, 0.95 * s), col(HR.pick(bushC)), 0.08, HR.f); }
-        occAdd(p.x, p.z, off + 0.9);
-      }
+      // undergrowth in among them, never nearer the road than the front row
+      for (let k = HR.int(0, 2); k > 0; k--) { const [x, z] = st.posAt(u + HR.range(-1.5, 1.5), side, edgeAt(u) + C.gap + HR.range(0, C.deep)); if (fits(x, z, C.gap - 0.3)) spots.push({ x, z, kind: HR.chance(0.75) ? 'bush' : 'tuft', s: HR.range(0.6, 1.05) }); }
+      prev = { u };
     }
   }
+  for (const p of spots) if (p.kind === 'tree' || p.kind === 'rock') occAdd(p.x, p.z, 1.1);
+  return spots;
 }
 function rampSides(st, terrainAt, addBox, half) {
   const N = st.N, ranges = [];
