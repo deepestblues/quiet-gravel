@@ -1,9 +1,3 @@
-# These need Hanno's approval before they reach main (ruleset "main: pull requests with passing tests"):
-# the tests and what runs them, and how the cars drive. Everything else only needs the tests to pass.
-/.github/ @deepestblues
-/tools/ @deepestblues
-/build.sh @deepestblues
-/src/a_core.js @deepestblues
-/src/a2_tune.js @deepestblues
-/src/d_car.js @deepestblues
-/src/d3_cars.js @deepestblues
+# Every pull request into main needs Hanno's approval (ruleset "main: pull requests with passing tests":
+# code owner review). A collaborator's approval doesn't count; a push after the approval asks for it again.
+* @deepestblues
