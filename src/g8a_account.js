@@ -181,7 +181,7 @@ const ACCT = {
   // "<stage>@<version>" back to the stage, if that is the layout this game has
   idOf(k) { const id = k.split('@')[0]; return LB.stageKey(id) === k && this.stageOk(id) ? id : null; },
   bestOf(id) { const t = store.get('qg:best:' + id, null); return { t, m: medalBest('qg:best:' + id) || null }; },
-  ghTime(id) { const g = store.get('qg:ghost:' + id, null); return !g || !g.d ? null : g.time != null ? +g.time : store.get('qg:best:' + id, null); },
+  ghTime(id) { const g = store.get('qg:ghost:' + id, null), bk = 'qg:best:' + id; return !g || !g.d || !ghostOk(g, bk) ? null : ghostTimeOf(g, bk); }, // only a ghost from a run that counted (g4_extras)
   collect() {
     const out = { camp: {}, best: {}, traffic: {}, ghosts: {}, paints: [...CAMP.paints()] }, tv = store.get('qg:ver:highway', 1);
     for (const id of this.ids('qg:camp:')) out.camp[id] = store.get('qg:camp:' + id, null);
@@ -222,7 +222,7 @@ const ACCT = {
     const fresh = () => this.user === u && !(this.own || {}).reset;
     // their faster ghosts, then ours
     for (const [k, t] of Object.entries(j.ghosts)) {
-      const id = this.idOf(k), m = id && this.ghTime(id); if (!id || (m != null && m <= t)) continue;
+      const id = this.idOf(k), m = id && this.ghTime(id); if (!id || (m != null && m <= t) || !ghostOk({ time: t }, 'qg:best:' + id)) continue; // not one faster than the best that counted
       const r = await this.req('ghost?key=' + encodeURIComponent(k)); if (!fresh()) return false; if (r.none) continue;
       const m2 = this.ghTime(id); if (m2 != null && m2 <= r.time) continue;
       this.applying = true; try { store.set('qg:ghost:' + id, Object.assign(r.g, { time: r.time })); if (r.splits) store.set('qg:best:' + id + ':splits', r.splits); else localStorage.removeItem('qg:best:' + id + ':splits'); ch = true; } finally { this.applying = false; }
