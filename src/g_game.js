@@ -492,7 +492,7 @@ function updateTitleBest() {
   el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
   if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
-  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && store.get(ghostKey(), null) ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
     : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
@@ -520,7 +520,7 @@ function buildCheckpoints() {
 function checkpoint(i) {
   const t = G.runTime + penTotal();
   G.splits[i] = t;
-  const best = store.get(bestKey() + ':splits', null), ref = best && best[i] != null ? best[i] : null;
+  const best = myGhost() && store.get(bestKey() + ':splits', null), ref = best && best[i] != null ? best[i] : null;
   const el = $('split'); el.innerHTML = '';
   const k = document.createElement('span'); k.className = 'kicker'; k.textContent = `Split ${i + 1} / ${G.cps.length}`;
   const tm = document.createElement('span'); tm.className = 'mono t'; tm.textContent = fmtTime(t);

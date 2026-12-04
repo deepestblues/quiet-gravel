@@ -9,7 +9,10 @@ const penTotal = () => G.pen.recS + G.pen.cutS;
    your plain best time (qg:best:<id>, every run ever). Reset campaign deletes the ghosts and splits of the campaign's
    stages but keeps the best times, so the first finished run after it saves a ghost even if it is slower than that
    best; after that a run replaces the ghost only when it beats the ghost's time. A ghost saved before ghosts carried
-   a time was the best run, so its time is the best time. */
+   a time was the best run, so its time is the best time.
+   Only a run that counts saves a ghost (medalWhy). One saved before 2026-12-02 from a run that didn't is faster than the
+   best that counted (medalBest): it stays stored but isn't raced, shown, synced or used for splits (ghostOk), and the
+   next run that counts replaces it. */
 const GHOST_HZ = 20, GH_F = 6;
 function ghostKey() { return 'qg:' + labPre() + 'ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
@@ -33,7 +36,10 @@ function ghostEncode(a, carKey) {
   let bin = ''; const u8 = new Uint8Array(q.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return { car: carKey, ox, oz, sc, d: btoa(bin) };
 }
-function ghostTime() { const g = store.get(ghostKey(), null); return !g ? null : g.time != null ? +g.time : store.get(bestKey(), null); }
+function ghostTimeOf(g, bk) { return !g ? null : g.time != null ? +g.time : store.get(bk, null); }
+function ghostOk(g, bk) { const t = ghostTimeOf(g, bk), m = medalBest(bk); return t != null && m != null && t >= m - 0.005; }
+function myGhost() { const g = store.get(ghostKey(), null); return ghostOk(g, bestKey()) ? g : null; }
+function ghostTime() { return ghostTimeOf(myGhost(), bestKey()); }
 // save this run as the ghost; false when there is nothing to save
 function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; store.set(ghostKey(), g); return true; }
 // Reset campaign: no ghost (or its splits) on any campaign stage until you drive it again
@@ -56,7 +62,7 @@ function ghostCar(carKey, mat) {
 function ghostLoad() {
   ghostClear();
   if (G.st && G.st.loop) return; // no ghost on a circuit: laps loop
-  const g = store.get(ghostKey(), null); if (!g || !CARS[g.car]) return;
+  const g = myGhost(); if (!g || !CARS[g.car]) return;
   try {
     // a blue hologram: one glowing, see-through material for the whole car
     const holo = G.holoMat || (G.holoMat = new THREE.MeshStandardMaterial({ color: '#7cc8ff', emissive: '#2f9bff', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0, flatShading: true, transparent: true, opacity: 0.42, depthWrite: false }));
