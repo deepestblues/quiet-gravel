@@ -1215,7 +1215,10 @@ const TOUCH = {
     el.addEventListener('pointermove', (e) => this.move(e));
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => this.up(e));
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('gesturestart', (e) => { if (document.body.classList.contains('playing') || G.state === 'photo') e.preventDefault(); }); // no pinch-zoom while driving or in photo mode (a pinch is the camera's); menus and text screens still zoom
+    // no browser zoom anywhere, menus included: a pinch or double tap zoomed the page by accident and there was no getting out of it.
+    // The viewport meta (maximum-scale, user-scalable) and touch-action in shell.html do it elsewhere; iOS Safari ignores both for a pinch, so stop it here
+    for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable && e.scale !== 1) e.preventDefault(); }, { passive: false });
     window.addEventListener('resize', () => { this.layout(); this.orient(); });
     // after a rotation some phones report the old size on the first resize: lay out again once it has settled
     window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
