@@ -41,7 +41,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
@@ -320,11 +320,12 @@ function crash(imp, o) {
   setState('crash');
   if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
-  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
+  const wet = o && o.sink != null; // into water: the car goes down whole with a splash, no dents and no parts (mat 'water' tells the replay and the other players)
+  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: wet ? 'water' : impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
   RV.crash('me', dmg, imp, G.crash.mat);
-  AU.crash(imp, dmg.sev, G.crash.mat);
-  DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene);
-  G.shake = 0.8;
+  if (wet) { splash(c.x, o.sink, c.z, c.vx, c.vz, 34, 1.7); AU.splash && AU.splash(1); }
+  else { AU.crash(imp, dmg.sev, G.crash.mat); DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene); }
+  G.shake = wet ? 0.35 : 0.8;
   clearCards();
   showMsg('');
 }

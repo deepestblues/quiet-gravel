@@ -212,8 +212,9 @@ const RV = {
       // at the crash's own spot, then on to now: the parts fly the same way every time (the crash's seed)
       const age = this.t - c.t, live = !jump && age < 0.5, o = {};
       if (this.pose(T, c.t, o)) this.put(T, o);
-      const go = () => { DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
-      if (live) { go(); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) AU.crash(c.imp || 15, c.info.sev, c.mat || null); } else this.quiet(go);
+      const wet = c.mat === 'water'; // a car that went into the water sank whole (crash in g_game)
+      const go = () => { if (wet) return; DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
+      if (live) { go(); if (wet) splash(o.x, o.y, o.z, 0, 0, 30, 1.6); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) { if (wet) AU.splash && AU.splash(1); else AU.crash(c.imp || 15, c.info.sev, c.mat || null); } } else this.quiet(go);
     }
   },
   // cones, hay and people: on cue, or after a jump as they were by then
