@@ -161,7 +161,7 @@ function merge(d, b, camp) {
     const o = d.best[k] || {}, t = least(num(o.t, 3600), num(v && v.t, 3600)), m = least(num(o.m, 3600), num(v && v.m, 3600));
     if (t != null) d.best[k] = { t, m: m ?? null };
   }
-  for (const [k, v] of entries(b.traffic, /^(one|two):\d{1,4}@\d{1,4}$/, 12)) { const t = Math.max(num(d.traffic[k], 1e6) || 0, num(v, 1e6) || 0); if (t) d.traffic[k] = t; }
+  for (const [k, v] of entries(b.traffic, /^(one|two):\d{1,4}(:[1-5])?@\d{1,4}$/, 24)) { const t = Math.max(num(d.traffic[k], 1e6) || 0, num(v, 1e6) || 0); if (t) d.traffic[k] = t; }
   if (Array.isArray(b.paints)) d.paints = [...new Set([...d.paints, ...b.paints.filter(p => typeof p === 'string' && /^[a-z0-9_-]{1,24}$/i.test(p))])].slice(0, 60);
   // the daily stages of days gone by
   const day = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10).replace(/-/g, '');

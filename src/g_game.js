@@ -65,6 +65,12 @@ if (store.get('qg:ver:highway', 1) < 2) {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
   store.set('qg:ver:highway', 2);
 }
+// and those from before the five traffic levels, each with its own leaderboard (2026-12-05): a best was kept per
+// direction and time whatever the traffic, so it can't be told which level it belongs to: wiped once
+if (store.get('qg:ver:highway', 1) < 3) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:')) localStorage.removeItem(k); } catch (e) { }
+  store.set('qg:ver:highway', 3);
+}
 const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
 const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
 const lastKey = () => `qg:${labPre()}last:${G.stageKey}`;
