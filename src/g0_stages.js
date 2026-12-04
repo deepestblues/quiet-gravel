@@ -250,10 +250,10 @@ const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
 // the random stage opens when all are beaten (g9_campaign)
 const SEASONS = [
-  { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'everglades', 'pedal-to-the-metal'] }, // Everglades joined summer when the Florida season went (2026-12-05)
+  { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon', 'raemistrasse'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
-  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
+  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run', 'everglades'] }, // Everglades joined spring when the Florida season went (2026-12-05)
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);
