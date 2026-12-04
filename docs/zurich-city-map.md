@@ -18,6 +18,9 @@ The page leaves out the two piano recordings (the Worker may be 3 MB compressed 
 there. Keep `main` merged into the branch every day or two (`git merge origin/main`), so the final pull request stays
 small; `staging` (https://rally-staging.fstudents.workers.dev) can show the branch too, but it is shared by everyone.
 
+**Source data:** `data/zurich/` (`sh data/zurich/fetch.sh`, then the commands in its `README.md`): everything the
+generated `src/c9_zurich2_*.js` files are built from, so any session can rebuild them or build more of the route.
+
 **Reference photos:** `docs/zurich-refs/` (19 Google Earth screenshots covering the whole route, from the GLC to
 Central; its `README.md` says what each shows and where, in metres along the route, with the street the route follows at each stretch). Look at them before detailing facades, roofs and ground; never trace or measure from them.
 
