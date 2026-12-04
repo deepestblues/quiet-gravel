@@ -343,6 +343,28 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   place). **But it crashes at 1022 m** (x 176, z −417), in this build and in the one before: three retaining walls from
   `zh2Walls` (a 0.8 m step in the terrain) stand across the route there, at the start of the Polyterrasse cut (1004-1172 m). To fix next, with the route beyond the start.
 
+**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026)
+
+- The 3D model (`ZH2_BLD`) stops at 570 m, before the ETH, and OSM has the main building as one outline (its two
+  courtyards as holes, 4 levels). So `zh2Eth` (`c9_zurich2.js`) builds it by hand on that outline: OSM's building named
+  "ETH Hauptgebäude" goes to it instead of the generic `cityBuilding`. Its plan (`ZH2E.wings`, `pav`, `courts`, in the
+  outline's own frame from `zhOBB`) takes every line from the OSM ring; the depths of the wings (about 17 m, the middle
+  wing 30 m) and the heights (eaves 21 m over the forecourt, as the old `c8_eth` model) are estimates, not measured.
+- **Walls:** sandstone (`sand`) over a rusticated ground floor (`plinth`), along every edge of the OSM outline; a cornice
+  ledge at the eaves. The courtyards' inner walls in the plaster with stone surrounds (`old_b`), lighter.
+- **Roofs:** each wing a mansard: dark slate slopes 4.5 m high on its outer sides with dormers every 8.5 m, a flat grey
+  top with vents and boxes; vertical slate ends where a wing steps. The four corner pavilions on the west are hipped; the
+  middle wing (the Auditorium Maximum) is a raised light-grey roof with a glass ridge down its middle. The two courtyards
+  are glazed 13 m up, a shallow ridge each.
+- **The dome:** the rotunda's 13 giant columns and balustrade facing the forecourt, the drum (sandstone, 13.5 m), the dome
+  (dark slate, 13.8 m across, 15.5 m high, 16 light ribs), the lantern (columns, copper cap, finial).
+- **New atlas cells** (`c8_city`, appended after the others, so every earlier cell stays pixel-identical: checked by a
+  hash of the atlas and by screenshots of Rämistrasse): `slate` (dark slate courses) and `glassroof` (glazing bars).
+- **Not yet:** the forecourt's terraces and steps, the east front's details (balconies, the giant pilasters), the
+  courtyards' own roofs as the photos show them in detail. When the 3D model is extended past 570 m, keep its ETH main
+  building out (`zh2Eth` is built on OSM's outline) or take its roof heights over.
+- **Checks:** no page errors; the page is 1.55 MB compressed.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
