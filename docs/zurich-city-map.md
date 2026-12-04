@@ -9,7 +9,8 @@ Status: planning. Nothing is built yet.
 
 ## 1. The route
 
-About **4.1 km** (4,114 m), from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "Main 2"):
+About **4.1 km** (4,114 m), from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "Main 2"),
+saved in `tools/zurich2/main2.kml` (108 points, WGS84):
 
 1. **Start:** the car park in front of the ETH GLC building, by the statue (Gloriastrasse).
 2. Out across the tram tracks, then the hairpin round the ASVZ Sport Center at the **Gloriarank**, and down
@@ -90,6 +91,8 @@ is within that width. A city map works differently:
 | Google Earth / Photorealistic 3D Tiles | | ❌ Not allowed (no extraction or offline use, not even traced) and far too heavy. Only for looking at, and the route line we drew ourselves |
 
 - The data comes in over **Google Drive**.
+- The route is in the repo: `tools/zurich2/main2.kml`. Files under `tools/` need Hanno's approval in the pull request
+  (`.github/CODEOWNERS`).
 - Raw data stays out of git. Only the generated files go into `src/`, made by tools in `tools/` whose header gives the
   command, as with `tools/zurich_3d.js`.
 
@@ -113,6 +116,27 @@ layout can be fine-tuned before any detail goes in.
 **Section 1 first: GLC → ETH main building.** The GLC start, the Gloriarank hairpin, Gloriastrasse, and along the ETH
 main building. Phase 1 is done for this section, tuned, and only then extended down to the Opera.
 
+Where things are along "Main 2" (metres from the start; LV95 from swisstopo's approximate formulas, about 1 m):
+
+| m | Point | LV95 (E, N) |
+|---|---|---|
+| 0 | Start, GLC car park | 2684198, 1247970 |
+| ~100–330 | Gloriarank hairpin | |
+| 569 | Onto Rämistrasse | 2683902, 1247700 |
+| 569–858 | **Along the ETH main building** (Rämistrasse, past the dome) | |
+| 858 | Corner at the north end of the main building | 2683810, 1247973 |
+| 997 | Corner at its north-west end, turning south (Polyterrasse side) | 2683676, 1247941 |
+| ~1500 | Down towards the Seilergraben | 2683723, 1247513 |
+| ~1960 | Central | 2683503, 1247917 |
+| ~2300 | Main station (Bahnhofplatz) | 2683170, 1247930 |
+| ~3150 | Paradeplatz | 2683140, 1247114 |
+| ~3460 | Over the Münsterbrücke | 2683440, 1247163 |
+| ~3800 | Bellevue | 2683525, 1246842 |
+| 4114 | End of the line (Opera) | 2683722, 1246682 |
+
+Proposal: **section 1 runs from 0 to about 1,000 m**, to the corner at the main building's north-west end, so it holds
+the GLC start, the Gloriarank, the whole drive past the main building and the turn towards the Polyterrasse.
+
 ### Step 1: the terrain
 
 1. **Coordinate frame:** Swiss coordinates (LV95) in metres, so all the Swiss data fits exactly without conversion
@@ -120,8 +144,16 @@ main building. Phase 1 is done for this section, tuned, and only then extended d
 
    $$x = E - E_0, \qquad z = N_0 - N, \qquad y = H - 406\ \text{m}$$
 
-2. **Data:** swissALTI3D GeoTIFF tiles (1 × 1 km) covering the route's bounding box plus 150 m. For section 1, the
-   tiles round the GLC and the ETH.
+2. **Data:** swissALTI3D GeoTIFF tiles (1 × 1 km, 0.5 m), named by their south-west corner in km (E-N). With the
+   ±150 m strip:
+
+   | | Tiles |
+   |---|---|
+   | **Section 1** | 2683-1247, 2683-1248, 2684-1247, 2684-1248 |
+   | Whole route (adds) | 2682-1246, 2682-1247, 2682-1248, 2683-1246 |
+
+   They come over Google Drive. This environment can't reach swisstopo's download server (`data.geo.admin.ch` is
+   blocked by its network settings).
 3. **Tool** (`tools/zh2_terrain.js`, Node, no dependencies):
    - crop to a strip of ±150 m along the route;
    - resample to 2 m within ~40 m of the route and to 6 m beyond (the game's terrain grid);
@@ -148,7 +180,7 @@ main building. Phase 1 is done for this section, tuned, and only then extended d
 
 ### Step 2: the route
 
-- The Google Earth line (KML), snapped to OSM street centrelines, with heights from the terrain.
+- The Google Earth line (`tools/zurich2/main2.kml`), snapped to OSM street centrelines, with heights from the terrain.
 - The invisible route line for progress, splits, ghost and pace notes.
 
 ### Step 3: streets and water
@@ -203,6 +235,7 @@ main building. Phase 1 is done for this section, tuned, and only then extended d
 ## 8. Open questions
 
 - The exact finish by the Opera.
-- Where section 1 ends exactly (just past the ETH main building, before the Polyterrasse tunnel?).
+- Where section 1 ends exactly (proposal: about 1,000 m, the corner at the main building's north-west end, before
+  the Polyterrasse tunnel).
 - Which car for the event.
 - The event's dates.
