@@ -1112,7 +1112,7 @@ function loop(now) {
 }
 
 /* ---------- input ---------- */
-function firstGesture() { AU.init(); AU.setMuted(AU.muted); if (!PHONE && !document.hasFocus()) soundSync(); } // (the intro's end calls this too, whoever has the focus by then)
+function firstGesture() { if (!GFX.r) return; AU.init(); AU.setMuted(AU.muted); if (!PHONE && !document.hasFocus()) soundSync(); } // (the intro's end calls this too, whoever has the focus by then)
 window.addEventListener('pointerdown', (e) => { firstGesture(); if (e.pointerType === 'touch') setTouchUI(true); }, { passive: true });
 window.addEventListener('pointerup', firstGesture, { passive: true });
 window.addEventListener('touchend', firstGesture, { passive: true });
@@ -1517,8 +1517,11 @@ function wireUI() {
 }
 
 /* ---------- boot ---------- */
+function hasWebGL() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } }
 async function boot() {
-  initProtos(); initMaterials(); initRenderer($('gl')); initFx(); TUNE.init(); resizeRenderer();
+  // no WebGL (LibreWolf's default, a blocked GPU): say so and how to turn it on, instead of a half-drawn title that throws on every click
+  if (!hasWebGL()) { document.body.classList.add('nogl'); return; }
+  initProtos(); initMaterials(); try { initRenderer($('gl')); } catch (e) { console.error(e); document.body.classList.add('nogl'); return; } initFx(); TUNE.init(); resizeRenderer();
   try { await Promise.race([document.fonts.load('300 40px Jost'), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   const sv = store.get('qg:sel', null);
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
