@@ -1,0 +1,12 @@
+# 3D models
+
+GLB files that `tools/glb2qg.js` builds into the game as `src/m_models.js`. The page never loads them itself.
+`models.json` lists the models and their detail levels; the tool's header says how to run it.
+
+| Folder | Author | Licence | Source |
+|---|---|---|---|
+| `quaternius/` | Quaternius ([quaternius.com](https://quaternius.com)) | CC0 (public domain; credit welcome, not required) | Ultimate Nature Pack, as GLB from [github.com/trebeljahr/quaternius-showcase](https://github.com/trebeljahr/quaternius-showcase) (`public/glb/nature_pack`) |
+
+Only models a stage uses belong here; keep each one small (a few thousand triangles at most before simplifying).
+Models coloured by plain material colours work as they are. Models coloured by a texture atlas (KayKit, Kenney) need a
+texture sampler in the tool first.
