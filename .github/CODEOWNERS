@@ -1,3 +1,3 @@
-# Every pull request into main needs Hanno's approval (ruleset "main: pull requests with passing tests":
+# Every pull request into main needs Hanno's approval (ruleset "main: Hanno approves, tests pass":
 # code owner review). A collaborator's approval doesn't count; a push after the approval asks for it again.
 * @deepestblues
