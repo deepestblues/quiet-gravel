@@ -18,8 +18,8 @@ The page leaves out the two piano recordings (the Worker may be 3 MB compressed 
 there. Keep `main` merged into the branch every day or two (`git merge origin/main`), so the final pull request stays
 small; `staging` (https://rally-staging.fstudents.workers.dev) can show the branch too, but it is shared by everyone.
 
-**Reference photos:** `docs/zurich-refs/` (Google Earth screenshots of the route, its `README.md` says what each
-shows). Look at them before detailing facades, roofs and ground; never trace or measure from them.
+**Reference photos:** `docs/zurich-refs/` (19 Google Earth screenshots covering the whole route, from the GLC to
+Central; its `README.md` says what each shows and where, in metres along the route, with the street the route follows at each stretch). Look at them before detailing facades, roofs and ground; never trace or measure from them.
 
 ---
 
@@ -341,7 +341,7 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **Checks:** no page errors; the stage builds in about 2.5 s in the software renderer; the 3D model's 62 buildings make
   about 21,000 triangles; the page is 1.53 MB compressed. The test driver drives exactly as before (same time, same
   place). **But it crashes at 1022 m** (x 176, z −417), in this build and in the one before: three retaining walls from
-  `zh2Walls` (a 0.8 m step in the terrain) stand across the route there. To fix next, with the route beyond the start.
+  `zh2Walls` (a 0.8 m step in the terrain) stand across the route there, at the start of the Polyterrasse cut (1004-1172 m). To fix next, with the route beyond the start.
 
 ### Step 5: barriers and checkpoints
 
