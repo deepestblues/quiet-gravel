@@ -1,0 +1,39 @@
+# The test site, step 1 of 2: runs the tests (test.yml) on whatever was pushed to `staging` (anyone with write access
+# may push there), builds it if they pass, and hands the result to step 2, deploy-staging.yml, as an artifact. A push
+# whose tests fail never reaches the test site. It has no secrets: the Cloudflare key is in the GitHub
+# environment `staging`, which only main may use, so nothing on this branch can read it, whatever it changes here.
+name: staging-build
+on:
+  push:
+    branches: [staging]
+concurrency:
+  group: staging-build
+  cancel-in-progress: true # a newer push replaces one still building
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the site
+        working-directory: server
+        run: |
+          npm ci --no-fund --no-audit
+          npm run site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-site
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            server/public
+            server/src
+            server/migrations
+            src/a3_names.js
