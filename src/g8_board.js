@@ -14,7 +14,7 @@ const LB = {
   on: false, cache: new Map(), car: 'all', panel: null, TOP: 10, SEE: 5, // TOP: how many are listed (SEE of them in view, scroll for the rest), and your own row below them
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
-    try { const r = await fetch('/api/health', { cache: 'no-store' }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
+    try { const r = await fetch('/api/health', { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
     if (!this.on) return;
     this.buildUI();
     // hook in without touching g_game.js
