@@ -83,7 +83,7 @@ function wsLobby() {
     },
   };
 }
-const MP_LAPS = 3;
+const MP_LAPS = 2; // an online race on a circuit: this many laps, then the finish and results as on any stage
 const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
 const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
 // private rooms are named with one easy word (anyone can still type their own)
@@ -174,15 +174,21 @@ const MP = {
     this.hosted.add(race.id); this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
     this.begin(race, true);
   },
-  // restarting (R, the pause and results cards) an online race on the highway, which runs on one clock for everyone: the
-  // host starts it again for everyone, anyone else can't. True if it was handled here (elsewhere you restart alone)
+  // restarting (R, the pause and results cards) in an online race: none on a stage (a restart alone left you behind the
+  // others with your own clock); the highway, which runs on one clock for everyone, the host starts again for everyone and
+  // anyone else can't. True if it was handled here (out of a race you restart alone)
   again() {
     if (this.r && this.race && this.pub) { popup('No restarts in the public room'); return true; }
+    if (this.r && this.race && !this.race.tr) { popup('No restarts in an online race'); return true; }
     if (!this.r || !this.race || !this.race.tr) return false;
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) popup('Only the host can restart the race'); else this.start();
     return true;
   },
+  // laps in an online race on a circuit (0 when not in one): lapDone finishes after them (g_game)
+  lapsOf() { return this.r && this.race && !this.race.tr && G.st && G.st.loop && G.st.def && G.st.def.id === this.race.stage ? MP_LAPS : 0; },
+  // can R and the Restart buttons restart now (no in an online race on a stage)
+  canRestart() { return !(this.r && this.race && (!this.race.tr || this.pub)); },
   // the next stage, together: the host's Next stage (results card, Enter, the pad) starts the next stage as a new race
   // for the whole room, through the usual start (loading, grid, shared GO). Anyone else waits for the host. With players
   // still driving, a second press within NEXT_ARM ms confirms (they are pulled into the new race: it is their host's).
@@ -402,7 +408,7 @@ const MP = {
     if (this.pub) this.pubStep();
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.phase === 'go' && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
-      if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
+      if (['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
     }
     this.send();
     // other players' cars
@@ -768,7 +774,7 @@ const MP = {
 .mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
 #pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
 #pubNext .pn{font-size:15px;color:var(--ink)}
-.card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.pub #resRetry{display:none!important}
+.card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.room #resRetry{display:none!important}
 .card.res.room #mpRes{margin:6px 0 4px;font-family:inherit}
 .rstand{display:flex;flex-direction:column;margin:0 -10px}
 .rstand .r{display:grid;grid-template-columns:20px 10px minmax(0,1fr) auto 60px;gap:0 10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--hair)}
