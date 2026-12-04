@@ -1,20 +1,38 @@
 // Builds src/c9_zurich2_dem.js (the Zürich city map's terrain and route, phase 1) from swisstopo's swissALTI3D and the
 // route traced in Google Earth (tools/zurich2/main2.kml):
-//   node tools/zh2_terrain.js <folder with the swissALTI3D tiles> [--to 1030]
+//   node tools/zh2_terrain.js <folder with the swissALTI3D tiles> [--to 1990]
 // The tiles: swissALTI3D, 0.5 m, Cloud Optimized GeoTIFF, LV95 (swissalti3d_<year>_<E>-<N>_0.5_2056_5728.tif, 1 x 1 km,
 // named by their south-west corner in km; download list from swisstopo.admin.ch, swissALTI3D, selection by rectangle).
-// Section 1 (GLC to the ETH main building) needs 2683-1247, 2683-1248, 2684-1247, 2684-1248.
-// --to: how far along the route (metres from the start) this build goes; the map's own run-out follows it.
+// Up to Central (1,990 m: the GLC, the ETH main building, the cut under the Polyterrasse, the Seilergraben, under the Polybahn)
+// it needs 2683-1247, 2683-1248, 2684-1247, 2684-1248.
+// --to: how far along the route (metres from the start) this build goes; the map's own run-out (RUNOUT) follows it.
 // The frame: Swiss coordinates in metres, x = E - E0 (east), z = N0 - N (south), y = H - Y0 (height above the lake).
 // The terrain: a grid of GRID m within REACH m of the route (and its run-out), each point the mean of the 0.5 m samples
-// round it (that mean is the only smoothing for now). Heights in cm, stored per row as runs of deltas (one byte each,
+// round it (that mean is the only smoothing for now). Where the road dips under a structure (CUTS: the Polyterrasse) the
+// model is filled up to the structure's top, so the road is cut back down into it: an open cut, level between the floors
+// at its two ends (no roof for now).
+// NUDGES move the traced line sideways onto the middle of the street where it runs beside it (in a cutting or a lane it
+// ran into the walls), easing in and out; the route's metres stay those of the traced line. Heights in cm, stored per row as runs of deltas (one byte each,
 // a two-byte escape for a bigger step), base64. No dependencies: the tiles' LZW is decoded here.
 // Data © swisstopo (swissALTI3D, open data: free use, source must be given).
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), dir = args[0];
 if (!dir) { console.error('usage: node tools/zh2_terrain.js <tiles folder> [--to metres]'); process.exit(1); }
-const TO = args.includes('--to') ? +args[args.indexOf('--to') + 1] : 1030;
-const E0 = 2683500, N0 = 1247500, Y0 = 406, GRID = 2, REACH = 150, RUNOUT = 80;
+const TO = args.includes('--to') ? +args[args.indexOf('--to') + 1] : 1990;
+// RUNOUT: the map's straight run-out past TO (at Central it stops short of the Limmat's bank)
+const E0 = 2683500, N0 = 1247500, Y0 = 406, GRID = 2, REACH = 150, RUNOUT = 50;
+// the line moved off m to the right (left if negative) from s0 to s1 metres along it, easing in over ease m either side;
+// measured from the 0.5 m data (the middle of the floor between the walls)
+const NUDGES = [
+  { s0: 1015, s1: 1165, off: 2.25, ease: 10 }, // the cutting down under the Polyterrasse and up again
+  { s0: 1300, s1: 1385, off: 2, ease: 12 }, // a narrow lane with walls on both sides
+  { s0: 1520, s1: 1915, off: -3, ease: 20 }, // the Seilergraben: off its retaining wall
+];
+// open cuts on the route: from s0 to s1 metres along it, a floor w m either side of the (nudged) line; it follows the road's
+// own floor in the model (the middle of the cutting), except over level, where the model has the structure's top: there it
+// runs straight between the floor's heights at either end. A little wider than the real cutting (about 7.5 m): on the 2 m
+// grid the walls take a metre off each side.
+const CUTS = [{ name: 'Polyterrasse', s0: 1004, s1: 1172, w: 4, level: [1053, 1120] }];
 
 // ---- the route: Main 2 from the KML, WGS84 -> LV95 (swisstopo's approximate formulas, about 1 m) ----
 const kml = fs.readFileSync(path.join(__dirname, 'zurich2', 'main2.kml'), 'utf8');
@@ -31,6 +49,20 @@ for (let i = 1; i < full.length; i++) {
   const a = full[i - 1], b = full[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (s + L >= TO) { const t = (TO - s) / L; route.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); s = TO; break; }
   route.push(b); s += L;
+}
+// nudge it: points every NSTEP m through each nudge (and its easing), each moved sideways by the eased offset
+{
+  const NSTEP = 5, w = (m) => { let o = 0; for (const n of NUDGES) { const e = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); o += n.off * e((m - n.s0 + n.ease) / n.ease) * e((n.s1 + n.ease - m) / n.ease); } return o; };
+  const out = []; let m = 0;
+  for (let i = 0; i < route.length; i++) {
+    const a = route[i], b = route[i + 1], L = b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+    const dir = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+    const d0 = dir(i ? route[i - 1] : a, b || a), d1 = b ? dir(a, b) : d0, dv = [(i ? d0[0] : d1[0]) + d1[0], (i ? d0[1] : d1[1]) + d1[1]], dl = Math.hypot(dv[0], dv[1]);
+    const o = w(m); out.push([a[0] - dv[1] / dl * o, a[1] + dv[0] / dl * o]);
+    if (b && NUDGES.some(n => m + L > n.s0 - n.ease && m < n.s1 + n.ease)) for (let t = NSTEP; t < L - NSTEP / 2; t += NSTEP) { const ot = w(m + t); out.push([a[0] + d1[0] * t - d1[1] * ot, a[1] + d1[1] * t + d1[0] * ot]); }
+    m += L;
+  }
+  route.length = 0; route.push(...out);
 }
 // the stretch the terrain has to reach: the route and the map's straight run-out past its end
 const a = route[route.length - 2], b = route[route.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -95,6 +127,30 @@ const heightAt = (x, z) => {
   for (let u = -GRID / 2 + 0.25; u < GRID / 2; u += 0.5) for (let v = -GRID / 2 + 0.25; v < GRID / 2; v += 0.5) { const h = sample(E + u, N + v); if (h === h) { sum += h; n++; } }
   return n ? sum / n : NaN;
 };
+// a cut's footprint: where a point lies along the route (s) and beside it (l, to the right), on the nearest segment
+const routeSeg = []; { let s0 = 0; for (let i = 0; i + 1 < route.length; i++) { const p = route[i], q = route[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); routeSeg.push({ p, dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, s0 }); s0 += L; } }
+const alongRoute = (x, z) => {
+  let best = null;
+  for (const g of routeSeg) { const rx = x - g.p[0], rz = z - g.p[1], t = Math.max(0, Math.min(g.L, rx * g.dx + rz * g.dz)), d = Math.hypot(rx - g.dx * t, rz - g.dz * t); if (!best || d < best.d) best = { d, s: g.s0 + t, l: -rx * g.dz + rz * g.dx }; }
+  return best;
+};
+const inCut = (T, x, z, ext = 0) => { const a = alongRoute(x, z); return a.s >= T.s0 - ext && a.s <= T.s1 + ext && Math.abs(a.l) <= T.w; };
+for (const T of CUTS) {
+  // the floor every metre: the median of the 0.5 m samples within 1.5 m of the line and 1 m along, then a 5 m running mean
+  let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+  for (let x = x0; x <= x1; x += GRID) for (let z = z0; z <= z1; z += GRID) if (inCut(T, x, z, 4)) { bx0 = Math.min(bx0, x - GRID); bx1 = Math.max(bx1, x + GRID); bz0 = Math.min(bz0, z - GRID); bz1 = Math.max(bz1, z + GRID); }
+  const n = Math.round(T.s1 - T.s0) + 1, bins = Array.from({ length: n }, () => []);
+  for (let x = bx0; x <= bx1; x += 0.5) for (let z = bz0; z <= bz1; z += 0.5) {
+    const a = alongRoute(x, z), k = Math.round(a.s - T.s0); if (k < 0 || k >= n || Math.abs(a.l) > 1.5) continue;
+    const h = sample(E0 + x, N0 - z); if (h === h) bins[k].push(h);
+  }
+  const raw = bins.map(v => v.sort((p, q) => p - q)[v.length >> 1]);
+  T.floor = raw.map((_, k) => { let sum = 0, c = 0; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) if (raw[q] === raw[q]) { sum += raw[q]; c++; } return sum / c; });
+  const k0 = Math.round(T.level[0] - T.s0), k1 = Math.round(T.level[1] - T.s0);
+  T.y0 = T.floor[k0 - 2]; T.y1 = T.floor[k1 + 2];
+  for (let k = k0 - 2; k <= k1 + 2; k++) T.floor[k] = T.y0 + (T.y1 - T.y0) * (k - k0 + 2) / (k1 - k0 + 4);
+}
+const cutFloor = (x, z) => { for (const T of CUTS) if (inCut(T, x, z)) { const a = alongRoute(x, z), f = Math.max(0, Math.min(T.floor.length - 1.001, a.s - T.s0)), k = Math.floor(f); return T.floor[k] + (T.floor[k + 1] - T.floor[k]) * (f - k); } return NaN; };
 const rows = [], bytes = []; let count = 0, missing = 0, hmin = 1e9, hmax = -1e9;
 const push16 = (v) => { bytes.push(v & 255, (v >> 8) & 255); };
 for (let j = 0; j < nz; j++) {
@@ -102,6 +158,7 @@ for (let j = 0; j < nz; j++) {
   const close = () => { if (run) { rows.push(j, run.i0, run.vals.length); let prev = run.vals[0]; push16(prev); for (let k = 1; k < run.vals.length; k++) { const d = run.vals[k] - prev; if (d >= -127 && d <= 127) bytes.push(d & 255); else { bytes.push(128); push16(d); } prev = run.vals[k]; } run = null; } };
   for (let i = 0; i < nx; i++) {
     const x = x0 + i * GRID, inside = dist(x, z) <= REACH; let h = inside ? heightAt(x, z) : NaN;
+    const tf = inside ? cutFloor(x, z) : NaN; if (tf === tf) h = tf;
     if (inside && h !== h) missing++;
     if (h === h) { const cm = Math.round((h - Y0) * 100); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); if (!run) run = { i0: i, vals: [] }; run.vals.push(cm); count++; } else close();
   }
@@ -113,13 +170,15 @@ const b64 = (arr) => Buffer.from(arr).toString('base64');
 const rowsBuf = Buffer.alloc(rows.length * 2); rows.forEach((v, k) => rowsBuf.writeUInt16LE(v, 2 * k));
 const out = `// The Zürich city map's terrain and route (phase 1, up to ${TO} m along the route), generated by tools/zh2_terrain.js from
 // swisstopo's swissALTI3D (0.5 m, ${[...tiles.keys()].sort().join(', ')}) and tools/zurich2/main2.kml. Do not edit by hand.
-// Frame: x = E - ${E0} (east), z = ${N0} - N (south), y = H - ${Y0} m. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
+// Frame: x = E - ${E0} (east), z = ${N0} - N (south), y = H - ${Y0} m. Route: nudged onto the streets' middles where the traced
+// line ran beside them. Cuts: s0-s1 m along the route, the floor w m either side of it, level over level from y0 to y1. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
 // ${REACH} m of the route; heights in cm above ${Y0} m, rows as [row, first column, count], values as byte deltas (128 escapes a
 // two-byte one). Data © swisstopo (swissALTI3D).
-const ZH2_DEM = { E0: ${E0}, N0: ${N0}, Y0: ${Y0}, cs: ${GRID}, x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, to: ${TO},
+const ZH2_DEM = { E0: ${E0}, N0: ${N0}, Y0: ${Y0}, cs: ${GRID}, x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, to: ${TO}, runout: ${RUNOUT},
+  cuts: ${JSON.stringify(CUTS.map(T => ({ name: T.name, s0: T.s0, s1: T.s1, w: T.w, level: T.level, y0: +(T.y0 - Y0).toFixed(2), y1: +(T.y1 - Y0).toFixed(2) })))},
   route: ${JSON.stringify(route.map(([x, z], k) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100, routeY[k]]))},
   rows: '${rowsBuf.toString('base64')}',
   data: '${b64(bytes)}' };
 `;
 fs.writeFileSync(path.join(__dirname, '..', 'src', 'c9_zurich2_dem.js'), out);
-console.log(`route ${TO} m, ${route.length} points; grid ${nx} x ${nz}, ${count} points (${missing} without data), heights ${hmin.toFixed(1)}-${hmax.toFixed(1)} m; file ${(out.length / 1024).toFixed(0)} KB`);
+console.log(`route ${TO} m, ${route.length} points; grid ${nx} x ${nz}, ${count} points (${missing} without data), heights ${hmin.toFixed(1)}-${hmax.toFixed(1)} m; ${CUTS.map(T => `${T.name} cut: ${T.floor[0].toFixed(1)} m down to ${Math.min(...T.floor).toFixed(1)} m and up to ${T.floor[T.floor.length - 1].toFixed(1)} m, level ${T.y0.toFixed(2)}-${T.y1.toFixed(2)} m`).join(', ')}; file ${(out.length / 1024).toFixed(0)} KB`);
