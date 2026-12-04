@@ -224,12 +224,13 @@ function placeCarAt(idx, lat = 0) {
   c.reset(x, st.Y[idx] + 0.1, z, st.H[idx]);
   c.hint = idx; c.lastGy = st.heightAt(c.x, c.z, idx); c.y = c.lastGy;
   G.prev = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
+  G.cut = null; G.goalI = null; // put down somewhere: no trip off the road or crossing of the line runs on from before (cutStep, goalStep)
   breakSkid();
 }
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
   G.medalOff = '';
-  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
+  CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.goalNag = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
   if (G.W) for (const sp of G.W.spect) sp.heard = false;
@@ -903,15 +904,13 @@ function physicsStep() {
       const p = c.prog;
       // on a drawn map's shortcut, progress runs along the main line between its two ends: no corner-cut penalty
       const side = st.sideRoadAt && !st.loop ? st.sideRoadAt(c.x, c.z, 3) : null;
-      const goal = st.P.at && st.P.at.finishGate; // a gate in the middle of a wide finish has to be hit (gen.at.finishGate, half its width)
-      if (goal && p && !G.goal) { const f = st.finishIdx; if (G.goalI != null && (G.goalI < f) !== (p.i < f) && Math.abs(p.i - G.goalI) < 12) { if (Math.abs(p.lat) < goal) G.goal = true; else if (p.i >= f) { showMsg('Missed the finish · drive back through the gate', 3); AU.beep(330, 0.25, 0.1); } } G.goalI = p.i; }
-      const pi = p && goal && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0;
+      if (!st.loop) goalStep(p);
+      const pi = p && !st.loop && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0; // no progress past the line until you have driven through it
       if (st.loop) lapStep(p);
-      else if (side) G.progIdx = Math.max(G.progIdx, side.main);
-      else if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
-        const skip = pi - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-        if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
-        G.progIdx = Math.max(G.progIdx, pi);
+      else if (side) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true); }
+      else {
+        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+        if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
       }
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
@@ -921,7 +920,7 @@ function physicsStep() {
       cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (G.goal) G.progIdx = Math.max(G.progIdx, st.finishIdx);
-      if (!st.loop && G.progIdx >= st.finishIdx && p && Math.abs(p.lat) < st.half + 8) finish();
+      if (!st.loop && G.goal) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
       if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
@@ -932,16 +931,72 @@ function physicsStep() {
   G.stepN++;
   if (G.stepN % 2 === 0) record();
 }
+/* ---------- the finish: only through the line, forwards ----------
+   The road runs on past the line, so arriving on it from the side or from behind would otherwise count. G.goal is set
+   only when the car crosses finishIdx going forwards in one small step, within the line's width: the road's half-width
+   + 8 m, or a drawn map's gate (gen.at.finishGate, half its width, in the middle of a wide finish). Past the line any
+   other way, the car is told to drive back through it. */
+function roadHalf(st, i) { return st.edge ? st.edge(Math.round(i)) : st.half; } // the drivable half-width at sample i
+function goalStep(p) {
+  const st = G.st, f = st.finishIdx;
+  if (!p || G.goal) return;
+  const gate = st.P.at && st.P.at.finishGate, w = gate || roadHalf(st, f) + 8;
+  if (G.goalI != null && G.goalI < f && p.i >= f && p.i - G.goalI < 12 && Math.abs(p.lat) < w) G.goal = true;
+  else if (p.i >= f && Math.abs(p.lat) < roadHalf(st, p.i) + 8 && G.runTime - (G.goalNag || -9) > 4) { // past it but never through it
+    G.goalNag = G.runTime; showMsg(gate ? 'Missed the finish · drive back through the gate' : 'Missed the finish · drive back through the line', 3); AU.beep(330, 0.25, 0.1);
+  }
+  G.goalI = p.i;
+}
+/* ---------- corner cuts: measured, not counted ----------
+   A trip off the road (more than 3 m beyond its edge) is followed from the last sample on the road (G.cut.i) to where the
+   car comes back on it, with the car's own path length off the road. That path is set against the shortest fair line
+   over the road it skipped: the inside of every bend held CORNER.lee metres beyond the road's edge (cutFair), so drifting
+   over the inside verge, or running wide, costs nothing. Up to CORNER.tol metres shorter than that line is free too.
+   Beyond it the penalty is CORNER.base s plus CORNER.k times the time the saved metres take at the stage's bronze average
+   speed (stage length / bronze time; CORNER.v on stages without medals), so a cut never pays for anyone at bronze pace or
+   faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
+const CORNER = { lee: 6, tol: 10, base: 2, k: 1.5, v: 15 };
+function cutFair(st, a, b) {
+  const N1 = st.N - 1; let L = 0;
+  for (let u = a; u < b; u++) {
+    const i = st.loop ? ((u % N1) + N1) % N1 : u;
+    if (i === st.flyIdx || i + 1 >= st.N) continue;
+    L += Math.max(0, DS - (roadHalf(st, i) + CORNER.lee) * Math.abs(wrapA(st.H[i + 1] - st.H[i])));
+  }
+  return L;
+}
+// called every live step with the car's place along the road (unwrapped on a circuit) and whether it is on the road
+function cutStep(i, on) {
+  const st = G.st, c = G.car;
+  if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
+  if (!on) {
+    if (!G.cut) return; // never on the road since the last reset: nothing to measure from
+    G.cut.path += Math.hypot(c.x - G.cut.x, c.z - G.cut.z); G.cut.x = c.x; G.cut.z = c.z; G.cut.off = true;
+    return;
+  }
+  const k = G.cut;
+  if (k && k.off && i - k.i > 4) {
+    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = cutFair(st, k.i, i) - path;
+    const loopSkip = st.loops.some((lp, n) => k.i < lp.b + 4 && i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
+    if (saved > CORNER.tol && !loopSkip) {
+      if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
+      else {
+        const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
+        const t = Math.round((CORNER.base + CORNER.k * saved / v) * 10) / 10;
+        G.pen.cuts++; G.pen.cutS += t; popup(`+${t.toFixed(1)} s · corner cut`); AU.beep(330, 0.25, 0.1);
+      }
+    }
+  }
+  G.cut = { i, x: c.x, z: c.z, path: 0, off: false };
+}
 /* ---------- circuit laps: progress runs on past the end of the loop (G.progIdx counts whole laps of N-1 samples) ---------- */
 function lapStep(p) {
   const st = G.st, N1 = st.N - 1;
-  if (p && Math.abs(p.lat) < st.half + 8) {
+  if (p) {
     let u = p.i + Math.floor(G.progIdx / N1) * N1;
     if (u < G.progIdx - N1 / 2) u += N1; else if (u > G.progIdx + N1 / 2) u -= N1;
-    if (u >= G.progIdx - 30) {
-      if (u - G.progIdx > 14 && G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); }
-      G.progIdx = Math.max(G.progIdx, u);
-    }
+    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+    if (Math.abs(p.lat) < st.half + 8 && u >= G.progIdx - 30) G.progIdx = Math.max(G.progIdx, u);
   }
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
 }
