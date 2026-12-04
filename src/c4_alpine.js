@@ -59,7 +59,7 @@ SETPIECES.heliStart.reserve = (c) => {
 // climb away ahead, the outer ones fanning out
 function heliStartStep(dt) {
   const HSW = G.W && G.W.heliStart; if (!HSW) return;
-  const t = G.state === 'countdown' ? -G.cd : worksTime(), K = HELI_START;
+  const t = G.state === 'countdown' ? -G.cd : ownTime(), K = HELI_START; // your own start (a restart in an online race too)
   const alone = heliAlone(), V = heliStartOf(G.st).row;
   HSW.helis.forEach((h, k) => {
     const q = h.q, long = K.cable + (V && k < 2 ? HELI_UP : 0), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), lx = Math.cos(q.yaw), lz = -Math.sin(q.yaw);
