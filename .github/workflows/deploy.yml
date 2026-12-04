@@ -1,5 +1,6 @@
 # Deploys the website (game + race rooms + leaderboards) to Cloudflare whenever main changes.
-# Needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (see server/README.md).
+# Its two secrets, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, live in the GitHub environment `production`, which only
+# main may use: a workflow on any other branch can't read them (see server/README.md).
 # Until they exist, the job says so and stops without failing.
 name: deploy
 on:
@@ -10,6 +11,7 @@ concurrency: deploy
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Check Cloudflare secrets
         id: secrets
