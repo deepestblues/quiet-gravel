@@ -10,6 +10,9 @@ Converted to mono 44.1 kHz MP3 with ffmpeg; `build.sh` builds them into the page
 - `crowd.mp3` (crowd cheers and the crowd bed in the game): "crowd cheering" by voicebosch, Pixabay (Pixabay Content
   License), file 198411. Three cheers cut from the original (3.5-12.5, 18.0-24.0 and 29.0-42.5 s) with short fades,
   back to back with 0.25 s of silence between, at 64 kbps; `CROWD_TAKES` in `src/f_audio.js` says where each sits.
-- `piano.mp3` (the Piano music style, looped): "A melody so beautiful it doesn't feel real" by Lisztopher, YouTube
-  (https://www.youtube.com/watch?v=hmrt-cHLIW8). Silence trimmed at both ends, loudness-normalised to -20 LUFS, a 0.4 s
-  fade in and a 2.5 s fade out, 64 kbps mono (as loud on both speakers as the stereo original). Used in a non-commercial game at Hanno's request; no licence obtained.
+- `piano.mp3` and `piano2.mp3` (the Piano music style, played one after the other), both via Pixabay (Pixabay Content
+  License): "Emotional cinematic piano music" ("Piano") by leberch, file 628075
+  (https://pixabay.com/music/solo-piano-piano-628075/), and "Piano - gentle and reflective piano music" by AtlasAudio,
+  file 636516 (https://pixabay.com/music/modern-classical-piano-636516/). Silence trimmed at both ends, downmixed to mono,
+  loudness-normalised to -20 LUFS, a 0.4 s fade in and a 2.5 s fade out, 64 kbps. Both are registered with Content ID
+  on Pixabay, so a video with them in it can get a claim; the uploader clears it through Pixabay.
