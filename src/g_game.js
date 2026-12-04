@@ -629,6 +629,7 @@ function finish() {
   AU.beep(990, 0.5, 0.14);
 }
 function showResults() {
+  if (typeof MP !== 'undefined' && MP.roomRes) MP.roomRes(); // a race in a room: its standings instead of medals (g7_multi)
   if (TUT.active()) return TUT.results(); // no times (g9x_tutorial)
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
@@ -1198,9 +1199,6 @@ window.addEventListener('keydown', (e) => {
     if (KEYMAP[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') e.preventDefault();
     return;
   }
-  // online race: Cmd+Ö (Ctrl+Ö off a Mac) calls an orbital strike (g7_multi). Ö is the Semicolon key's place on a Swiss or
-  // German layout; checked before the driving keys, so nothing else sees it. A developer cheat: not in the key hints
-  if ((e.metaKey || e.ctrlKey) && (e.key === '\u00f6' || e.key === '\u00d6' || e.code === 'Semicolon')) { e.preventDefault(); if (!e.repeat && typeof MP !== 'undefined' && MP.strikeKey) MP.strikeKey(); return; }
   if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
@@ -1484,11 +1482,22 @@ function medalSVG(key, o = {}) {
 // each is drawn once per page (at 1x: a card is under 240 px wide); the picked card plays, and so does one under the mouse.
 const SCARD = { TOP: 33, cv: new Map(), t0: 0,
   canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
+  // the Multiplayer tab's grid shows whole rows only (as many as fit), so its edge never cuts a card, and a line marks
+  // where it ends; it scrolls a row at a time
+  fit() {
+    const box = $('stageList'); if (!box) return;
+    box.style.maxHeight = ''; box.classList.remove('fit');
+    if (!box.classList.contains('sgrid') || !box.offsetParent || !box.firstElementChild || getComputedStyle(box).overflowY !== 'auto' || box.scrollHeight <= box.clientHeight + 1) return;
+    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0, rh = box.firstElementChild.offsetHeight + gap;
+    const rows = Math.floor((box.clientHeight - pt - pb + gap) / rh); if (rows < 1) return;
+    box.style.maxHeight = (rows * rh - gap) + 'px'; box.classList.add('fit'); // (content box; .fit drops the bottom padding, where a scrolling box would show the next row)
+  },
   frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
     if (!SCARD.t0) SCARD.t0 = now;
     for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
   },
 };
+addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => SCARD.fit(), 120); });
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1499,7 +1508,8 @@ function renderTitle() {
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily)); $('tabTraffic').setAttribute('aria-selected', String(traffic));
   const cs = CAMP.counts();
   $('campSum').innerHTML = camp ? `<span class="cbar"><i style="width:${(100 * cs.done / cs.n).toFixed(1)}%"></i><b style="width:${(100 * cs.gold / cs.n).toFixed(1)}%"></b></span><span><strong>${cs.done}</strong> of ${cs.n} beaten · <strong class="g">${cs.gold}</strong> gold</span>`
-    : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
+    : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : '';
+  $('campSum').style.display = tab === 'multi' ? 'none' : ''; // the Multiplayer tab: the room cards say it
   LAB.render(); // the Lab tab and its switches (gl_lab)
   // today's stage (g9d_daily), or (multiplayer) the plain list of every stage
   const box = $('stageList'); box.innerHTML = ''; box.classList.toggle('sgrid', !camp && !daily && !traffic);
@@ -1552,6 +1562,7 @@ function renderTitle() {
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
+  SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {

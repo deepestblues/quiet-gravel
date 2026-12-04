@@ -19,7 +19,7 @@ friends and leaderboards.
   It stays on the map as the T in front of stage 1.
 - **Campaign:** the seasons in order. Bronze on a stage opens the next one, bronze on a few of them wins a new car,
   and gold on a stage wins a paint job with a look of its own. Gold everywhere wins Solid Gold.
-- **Multiplayer:** race friends in a room. Send them the invite link; every car is open there.
+- **Multiplayer:** jump into the public room (up to 12 drivers, the next stage, weather and hour voted on after each race), or race friends in a room of your own: send them the invite link. Every car is open there.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
   way or both ways, alone or with a room, and see how far you get. Flash your lights and the cars ahead move over;
