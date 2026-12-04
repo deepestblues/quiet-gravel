@@ -11,6 +11,7 @@
 // round it (that mean is the only smoothing for now). Where the road dips under a structure (CUTS: the Polyterrasse) the
 // model is filled up to the structure's top, so the road is cut back down into it: an open cut, level between the floors
 // at its two ends (no roof for now).
+// FLATTEN smooths the streets' ripples where they shook the car.
 // NUDGES move the traced line sideways onto the middle of the street where it runs beside it (in a cutting or a lane it
 // ran into the walls), easing in and out; the route's metres stay those of the traced line. Heights in cm, stored per row as runs of deltas (one byte each,
 // a two-byte escape for a bigger step), base64. No dependencies: the tiles' LZW is decoded here.
@@ -33,6 +34,16 @@ const NUDGES = [
 // runs straight between the floor's heights at either end. A little wider than the real cutting (about 7.5 m): on the 2 m
 // grid the walls take a metre off each side.
 const CUTS = [{ name: 'Polyterrasse', s0: 1004, s1: 1172, w: 4, level: [1053, 1120] }];
+// flattened streets: from s0 to s1 metres along the route, between l0 and l1 m beside it (negative: left), the ground is
+// a smooth surface: the street's own height and cross-fall (a straight line fitted across it every metre, kerbs and
+// islands averaged away), each smoothed along the road over SMOOTH m, so the real slopes stay and the ripples go (0.1-
+// 0.2 m every few metres, at speed they shook the car). It eases into the model over ease m at its edges and easeS m at
+// its ends (both ends clear of a sharp corner, where beside the line is no longer well defined).
+const SMOOTH = 21;
+const FLATTEN = [
+  { name: 'Gloriastrasse, Platte', s0: 345, s1: 548, l0: -10, l1: 4, ease: 5, easeS: 10 },
+  { name: 'Straight before the cut', s0: 872, s1: 972, l0: -6, l1: 7, ease: 5, easeS: 10 },
+];
 
 // ---- the route: Main 2 from the KML, WGS84 -> LV95 (swisstopo's approximate formulas, about 1 m) ----
 const kml = fs.readFileSync(path.join(__dirname, 'zurich2', 'main2.kml'), 'utf8');
@@ -151,6 +162,48 @@ for (const T of CUTS) {
   for (let k = k0 - 2; k <= k1 + 2; k++) T.floor[k] = T.y0 + (T.y1 - T.y0) * (k - k0 + 2) / (k1 - k0 + 4);
 }
 const cutFloor = (x, z) => { for (const T of CUTS) if (inCut(T, x, z)) { const a = alongRoute(x, z), f = Math.max(0, Math.min(T.floor.length - 1.001, a.s - T.s0)), k = Math.floor(f); return T.floor[k] + (T.floor[k + 1] - T.floor[k]) * (f - k); } return NaN; };
+const ease01 = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+// the flattening measures along and beside a rounded copy of the line (every metre, three running means over 11 m): beside
+// the traced line's corners every point of a fan would project onto the corner and take one height (a crease)
+const roundSeg = []; {
+  const pts = []; for (const g of routeSeg) for (let t = 0; t < g.L; t += 1) pts.push([g.p[0] + g.dx * t, g.p[1] + g.dz * t]);
+  pts.push(route[route.length - 1]);
+  let P = pts; for (let pass = 0; pass < 3; pass++) P = P.map((q, k) => { if (k < 5 || k >= P.length - 5) return q; let x = 0, z = 0; for (let j = k - 5; j <= k + 5; j++) { x += P[j][0]; z += P[j][1]; } return [x / 11, z / 11]; });
+  let m = 0; for (let i = 0; i + 1 < P.length; i++) { const p = P[i], q = P[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1e-6; roundSeg.push({ p, dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, s0: m }); m += L; }
+}
+const alongRound = (x, z, near) => {
+  let best = null; const k0 = Math.max(0, Math.floor(near) - 40), k1 = Math.min(roundSeg.length - 1, Math.floor(near) + 40);
+  for (let i = k0; i <= k1; i++) { const g = roundSeg[i], rx = x - g.p[0], rz = z - g.p[1], t = Math.max(0, Math.min(g.L, rx * g.dx + rz * g.dz)), d = Math.hypot(rx - g.dx * t, rz - g.dz * t); if (!best || d < best.d) best = { d, s: g.s0 + t, l: -rx * g.dz + rz * g.dx }; }
+  return best;
+};
+for (const F of FLATTEN) {
+  // every metre from SMOOTH m before s0 - easeS to SMOOTH m past s1 + easeS: a line fitted across the street (height at the
+  // line c, fall per metre g), refitted without the points more than 8 cm off it (kerbs); then a running mean along
+  const m0 = F.s0 - F.easeS - SMOOTH, n = Math.round(F.s1 + F.easeS + SMOOTH - m0) + 1, c = [], g = [];
+  for (let k = 0; k < n; k++) {
+    const m = m0 + k, sg = roundSeg.find(q => m <= q.s0 + q.L) || roundSeg[roundSeg.length - 1], t = m - sg.s0;
+    let pts = [];
+    for (let l = F.l0; l <= F.l1; l += 1) { const h = heightAt(sg.p[0] + sg.dx * t - sg.dz * l, sg.p[1] + sg.dz * t + sg.dx * l); if (h === h) pts.push([l, h]); }
+    const fit = (P) => { const N = P.length, ml = P.reduce((a, q) => a + q[0], 0) / N, mh = P.reduce((a, q) => a + q[1], 0) / N; let sxy = 0, sxx = 0; for (const [l, h] of P) { sxy += (l - ml) * (h - mh); sxx += (l - ml) * (l - ml); } const b = sxx ? sxy / sxx : 0; return [mh - b * ml, b]; };
+    let [a, b] = fit(pts); const keep = pts.filter(([l, h]) => Math.abs(h - a - b * l) <= 0.08); if (keep.length >= 4) [a, b] = fit(keep);
+    c.push(a); g.push(b);
+  }
+  const H = Math.floor(SMOOTH / 2), mean = (arr, k) => { let sum = 0, q = 0; for (let j = k - H; j <= k + H; j++) if (j >= 0 && j < n) { sum += arr[j]; q++; } return sum / q; };
+  F.c = c.map((_, k) => mean(c, k)); F.g = g.map((_, k) => mean(g, k)); F.m0 = m0;
+}
+// the flattened height at a grid point, blended with the model's (h) by how far inside the stretch it lies
+const flatten = (x, z, h) => {
+  const a0 = alongRoute(x, z);
+  for (const F of FLATTEN) {
+    if (a0.s < F.s0 - F.easeS - 15 || a0.s > F.s1 + F.easeS + 15 || a0.d > 30) continue;
+    const a = alongRound(x, z, a0.s), w = ease01((a.s - F.s0 + F.easeS) / F.easeS) * ease01((F.s1 + F.easeS - a.s) / F.easeS) * ease01((a.l - F.l0 + F.ease) / F.ease) * ease01((F.l1 + F.ease - a.l) / F.ease);
+    if (w <= 0) continue;
+    const f = Math.max(0, Math.min(F.c.length - 1.001, a.s - F.m0)), k = Math.floor(f), u = f - k;
+    const fl = F.c[k] + (F.c[k + 1] - F.c[k]) * u + (F.g[k] + (F.g[k + 1] - F.g[k]) * u) * a.l;
+    return h + (fl - h) * w;
+  }
+  return h;
+};
 const rows = [], bytes = []; let count = 0, missing = 0, hmin = 1e9, hmax = -1e9;
 const push16 = (v) => { bytes.push(v & 255, (v >> 8) & 255); };
 for (let j = 0; j < nz; j++) {
@@ -159,6 +212,7 @@ for (let j = 0; j < nz; j++) {
   for (let i = 0; i < nx; i++) {
     const x = x0 + i * GRID, inside = dist(x, z) <= REACH; let h = inside ? heightAt(x, z) : NaN;
     const tf = inside ? cutFloor(x, z) : NaN; if (tf === tf) h = tf;
+    if (inside && h === h) h = flatten(x, z, h);
     if (inside && h !== h) missing++;
     if (h === h) { const cm = Math.round((h - Y0) * 100); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); if (!run) run = { i0: i, vals: [] }; run.vals.push(cm); count++; } else close();
   }
@@ -171,10 +225,12 @@ const rowsBuf = Buffer.alloc(rows.length * 2); rows.forEach((v, k) => rowsBuf.wr
 const out = `// The Zürich city map's terrain and route (phase 1, up to ${TO} m along the route), generated by tools/zh2_terrain.js from
 // swisstopo's swissALTI3D (0.5 m, ${[...tiles.keys()].sort().join(', ')}) and tools/zurich2/main2.kml. Do not edit by hand.
 // Frame: x = E - ${E0} (east), z = ${N0} - N (south), y = H - ${Y0} m. Route: nudged onto the streets' middles where the traced
-// line ran beside them. Cuts: s0-s1 m along the route, the floor w m either side of it, level over level from y0 to y1. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
+// line ran beside them. Cuts: s0-s1 m along the route, the floor w m either side of it, level over level from y0 to y1.
+// Flattened: s0-s1 m along the route, l0-l1 m beside it. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
 // ${REACH} m of the route; heights in cm above ${Y0} m, rows as [row, first column, count], values as byte deltas (128 escapes a
 // two-byte one). Data © swisstopo (swissALTI3D).
 const ZH2_DEM = { E0: ${E0}, N0: ${N0}, Y0: ${Y0}, cs: ${GRID}, x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, to: ${TO}, runout: ${RUNOUT},
+  flat: ${JSON.stringify(FLATTEN.map(F => ({ name: F.name, s0: F.s0, s1: F.s1, l0: F.l0, l1: F.l1 })))},
   cuts: ${JSON.stringify(CUTS.map(T => ({ name: T.name, s0: T.s0, s1: T.s1, w: T.w, level: T.level, y0: +(T.y0 - Y0).toFixed(2), y1: +(T.y1 - Y0).toFixed(2) })))},
   route: ${JSON.stringify(route.map(([x, z], k) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100, routeY[k]]))},
   rows: '${rowsBuf.toString('base64')}',

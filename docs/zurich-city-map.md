@@ -233,6 +233,15 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   - the Cuneo with the test driver at `autoDrive({ latK: 0.4 })`: GLC to Central (1,976 m) in **85.6 s** (83 km/h on
     average, 142 at most), no crash, no reset. At the default `latK` (0.5) it runs wide out of the sharp left at 997 m
     into the cutting and clips the ledge beside its entrance at 70 km/h: a corner to look at in step 6 (tuning).
+- **Flattened streets** (`FLATTEN` in the tool), where driving felt rough: Gloriastrasse round the Platte tram stop
+  (345–548 m) and the straight before the sharp left into the cut (872–972 m). The model's streets ripple by 0.1–0.2 m
+  every few metres (kerbs, islands, the grid's noise), and at 100 km/h that shook the car. There the ground is now the
+  street's own height and cross-fall (a line fitted across it every metre, kerbs averaged away), smoothed along the road
+  over 21 m, so the real slopes stay; it eases into the model over 5 m at the sides and 10 m at the ends, measured
+  beside a rounded copy of the line (beside the traced line's corners a fan of points took one height: a crease). The
+  bumps at 30 m/s (vertical acceleration from the height's second difference over 2 m, rms across the street): 3–4.6 →
+  1.3–1.8 m/s² round the Platte, 2–9 → 1.9–4.5 m/s² on the straight. The test driver's time is unchanged (86.0 s).
+  More stretches go into `FLATTEN` the same way.
 - Still open: the tunnel roof over the cut, the water (Limmat) and the Bahnhofbrücke come with the next section.
 
 ### Step 2: the route
