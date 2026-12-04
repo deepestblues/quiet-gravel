@@ -906,7 +906,7 @@ function physicsStep() {
       if (goal && p && !G.goal) { const f = st.finishIdx; if (G.goalI != null && (G.goalI < f) !== (p.i < f) && Math.abs(p.i - G.goalI) < 12) { if (Math.abs(p.lat) < goal) G.goal = true; else if (p.i >= f) { showMsg('Missed the finish · drive back through the gate', 3); AU.beep(330, 0.25, 0.1); } } G.goalI = p.i; }
       const pi = p && goal && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0;
       if (st.loop) lapStep(p);
-      else if (side) G.progIdx = Math.max(G.progIdx, side.main);
+      else if (side && side.main != null) G.progIdx = Math.max(G.progIdx, side.main); // (a city map's streets are road too, but no shortcut: main null)
       else if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) {
         const skip = pi - G.progIdx > 14 && st.loops.some((lp, n) => G.progIdx < lp.b + 4 && p.i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
         if (pi - G.progIdx > 14 && !skip) { G.pen.cuts++; G.pen.cutS += 5; popup('+5 s · corner cut'); AU.beep(330, 0.25, 0.1); }
