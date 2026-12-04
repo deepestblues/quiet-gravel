@@ -4,6 +4,7 @@ One Cloudflare Worker serves everything at one address:
 
 - the game (`public/index.html`, built from `../src` by `npm run site`; never edit it by hand),
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
+- the public room's state at `/api/room` (`{ n, max, today, stage, fin, drv, vote }`: who is in it, how many devices joined it today (Zürich day, counted in its Durable Object's storage from `/ws/public?d=<device>`), the newest race and whether a vote is open). Every presence carries `j`, the time its player joined, set by the room: the public room's longest member runs its votes,
 - leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
 
 What Cloudflare's free and paid plans allow, which limit runs out first and how to watch it: `LIMITS.md`.

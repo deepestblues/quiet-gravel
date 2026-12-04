@@ -69,6 +69,7 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 .slist{overflow-y:auto;min-height:0;display:flex;flex-direction:column;scrollbar-width:thin}
 /* the Multiplayer tab's stages: cards two wide, the sneak peek (SCARD in g_game) with the name on a frosted strip over it */
 .slist.sgrid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:10px;align-content:start;padding:3px 4px 12px 2px}
+.slist.sgrid.fit{border-bottom:1px solid var(--hair);padding-bottom:0;scroll-snap-type:y mandatory;scroll-padding-top:3px}.slist.sgrid.fit .scard{scroll-snap-align:start}
 .scard{position:relative;display:block;padding:0;border-radius:12px;overflow:hidden;background:var(--paper);box-shadow:0 0 0 1px var(--hair);color:var(--ink-2);text-align:left;transition:box-shadow .2s,color .2s}
 .scard:hover{box-shadow:0 0 0 1px var(--ink-3);color:var(--ink)}
 .scard[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink);color:var(--ink)}
