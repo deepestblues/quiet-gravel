@@ -379,6 +379,10 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 .popup{font-family:var(--f-mono);font-size:13px;color:var(--accent);animation:pop 1.6s ease-out forwards}
 /* a time penalty, for about a second in the middle, a quarter of the screen above the car (penPop in g_game); the total stays at the top right.
    In 0.12 s, held to 0.75 s, gone by 1.05 s; signal red, lighter at night */
+#wrongWay{position:absolute;left:50%;top:21%;transform:translate(-50%,-50%) scale(.92);display:flex;align-items:center;gap:12px;padding:10px 20px 10px 16px;background:#d4261c;color:#fff;font-family:var(--f-mono);font-size:19px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s}
+#wrongWay svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#wrongWay.on{opacity:1;transform:translate(-50%,-50%) scale(1);animation:wrongBlink 1s steps(1) infinite .6s}
+@keyframes wrongBlink{50%{opacity:.35}}
 #penPop{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;opacity:0;font-family:var(--f-mono);font-size:20px;letter-spacing:.06em;color:#d4261c}
 body.night #penPop{color:#ff5a4d}
 #penPop.on{animation:penPop 1.05s linear forwards}
@@ -1019,6 +1023,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div class="hud-br konly"><span><b>M</b><span id="hudSnd">Sound</span></span><span><b>P</b>Photo</span></div>
     <div class="progress"><div class="track"><div class="fill" id="hudProg"></div></div><div class="pdist mono" id="hudDist"></div></div>
     <div id="msg"></div>
+    <div id="wrongWay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 20V9a5 5 0 0 1 10 0v11"/><path d="M4 13l4 4 4-4" transform="rotate(180 8 15)"/></svg>Wrong way</div>
     <div id="powerHint" role="status"><b></b>Low power mode or your browser’s energy saver may be limiting the frame rate. Plug in or turn it off for smoother driving.</div>
     <div id="countdown"></div>
     <div id="popups"></div>

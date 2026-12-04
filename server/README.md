@@ -75,7 +75,8 @@ live site with it. Each environment only lets `main` in:
 
 - `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`.
 - `staging` (branch `main` too): the test site `rally-staging` (https://rally-staging.fstudents.workers.dev). Anyone
-  may push to the `staging` branch; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
+  may push to the `staging` branch, but never force-push (ruleset `staging: no force-push`): merge into it, so what others
+  put there stays; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
   no secrets, then `.github/workflows/deploy-staging.yml` (a `workflow_run`, so always main's copy) deploys only the
   built files with the key. Nothing on the `staging` branch runs with the key.
 

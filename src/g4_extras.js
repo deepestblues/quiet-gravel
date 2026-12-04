@@ -282,7 +282,7 @@ function setpieceStep(dt) {
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the trains, one due at each crossing (its barriers, lamps and bell; the horn as its own train nears it)
   if (W.train) {
-    const t = G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : -999;
+    const t = (G.state === 'replay' && G.rp) || live ? worksTime() : -999;
     const ps = trainPose(t); if (!ps) return;
     // each crossing's barriers come down for any train near it (a slow driver can meet the second train at the first)
     W.train.trains.forEach((tr, n) => {
@@ -303,7 +303,7 @@ function trainCheck() {
   const T = G.W && G.W.train; if (!T || G.state !== 'run') return;
   const c = G.car, dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
   if (Math.abs(perp) >= 2.7) return;
-  for (const tr of T.trains) { const p = trainSpan(T, tr, G.runTime); if (along < p.front + 1.2 && along > p.back - 1.2) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); return; } }
+  const t = worldNow(); for (const tr of T.trains) { const p = trainSpan(T, tr, t); if (along < p.front + 1.2 && along > p.back - 1.2) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); return; } }
 }
 
 /* ---------- Iron Works: the yard's freight trains, the pipeline, the harbour ---------- */
@@ -319,10 +319,20 @@ function yardFront(tr, t) {
   const ph = (((t - tr.t0) % tr.period) + tr.period) % tr.period;
   return ph * tr.v < (Yd.x1 - Yd.x0) + 60 + tr.len ? entry + tr.dir * tr.v * ph : null;
 }
-function worksTime() {
-  const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state), c = G.car;
-  return G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : 0;
-}
+/* The clocks. worksTime(): the one the set pieces run on (trains, trams, jets, the crossing gator, every mover). Alone it
+   is your run's own time, which stands still through a crash and its replay: the world waits for you. In an online race
+   it is the race's clock, seconds since the shared GO (raceTime), the same moment on every screen: nobody's crash holds
+   anybody's trains, so everyone meets the same train at the same moment. (Before, each screen's world stood still
+   through its own crashes, and after one the trains, trams and jets ran seconds apart from everyone else's.)
+   ownTime(): your run's own time, for what follows only your own car: the helicopter carrying you, the thin ice breaking
+   behind you and its cracks. Alone the two are one. A replay poses each as it was (G.rpEndTime and G.rpOwnEnd: their
+   values at the replay's last frame). */
+function raceTime() { return typeof MP !== 'undefined' && MP.race && MP.goLocal != null && G.st && G.st.def && G.st.def.id === MP.race.stage ? Math.max(0, (MP.clk() - MP.goLocal) / 1000) : null; }
+// the set pieces' clock now, live (out of any replay): where a car is put back, the crane, the checks in the physics step
+function worldNow() { const r = raceTime(); return r != null ? r : G.runTime + (G.state === 'crash' && G.car.tumble ? G.car.tumble.t : 0); }
+const clockLive = () => ['run', 'countdown', 'finish', 'crash'].includes(G.state);
+function worksTime() { return G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : clockLive() ? worldNow() : 0; }
+function ownTime() { const c = G.car; return G.state === 'replay' && G.rp ? G.rpOwnEnd - (G.rp.n - 1 - G.rp.f) / 60 : clockLive() ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : 0; }
 function worksStep() {
   const W = G.W, Yd = W && W.yard; if (!Yd) return;
   const t = worksTime(), c = G.car;
@@ -338,8 +348,9 @@ function worksStep() {
 // in the physics step: touching a train or the pipeline, or going into the harbour, is a crash
 function worksCheck() {
   const W = G.W, c = G.car, st = G.st; if (!W || G.state !== 'run') return;
+  const t = worldNow();
   if (W.yard) for (const tr of W.yard.trains) {
-    const f = yardFront(tr, G.runTime); if (f == null) continue;
+    const f = yardFront(tr, t); if (f == null) continue;
     const b = f - tr.dir * tr.len;
     if (c.x > Math.min(f, b) - 1.2 && c.x < Math.max(f, b) + 1.2 && Math.abs(c.z - tr.tz) < 2.6 && c.y < W.yard.y + 4.3) { c.lastHit = null; crash(Math.max(18, c.speed() + tr.v * 0.5), { kind: 'train' }); showMsg('Hit by a train', 2.5); return; }
   }
@@ -354,7 +365,7 @@ function worksCheck() {
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
   if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10), { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; }
-  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, G.runTime); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
+  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, t); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
   if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
@@ -394,7 +405,7 @@ const CRANE = {
     let idx;
     if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
-    const sp = safeSpot(idx, G.runTime + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
+    const sp = safeSpot(idx, worldNow() + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
     // the crane stands 8 m to one side of the lift's path (the side ahead, where the camera sees it); for a car
     // that is stuck on the road itself, beside the road
     const Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
