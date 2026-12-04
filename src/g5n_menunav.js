@@ -1,8 +1,8 @@
 /* ============================================================
-   Menus by keyboard (`NAV`): the arrow keys or W A S D move the focus to the nearest control in that direction,
-   Space or Enter presses it. Only the topmost menu takes keys (`layer`): the username prompt, Settings, the garage,
-   the pause card, the results card (or the tutorial's finish), the title. Never while driving, in photo mode, the
-   replay or under the loading sheet; never in a text field (W A S D type there, ↑ ↓ leave it); not during the menu
+   Menus by keyboard (`NAV`): the arrow keys move the focus to the nearest control in that direction, Enter
+   presses it. W A S D and Space are left to driving: menus never take them. Only the topmost menu takes keys
+   (`layer`): the username prompt, Settings, the garage, the pause card, the results card (or the tutorial's finish), the title. Never while driving, in photo mode, the
+   replay or under the loading sheet; in a text field ← → stay in the text and ↑ ↓ leave it; not during the menu
    tour (it has keys of its own, g9x_tutorial); not while Settings waits for a key to bind.
 
    Spatial, not a list per menu: the nearest visible, enabled control in the pressed direction (by its box on
@@ -10,12 +10,12 @@
 
    What stays as it was:
    - Nothing focused (or focus from a mouse click): Enter does what it did (start, next stage, resume), and on the
-     title ← → still pick the stage on the map (g9w_worldmap). The first arrow or W A S D only shows the line on the
+     title ← → still pick the stage on the map (g9w_worldmap). The first arrow only shows the line on the
      control the menu would press (its primary button).
    - On the map's badges ← → still step the stage (the line follows the badge); ↑ ↓ go back into the panel.
-   - Sliders: ← → (A D) step them, ↑ ↓ (W S) leave them.
-   - The garage: ↑ ↓ (W S) still step the cars and Enter drives the one shown; ← → (A D) reach the list, Back, the paints
-     and Drive this car, and Space or Enter then presses what the line is under.
+   - Sliders: ← → step them, ↑ ↓ leave them.
+   - The garage: ↑ ↓ still step the cars and Enter drives the one shown (carselKey); ← → reach the list, Back, the
+     paints and Drive this car, and Enter then presses what the line is under.
    - A mouse click, a touch or the wheel hides the line; the next key brings it back where the focus is.
 
    The look: one thin line in the accent colour under the focused control, gliding from one to the next (the intro's
@@ -109,18 +109,21 @@ const NAV = {
     d.classList.add('on'); if (d.classList.contains('jump')) requestAnimationFrame(() => d.classList.remove('jump'));
   },
   scroller(e) { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; } return null; },
-  dir(code) { return { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }[code] || null; },
+  dir(code) { return { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[code] || null; }, // the arrows only: W A S D drive
   stop(e) { e.preventDefault(); e.stopImmediatePropagation(); },
   key(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const L = this.layer(); if (!L) { if (this.on && !(typeof WIPE !== 'undefined' && WIPE.busy)) this.hide(); return; }
-    const d = this.dir(e.code), ok = e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space';
+    const d = this.dir(e.code), ok = e.code === 'Enter' || e.code === 'NumpadEnter'; // not Space: the handbrake
+    const f = document.activeElement;
+    // Space doesn't press a focused button either (the browser's own default): it stays the handbrake, which the game still sees
+    if (e.code === 'Space' && f && this.inside(L, f) && /^(BUTTON|A)$/.test(f.tagName)) { e.preventDefault(); return; }
     if (!d && !ok) return;
-    const f = document.activeElement, mine = this.inside(L, f) && f !== document.body && this.visible(f);
+    const mine = this.inside(L, f) && f !== document.body && this.visible(f);
     const tag = f && f.tagName, field = mine && ((tag === 'INPUT' && !/^(range|checkbox|radio|button|submit)$/.test(f.type)) || tag === 'TEXTAREA' || tag === 'SELECT');
     const range = mine && tag === 'INPUT' && f.type === 'range', garage = L[0].id === 'carsel', badge = mine && f.classList.contains('wbadge');
     // a text field keeps its keys, ↑ ↓ leave it
-    if (field && !(d && d[1] && /^Arrow/.test(e.code))) return;
+    if (field && !(d && d[1])) return;
     // the garage: ↑ ↓ step the cars, Enter drives (carselKey); ← → and a press on a control reached with them are ours
     if (garage && d && d[1]) return;
     if (garage && ok && !(this.on && mine)) return;
@@ -129,13 +132,12 @@ const NAV = {
       if (e.repeat) { this.stop(e); return; }
       this.stop(e); f.click(); return;
     }
-    // a slider: ← → (A D) step it, as its own arrows do
+    // a slider: ← → step it (its own handler, g5_settings)
     if (range && d[0]) {
-      if (e.code === 'KeyA' || e.code === 'KeyD') { this.stop(e); f.dispatchEvent(new KeyboardEvent('keydown', { code: d[0] > 0 ? 'ArrowRight' : 'ArrowLeft', key: d[0] > 0 ? 'ArrowRight' : 'ArrowLeft', shiftKey: e.shiftKey, bubbles: true })); }
       this.show(); return;
     }
     // the map: ← → pick the stage (g9w_worldmap, after us) and the line follows its badge; ↑ ↓ back into the panel
-    if (L[0].id === 'title' && d[0] && (badge || !mine) && /^Arrow/.test(e.code)) {
+    if (L[0].id === 'title' && d[0] && (badge || !mine)) {
       if (badge) { this.on = true; setTimeout(() => { const b = document.querySelector(`.wbadge[data-id="${G.sel.stageId}"]`); if (b && this.visible(b)) this.go(b); }, 0); }
       return;
     }

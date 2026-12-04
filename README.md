@@ -36,7 +36,7 @@ Your best run on each stage comes back as a ghost to race, and the fastest playe
 | T | back on the road |
 | R | restart the stage |
 | Enter | start |
-| ↑ ↓ ← → or W A S D, then Space or Enter | in the menus: move between the buttons, press one |
+| ↑ ↓ ← →, then Enter | in the menus: move between the buttons, press one |
 | C | garage (cars and paints) |
 | O | settings (physics, camera, sound, graphics, keys, presets) |
 | G · P · M | ghost · photo mode · sound |
