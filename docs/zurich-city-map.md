@@ -392,6 +392,27 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   building out (`zh2Eth` is built on OSM's outline) or take its roof heights over.
 - **Checks:** no page errors; the page is 1.55 MB compressed.
 
+**Gloriastrasse past the Platte to the University junction (350-600 m), matched by eye to `docs/zurich-refs/` 04-06**
+(December 2026, in progress)
+
+- **The Universitätsspital's park** is a wood in the photos, but OSM maps only a dozen of its trees. So `zh2Woods`
+  (`c9_zurich2.js`) plants the parks listed in `ZH2C.wood.at` (only this one so far): first a row of big trees along the
+  route's kerb, one every 8 m in the first bare strip beyond the pavement (the photos' row between Gloriastrasse and the car
+  park), then more on a jittered 7 m grid within 55 m of the route, off its paths, buildings, walls and OSM's own trees.
+  These trees are made up, not measured (69 of them). The city publishes its trees as open data (CC0: the Baumkataster
+  and the Bauminventar); if we take that on as a source, the real trees replace these.
+- **Car parks** (`zh2Lots`): cars nose in along both sides of every parking aisle OSM maps, in 2.5 m bays marked in yellow;
+  a car park without aisles (a parking lane) takes a row along its length. Each car stands wholly inside its car park, off
+  every other street and path, buildings, walls and trees; 15 % of the bays stay empty; Swiss car-park colours. Parkplatz
+  USZ has its rows; 206 cars on the whole map.
+- **The pink house** at the junction ("USZ RAE84"): plaster with stone surrounds, salmon pink, a brown tiled roof
+  (`ZH2_LOOKS`).
+- The layers' meshes are now built at the end of `zh2City`, so the car parks' bay lines (marks laid after the buildings)
+  are drawn too.
+- **Checks:** no page errors; 1.56 MB compressed; the scripted driver still reaches Central in 81.3 s with no crash and
+  no contact (`autoDrive({ l0: 5, l1: 0.35 })`).
+- **Not yet:** the Platte junction itself (250-350 m), photos 04-06 compared stop by stop.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
