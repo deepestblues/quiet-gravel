@@ -338,6 +338,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     if (Math.abs(ang) >= 0.2 && !(fly >= 0 && i <= fly + 6 && j >= fly - 6)) { // the turn between a flight's two pieces is no corner
       const Rm = 1 / kmax, arc = (j - i) * DS;
       let sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
+      // callFloor (a stage's choice): a bend that turns little is never called tight, however tight its radius, since the
+      // line through it straightens it (below 25° at most a 6, below 45° a 5, below 70° a 4). Dakar's S-bends on open sand
+      if (P.callFloor) { const deg = Math.abs(ang) * 180 / Math.PI; sev = Math.max(sev, deg < 25 ? 6 : deg < 45 ? 5 : deg < 70 ? 4 : 1); }
       const hairpin = Math.abs(ang) > 2.3 && Rm < 18;
       const mods = [];
       if (arc > 60 && !hairpin) mods.push('long');
