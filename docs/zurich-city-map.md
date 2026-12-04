@@ -3,7 +3,7 @@
 A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its own stage, not a replacement for
 Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
 
-Status: planning. Nothing is built yet.
+Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status).
 
 ---
 
@@ -208,6 +208,56 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - Still open from step 1: the retaining walls (steep cells as walls), the deck over the Polyterrasse tunnel and the water
   come with the sections that need them. The terrain mesh is 180,000 triangles at 2 m: measure it with `bench.js` once
   the boxes are in.
+
+**Step 1 extended to Central** (branch `amin/zurich-map`, 2026-12-04)
+
+- The terrain now runs to **1,990 m**: through the Polyterrasse, down the narrow lane and the Seilergraben, under the
+  Polybahn to **Central**. The finish is on Central, and the 50 m run-out stops about 9 m short of the Limmat's bank: no
+  Bahnhofbrücke yet (decided 2026-12-04). The same four tiles cover it. `node tools/zh2_terrain.js <tiles folder>` (default
+  `--to 1990`): 139,000 points, 403.8–508.4 m, **202 KB**, 276,000 triangles in the stage.
+- **The Polyterrasse: an open cut for now, no tunnel** (decided 2026-12-04). The terrain model is filled up to the terrace (451.0
+  m) over the road, so the tool cuts the road back down into it (`CUTS` in the tool, `ZH2_DEM.cuts`): from 1,004 to 1,172 m
+  the floor follows the cutting's own floor (448.8 m down to 445.5 m and up to 448.3 m), level under the terrace (1,053 to
+  1,120 m), 8 m wide (the real cutting is about 7.5 m; on the 2 m grid the walls take a metre off each side). The tunnel's
+  roof comes later.
+- **The line nudged onto the streets' middles** where the traced line ran beside them (`NUDGES` in the tool): +2.25 m in
+  the cutting (it ran into its left wall), +2 m in the narrow lane at 1,300–1,385 m (walls on both sides, about 7.5 m
+  apart), −3 m along the Seilergraben (it ran 4.5 m from the retaining wall). The route's metres stay the traced line's.
+- **Retaining walls** (`zh2Walls` in `c9_zurich2`): any step of 0.8 m or more between two neighbouring grid points is a
+  wall, a box collider over the step's upper half, solid from 1 m below its foot to 0.25 m under its top (a car on the
+  upper level drives off it, as off a real wall), neighbours joined along it: about 12,500 colliders. Their faces are
+  painted stone (`gen.at.rockFaces`). The Seilergraben's wall (3–6 m), the cutting's and the lane's are now solid.
+- **Checks:**
+  - top-down picture of the terrain with the nudged route (the line in the cutting, the lane and the Seilergraben);
+  - screenshots in the cutting, under the terrace, in the lane, on the Seilergraben and at the finish on Central;
+  - the Cuneo with the test driver at `autoDrive({ latK: 0.4 })`: GLC to Central (1,976 m) in **85.6 s** (83 km/h on
+    average, 142 at most), no crash, no reset. At the default `latK` (0.5) it runs wide out of the sharp left at 997 m
+    into the cutting and clips the ledge beside its entrance at 70 km/h: a corner to look at in step 6 (tuning).
+- **Flattened streets** (`FLATTEN` in the tool), where driving felt rough: Gloriastrasse round the Platte tram stop
+  (345–548 m) and the straight before the sharp left into the cut (872–972 m). The model's streets ripple by 0.1–0.2 m
+  every few metres (kerbs, islands, the grid's noise), and at 100 km/h that shook the car. There the ground is now the
+  street's own height and cross-fall (a line fitted across it every metre, kerbs averaged away), smoothed along the road
+  over 21 m, so the real slopes stay; it eases into the model over 5 m at the sides and 10 m at the ends, measured
+  beside a rounded copy of the line (beside the traced line's corners a fan of points took one height: a crease). The
+  bumps at 30 m/s (vertical acceleration from the height's second difference over 2 m, rms across the street): 3–4.6 →
+  1.3–1.8 m/s² round the Platte, 2–9 → 1.9–4.5 m/s² on the straight. The test driver's time is unchanged (86.0 s).
+  More stretches go into `FLATTEN` the same way.
+- Still open: the tunnel roof over the cut, the water (Limmat) and the Bahnhofbrücke come with the next section.
+
+**Step 4 started: the buildings round the start** (2026-12-04)
+
+- The data: Stadt Zürich's "Bauten – Kombinierte Darstellung heute" (3D, LoD2), GeoPackage, own extent LV95 E
+  2682061–2684739, N 1246201–1248839 (the whole route), 8,486 buildings. It stays out of git.
+- `node tools/zh2_buildings.js <data.gpkg> [--from 0] [--to 570]` writes `src/c9_zurich2_bld.js`: every building within
+  80 m of the route between those metres (the camera sees 30–40 m either side), turned to face outwards, without its
+  ground faces; the largest ground face is kept as its footprint. Piers, landing stages and bridges are left out, and so
+  is any building within 3 m of the route line (it stands in the street the route takes; now one shelter by the start).
+  For now the start to the turn onto Rämistrasse: **62 buildings**, 8,400 faces, 211 KB, 14,000 triangles.
+- In the game (`zh2Buildings` in `c9_zurich2`): the model's own walls and roofs, triangulated in their planes (courtyards
+  kept), **one plain colour, no facades yet**; the points at a building's foot go 0.6 m under the ground there, so no
+  building floats on a slope; each footprint edge is a collider just inside the wall, solid up to 0.3 m under the
+  building's top. One mesh, one draw call. The test driver's time is unchanged (86.0 s).
+- Past the Platte the model has only a few buildings within reach (the hospital's grounds): that stretch stays open.
 
 ### Step 2: the route
 
