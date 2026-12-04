@@ -76,6 +76,7 @@ const STAGES = [
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
         quay: { s0: 1470, s1: 2174, side: -1, apron: 3.5, y: -2.2 },
+        wide: [{ s0: 1245, s1: 1385, half: 6, rin: 20, rout: 20 }], // the flyover's bend over the tracks: 12 m between thin rails
         // four through tracks east-west (z metres), crossed by the flyover; trains meet a silver-pace driver at meetS
         yard: { tracks: [215, 220, 225, 230], x0: -120, x1: 720, bridge: [1225, 1405], trains: [
           { track: 0, dir: -1, v: 21, cars: ['box', 'box', 'tank', 'tank', 'tank', 'flat', 'flat', 'box', 'hopper', 'hopper'], meetS: 1120, lead: 60, period: 100, seed: 3 },
@@ -105,22 +106,6 @@ const STAGES = [
           bands: [{ s0: 60, s1: 300, d: 30, side: -1 }, { s0: 300, s1: 1000, d: 8 }, { s0: 1000, s1: 1380, d: 9, side: 1 }, { s0: 1000, s1: 1380, d: 20, side: -1 },
             { s0: GL_JUMP - 8, s1: GL_JUMP + 21, d: 0 }, { s0: 1380, s1: GL_CAMP, d: 7.5 }, { s0: GL_CAMP, s1: 3200, d: 11, side: -1 }],
           open: [[GL_JUMP - 1, GL_JUMP + 14]] },
-      } } },
-  { id: 'florida-keys', name: 'Florida Keys', mode: 'rally', biome: 'keys', seed: 5150, tod: 0, weather: 'clear',
-    blurb: 'Through Key Largo, then out along the Overseas Highway with a sea battle on both sides, shells screaming over the bridge, and on into Key West to Mile 0.',
-    gen: { landmarks: 'keys', setpieces: ['keyLargo', 'seaBattle', 'keyWest'], half: 4.4, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
-      path: [[0, 40, 0.9], [0, -80, 0.9], [10, -135, 0.9], [50, -160, 0.9], [110, -160, 0.9], [150, -185, 0.9], [160, -240, 0.9], [150, -300, 0.9], [175, -345, 0.9],
-        [230, -360, 0.9], [300, -365, 0.9], [380, -372, 0.9], [480, -385, 0.9], [600, -400, 0.9], [720, -400, 0.9], [840, -390, 0.9], [960, -372, 0.9],
-        [1080, -360, 0.9], [1200, -362, 0.9], [1310, -375, 0.9], [1360, -400, 0.9], [1385, -445, 0.9], [1380, -500, 0.9], [1410, -540, 0.9], [1470, -550, 0.9],
-        [1520, -580, 0.9], [1530, -640, 0.9], [1500, -690, 0.9], [1530, -735, 0.9], [1600, -745, 0.9], [1680, -745, 0.9]],
-      at: {
-        surf: [[0, 'tarmac']],
-        // the Overseas Highway: a bridge 3.2 m over open water from one key to the next
-        lift: [{ s0: KY_BRIDGE[0] - 45, s1: KY_BRIDGE[1] + 45, h: 3.2, rin: 45, rout: 45 }],
-        water: { y: 0, bed: 3, color: '#3aa9ad', spec: '#4f7f82', sheet: true, far: true, msg: 'Into the sea',
-          bands: [{ s0: 300, s1: 470, d: 30, side: -1 }, { s0: 560, s1: KY_BRIDGE[0], d: 9 }, { s0: KY_BRIDGE[0], s1: KY_BRIDGE[1], d: 0 }, { s0: KY_BRIDGE[1], s1: KY_KEY[1], d: 10, side: -1 },
-            { s0: 2050, s1: 3000, d: 34, side: 1 }],
-          open: [KY_BRIDGE] },
       } } },
   // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
   { id: 'sakura-pass', name: 'Sakura Pass', mode: 'rally', biome: 'sakura', seed: 3303, tod: 0, weather: 'clear',
@@ -251,10 +236,9 @@ const MEDALS = {
   'blind-crests': [95, 106, 127], // gold 1:35 (set by hand)
   'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
-  'quiet-park': [64, 71, 85],
-  'iron-works': [62, 69, 83], // autodrive Cuneo 82.7 s, scaled like the others
+  'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
+  'iron-works': [73, 81, 97], // gold 1:13 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 82.7 s
   'everglades': [81, 90, 108], // gold 1:21 (set by hand, Hanno), the others scaled with it; the esses after the jump (version 2)
-  'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
   'sakura-pass': [75, 83, 100], // gold 1:15 (set by hand, Hanno), the others scaled with it; longer straight after the torii jump (version 2)
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
@@ -270,7 +254,7 @@ const SEASONS = [
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon', 'raemistrasse'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
   { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
-  { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
+  { key: 'florida', name: 'Florida', stages: ['everglades'] },
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);

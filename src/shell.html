@@ -444,6 +444,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 .card{pointer-events:auto;background:var(--paper);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--hair);padding:34px 38px 30px;width:min(400px,100%);box-sizing:border-box;animation:cardIn .5s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cardIn{from{opacity:0;transform:translateY(14px)}}
 #askName{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45);overflow-y:auto}#askName[hidden]{display:none}
+#notice{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45)}#notice[hidden]{display:none}#notice .card{background:var(--paper-solid);margin:auto;max-width:440px}#notice h2{font-size:30px;margin-bottom:12px}#notice p{margin:0 0 18px;font-size:15px;line-height:1.5;color:var(--ink-2)}
 #askName .card{background:var(--paper-solid);margin:auto}#askName h2{font-size:30px;margin-bottom:12px}#askName p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink-2)}
 #askName input{width:100%;box-sizing:border-box;font:inherit;font-size:20px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--ink-3);border-radius:0;padding:8px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
 #anPwBox{margin-top:10px}#anPwBox[hidden],#askName .linkbtn[hidden]{display:none}#askName .linkbtn{min-height:44px}
@@ -1081,6 +1082,14 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <div class="anerr" id="anErr" role="alert"></div>
       <div class="cardbtns"><button class="primary" type="submit" id="anGo">Continue</button><button class="linkbtn" type="button" id="anSwap" hidden>I have an account</button><button class="linkbtn" type="button" id="anLater" hidden>Not now</button></div>
     </form>
+  </section>
+  <section id="notice" class="overlay" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="ntTitle">
+      <div class="kicker">Notice</div>
+      <h2 id="ntTitle">From the stewards</h2>
+      <p id="ntText"></p>
+      <div class="cardbtns"><button class="primary" id="ntOk">OK</button></div>
+    </div>
   </section>
   <section id="pause" class="overlay" hidden>
     <div class="card" role="dialog" aria-labelledby="pTitle">

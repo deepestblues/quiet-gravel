@@ -7,6 +7,7 @@
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
    /api/account/  accounts and saves across devices (accounts.js)
+   /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
@@ -52,6 +53,8 @@ async function route(req, env, ctx) {
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
+  if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
+  if (path === '/api/notice/seen' && req.method === 'POST') return noticeSeen(req, env);
   if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed
   if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
@@ -151,6 +154,22 @@ async function renamed(req, env) {
   const why = await claimWhy(env, raw, dev, null); if (why) return json({ error: why }, 409);
   await rename(env, raw, dev); boards.clear();
   return json({ ok: true, name: raw });
+}
+
+// notices for this player (table notices, written by hand: tools/moderate.js notice): its account's and its device's, not yet seen
+async function notices(req, env) {
+  const dev = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
+  if (!dev && !acc) return json({ notes: [], fixes: [] });
+  const [r, f] = await env.DB.batch([env.DB.prepare('SELECT id, text FROM notices WHERE seen IS NULL AND (acc = ?1 OR dev = ?2) ORDER BY id LIMIT 5').bind(acc ? acc.id : -1, dev || '-'),
+    env.DB.prepare('SELECT stage, from_t AS "from", to_t AS "to" FROM fixes WHERE acc = ?1 OR dev = ?2 LIMIT 50').bind(acc ? acc.id : -1, dev || '-')]);
+  return json({ notes: r.results, fixes: f.results }); // fixes: the runs given a penalty, for the game to correct its own records (g8a_account NOTE)
+}
+async function noticeSeen(req, env) {
+  const b = await body(req, 1000); if (!b) return json({ error: 'bad json' }, 400);
+  const dev = devOf(b.dev) || null, acc = await accountOf(req, env), id = Number(b.id);
+  if (!Number.isInteger(id) || (!dev && !acc)) return json({ error: 'rejected' }, 400);
+  await env.DB.prepare('UPDATE notices SET seen = ?1 WHERE id = ?2 AND seen IS NULL AND (acc = ?3 OR dev = ?4)').bind(Date.now(), id, acc ? acc.id : -1, dev || '-').run();
+  return json({ ok: true });
 }
 
 // the leader's ghost on a stage
