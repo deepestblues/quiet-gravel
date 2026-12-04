@@ -9,7 +9,7 @@ Status: planning. Nothing is built yet.
 
 ## 1. The route
 
-About **3.8 km**, from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "V2"):
+About **4.1 km** (4,114 m), from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "Main 2"):
 
 1. **Start:** the car park in front of the ETH GLC building, by the statue (Gloriastrasse).
 2. Out across the tram tracks, then the hairpin round the ASVZ Sport Center at the **Gloriarank**, and down
@@ -18,24 +18,28 @@ About **3.8 km**, from **474 m** down to **406 m** (lake level). Traced in Googl
    round the building.
 4. Through the **tunnel under the Polyterrasse**.
 5. Steeply down the Seilergraben **under the Polybahn bridge** to **Central**, across the square past the tram shelters.
-6. Along the **Limmatquai** (Rathaus, Wasserkirche, Grossmünster) to **Bellevue**.
-7. Past the **Bellevue tram station**, the Quaibrücke beside the road, onto Sechseläutenplatz.
-8. **Finish:** somewhere by the **Opera** (exact spot not decided yet).
+6. Over the Limmat on the **Bahnhofbrücke** and past the **main station** (Hauptbahnhof, Bahnhofplatz).
+7. Along the **Bahnhofstrasse** up to **Paradeplatz**.
+8. Over the Limmat again on the **Münsterbrücke**, past the Wasserkirche and the Grossmünster, then along the
+   **Limmatquai** to **Bellevue**.
+9. Past the **Bellevue tram station**, the Quaibrücke beside the road, onto Sechseläutenplatz.
+10. **Finish:** somewhere by the **Opera** (exact spot not decided yet).
 
-Height profile (Google Earth): a steep first ~2 km (up to about 10%), then flat along the water for the last ~1.8 km.
+Height profile (Google Earth): a steep first ~2 km (up to about 10%) down to the Limmat at Central, then nearly flat
+for the last ~2.1 km (station, Bahnhofstrasse, the Limmatquai).
 
 ### Rough run time (an estimate, to be measured with `autoDrive` once the route exists)
 
 Based on the average speeds of comparable stages (Rämistrasse, Dakar Dunes, Frozen Lake, Carrier Run):
 
-$$t_\text{driver} \approx \frac{3814\ \text{m}}{90/3.6\ \text{m/s}} \approx 153\ \text{s} \quad (145\text{–}165\ \text{s})$$
+$$t_\text{driver} \approx \frac{4114\ \text{m}}{90/3.6\ \text{m/s}} \approx 165\ \text{s} \quad (156\text{–}174\ \text{s})$$
 
 | | Time |
 |---|---|
-| Test driver | ~2:25 – 2:45 |
-| Gold | ~1:50 – 2:05 |
-| Silver | ~2:02 – 2:19 |
-| Bronze | ~2:26 – 2:47 |
+| Test driver | ~2:36 – 2:54 |
+| Gold | ~1:58 – 2:12 |
+| Silver | ~2:11 – 2:26 |
+| Bronze | ~2:37 – 2:55 |
 
 ## 2. The moments
 
@@ -46,10 +50,13 @@ Several signature moments, not just one:
 | 1 | **GLC start** | The start on the car park in front of the GLC, then straight into the Gloriarank hairpin |
 | 2 | **ETH main building** | Along its front past the dome |
 | 3 | **Tunnel under the Polyterrasse** | A small one: under the terrace and out on the other side |
-| 4 | **Polybahn bridge** | Down the Seilergraben under the Polybahn's steel bridge |
-| 5 | **Bellevue tram station** | Past the triangular canopy and the tram junction |
+| 4 | **Polybahn bridge** | Down the Seilergraben under the Polybahn's steel bridge to Central |
+| 5 | **Main station** | Over the Bahnhofbrücke and past the Hauptbahnhof |
+| 6 | **Bahnhofstrasse to Paradeplatz** | The famous shopping street with its trams, up to the Paradeplatz tram junction |
+| 7 | **Bellevue tram station** | Past the triangular canopy and the tram junction |
 
-Landmarks along the way (later phases): Grossmünster, Wasserkirche, Rathaus, Central, Opera.
+Landmarks along the way (later phases): Central, the Hauptbahnhof, Bahnhofstrasse, Paradeplatz, Fraumünster,
+Wasserkirche, Grossmünster, Opera.
 
 ## 3. The concept: city maps
 
@@ -120,7 +127,7 @@ main building. Phase 1 is done for this section, tuned, and only then extended d
    - resample to 2 m within ~40 m of the route and to 6 m beyond (the game's terrain grid);
    - smooth the road surfaces along the road, so the noise and kerb edges in the 0.5 m data don't shake the car,
      keeping the real slopes;
-   - write `src/c9_zurich2_dem.js` (estimate for the whole route: 150 to 250 KB).
+   - write `src/c9_zurich2_dem.js` (estimate for the whole route: 170 to 280 KB).
 4. **Where the terrain model is wrong for us:**
 
    | Place | Problem | Phase 1 fix |
@@ -187,9 +194,10 @@ main building. Phase 1 is done for this section, tuned, and only then extended d
 - Real roofs and facades (the LoD2 model and `c8_city`), the hand-modelled ETH main building and Opera (moved into the
   new frame).
 - Road markings, tram tracks, kerbs, setts on the Limmatquai, street furniture, trees from the tree register.
-- The moments built out: trams at the Gloriarank and at Bellevue, the Polybahn and its car, the Polyterrasse tunnel,
+- The moments built out: trams at the Gloriarank, on the Bahnhofstrasse, at Paradeplatz and at Bellevue, the main
+  station, the Polybahn and its car, the Polyterrasse tunnel,
   crowds and barriers that look good.
-- Landmarks: Grossmünster, Wasserkirche, Rathaus, Central, Opera.
+- Landmarks: Central, the Hauptbahnhof, Bahnhofstrasse, Paradeplatz, Fraumünster, Wasserkirche, Grossmünster, Opera.
 - Lighting, sound, the co-driver's calls, medals, performance (`bench.js`).
 
 ## 8. Open questions
