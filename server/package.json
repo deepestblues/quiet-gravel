@@ -5,7 +5,8 @@
   "scripts": {
     "site": "node stages.js && cd .. && sh build.sh && mkdir -p server/public && cp server/_headers server/public/_headers && cp docs/banner.jpg server/public/banner.jpg && { cat server/head.html; cat quiet-gravel.html; printf '%s' '</body></html>'; } > server/public/index.html",
     "dev": "npm run site && wrangler d1 migrations apply quiet-gravel --local && wrangler dev --var TEST_STAGES:1",
-    "deploy": "npm run site && wrangler d1 migrations apply quiet-gravel --remote && wrangler deploy"
+    "deploy": "npm run site && wrangler d1 migrations apply quiet-gravel --remote && wrangler deploy",
+    "deploy:staging": "npm run site && wrangler d1 migrations apply DB --remote --env staging && wrangler deploy --env staging"
   },
   "devDependencies": {
     "wrangler": "4.162.0"

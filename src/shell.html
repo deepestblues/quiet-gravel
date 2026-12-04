@@ -751,10 +751,12 @@ body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body
 .labx{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.labx input{margin-top:3px;accent-color:#7a4fd0}.labx b{display:block;font-weight:600;font-size:13.5px;color:var(--ink)}.labx small{display:block;font-size:12px;color:var(--ink-2)}
 .labnone{margin:0;font-size:12.5px;color:var(--ink-2)}
 body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;padding:3px 12px;border-radius:999px;background:#7a4fd0;color:#fff;font:600 11px/1.4 var(--f-mono,monospace);letter-spacing:.3em;pointer-events:none}
+html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50%;top:max(8px,env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;padding:3px 10px;border-radius:999px;background:#d0457e;color:#fff;font:600 10px/1.4 var(--f-mono,monospace);letter-spacing:.25em;pointer-events:none;opacity:.85} html.staging body.lab::before{top:max(34px,calc(env(safe-area-inset-top,0px) + 26px))} /* rally-staging: never taken for the live site (under the LAB tag when both show) */
 </style>
 
 <div id="wipe" aria-hidden="true"><i></i><i></i><div class="wipet"><h3></h3><div class="wiper"><svg viewBox="0 0 20 34"><g fill="#26292c"><rect x="0" y="5" width="3" height="7" rx="1"/><rect x="17" y="5" width="3" height="7" rx="1"/><rect x="0" y="23" width="3" height="7" rx="1"/><rect x="17" y="23" width="3" height="7" rx="1"/></g><rect x="2" y="1" width="16" height="32" rx="5" fill="var(--accent)"/><path d="M5 11h10l-1.6 5H6.6z" fill="#26292c"/><rect x="6" y="25" width="8" height="3" rx="1" fill="#26292c"/><rect x="9" y="1" width="2" height="32" fill="#f4efe4" opacity=".85"/></svg></div></div></div>
 <script>document.documentElement.classList.add('intro');</script>
+<script>if (/^rally-staging\./.test(location.hostname)) { document.documentElement.classList.add('staging'); document.title = 'TEST · ' + document.title; } // the test site (server/wrangler.jsonc, env staging): a tag so it is never taken for the live one</script>
 <div id="intro" role="button" aria-label="Intro: click to start">
   <canvas id="icCv"></canvas>
   <div class="ic-gate" id="icGate"><span id="icGateTxt">Click to start</span></div>
