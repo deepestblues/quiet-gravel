@@ -340,7 +340,9 @@ function buildWorld(st, weather) {
   }
   /* ---------- chunked batches ---------- */
   const CH = 72, chunks = new Map(), gchunks = new Map();
+  let sink = null; // the lab's models (x_models): while set, what the game's own builders draw goes here and is dropped
   const getB = (x, z, glow) => {
+    if (sink) return sink;
     const k = Math.floor(x / CH) * 100000 + Math.floor(z / CH);
     const m = glow ? gchunks : chunks;
     let b = m.get(k); if (!b) { b = new Batch(); m.set(k, b); } return b;
@@ -589,6 +591,9 @@ function buildWorld(st, weather) {
   // keep scenery out of river channels
   for (const rv of st.rivers) for (let t = Math.ceil(rv.tlo); t <= rv.thi; t += 4) { const o = st.riverOff(rv, t); occAdd(rv.x + rv.lx * t + rv.ax * o, rv.z + rv.lz * t + rv.az * o, rv.w / 2 + 1.6); }
   const snowy = B.key === 'taiga';
+  // the lab's 3D models (x_models): on a stage it dresses, its models stand in for the trees, bushes and rocks; null
+  // everywhere else (always outside the Lab tab), and then nothing below changes
+  const LM = typeof MDL !== 'undefined' && LAB.on('models') ? MDL.dress(st, { B, half, getB, gy, setSink: (b) => { sink = b; } }) : null;
 
   const addPine = (x, z, s) => {
     const y = gy(x, z) - 0.15, b = getB(x, z), ry = R.f() * TAU, c = col(R.pick(B.key === 'vale' ? B.cypress : B.tree));
@@ -667,7 +672,8 @@ function buildWorld(st, weather) {
     b.add(P.cone6, mkMat(x, y + 1.6 * s, z, R.f() * TAU, 1.3 * s, 7.5 * s, 1.3 * s), c, 0.05, R.f);
     addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 1.3 * s); W.stats.trees++;
   };
-  const addTree = (x, z, s, kind) => {
+  const addTree = (x, z, s, kind) => LM ? LM.tree(() => ownTree(x, z, s, kind), x, z, s, kind) : ownTree(x, z, s, kind);
+  const ownTree = (x, z, s, kind) => {
     kind = kind || B.treeKind;
     if (kind === 'sakura') addSakura(x, z, s);
     else if (kind === 'cedar') addCedar(x, z, s);
@@ -679,13 +685,15 @@ function buildWorld(st, weather) {
     else if (kind === 'cypress') addCypress(x, z, s);
     else { if (R.chance(0.18)) addPine(x, z, s * 0.95); else addDecid(x, z, s); }
   };
-  const addBush = (x, z, s) => {
+  const addBush = (x, z, s) => LM ? LM.bush(() => ownBush(x, z, s), x, z, s) : ownBush(x, z, s);
+  const ownBush = (x, z, s) => {
     const y = gy(x, z), b = getB(x, z);
     b.add(P.ico, mkMat(x, y + 0.25 * s, z, R.f() * TAU, 0.95 * s, 0.6 * s, 0.95 * s), col(R.pick(B.bush)), 0.08, R.f);
     if (snowy) b.add(P.ico, mkMat(x, y + 0.5 * s, z, R.f() * TAU, 0.6 * s, 0.3 * s, 0.6 * s), col(B.snowcap));
     occAdd(x, z, 0.8 * s);
   };
-  const addRock = (x, z, s, solid = true) => {
+  const addRock = (x, z, s, solid = true) => LM ? LM.rock(() => ownRock(x, z, s, solid), x, z, s, solid) : ownRock(x, z, s, solid);
+  const ownRock = (x, z, s, solid) => {
     const y = gy(x, z), b = getB(x, z);
     const sx = s * R.range(0.85, 1.3), sz = s * R.range(0.85, 1.3), sy = s * R.range(0.55, 0.9);
     b.add(P.dodec, mkMat(x, y + sy * 0.25, z, R.f() * TAU, sx, sy, sz, R.range(-.3, .3), R.range(-.3, .3)), col(R.pick(B.rock)), 0.06, R.f);
