@@ -316,6 +316,33 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   the ETH main building (881 m) and 14 m at the start (the garden); no road markings beyond the crossings (OSM has
   none); kerbs only where a street meets a mapped pavement.
 
+**Detailing the start (0-350 m), matched by eye to `docs/zurich-refs/` 01-03** (December 2026)
+
+- **OSM extract:** the whole route now (bbox `8.5395,47.3715,8.5575,47.3810`, the command in `tools/zh2_osm.js`): about
+  1,240 streets and paths, 184 areas, 509 buildings, 11 sculptures. Roads and areas carry their surface (`:a` asphalt,
+  `:c` concrete, `:p` paving, `:g` gravel; a footway with none is asphalt). A building's name falls back to
+  `addr:housename`, then "street number", then "built YYYY" (the University's main building has only its date).
+  Buildings under construction are left out (their site is drawn).
+- **Facades and roofs:** the atlas (`c8_city`) is 8 × 4 cells now; the first 16 are unchanged (Rämistrasse looks the
+  same, checked by screenshot). New: `grid` (the GLC's anthracite grid), `slats` (the ASVZ's rust-brown slats), `brick`
+  (Careum), `panel` (UZH GLL's grey-blue panels), `band` (1960s concrete bands: ETZ, ETF, USZ), `tower` (the Careum
+  tower's balconies), `solar` and `sedsol` (roofs with solar panels, on gravel or sedum).
+- **Which look a building gets:** the 3D model's buildings take the most frequent OSM building inside their footprint
+  (`zh2OsmAt`) and look it up by name in `ZH2_LOOKS` (`c9_zurich2.js`), else by kind and height (`zh2Look`). Walls get
+  a ground floor (`CITY.GF`) and floors fitted under the eaves; flat roofs their roof cell turned to the footprint's
+  long side, with roof plant (vents, boxes, skylights); slopes tile or copper. OSM-only buildings use `ZH2_LOOKS` too.
+- **Ground:** asphalt, concrete slabs, paving, gravel and walkways from the OSM surfaces (`zh2Surf`). The GLC forecourt
+  is asphalt as in the photos, though OSM maps a garden near it: `ZH2C.court` fills what OSM leaves unmapped within 24 m
+  of the route's first 60 m on the GLC side (lawns kept), laid under everything else.
+- **Building sites** (`zh2Site`, `ZH2C.site`): site huts of stacked containers, white tents, earth heaps, diggers,
+  pallets and a skip; red-and-white poles along the hoarding near the route. Their dirt is draped exactly on the
+  terrain, so no lawn shows through.
+- **Sculptures** (OSM `tourism=artwork`): a plinth and leaning white blocks, sized by OSM's height; a collider.
+- **Checks:** no page errors; the stage builds in about 2.5 s in the software renderer; the 3D model's 62 buildings make
+  about 21,000 triangles; the page is 1.53 MB compressed. The test driver drives exactly as before (same time, same
+  place). **But it crashes at 1022 m** (x 176, z −417), in this build and in the one before: three retaining walls from
+  `zh2Walls` (a 0.8 m step in the terrain) stand across the route there. To fix next, with the route beyond the start.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
