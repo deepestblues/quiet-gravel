@@ -650,6 +650,8 @@ const MP = {
     const tab = G.sel.tab === 'multi' || G.sel.tab === 'traffic', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
     $('mpBox').style.display = tab ? '' : 'none'; $('mpRace').style.display = tab && inRoom ? '' : 'none';
     if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
+    // alone in a room, "Practice alone" is only a trap (pressed by accident, you then miss your friends' race): the race button starts it, and Enter presses that (soloOff)
+    $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
     for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked;
     $('mpJoin').parentNode.hidden = blocked; $('mpFix').hidden = true;
     const dot = $('mpDot'), stat = $('mpStat');
@@ -684,6 +686,7 @@ const MP = {
     $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
     $('mpStart').disabled = !!full;
   },
+  soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' && this.r.peers().length <= 1; }, // the stage card's own start button hidden: alone in a room
   fmtFin(fin, tr = this.race && this.race.tr) { return tr ? TRAFFIC.fmtKm(fin) : fmtTime(fin); }, // a finish: a time, or on the highway a distance
   renderBoard(rows) {
     const b = $('mpBoard'), res = $('mpRes'); if (!b) return;
