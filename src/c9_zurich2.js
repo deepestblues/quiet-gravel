@@ -45,9 +45,10 @@ const ZH2 = (() => {
     // foot to clear m below its top; neighbours along it join into one collider while their feet and tops stay within
     // join m, at most run points long
     WALL: { rise: 0.8, under: 1, clear: 0.25, join: 0.6, run: 8 },
-    // the buildings: one plain colour for now; walls reach sink m below the ground under them; a footprint edge is a
-    // collider half thick m thick, inside the wall, solid up to clear m under the building's top
-    BLD: { col: '#e4e1da', sink: 0.6, thick: 0.3, clear: 0.3 },
+    // the buildings: walls reach sink m below the ground under them; a footprint edge is a collider half thick m thick,
+    // inside the wall, solid up to clear m under the building's top (their looks: zh2Look)
+    BLD: { sink: 0.6, thick: 0.3, clear: 0.3 },
+    ROOF: { per: 90, edge: 2.5, cols: ['#b9bcbc', '#a7abab', '#c9c9c4', '#8f9496'] }, // flat roofs' plant: one per m² of roof, metres off its edge, colours
     def: {
       id: 'zurich2', name: 'Zürich · Layout', mode: 'rally', biome: 'zurich', seed: 4114, tod: 0, weather: 'clear', lab: true, noBoard: true,
       blurb: 'Work in progress (Lab only): from the GLC down the Gloriarank, past the ETH main building, down through the Polyterrasse and down the Seilergraben to Central, on swisstopo’s terrain, with Stadt Zürich’s 3D buildings and OpenStreetMap’s streets. The orange line is the route.',
@@ -59,7 +60,7 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { zh2Walls(c); zh2Buildings(c); zh2City(c); zh2Line(c); };
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Walls(c); zh2Buildings(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
 // the route as a line on the ground: orange from start to finish, grey on the run-out
 function zh2Line(c) {
   const { W, st, N } = c, L = ZH2.LINE, pos = [], cols = [], oc = col(L.col), rc = col(L.run);
@@ -111,22 +112,24 @@ function zh2Walls(c) {
   ZH2.walls = n;
 }
 
-// the buildings: every face of the model triangulated in its own plane (holes kept), one mesh in one colour; points at
-// the building's foot go down to sink m under the ground there (or its own base, beyond the terrain) (the terrain's 2 m grid is not the city's ground);
-// each footprint edge a box collider just inside the wall, so a car on a roof at street level still drives over it
-function zh2Buildings(c) {
-  const { W, st } = c, BL = ZH2.BLD, d = atob(ZH2_BLD.data), n16 = d.length >> 1;
+// the buildings: every face of the model triangulated in its own plane (holes kept); points at the building's foot go down
+// to sink m under the ground there (or its own base, beyond the terrain) (the terrain's 2 m grid is not the city's ground);
+// dressed from the city atlas (c8_city) by what OpenStreetMap says the building is (zh2Look): walls in floors over a ground
+// floor, flat roofs, slopes and a tower's high roof each their own cell. Each footprint edge a box collider just inside the
+// wall, so a car on a roof at street level still drives over it
+function zh2Buildings(c, M) {
+  const { st } = c, BL = ZH2.BLD, d = atob(ZH2_BLD.data), n16 = d.length >> 1;
   const v16 = new Int16Array(n16); for (let k = 0; k < n16; k++) { const u = d.charCodeAt(2 * k) | (d.charCodeAt(2 * k + 1) << 8); v16[k] = u > 32767 ? u - 65536 : u; }
-  const pos = [], cols = [], cc = col(BL.col), V3 = THREE.Vector3, V2 = THREE.Vector2;
-  let p = 0, nb = 0;
-  const foot = ZH2.bldFoot = []; // the footprints, so OpenStreetMap's buildings stay off them (zh2City)
+  const V3 = THREE.Vector3, V2 = THREE.Vector2, CM = CITY.M, T = flTools(c), PR = P; // PR: the shapes (P is each building's points below)
+  let p = 0, nb = 0, nt = 0;
+  const foot = ZH2.bldFoot = [], named = ZH2.bldNames = []; // the footprints, so OpenStreetMap's buildings stay off them (zh2City); what each was taken for
   while (p < n16) {
     const x0 = v16[p++], z0 = v16[p++], y0 = v16[p++] / 10, np = v16[p++], P = [];
     for (let k = 0; k < np; k++) { P.push([x0 + v16[p] / 10, y0 + v16[p + 1] / 10, z0 + v16[p + 2] / 10]); p += 3; }
     let top = -1e9; for (const q of P) top = Math.max(top, q[1]);
     // the foot: points within 5 cm of the building's base, lowered under the ground
     for (const q of P) if (q[1] < y0 + 0.05) { const h = ZH2.at(q[0], q[2]); q[1] = (h === h ? Math.min(y0, h) : y0) - BL.sink; } // beyond the terrain: its own base
-    const nf = v16[p++];
+    const nf = v16[p++], tris = [];
     for (let f = 0; f < nf; f++) {
       const nr = v16[p++], rings = [];
       for (let r = 0; r < nr; r++) { const n = v16[p++], ring = []; for (let k = 0; k < n; k++) ring.push(P[v16[p++]]); rings.push(ring); }
@@ -136,19 +139,19 @@ function zh2Buildings(c) {
       const N = new V3(nx, ny, nz); if (N.lengthSq() < 1e-8) continue; N.normalize();
       const U = Math.abs(N.y) < 0.9 ? new V3(0, 1, 0).cross(N).normalize() : new V3(1, 0, 0).cross(N).normalize(), Vv = new V3().crossVectors(N, U);
       const to2 = (q) => new V2(q[0] * U.x + q[1] * U.y + q[2] * U.z, q[0] * Vv.x + q[1] * Vv.y + q[2] * Vv.z);
-      const flatR = rings.map(rg => rg.slice()), tris = THREE.ShapeUtils.triangulateShape(flatR[0].map(to2), flatR.slice(1).map(h => h.map(to2)));
-      const all = flatR.flat();
-      for (const t of tris) {
+      const all = rings.flat(), tr = THREE.ShapeUtils.triangulateShape(rings[0].map(to2), rings.slice(1).map(h => h.map(to2)));
+      for (const t of tr) {
         let [a, b, e] = t.map(i => all[i]);
         // wound to face outwards (the model's outline is)
         const cx = (b[1] - a[1]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[1] - a[1]), cy = (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]), cz = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
         if (cx * N.x + cy * N.y + cz * N.z < 0) { const t2 = b; b = e; e = t2; }
-        pos.push(...a, ...b, ...e); for (let q = 0; q < 3; q++) cols.push(cc.r, cc.g, cc.b);
+        tris.push([a, b, e, N]);
       }
     }
     // the footprint's edges: colliders just inside the walls
     const nfp = v16[p++], fp = []; for (let k = 0; k < nfp; k++) fp.push(P[v16[p++]]);
-    { const f2 = fp.map(q => [q[0], q[2]]), xs = f2.map(q => q[0]), zs = f2.map(q => q[1]); foot.push({ f: f2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); } // for zh2City
+    const f2 = fp.map(q => [q[0], q[2]]);
+    { const xs = f2.map(q => q[0]), zs = f2.map(q => q[1]); foot.push({ f: f2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); } // for zh2City
     let area = 0; for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length]; area += a[0] * b[2] - b[0] * a[2]; }
     const inward = area > 0 ? 1 : -1;
     for (let i = 0; i < fp.length; i++) {
@@ -156,12 +159,74 @@ function zh2Buildings(c) {
       const ix = -dz / L * inward * BL.thick, iz = dx / L * inward * BL.thick;
       c.addBox((a[0] + b[0]) / 2 + ix, (a[2] + b[2]) / 2 + iz, BL.thick, L / 2, Math.atan2(dx, dz), 'house', [Math.min(a[1], b[1]) - 1, top - BL.clear]);
     }
+    // its look, from the OpenStreetMap building it stands on
+    const osm = zh2OsmAt(f2), lk = zh2Look(osm.name, osm.kind, top - y0, nb);
+    named.push(osm.name || '?');
+    const tint = col(lk.tint), gfTint = col(lk.gfTint || lk.tint), roofTint = col(lk.roofTint || '#a9a69e'), pitchTint = col(lk.pitchTint || '#9a5a44'), highTint = col(lk.highTint || lk.pitchTint || '#76a08e');
+    const base = y0, gy0 = base + CITY.GF, fh = lk.fh || CITY.floor;
+    const oy = zhOBB(f2).yaw, os = Math.sin(oy), oc = Math.cos(oy); // the footprint's long side: flat roofs' panels and strips run along it
+    const clipT = (Pl, g, sg) => { const out = []; for (let i = 0; i < Pl.length; i++) { const a = Pl[i], b = Pl[(i + 1) % Pl.length], ia = sg < 0 ? a[1] <= g : a[1] >= g, ib = sg < 0 ? b[1] <= g : b[1] >= g; if (ia) out.push(a); if (ia !== ib) { const t = (g - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, g, a[2] + (b[2] - a[2]) * t]); } } return out; };
+    const emit = (Pl, uv, cell, cl) => { if (Pl.length >= 3) { M.poly(Pl, Pl.map(uv), cell, cl); nt += Pl.length - 2; } };
+    const flats = [];
+    for (const [a, b, e, N] of tris) {
+      if (N.y < 0.2) { // a wall (or an overhang's underside): floors over the ground floor, the cell's bays along the wall
+        const hl = Math.hypot(N.x, N.z), tx = hl > 1e-3 ? -N.z / hl : 1, tz = hl > 1e-3 ? N.x / hl : 0, u = (q) => (q[0] * tx + q[2] * tz) / CM;
+        if (N.y < -0.2) { emit([a, b, e], q => [u(q), q[1] / CM], 'blank', tint); continue; }
+        emit(clipT([a, b, e], gy0, -1), q => [u(q), (q[1] - base) / CM], lk.gf, gfTint);
+        emit(clipT([a, b, e], gy0, 1), q => [u(q), (q[1] - gy0) / (2 * fh)], lk.wall, tint);
+      } else if (N.y > 0.96) { emit([a, b, e], q => [(q[0] * oc - q[2] * os) / CM, (q[0] * os + q[2] * oc) / CM], lk.roof, roofTint); flats.push([a, b, e]); } // a flat roof, its pattern along the building
+      else { // a slope: its courses along the contour, v up the slope
+        const hl = Math.hypot(N.x, N.z), sx = N.x / hl, sz = N.z / hl, uv = (q) => [(q[0] * -sz + q[2] * sx) / CM, -(q[0] * sx + q[2] * sz) / (N.y * CM)];
+        const hi = lk.high != null && Math.min(a[1], b[1], e[1]) > base + lk.high;
+        emit([a, b, e], uv, hi ? lk.highCell : lk.pitch || 'tile', hi ? highTint : pitchTint);
+      }
+    }
+    // plant on the flat roofs (the reference photos): vents, air-handling boxes and a skylight here and there, about one per
+    // ZH2.ROOF.per m² of roof, fewer on roofs of panels or plants, kept off the roof's edge
+    { const RF = ZH2.ROOF, rr = mulberry32(nb * 131 + 7), k = lk.roof === 'flat' ? 1 : 0.35;
+      for (const [a, b, e] of flats) { const A = Math.abs((b[0] - a[0]) * (e[2] - a[2]) - (e[0] - a[0]) * (b[2] - a[2])) / 2; let n = A * k / RF.per; n = Math.floor(n) + (rr() < n % 1 ? 1 : 0);
+        for (let q = 0; q < n; q++) { let u = rr(), v = rr(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const x = a[0] + (b[0] - a[0]) * u + (e[0] - a[0]) * v, z = a[2] + (b[2] - a[2]) * u + (e[2] - a[2]) * v, y = a[1] + (b[1] - a[1]) * u + (e[1] - a[1]) * v;
+          if (!zhIn(x + RF.edge, z, f2) || !zhIn(x - RF.edge, z, f2) || !zhIn(x, z + RF.edge, f2) || !zhIn(x, z - RF.edge, f2)) continue;
+          const t = rr(), w = 1 + rr() * 2.5, l = 1.5 + rr() * 4;
+          if (t < 0.5) T.add(PR.box, x, y, z, oy, w, 0.8 + rr() * 1.4, l, RF.cols[Math.floor(rr() * RF.cols.length)]); // an air-handling box
+          else if (t < 0.8) { T.add(PR.cyl8, x, y, z, 0, 0.25 + rr() * 0.3, 0.6 + rr() * 0.8, 0.25 + rr() * 0.3, '#9da2a4'); } // a vent
+          else T.add(PR.box, x, y, z, oy, w, 0.35, l, '#7e93a0'); } } } // a skylight
     nb++;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  g.computeVertexNormals(); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, MAT.vc); m.castShadow = m.receiveShadow = true; W.group.add(m);
-  ZH2.bld = { n: nb, tris: pos.length / 9 };
+  ZH2.bld = { n: nb, tris: nt };
+}
+// the OpenStreetMap building a footprint stands on (most of its points on a 3 m grid inside one): its name (else its address) and kind
+function zh2OsmAt(f2) {
+  const B = ZH2.osmBld || (ZH2.osmBld = ZH2_OSM.bld.map(b => { const o = []; for (let k = 0; k + 1 < b[3].length; k += 2) o.push([b[3][k] / 10, b[3][k + 1] / 10]); const xs = o.map(q => q[0]), zs = o.map(q => q[1]); return { o, kind: b[1], name: b[b.length - 1], x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; }));
+  const xs = f2.map(q => q[0]), zs = f2.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  const near = B.filter(b => b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0), n = new Map();
+  for (let x = x0 + 1.5; x < x1; x += 3) for (let z = z0 + 1.5; z < z1; z += 3) if (zhIn(x, z, f2)) for (const b of near) if (zhIn(x, z, b.o)) n.set(b, (n.get(b) || 0) + 1);
+  let best = null, bn = 0; for (const [b, k] of n) if (k > bn || k === bn && b.name && !best.name) { best = b; bn = k; }
+  return best || { name: '', kind: '' };
+}
+/* What a building looks like (the reference photos in docs/zurich-refs): by its OpenStreetMap name or address first, else by its
+   kind. wall/gf: the atlas cells (c8_city) for its floors and its ground floor; tint, gfTint; roof (flat roofs), roofTint;
+   pitch (slopes), pitchTint; high, highCell, highTint: slopes more than high m over its base (a tower's roof); fh: floor height */
+const ZH2_LOOKS = [
+  [/ETH GLC/, { wall: 'grid', gf: 'lobby', tint: '#ffffff', gfTint: '#8a9298', roof: 'sedsol', roofTint: '#ffffff', fh: 3.8 }],
+  [/ETH (ETZ|ETF|ETA)|Scherrer/, { wall: 'band', gf: 'band', tint: '#e2e1dc', roof: 'flat', roofTint: '#a5a29a', pitch: 'copper', pitchTint: '#76a08e', fh: 3.4 }],
+  [/ASVZ|Gloriastrasse 32\b/, { wall: 'slats', gf: 'slats', tint: '#ffffff', roof: 'solar', roofTint: '#ffffff', fh: 3.6 }],
+  [/UZH-GLL/, { wall: 'panel', gf: 'panel', tint: '#a7b2b8', roof: 'flat', roofTint: '#a08676' }],
+  [/UZH-HA[HL]/, { wall: 'post', gf: 'post', tint: '#cec7ba', roof: 'green', roofTint: '#ffffff' }],
+  [/Careum Hochhaus/, { wall: 'tower', gf: 'lobby', tint: '#ffffff', roof: 'flat', roofTint: '#a9a69e', fh: 3.0 }],
+  [/Careum|UZH-C\dR|Pestalozzistrasse [357]\b/, { wall: 'brick', gf: 'brick', tint: '#ffffff', roof: 'green', roofTint: '#ffffff' }],
+  [/USZ/, { wall: 'band', gf: 'band', tint: '#f4f2ec', roof: 'flat', roofTint: '#a08676', fh: 3.6 }],
+  [/UZH-GLM|ZZM|UZH-ZUI|UZH-GLT/, { wall: 'band', gf: 'band', tint: '#dcd6ca', roof: 'flat', roofTint: '#a29e95' }],
+  [/UZH-PLM/, { wall: 'old_b', gf: 'plinth', tint: '#ecca98', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#6f6a68' }],
+  [/KOL|Universität Zürich|Rämistrasse 71\b|built 1[89]\d\d|built 19[01]\d/, { wall: 'sand', gf: 'plinth', tint: '#e8dcc6', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#7f5e52', high: 40, highCell: 'copper', highTint: '#76a08e', fh: 4.2 }],
+  [/ETH HA[AC]|Häldeliweg|Voltastrasse|Gloriastrasse 54/, { wall: 'old_b', gf: 'plinth', tint: '#efe0c4', roof: 'flat', roofTint: '#a9a69e', pitch: 'tile', pitchTint: '#9a5a44' }],
+];
+function zh2Look(name, kind, h, n) {
+  for (const [re, lk] of ZH2_LOOKS) if (re.test(name || '')) return lk;
+  const r = mulberry32(n * 7919 + 29), pick = (a) => a[Math.floor(r() * a.length) % a.length];
+  if (kind === 'home') return { wall: pick(['old_a', 'old_b', 'post']), gf: 'plinth', tint: pick(CITY.plaster), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
+  if (kind === 'shed') return { wall: 'blank', gf: 'blank', tint: pick(CITY.modern), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
+  return { wall: h > 14 ? pick(['band', 'ribbon', 'post']) : pick(['post', 'ribbon', 'old_b']), gf: 'plinth', tint: pick(CITY.modern), roof: r() < 0.3 ? 'green' : 'flat', roofTint: '#ffffff', pitch: 'tile', pitchTint: pick(CITY.tile) };
 }
 
 /* ---- Steps 3 and 4 from OpenStreetMap (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js): the real streets at their
@@ -173,24 +238,47 @@ function zh2Buildings(c) {
    (st.sideRoadAt), and buildings, walls, hedges, fences, trees and poles are walls for the car. Nothing stands on the
    route's own road (the tool leaves it out). ---- */
 const ZH2C = {
-  lift: { grass: 0.04, dirt: 0.05, gravel: 0.06, paving: 0.06, asphalt: 0.09, plat: 0.24, mark: 0.12 }, // height over the ground per layer (higher wins where they overlap)
-  offset: { grass: 1, dirt: 1, gravel: 2, paving: 2, plat: 2, asphalt: 3, mark: 4 }, // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
+  lift: { court: 0.02, grass: 0.04, dirt: 0.1, gravel: 0.06, paving: 0.06, walk: 0.06, conc: 0.06, asphalt: 0.09, plat: 0.24, mark: 0.12 }, // height over the ground per layer (higher wins where they overlap)
+  offset: { court: 0.5, grass: 1, dirt: 1, gravel: 2, paving: 2, walk: 2, conc: 2, plat: 2, asphalt: 3, mark: 4 }, // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
   foot: 2, // the grid zh2InModel tests an OSM building's footprint on (m)
-  coarse: 4, // lawns and building sites: their triangles' longest side (m)
+  coarse: 4, // lawns: their triangles' longest side (m)
   chunk: 160, // the layers' meshes are cut into squares this size, so the ones off screen aren't drawn
-  asph: '#6e6f72', dirt: '#a08a6c', kerb: '#bdb8ac', rail: '#8e9194', zebra: '#f0c43a', bay: '#ecebe4', railGauge: 1.0, railW: 0.11,
+  asph: '#6e6f72', walk: '#8b8c8d', dirt: '#b39a74', kerb: '#bdb8ac', rail: '#8e9194', zebra: '#f0c43a', bay: '#ecebe4', railGauge: 1.0, railW: 0.11,
   wall: '#b9b2a4', retain: '#a8a49a', hedge: '#4f6b3c', fence: '#5f6366', hoard: '#e9e7e0', post: '#f2c400', ticket: '#2b5d9c',
   apron: 4.5, // the route's own road, paved where OSM has nothing (half-width, m)
-  tree: { h: 9, k: 7, min: 1.1, max: 2.0 }, // a tree's scale from its height in OSM (h when not given): h / k, clamped
+  court: { s: 60, d: 24, side: 1 }, // the GLC's forecourt: unmapped ground within d m of the route's first s m, on its side (1: the right, the GLC's), is asphalt
+  art: '#e4e2dc', // sculptures: white concrete
+  tree: { h: 9, k: 7, min: 1.1, max: 2.0 },
+  site: { step: 11, reach: 70, huts: ['#2f6fb0', '#3d8a62', '#e3b23c', '#e9e9e4', '#4aa0b8'], earth: ['#8f7656', '#856c4e', '#9a805e'], digger: '#e8b21c' }, // building sites' dressing (zh2Site) // a tree's scale from its height in OSM (h when not given): h / k, clamped
 };
-function zh2AsphaltMat() {
+// a layer from its kind's default and the surface OpenStreetMap gives (a asphalt, c concrete, p paving, g gravel): [layer, raster code]
+function zh2Surf(def, sf) {
+  const [k, code] = def; if (!sf || k === 'plat' || k === 'grass') return def;
+  if (sf === 'g') return ['gravel', 3];
+  const paved = code === 3 ? 2 : code;
+  if (sf === 'c') return ['conc', paved];
+  if (sf === 'p') return [k === 'asphalt' ? 'paving' : k === 'gravel' ? 'paving' : k, paved];
+  return [k === 'asphalt' ? 'asphalt' : 'walk', paved]; // asphalt: the street's, or a pavement's lighter one
+}
+// concrete: slabs in a grid with their joints, weathered
+function zh2ConcMat() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(77);
+  x.fillStyle = '#cfcdc6'; x.fillRect(0, 0, 256, 256);
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '255,255,250' : '90,88,80'},${0.03 + R() * 0.06})`; x.fillRect(k * 64, r * 64, 64, 64); }
+  for (let k = 0; k < 5000; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.04 + R() * 0.08})`; x.fillRect(R() * 256, R() * 256, 1 + R(), 1 + R()); }
+  for (let k = 0; k < 14; k++) { x.fillStyle = 'rgba(70,65,55,0.06)'; x.beginPath(); x.arc(R() * 256, R() * 256, 6 + R() * 22, 0, TAU); x.fill(); }
+  x.fillStyle = 'rgba(80,78,72,0.45)'; for (let r = 0; r <= 4; r++) { x.fillRect(0, r * 64 - 1, 256, 2); x.fillRect(r * 64 - 1, 0, 2, 256); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return new THREE.MeshLambertMaterial({ map: t });
+}
+function zh2AsphaltMat(tint) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(2026);
   x.fillStyle = '#c4c5c7'; x.fillRect(0, 0, 256, 256);
   for (let k = 0; k < 40; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.012 + R() * 0.02})`; const r0 = 20 + R() * 60, px = R() * 256, py = R() * 256; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.arc(px + ox, py + oy, r0, 0, TAU); x.fill(); } } // soft patches
   for (let k = 0; k < 9000; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.05 + R() * 0.12})`; x.fillRect(R() * 256, R() * 256, 1 + R() * 1.6, 1 + R() * 1.6); } // grain
   x.strokeStyle = 'rgba(30,30,30,0.18)'; x.lineWidth = 1; for (let k = 0; k < 5; k++) { x.beginPath(); let px = R() * 256, py = R() * 256; x.moveTo(px, py); for (let q = 0; q < 6; q++) { px += (R() - 0.5) * 40; py += (R() - 0.5) * 40; x.lineTo(px, py); } x.stroke(); } // cracks
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  return new THREE.MeshLambertMaterial({ map: t, color: ZH2C.asph, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+  return new THREE.MeshLambertMaterial({ map: t, color: tint || ZH2C.asph, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
 }
 // an OSM footprint the 3D model already covers: a third or more of the points on a ZH2C.foot m grid inside it (its middle
 // if it is smaller than that) lie inside one of the model's footprints
@@ -203,12 +291,43 @@ function zh2InModel(pl) {
   if (!n) { const cx = xs.reduce((a, b) => a + b) / xs.length, cz = zs.reduce((a, b) => a + b) / zs.length; return near.some(b => zhIn(cx, cz, b.f)); }
   return k / n >= 1 / 3;
 }
-function zh2City(c) {
+/* a building site (the reference photos: the hospital's and the university's new buildings): site huts of stacked containers,
+   white tents, heaps of earth, diggers and stacks of material on its ground, within ZH2C.site.reach m of the route */
+function zh2Site(c, T, outer, holes, f) {
+  const S = ZH2C.site, R = mulberry32(Math.round(outer[0][0] * 31 + outer[0][1] * 17)), xs = outer.map(q => q[0]), zs = outer.map(q => q[1]);
+  const inside = (x, z, r) => { for (let a = 0; a < 6; a++) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!zhIn(px, pz, outer) || holes.some(h => zhIn(px, pz, h)) || !f.ok(px, pz)) return false; } return zhIn(x, z, outer); };
+  for (let x = Math.min(...xs) + S.step / 2; x < Math.max(...xs); x += S.step) for (let z = Math.min(...zs) + S.step / 2; z < Math.max(...zs); z += S.step) {
+    const px = x + (R() - 0.5) * S.step * 0.6, pz = z + (R() - 0.5) * S.step * 0.6, yaw = R() < 0.6 ? Math.round(R() * 4) * Math.PI / 2 + 0.3 : R() * TAU, r = R();
+    if (f.rd(px, pz) > S.reach || f.corridor(px, pz, 4) || !inside(px, pz, 4.5) || !c.occFree(px, pz, 4)) continue;
+    const g = T.ground(px, pz, yaw, 6, 6);
+    if (r < 0.28) { // site huts: one to three containers, some stacked, a window band each
+      const n = 1 + Math.floor(R() * 3);
+      for (let k = 0; k < n; k++) { const [cx, cz] = T.at(px, pz, yaw, 0, (k % 2) * 2.6 - 1.3), y = g + (k > 1 ? 2.6 : 0), cl = S.huts[Math.floor(R() * S.huts.length)];
+        T.add(P.box, cx, y, cz, yaw, 2.45, 2.55, 6, cl); T.add(P.box, cx, y + 1.2, cz, yaw, 2.5, 0.7, 5, '#3c4650'); T.add(P.box, cx, y + 2.55, cz, yaw, 2.5, 0.08, 6.05, '#d8dcdc'); }
+      c.addBox(px, pz, 2.6, 3.1, yaw, 'wall'); c.occAdd(px, pz, 4.5);
+    } else if (r < 0.46) { // a white tent: walls and a pitched roof
+      const L = 6 + R() * 5, W = 4 + R() * 2; T.add(P.box, px, g, pz, yaw, W, 2.2, L, '#f1f1ee'); T.add(P.roof, px, g + 2.2, pz, yaw, W, 1.3, L, '#f6f6f3');
+      c.addBox(px, pz, W / 2, L / 2, yaw, 'wall'); c.occAdd(px, pz, Math.max(L, W) / 2 + 0.5);
+    } else if (r < 0.7) { // a heap of earth
+      const h = 0.8 + R() * 1.4, w = h * (1.8 + R()); T.add(P.dodec, px, g - h * 0.45, pz, yaw, w, h, w * (0.7 + R() * 0.5), S.earth[Math.floor(R() * S.earth.length)], 0.08);
+      c.addCircle(px, pz, w * 0.7, 'wall'); c.occAdd(px, pz, w + 0.5);
+    } else if (r < 0.84) { // a digger: tracks, a turning body, the cab and its arm down to the bucket
+      const yb = yaw + R() * 1.5, Y = S.digger; for (const v of [-1.05, 1.05]) { const [tx, tz] = T.at(px, pz, yaw, 0, v); T.add(P.box, tx, g, tz, yaw, 0.7, 0.85, 3.8, '#2b2b2b'); }
+      T.add(P.box, px, g + 0.85, pz, yb, 2.6, 1.1, 3.2, Y); const [kx, kz] = T.at(px, pz, yb, 0.4, 0.55); T.add(P.box, kx, g + 1.95, kz, yb, 1.0, 1.2, 1.1, '#3a4650');
+      const [ax, az] = T.at(px, pz, yb, 2.6, -0.3); T.add(P.box, ax, g + 2.0, az, yb, 0.35, 0.35, 3.4, Y, 0, -0.55); const [bx, bz] = T.at(px, pz, yb, 4.4, -0.3); T.add(P.box, bx, g + 0.4, bz, yb, 0.3, 2.2, 0.3, Y); T.add(P.box, bx, g, bz, yb, 1.0, 0.7, 0.8, '#3a3a38');
+      c.addBox(px, pz, 1.4, 1.9, yaw, 'wall'); c.occAdd(px, pz, 4);
+    } else { // stacks of material on pallets, a skip
+      for (let k = 0; k < 3; k++) { const [mx, mz] = T.at(px, pz, yaw, (k - 1) * 1.6, 0); T.add(P.box, mx, g, mz, yaw, 1.2, 0.15, 1.0, '#a07a4e'); T.add(P.box, mx, g + 0.15, mz, yaw, 1.1, 0.4 + R() * 0.8, 0.95, ['#c9c5bb', '#8a7a68', '#5f6a72'][k]); }
+      const [sx, sz] = T.at(px, pz, yaw, 0, 2.5); T.add(P.box, sx, g, sz, yaw, 1.8, 1.4, 3.6, '#d6a21e'); c.addBox(px, pz, 2.4, 2.4, yaw, 'wall'); c.occAdd(px, pz, 3.5);
+    }
+  }
+}
+function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); return p; };
   const ok = (x, z) => Number.isFinite(ZH2.at(x, z)), rd = (x, z) => st.roadDist(x, z); // ok: on the terrain model (gy has a fallback off it)
   /* ---- the paved ground under the car: a 1 m raster over the terrain model (1 asphalt, 2 paving, 3 gravel) ---- */
-  const D = ZH2_DEM, gx0 = D.x0, gz0 = D.z0, GW = Math.ceil(D.nx * D.cs), GH = Math.ceil(D.nz * D.cs), surf = new Uint8Array(GW * GH);
+  const D = ZH2_DEM, gx0 = D.x0, gz0 = D.z0, GW = Math.ceil(D.nx * D.cs), GH = Math.ceil(D.nz * D.cs), surf = new Uint8Array(GW * GH), green = new Uint8Array(GW * GH); // green: lawns and beds OSM maps
   const stamp = (x, z, code) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); if (i >= 0 && j >= 0 && i < GW && j < GH && (surf[j * GW + i] === 0 || code < surf[j * GW + i])) surf[j * GW + i] = code; };
   const surfAt = (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); return i >= 0 && j >= 0 && i < GW && j < GH ? surf[j * GW + i] : 0; };
   const stampSeg = (a, b, w, code) => { const r = w / 2, x0 = Math.floor(Math.min(a[0], b[0]) - r), x1 = Math.ceil(Math.max(a[0], b[0]) + r), z0 = Math.floor(Math.min(a[1], b[1]) - r), z1 = Math.ceil(Math.max(a[1], b[1]) + r);
@@ -220,7 +339,7 @@ function zh2City(c) {
     const A = layer(k, a[0], a[1]), lf = L[k] != null ? L[k] : L.mark, P3 = [a, b, d].map(q => [q[0], gy(q[0], q[1]) + lf, q[1]]);
     if (!ok(a[0], a[1]) || !ok(b[0], b[1]) || !ok(d[0], d[1])) return;
     if ((P3[1][2] - P3[0][2]) * (P3[2][0] - P3[0][0]) - (P3[1][0] - P3[0][0]) * (P3[2][2] - P3[0][2]) < 0) { const t = P3[1]; P3[1] = P3[2]; P3[2] = t; } // facing up
-    for (const q of P3) { A.pos.push(q[0], q[1], q[2]); A.uv.push(q[0] / (k === 'asphalt' ? 6 : 7), q[2] / (k === 'asphalt' ? 6 : 7)); if (cl) A.col.push(cl.r, cl.g, cl.b); }
+    for (const q of P3) { A.pos.push(q[0], q[1], q[2]); A.uv.push(q[0] / (k === 'asphalt' || k === 'walk' || k === 'court' ? 6 : 7), q[2] / (k === 'asphalt' || k === 'walk' || k === 'court' ? 6 : 7)); if (cl) A.col.push(cl.r, cl.g, cl.b); }
   };
   /* a convex polygon in plan laid on the ground, flush with it and its edges exact: split in halves along the terrain
      model's 2 m grid until the ground under each piece is one plane (down to one cell, cut along its diagonal as
@@ -276,9 +395,10 @@ function zh2City(c) {
   // an area (outer ring and holes): triangulated, then laid on the ground (exact, or coarse for lawns and sites); its cells marked in the raster
   const area = (k, outer, holes, code, cl) => {
     let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(outer.map(q => new THREE.Vector2(q[0], q[1])), holes.map(h => h.map(q => new THREE.Vector2(q[0], q[1])))); } catch (e) { tris = []; }
-    const all = outer.concat(...holes), rough = k === 'grass' || k === 'dirt'; for (const [a, b, d] of tris) if (all[a] && all[b] && all[d]) { if (rough) coarse(k, all[a], all[b], all[d], ZH2C.coarse); else drape(k, [all[a], all[b], all[d]], cl); }
-    if (!code) return; const xs = outer.map(q => q[0]), zs = outer.map(q => q[1]);
-    for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++) for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z++) if (zhIn(x + 0.5, z + 0.5, outer) && !holes.some(h => zhIn(x + 0.5, z + 0.5, h))) stamp(x + 0.5, z + 0.5, code);
+    const all = outer.concat(...holes), rough = k === 'grass'; for (const [a, b, d] of tris) if (all[a] && all[b] && all[d]) { if (rough) coarse(k, all[a], all[b], all[d], ZH2C.coarse); else drape(k, [all[a], all[b], all[d]], cl); }
+    const xs = outer.map(q => q[0]), zs = outer.map(q => q[1]);
+    for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++) for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z++) if (zhIn(x + 0.5, z + 0.5, outer) && !holes.some(h => zhIn(x + 0.5, z + 0.5, h))) {
+      if (code) stamp(x + 0.5, z + 0.5, code); else { const i = x - Math.floor(gx0), j = z - Math.floor(gz0); if (i >= 0 && j >= 0 && i < GW && j < GH) green[j * GW + i] = 1; } }
   };
   const corridor = (x, z, m = 0.6) => rd(x, z) < half + m; // on the route's own road
   // a line of pieces (walls, hedges, fences, kerbs of a platform): each piece at most step m long; skips the route's road
@@ -288,27 +408,51 @@ function zh2City(c) {
 
   /* ---- areas first (streets are drawn over them) ---- */
   const AREA = { parking: ['asphalt', 1], plaza: ['paving', 2], platform: ['plat', 0], park: ['grass', 0], grass: ['grass', 0], flowers: ['grass', 0], pitch: ['grass', 0], site: ['dirt', 3] };
-  for (const [kind, o, ...h] of O.areas) {
+  for (const [kind0, o, ...h] of O.areas) {
+    const [kind, sf] = kind0.split(':');
     const outer = pl(o), holes = h.map(pl);
     if (kind === 'bay') { for (let i = 0; i < outer.length; i++) strip('mark', outer[i], outer[(i + 1) % outer.length], 0.12, col(ZH2C.bay)); continue; }
-    const [k, code] = AREA[kind]; area(k, outer, holes, code);
+    const [k, code] = zh2Surf(AREA[kind], sf); area(k, outer, holes, code);
     if (kind === 'platform') pieces(outer.concat([outer[0]]), 3, (x, z, yaw, len, g0, g1) => T.add(P.box, x, g0 - 0.2, z, yaw, 0.22, g1 - g0 + 0.2 + L.plat, len, ZH2C.kerb));
     if (kind === 'flowers') for (let n = 0; n < 40; n++) { const xs = outer.map(q => q[0]), zs = outer.map(q => q[1]), x = R.range(Math.min(...xs), Math.max(...xs)), z = R.range(Math.min(...zs), Math.max(...zs)); if (zhIn(x, z, outer) && ok(x, z) && !corridor(x, z, 1.5) && c.occFree(x, z, 0.9)) { (n % 3 ? Z.shrub : Z.flowers)(x, z); c.occAdd(x, z, 1.1); } }
-    if (kind === 'site') pieces(outer.concat([outer[0]]), 2.5, (x, z, yaw, len, g0) => { T.add(P.box, x, g0 - 0.3, z, yaw, 0.08, 2.5, len * 1.01, ZH2C.hoard, 0.04); if (rd(x, z) < 60) c.addBox(x, z, 0.1, len / 2, yaw, 'wall'); });
+    if (kind === 'site') { let pc = 0; pieces(outer.concat([outer[0]]), 2.5, (x, z, yaw, len, g0) => { T.add(P.box, x, g0 - 0.3, z, yaw, 0.08, 2.5, len * 1.01, ZH2C.hoard, 0.04); if (rd(x, z) < 60) c.addBox(x, z, 0.1, len / 2, yaw, 'wall');
+      if (rd(x, z) < 40 && pc++ % 3 === 0) for (let k = 0; k < 5; k++) T.add(P.cyl8, x, g0 + k * 0.6, z, 0, 0.06, 0.6, 0.06, k % 2 ? '#f2f0ea' : '#c8302a'); }); // red and white poles along the hoarding
+      zh2Site(c, T, outer, holes, { ok, corridor, rd, gy }); }
   }
   /* ---- streets, paths, steps, platforms mapped as lines ---- */
   const KIND = { r: ['asphalt', 1], s: ['asphalt', 1], a: ['asphalt', 1], c: ['asphalt', 1], p: ['paving', 2], f: ['paving', 2], t: ['paving', 2], g: ['gravel', 3], P: ['plat', 0] };
   const order = ['g', 'f', 't', 'p', 'P', 'c', 'a', 's', 'r'], cars = [];
-  for (const kd of order) for (const [kind, w10, a] of O.roads) {
-    if (kind !== kd) continue; const p = pl(a), w = w10 / 10, [k, code] = KIND[kind]; ribbon(k, p, w, code);
+  for (const kd of order) for (const [kind0, w10, a] of O.roads) {
+    const [kind, sf] = kind0.split(':'); if (kind !== kd) continue;
+    const p = pl(a), w = w10 / 10, [k, code] = zh2Surf(KIND[kind], sf || (kind === 'f' ? 'a' : '')); ribbon(k, p, w, code); // a pavement OSM gives no surface for: asphalt, as most in Zürich
     if (kind === 'r' || kind === 's') cars.push([p, w]);
     if (kind === 't') for (let i = 0; i + 1 < p.length; i++) { const Ls = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); for (let s = 0.35; s < Ls; s += 0.7) { const u = s / Ls, x = p[i][0] + (p[i + 1][0] - p[i][0]) * u, z = p[i][1] + (p[i + 1][1] - p[i][1]) * u; strip('mark', [x, z], [x + (p[i + 1][0] - p[i][0]) / Ls * 0.06, z + (p[i + 1][1] - p[i][1]) / Ls * 0.06], w * 0.95, col('#a39d90')); } } // the steps' nosings
     if (kind === 'P') for (const s of [-1, 1]) pieces(p, 3, (x, z, yaw, len, g0, g1) => { const ox = Math.cos(yaw) * s * w / 2, oz = -Math.sin(yaw) * s * w / 2; T.add(P.box, x + ox, g0 - 0.2, z + oz, yaw, 0.22, g1 - g0 + 0.2 + L.plat, len, ZH2C.kerb); });
   }
-  // the route's own road where OSM maps nothing paved (the start in front of the GLC): a paved strip along it over
+  // the route's own road where OSM maps nothing paved (the start in front of the GLC, asphalt there): a strip along it over
   // every run of the route whose width crosses unpaved ground
   { const hw = ZH2C.apron, bare = (i) => { for (let v = -hw; v <= hw; v += 1) { const [x, z] = st.posAt(i, 1, v); if (ok(x, z) && surfAt(x, z) === 0) return true; } return false; };
-    let run = []; for (let i = 0; i < c.N; i++) { if (bare(i)) run.push([c.X[i], c.Z[i]]); else { if (run.length > 1) ribbon('paving', run, 2 * hw, 2); run = []; } } if (run.length > 1) ribbon('paving', run, 2 * hw, 2); }
+    let run = []; for (let i = 0; i < c.N; i++) { if (bare(i)) run.push([c.X[i], c.Z[i]]); else { if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); run = []; } } if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); }
+  // the GLC's forecourt round the start: OSM maps nothing there (the terrain's lawn showed), the reference photos show asphalt.
+  // Every unmapped metre within ZH2C.court.d m of the route's first ZH2C.court.s m that no building stands on, and the metres
+  // round it: a layer of its own under the streets, pavements and lawns (so it closes the gaps at their edges), its outer
+  // edge cut along that distance
+  { const C = ZH2C.court, line = []; for (let i = 0; i < c.N && i * DS <= C.s; i++) line.push([c.X[i], c.Z[i]]);
+    const xs = line.map(q => q[0]), zs = line.map(q => q[1]), X0 = Math.floor(Math.min(...xs) - C.d - 1), X1 = Math.ceil(Math.max(...xs) + C.d + 1), Z0 = Math.floor(Math.min(...zs) - C.d - 1), Z1 = Math.ceil(Math.max(...zs) + C.d + 1);
+    const polys = (ZH2.bldFoot || []).map(b => b.f).concat(O.bld.map(b => pl(b[3]))).filter(f => f.some(q => q[0] > X0 - 60 && q[0] < X1 + 60 && q[1] > Z0 - 60 && q[1] < Z1 + 60));
+    const nearest = (x, z) => { let m = 1e9, b = null; for (const q of line) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < m) { m = d; b = q; } } return [m, b]; };
+    const side = (x, z) => { const [, q] = nearest(x, z), k = Math.min(line.indexOf(q), line.length - 2), a = line[k], b = line[k + 1]; if (!k) return true; /* behind the start: the forecourt on both sides */ return Math.sign((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])) === C.side; };
+    const GWc = X1 - X0, want = new Uint8Array(GWc * (Z1 - Z0));
+    for (let z = Z0; z < Z1; z++) for (let x = X0; x < X1; x++) { const px = x + 0.5, pz = z + 0.5, i = Math.floor(px - gx0), j = Math.floor(pz - gz0);
+      if (i < 0 || j < 0 || i >= GW || j >= GH || surf[j * GW + i] || green[j * GW + i] || !ok(px, pz) || nearest(px, pz)[0] > C.d || !side(px, pz) || polys.some(f => zhIn(px, pz, f))) continue;
+      want[(z - Z0) * GWc + (x - X0)] = 1; }
+    for (let z = Z0; z < Z1; z++) for (let x = X0; x < X1; x++) {
+      let on = false; for (let dz = -1; dz <= 1 && !on; dz++) for (let dx = -1; dx <= 1; dx++) { const u = x + dx - X0, v = z + dz - Z0; if (u >= 0 && v >= 0 && u < GWc && v < Z1 - Z0 && want[v * GWc + u]) { on = true; break; } }
+      if (!on || !ok(x + 0.5, z + 0.5)) continue;
+      const [m, q] = nearest(x + 0.5, z + 0.5), nx = (x + 0.5 - q[0]) / (m || 1), nz = (z + 0.5 - q[1]) / (m || 1);
+      const cell = clipH([[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], p => C.d - ((p[0] - q[0]) * nx + (p[1] - q[1]) * nz)); // the edge: a line across at d m
+      if (cell.length > 2) drape('court', cell);
+      if (want[(z - Z0) * GWc + (x - X0)]) stamp(x + 0.5, z + 0.5, 1); } }
   // kerbs: along a street's edge wherever paving lies just beyond it (not across a junction's mouth or a car park's entrance)
   { const kc = col(ZH2C.kerb);
     for (const [p, w] of cars) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], Ls = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Ls < 0.5) continue; const ux = (b[0] - a[0]) / Ls, uz = (b[1] - a[1]) / Ls;
@@ -320,7 +464,7 @@ function zh2City(c) {
   { const zc = col(ZH2C.zebra); for (const a of O.cross) { const [p0, p1] = pl(a), Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
     for (let s = 0.25; s < Ls; s += 1.0) { const x = p0[0] + ux * s, z = p0[1] + uz * s; if (surfAt(x, z) !== 1) continue; strip('mark', [x - uz * 1.6, z + ux * 1.6], [x + uz * 1.6, z - ux * 1.6], 0.5, zc); } } }
   // the layers' meshes (one per layer and chunk), each with its own polygon offset
-  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' ? zh2AsphaltMat() : k === 'mark' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
+  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'court' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'mark' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
       if (A.k === 'mark') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat(A.k)); m.receiveShadow = true; W.group.add(m); } }
@@ -328,9 +472,11 @@ function zh2City(c) {
   st.sideRoadAt = (x, z) => { const s = surfAt(x, z); return s ? { surf: s === 3 ? 1 : 0, gap: false, main: null, street: true } : null; };
 
   /* ---- buildings: their footprints at their heights, c8_city's facades; a wall collider along every outer edge ---- */
-  const M = new CityMesh(), parapet = (a, b, nx, nz) => { const Lp = Math.hypot(b[0] - a[0], b[2] - a[2]), x = (a[0] + b[0]) / 2 - nx * 0.15, z = (a[2] + b[2]) / 2 - nz * 0.15; T.add(P.box, x, (a[1] + b[1]) / 2 - 0.1, z, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.35, 0.65, Lp + 0.3, '#d6d2c8'); };
+  const parapet = (a, b, nx, nz) => { const Lp = Math.hypot(b[0] - a[0], b[2] - a[2]), x = (a[0] + b[0]) / 2 - nx * 0.15, z = (a[2] + b[2]) / 2 - nz * 0.15; T.add(P.box, x, (a[1] + b[1]) / 2 - 0.1, z, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.35, 0.65, Lp + 0.3, '#d6d2c8'); };
   const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
   const style = (kind, flatRoof, h, name, r) => {
+    const lk = ZH2_LOOKS.find(([re]) => re.test(name)); // a building the reference photos show (zh2Look)
+    if (lk) { const L = lk[1]; return { wall: L.wall, plinth: L.gf, gf: L.gf, tint: L.tint, roof: flatRoof ? L.roof : L.pitch || 'tile', roofTint: flatRoof ? L.roofTint || '#a9a69e' : L.pitchTint || '#9a5a44', shops: 0 }; }
     if (/Hauptgebäude/.test(name)) return { wall: 'sand', plinth: 'plinth', gf: 'plinth', tint: '#e8dcc6', roof: 'tile', roofTint: '#8a5a48', shops: 0 };
     if (/GLC/.test(name)) return { wall: 'glass', plinth: 'lobby', gf: 'lobby', tint: '#e6e8e8', roof: 'flat', roofTint: '#a9a69e', shops: 0 };
     if (kind === 'shed') { const wl = r() < 0.6 ? 'blank' : 'plank'; return { wall: wl, plinth: wl, gf: wl, tint: pick(r, CITY.plaster), roof: flatRoof ? 'flat' : 'tile', roofTint: pick(r, flatRoof ? CITY.flat : CITY.tile), shops: 0 }; }
@@ -355,7 +501,6 @@ function zh2City(c) {
       const s = zhArea(outer) > 0 ? 1 : -1, nx = dz / Le * s, nz = -dx / Le * s; c.addBox((a[0] + e[0]) / 2 + nx * 0.3, (a[1] + e[1]) / 2 + nz * 0.3, 0.35, Le / 2, Math.atan2(dx, dz), 'house'); }
     for (let x = ob.x - ob.len; x <= ob.x + ob.len; x += 3) for (let z = ob.z - ob.len; z <= ob.z + ob.len; z += 3) if (zhIn(x, z, outer)) c.occAdd(x, z, 2.2);
   });
-  for (const m of M.meshes()) W.group.add(m);
   // canopies (building=roof): a thin roof on four posts
   for (const [h10, a] of O.roofs) { const p = pl(a); if (p.some(q => !ok(q[0], q[1]))) continue; const g = p.map(q => gy(q[0], q[1])); const ob = zhOBB(p), y = Math.min(...g) + h10 / 10;
     T.add(P.box, ob.x, y, ob.z, ob.yaw, ob.wid, 0.22, ob.len, '#d4d6d6'); T.add(P.box, ob.x, y + 0.22, ob.z, ob.yaw, ob.wid * 0.98, 0.04, ob.len * 0.98, '#9ea6aa');
@@ -372,7 +517,7 @@ function zh2City(c) {
   for (let k = 0; k < O.trees.length; k += 3) { const x = O.trees[k] / 10, z = O.trees[k + 1] / 10, h = O.trees[k + 2] / 10 || ZH2C.tree.h; if (!ok(x, z) || corridor(x, z, 1.2)) continue; c.addTree(x, z, clamp(h / ZH2C.tree.k, ZH2C.tree.min, ZH2C.tree.max), 'tree'); }
   /* ---- street furniture ---- */
   const faceRoad = (x, z) => { const p = st.project(x, z); return p ? T.face(p.i, p.lat > 0 ? 1 : -1) : 0; };
-  for (const [kind, x10, z10, dir] of O.pts) {
+  for (const [kind, x10, z10, dir, h10] of O.pts) {
     const x = x10 / 10, z = z10 / 10; if (!ok(x, z) || corridor(x, z, 0.8)) continue;
     const y = gy(x, z), yaw = dir >= 0 ? (180 - dir) * Math.PI / 180 : faceRoad(x, z);
     if (kind === 'lamp') T.lamp(x, z, 6.5);
@@ -383,6 +528,11 @@ function zh2City(c) {
     else if (kind === 'bollard') { T.add(P.cyl8, x, y, z, 0, 0.1, 0.9, 0.1, '#3a3c3f'); c.addCircle(x, z, 0.12, 'pole'); }
     else if (kind === 'post') { T.add(P.box, x, y, z, yaw, 0.45, 1.1, 0.35, ZH2C.post); T.add(P.box, x, y + 1.1, z, yaw, 0.47, 0.06, 0.37, '#3a3c3f'); }
     else if (kind === 'ticket') { T.add(P.box, x, y, z, yaw, 0.6, 1.7, 0.45, ZH2C.ticket); T.add(P.box, x, y + 1.0, z, yaw, 0.5, 0.35, 0.47, '#d8dde2'); c.addBox(x, z, 0.3, 0.25, yaw, 'wall'); }
+    else if (kind === 'art') { // a sculpture (the one by the GLC is Fredi Thalmann's, 10.5 m of white concrete): blocks leaning out from a plinth, as tall as OSM says
+      const h = (h10 || 40) / 10, r = mulberry32(x10 * 13 + z10), w = clamp(h * 0.12, 0.4, 1.4); T.add(P.box, x, y - 0.2, z, yaw, w * 3, 0.6, w * 3, '#bdb8ac');
+      let px = x, pz = z, py = y + 0.4; for (let k = 0; k < 4; k++) { const sh = h / 4 * (1.1 - k * 0.1), a = r() * TAU, lean = (r() - 0.5) * 0.7;
+        T.add(P.box, px, py, pz, a, w * (1.4 - k * 0.25), sh, w * (0.7 + r() * 0.8), ZH2C.art, 0.03, lean, (r() - 0.5) * 0.5); px += Math.sin(a) * Math.sin(lean) * sh * 0.5; pz += Math.cos(a) * Math.sin(lean) * sh * 0.5; py += sh * 0.92; }
+      T.add(P.box, px, py - 0.4, pz, r() * TAU, w * 3.2, 0.35, w * 0.5, ZH2C.art, 0.03, 0.3, 0); c.addCircle(x, z, w * 1.6, 'wall'); c.occAdd(x, z, w * 2); }
     else if (kind === 'cabinet') { T.add(P.box, x, y, z, yaw, 0.9, 1.3, 0.4, '#9a9e9c'); c.addBox(x, z, 0.45, 0.2, yaw, 'wall'); }
     else if (kind === 'shelter') { // a tram shelter: glass back and sides, a flat roof on two posts
       const [bx, bz] = T.at(x, z, yaw, -0.8, 0); T.add(P.box, bx, y, bz, yaw + Math.PI / 2, 4.2, 2.3, 0.06, '#a9c3cf'); T.add(P.box, x, y + 2.4, z, yaw + Math.PI / 2, 4.6, 0.14, 1.9, '#e9ecec');
