@@ -1080,6 +1080,7 @@ function loop(now) {
   G.frames++; G.fpsT += dt; if (G.fpsT > 0.5) { G.fps = G.frames / G.fpsT; G.frames = 0; G.fpsT = 0; if (TUNE.v.showFps) $('fps').textContent = `${Math.round(G.fps)} fps${GFX.autoPR && GFX.autoPR < TUNE.v.pixelRatio - 0.01 ? ' · ' + GFX.autoPR.toFixed(1) + '×' : ''}`; autoResolution(); }
   if (!G.st) return;
   LAB.run('frame', dt); // experiments, each frame (gl_lab)
+  if (G.state === 'title') SCARD.frame(now); // the picked stage's card plays
   if (window.innerWidth !== G.lastW || window.innerHeight !== G.lastH) { G.lastW = window.innerWidth; G.lastH = window.innerHeight; if (G.lastW > 0 && G.lastH > 0) resizeRenderer(); }
   if (!(G.lastW > 0 && G.lastH > 0)) return;
   if (G.touchUI && G.lastH > G.lastW * 1.05 && G.lastW <= 700 && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); } // a phone held upright (the rotate screen shows); a tablet in portrait drives
@@ -1478,6 +1479,16 @@ function medalSVG(key, o = {}) {
 // the small medals (.mdot.gold, .silver, .bronze: the title's medal times and best-time card, the stage list, the
 // leaderboard's top three) are the same drawing, as a CSS background
 { const st = document.createElement('style'); st.textContent = Object.keys(MEDAL_METAL).map(k => `.mdot.${k}{background-image:url("data:image/svg+xml,${encodeURIComponent(medalSVG(k))}")}`).join('\n'); (document.head || document.documentElement).appendChild(st); }
+// The Multiplayer tab's stages as cards, two wide: each its sneak peek (peekDraw in g9u_unlock) with more sky on top for the
+// card's shape (TOP), the number in a tag, and the name, medal and best time on a frosted strip over the picture. A still of
+// each is drawn once per page (at 1x: a card is under 240 px wide); the picked card plays, and so does one under the mouse.
+const SCARD = { TOP: 33, cv: new Map(), t0: 0,
+  canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
+  frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
+    if (!SCARD.t0) SCARD.t0 = now;
+    for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
+  },
+};
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1491,19 +1502,21 @@ function renderTitle() {
     : daily ? 'One stage a day, the same for everyone' : traffic ? 'A highway full of traffic: how far can you get?' : tab === 'lab' ? 'Experiments: nothing here counts for the campaign or the leaderboards' : 'Every stage is open online';
   LAB.render(); // the Lab tab and its switches (gl_lab)
   // today's stage (g9d_daily), or (multiplayer) the plain list of every stage
-  const box = $('stageList'); box.innerHTML = '';
+  const box = $('stageList'); box.innerHTML = ''; box.classList.toggle('sgrid', !camp && !daily && !traffic);
   if (daily) DAILY.renderList(box);
   else if (traffic) TRAFFIC.renderList(box);
   else if (!camp) { // the campaign's is the 3D map (g9w_worldmap)
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
-    const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
+    const b = document.createElement('button'); b.className = 'scard'; b.dataset.id = d.id; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
     const best = d.id === 'random' ? null : medalBest('qg:best:' + d.id), md = d.id === 'random' ? null : medalFor(best, MEDALS[d.id]);
+    const pk = document.createElement('span'); pk.className = 'pk'; pk.append(SCARD.canvas(d.id));
     const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : String(n + 1).padStart(2, '0');
-    const nm = document.createElement('span'); nm.textContent = d.name;
-    const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';
+    const cap = document.createElement('span'); cap.className = 'cap';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
+    const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.hidden = true;
     const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
-    b.append(nn, nm, dot, bt);
+    cap.append(nm, dot, bt); b.append(pk, nn, cap);
     b.onclick = () => { if (G.sel.stageId !== d.id) pickStage(d.id, d.id === 'random' ? randomSeed() : undefined); };
     box.appendChild(b);
   });
