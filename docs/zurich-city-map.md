@@ -343,8 +343,32 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **Sculptures** (OSM `tourism=artwork`): a plinth and leaning white blocks, sized by OSM's height; a collider.
 - **Checks:** no page errors; the stage builds in about 2.5 s in the software renderer; the 3D model's 62 buildings make
   about 21,000 triangles; the page is 1.53 MB compressed. The test driver drives exactly as before (same time, same
-  place). **But it crashes at 1022 m** (x 176, z −417), in this build and in the one before: three retaining walls from
-  `zh2Walls` (a 0.8 m step in the terrain) stand across the route there, at the start of the Polyterrasse cut (1004-1172 m). To fix next, with the route beyond the start.
+  place). It crashed at 1022 m (x 176, z −417), in that build and in the one before: three retaining walls from
+  `zh2Walls` (a 0.8 m step in the terrain) stood across the route there, at the start of the Polyterrasse cut (1004-1172 m).
+  Fixed below (the walled streets).
+
+**The walled streets: the crash at 1022 m fixed** (December 2026)
+
+- **Why:** on the 2 m grid a wall is a slope from the street's last point to the first on top, so it takes a cell off the
+  street beside it. In the cut under the Polyterrasse the floor ended 2-3 m from the line (the cutting is about 7.5 m wide)
+  and in Künstlergasse 1.5-2 m, and `zh2Walls` made each grid step a box turned with the grid: a staircase whose corners
+  stood in the street, one 0.9 m from the line at 1422 m.
+- **The fix** (`ZH2.LANES` and `zh2Lanes` in `c9_zurich2.js`, no tool changed): along each walled street (Leonhardstrasse
+  in the cut, 994-1180 m, half-width 3.75 m: OSM's 5 m road and 2.2 m pavement; Künstlergasse, 1288-1432 m, 3.5 m: a 4.7 m
+  road, pavements, retaining walls 3-4.5 m off the line) the grid points within the half-width and 1.4 m are laid at the
+  street's own height (the line's, a 5 m running mean, easing in and out over 6 m), so the floor is as wide as the street.
+  Its walls are boxes turned along the line every metre where the floor ends, held to the nearest such end by at most
+  0.25 m per metre (`LANE_W`), so they never stand on the slope and no corner pokes into the street: 3.2-4.6 m from the line
+  in the cut. `zh2Walls` leaves out its own boxes inside them, and elsewhere any within 2.5 m of the line (one at 1223 m):
+  29 of 12,335.
+- **Checks:** the Cuneo with the test driver, `autoDrive({ l0: 5, l1: 0.35 })` (a shorter look-ahead for the narrow
+  streets): from the GLC to Central in **81.3 s**, no crash, no reset, no wall contact anywhere, at least 2.4 m clear of
+  the cut's walls and 1.7 m of Künstlergasse's (`{ l0: 6, l1: 0.4, latK: 0.4 }` and `{ l0: 4, l1: 0.3, latK: 0.45, kd:
+  0.15 }` also finish, 85.2 s and 83.6 s; the earlier `{ latK: 0.4 }` too, 85.0 s, brushing the cut's right wall twice at
+  63 km/h). With the default options it comes out of the 10 m corner into the cut (996-1004
+  m) sliding wide, weaves along the cutting and loses its way (no crash). The old walls stopped even the careful driver,
+  at 1422 m. No page errors; the page is 1.55 MB compressed; screenshots of both streets before and after.
+- **Not yet:** the cutting's walls are the terrain's rock slopes (no built wall faces), and still no roof over the cut.
 
 **The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026)
 
