@@ -32,7 +32,7 @@ const CAMP = {
   beaten(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
-    const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]);
+    const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]) || this.beaten(id); // a stage you have beaten stays open when the order changes
   },
   // the stage to play next: the first one without a medal (or the last one when everything is done)
   current() { return CAMPAIGN.find(s => !this.beaten(s)) || CAMPAIGN[CAMPAIGN.length - 1]; },
