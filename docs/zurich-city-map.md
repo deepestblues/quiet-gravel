@@ -7,6 +7,14 @@ Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central 
 Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
 trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status).
 
+**Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
+request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
+https://zurich.quiet-gravel.workers.dev (the Cloudflare Worker `zurich`, on its own account, not the game's): nothing
+deploys it by itself. After a change on `amin/zurich-map`, build (`sh build.sh`) and upload the page to it, wrapped so it
+opens on the map: a head that skips the tutorial and the name prompt (`qg:tut` done, `qg:nick` Tester, `qg:acctHint`),
+then `quiet-gravel.html`, then a script that unlocks the Lab and picks `zurich2` on the title. The Worker is one module
+that returns that page (`import page from "./page.html"`, `no-cache`, `noindex`).
+
 ---
 
 ## 1. The route
