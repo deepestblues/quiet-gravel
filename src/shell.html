@@ -25,6 +25,7 @@
 }
 body.night{ --ink:#ece6da; --ink-2:rgba(236,230,218,.68); --ink-3:rgba(236,230,218,.42); --paper:rgba(16,20,30,.66); --paper-solid:#151a25; --hair:rgba(236,230,218,.18); --accent:#e0a36f; }
 html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);}
+html,body{touch-action:pan-x pan-y} /* no pinch or double-tap zoom anywhere: a page zoomed in by accident had no way back out on a phone (g_game: TOUCH.init too) */
 html.app,html.app body{height:100vh} /* the home-screen app on an iPhone held upright: 100% is a status bar short of the screen there */
 html.app:not(.intro),html.app:not(.intro) body{background:var(--paper-solid)} /* iOS fades the page's colour in under the status bar: the menu's, not the sky's */
 html.app:has(#askName:not([hidden]),#tutStart:not([hidden]),#tutWell:not([hidden])),html.app:has(#askName:not([hidden]),#tutStart:not([hidden]),#tutWell:not([hidden])) body{background:#807b73}
