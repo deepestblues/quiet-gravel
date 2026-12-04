@@ -4,6 +4,10 @@ A stylised low-poly, top-down rally game in a single HTML file, built with three
 
 **Live website:** https://rally.fstudents.workers.dev (Cloudflare Worker `rally` on Hanno's account). Every merge to `main` deploys it automatically (`.github/workflows/deploy.yml`, secrets set 2026-11-29); `cd server && npm run deploy` by hand only if that run fails.
 
+**Test site:** https://rally-staging.fstudents.workers.dev (Worker `rally-staging`, its own database, rooms and leaderboards; a TEST SITE tag on the page). It shows whatever is on the `staging` branch: every push to `staging` deploys it (`deploy-staging.yml`). Only Hanno pushes there.
+- **Putting something on the test site** ("put this on staging", "try PR 212 on the test site"): `git push --force origin <branch>:staging`. `staging` is a mirror of whatever is being tried, never merged into `main` and never a base for work; the force push replaces what was there. Check the deploy-staging run passed, then give Hanno the link. The change still reaches `main` the usual way, through its pull request.
+- `main` is the live site with players on it: try anything risky (online races, the server, accounts, saves) on the test site first.
+
 **Live page (Claude artifact, older home):** https://claude.ai/artifact/GczuXQxx66s46p7BPUM9dn
 
 - Publish updates to that URL with the Artifact tool, passing it as `url`, so the link stays the same. A new conversation must `read` it first.
@@ -18,6 +22,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (public since 2026-12-02). Hanno ow
 - **Never push to `main`.** Make a branch named `<your-name>/<topic>`, commit there, push it, and open a pull request with `gh pr create`.
 - **Repository rules** (GitHub rulesets, Settings → Rules; repository admins bypass them, and Hanno is the only admin):
   - `main: Hanno approves, tests pass`: a change reaches `main` only through a pull request whose `test` check (CI, incl. `lab_guard`) passed; nobody can push to it directly, delete it or force-push it. It also needs Hanno's approval (`.github/CODEOWNERS` makes him the owner of every file); only his counts, and a push after it asks for it again. Then anyone may merge it.
+  - `staging: only Hanno`: nobody else can push to or create `staging` (the test site).
   - `branches: only Hanno deletes`: nobody else can delete any branch (Hanno's `gh pr merge --delete-branch` still does).
   Collaborators open, comment on and close pull requests, push their own branches, and merge their pull requests once Hanno approved them and `test` passed.
 - Before opening a pull request: `sh build.sh` and play what you changed in the browser preview (CI runs `cuneo_identity` and `physics_test` on the pull request; run them yourself only when you changed physics, see Testing). Fill in the pull request template.
@@ -37,7 +42,7 @@ Experiments are tried in the game's Lab tab before they join it (`src/gl_lab.js`
 
 ## Website (`server/`)
 
-A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durable Objects) and the leaderboards (`/api/lb`, D1). See `server/README.md`. Local: `cd server && npm run dev` (or the `site` config in `.claude/launch.json`), then http://127.0.0.1:8787. Every merge to `main` deploys it (GitHub Actions, `deploy.yml`). The artifact keeps working alongside it.
+A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durable Objects) and the leaderboards (`/api/lb`, D1). See `server/README.md`. Local: `cd server && npm run dev` (or the `site` config in `.claude/launch.json`), then http://127.0.0.1:8787. Every merge to `main` deploys it (GitHub Actions, `deploy.yml`, environment `production`); every push to `staging` deploys the test site (`deploy-staging.yml`, environment `staging`, Worker env `staging` in `wrangler.jsonc`). The Cloudflare secrets are environment secrets only, never repository secrets (a branch's workflow could read those). The artifact keeps working alongside it.
 
 **Trolls:** see `server/README.md` (Trolls). A new field in `MP.send` must be added to `server/src/presence.js`, or the server drops it; a new outside host to `server/_headers`; what other players send that names a car, paint or stage is checked with `MP.real`. After server changes, on a local server: `node tools/security_test.js`, `accounts_test.js`, `names_test.js`.
 
