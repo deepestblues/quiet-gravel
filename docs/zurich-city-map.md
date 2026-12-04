@@ -152,8 +152,20 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
    | **Section 1** | 2683-1247, 2683-1248, 2684-1247, 2684-1248 |
    | Whole route (adds) | 2682-1246, 2682-1247, 2682-1248, 2683-1246 |
 
-   They come over Google Drive. This environment can't reach swisstopo's download server (`data.geo.admin.ch` is
-   blocked by its network settings).
+   The download list is swisstopo's CSV of links (on Google Drive); the session environment "quiet-gravel" allows
+   `data.geo.admin.ch`, so the tiles are fetched straight from it. Section 1's four tiles (release 2026) are
+   Float32 GeoTIFFs, 2000 × 2000 px, LZW-compressed in 128 px tiles, about 17 MB each.
+
+   First check against Google Earth's profile (heights read straight from the tiles at points on the route):
+
+   | m along the route | Point | swissALTI3D |
+   |---|---|---|
+   | 0 | GLC start | 473.1 m |
+   | 212 | Gloriarank | 460.5 m |
+   | 539 | Gloriastrasse, lowest point | 447.9 m |
+   | 723 | Rämistrasse at the ETH | 453.0 m |
+   | 997 | North-west corner of the main building | 448.9 m |
+   | 1500 | Towards the Seilergraben | 419.8 m |
 3. **Tool** (`tools/zh2_terrain.js`, Node, no dependencies):
    - crop to a strip of ±150 m along the route;
    - resample to 2 m within ~40 m of the route and to 6 m beyond (the game's terrain grid);
