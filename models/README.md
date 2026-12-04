@@ -10,3 +10,7 @@ GLB files that `tools/glb2qg.js` builds into the game as `src/m_models.js`. The 
 Only models a stage uses belong here; keep each one small (a few thousand triangles at most before simplifying).
 Models coloured by plain material colours work as they are. Models coloured by a texture atlas (KayKit, Kenney) need a
 texture sampler in the tool first.
+
+More models: `models/library/README.md` lists 524 free CC0 models (nature, street furniture, town houses, cars, boats,
+animals) with preview sheets; `sh tools/fetch_models.sh` downloads them into `asset-candidates/` (gitignored). Copy the
+ones a map uses from there into a folder here, list them in `models.json` and run the tool.
