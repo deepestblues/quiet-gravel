@@ -3,7 +3,9 @@
 A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its own stage, not a replacement for
 Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
 
-Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status).
+Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status). Step 4 has Stadt
+Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
+trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status).
 
 ---
 
@@ -274,6 +276,31 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - Footprints from the survey, heights from the 3D model, as plain boxes.
 - Their walls are colliders: the edge of the drivable space.
 - The ETH main building and the Polyterrasse as rough boxes too.
+
+**Steps 3 and 4 status: done for section 1 from OpenStreetMap** (the survey and the 3D model can replace it later)
+
+- `node tools/zh2_osm.js <osm extract>` (the download command is in its header) writes `src/c9_zurich2_osm.js` (93 KB):
+  706 streets, paths and steps with their widths (`width`, else `lanes`, else the kind of road), 86 areas (squares, car
+  parks and a parking bay, lawns, parks, flower beds, building sites), 211 buildings (footprints with their courtyards,
+  height from `height`, else `building:levels` × 3.3 m), 25 canopies, 36 tram tracks, 32 marked crossings, 85 walls,
+  hedges and fences, 169 trees and 231 pieces of street furniture (lamps, benches, bins, bicycle stands, bollards,
+  fountains, post boxes, ticket machines, shelters), all within 135 m of the route.
+- Left out because they stand on the route's own road: nothing built (the ETH GLC and ETH TAN stand 4 m from the line
+  and stay), 10 benches, bins and ticket machines at the tram stop the route runs through, one tree.
+- In the game (`zh2City` in `c9_zurich2.js`): streets asphalt, pavements and squares paved, lawns, building sites as dirt
+  behind hoardings, tram rails at metre gauge, yellow zebra crossings, kerbs where a street meets its pavement; the
+  buildings in `c8_city`'s facades (flat roofs, hipped ones where OSM says so); trees and furniture where OSM puts them.
+  The paved ground drives as tarmac (building sites as gravel), so the real streets are drivable at their real widths;
+  buildings, walls, hedges, fences, trees and poles are walls for the car.
+- The route's own road is paved where OSM maps nothing paved: the start, which OSM maps as a garden in front of the GLC.
+- **Checks:** the Cuneo with the test driver: still **45.0 s**, no crash, no reset, no hard contact anywhere; a car put on
+  a side street 25-40 m from the route drives on tarmac, on a lawn off-road; `lab_guard` passes.
+- **Cost:** the stage builds in about 1.4 s instead of 0.7 s (behind the loading sheet); about 414,000 triangles in all
+  (the ground layers 150,000); in the game camera's view 105-170 draw calls and 108,000-132,000 triangles (before: 105-125
+  and 35,000). Measured in a software renderer, so no milliseconds: `bench.js` on a real GPU before the next section.
+- **Not yet:** the route is not snapped to OSM's centrelines (step 2): it runs up to 8.6 m off the nearest one in front of
+  the ETH main building (881 m) and 14 m at the start (the garden); no road markings beyond the crossings (OSM has
+  none); kerbs only where a street meets a mapped pavement.
 
 ### Step 5: barriers and checkpoints
 
