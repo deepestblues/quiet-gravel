@@ -6,6 +6,8 @@ One Cloudflare Worker serves everything at one address:
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
 - leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
 
+What Cloudflare's free and paid plans allow, which limit runs out first and how to watch it: `LIMITS.md`.
+
 ## Leaderboard rows: one per device
 
 The game makes a random device id once (32 hex digits, `qg:device` in local storage) and sends it with every time
