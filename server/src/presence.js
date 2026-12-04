@@ -28,7 +28,10 @@ const SHAPE = {
   ck: dict(/^[0-9a-f]{12}$/, 12, nums(2, 1e14)),
   pose: nums(6, 1e5), v: num(500), vel: nums(3, 500),
   crash: obj({ n: num(1e6), dx: num(1e3), dz: num(1e3), sev: num(10), roll: num(10), seed: num(1e10), vx: num(500), vz: num(500), imp: num(1000), mat: str(/^[a-z]{1,16}$/) }, ['n']),
-  lift: nums(6, 1e5), strike: obj({ n: num(1e6), t: str(/^[0-9a-f]{12}$/) }, ['n', 't']),
+  lift: nums(6, 1e5),
+  // the public room's vote: the one running it says which round, the six stages and how long is left (ms); everyone's own vote
+  pv: obj({ r: id, o: (v) => Array.isArray(v) && v.length <= 6 && v.every(s => /^[a-z0-9-]{1,40}$/.test(s)) ? v : undefined, left: num(120000) }, ['r', 'o', 'left']),
+  vt: obj({ r: id, s: str(/^[a-z0-9-]{1,40}$/), w: str(/^(sig|clear|wet)$/), h: (v) => v === 'sig' || v === 0 || v === 1 || v === 2 ? v : undefined }, ['r']),
 };
 const all = obj({ ...SHAPE, nick: (v) => typeof v === 'string' ? v.slice(0, 60) : undefined }, []);
 export const clean = (p) => all(p) || {};
