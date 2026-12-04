@@ -12,3 +12,7 @@ server/.wrangler/
 server/src/stages.gen.js
 asset-candidates/
 server/.dev.vars
+zurich-site.html
+
+# the Zürich map's unpacked source data (data/zurich/fetch.sh)
+data/zurich/raw/

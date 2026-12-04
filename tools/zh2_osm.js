@@ -1,16 +1,16 @@
 // Builds src/c9_zurich2_osm.js (the Zürich city map's streets, buildings and street furniture, phase 1) from an
 // OpenStreetMap extract, in the map's own frame (the one src/c9_zurich2_dem.js uses):
-//   curl -A "Mozilla/5.0" "https://api.openstreetmap.org/api/0.6/map.json?bbox=8.5435,47.3737,8.5566,47.3793" -o glc.json
-//   node tools/zh2_osm.js glc.json
-// The bbox is section 1 (the GLC to the ETH main building) with the terrain's 150 m either side of the route; the route
+//   curl -A "Mozilla/5.0" "https://api.openstreetmap.org/api/0.6/map.json?bbox=8.5395,47.3715,8.5575,47.3810" -o route.json
+//   node tools/zh2_osm.js route.json
+// The bbox is the route from the GLC to Central with the terrain's 150 m either side of it; the route
 // and how far along it this build goes come from src/c9_zurich2_dem.js (run tools/zh2_terrain.js first).
 // WGS84 -> LV95 with swisstopo's approximate formulas (about 1 m, as for the route), then x = E - E0, z = N0 - N.
 // What it keeps, within REACH m of the route: car streets, service roads, pedestrian streets, footways and pavements,
-// cycleways, paths and steps (their widths from width, else lanes, else the kind of road); squares, car parks and their
+// cycleways, paths and steps (their widths from width, else lanes, else the kind of road; their surface where given); squares, car parks and their
 // bays, lawns, parks, gardens, flower beds, pitches, building sites, tram platforms; tram tracks; kerbs; marked
 // crossings; walls, retaining walls, hedges and fences; building footprints (multipolygons with their courtyards) with a
 // height from height, else building:levels; single trees and tree rows; street lamps, benches, bins, bicycle stands,
-// bollards, drinking fountains, post boxes, ticket machines and shelters (no tower cranes: their jibs would
+// bollards, drinking fountains, post boxes, ticket machines, shelters and sculptures (no tower cranes: their jibs would
 // cross the follow camera's view). Tunnels, anything below ground and indoor ways
 // are left out. A building, wall or tree that stands on the route's own road (within CLEAR or CLEAR_PT m of its centreline) is
 // dropped and listed, so the route can always be driven. Coordinates in decimetres. Data © OpenStreetMap contributors
@@ -57,6 +57,8 @@ const near = (p, r = REACH) => p.some(q => reach(q[0], q[1]) < r);
 const runs = (p, eps, r = REACH) => { const out = []; let run = []; for (const q of dp(p, eps)) { if (reach(q[0], q[1]) < r) run.push(q); else { if (run.length) { run.push(q); if (run.length > 1) out.push(run); } run = []; } } if (run.length > 1) out.push(run); return out; };
 const below = (t) => +(t.layer || 0) < 0 || /underground|indoor/.test(t.location || '') || t.tunnel && t.tunnel !== 'no' || t.indoor === 'yes' || t.level && +t.level < 0;
 const num = (s) => { const v = parseFloat(String(s || '').replace(',', '.')); return isFinite(v) ? v : 0; };
+// a way's surface as one letter after its kind ('f:a'): a asphalt, c concrete, p paving stones or setts, g gravel; none if not given
+const surf = (t) => { const v = t.surface || ''; const k = /asphalt/.test(v) ? 'a' : /concrete/.test(v) ? 'c' : /paving|sett|stone|cobble|brick/.test(v) ? 'p' : /gravel|compacted|ground|dirt|sand/.test(v) ? 'g' : ''; return k ? ':' + k : ''; };
 
 // multipolygons: their member ways joined into rings (outer and inner)
 const rings = (rel, role) => {
@@ -89,7 +91,7 @@ for (const w of W.values()) {
   if (!wd) wd = WIDTH[hw.replace('_link', '')] || 5;
   if (kind === 'a') wd = Math.max(wd, 5); if (kind === 'f' && t.footway === 'sidewalk') wd = Math.max(wd, 2.2);
   wd = Math.min(wd, kind === 'r' ? 16 : 9);
-  for (const run of runs(pts(w), 0.25)) out.roads.push([kind, dm(wd), flat(run)]);
+  for (const run of runs(pts(w), 0.25)) out.roads.push([kind + surf(t), dm(wd), flat(run)]);
   // a marked crossing (footway=crossing): yellow stripes across the road (Swiss crossings are yellow)
   if (t.footway === 'crossing' || hw === 'footway' && t.crossing) {
     const mk = t['crossing:markings'] || t.crossing_ref || t.crossing || '';
@@ -111,7 +113,7 @@ for (const [t, o, inn, id] of polys) {
   else if (t.landuse === 'grass' || t.landuse === 'meadow' || t.natural === 'grassland' || t.natural === 'scrub') kind = 'grass';
   if (!kind) continue;
   const q = ring(o, kind === 'bay' ? 0.05 : 0.3); if (q.length < 3) continue;
-  out.areas.push([kind, flat(q), ...inn.map(h => flat(ring(h, 0.3)))]);
+  out.areas.push([kind + (kind === 'plaza' || kind === 'parking' ? surf(t) : ''), flat(q), ...inn.map(h => flat(ring(h, 0.3)))]);
 }
 // platforms mapped as lines: a strip of their width (else 2.5 m)
 for (const w of W.values()) { const t = w.tags || {}; if (closed(w) || !(t.railway === 'platform' || t.public_transport === 'platform' && t.highway === 'platform') || below(t)) continue; for (const run of runs(pts(w), 0.2)) out.roads.push(['P', dm(num(t.width) || 2.5), flat(run)]); }
@@ -119,9 +121,9 @@ for (const w of W.values()) { const t = w.tags || {}; if (closed(w) || !(t.railw
 // ---- buildings: [height dm, kind, roof shape, outer, inner...]; building=roof (canopies): roofs [height dm, outer] ----
 const LEV = 3.3;
 for (const [t, o, inn, id] of polys) {
-  if (!t.building || t.building === 'no' || below(t) || !near(o, REACH + 15)) continue;
+  if (!t.building || t.building === 'no' || t.building === 'construction' || below(t) || !near(o, REACH + 15)) continue; // under construction: still a pit (the site's area)
   const q = ring(o, 0.15); if (q.length < 3) continue;
-  const gap = polyToRoute(q), name = t.name || t['addr:housename'] || '';
+  const gap = polyToRoute(q), name = t.name || t['addr:housename'] || (t['addr:street'] && t['addr:housenumber'] ? t['addr:street'] + ' ' + t['addr:housenumber'] : '') || (t.start_date ? 'built ' + t.start_date : '');
   if (gap < CLEAR) { dropped.push(`building ${id} ${t.building} ${name} (${gap.toFixed(1)} m from the route)`); continue; }
   if (t.building === 'roof' || t.building === 'carport') { out.roofs.push([dm(num(t.height) || num(t.min_height) + 1 || 3.4), flat(q)]); continue; }
   let h = num(t.height) || num(t['building:height']);
@@ -152,26 +154,28 @@ for (const n of N.values()) {
   if (t.natural === 'tree') { if (onRoute(x, z) < CLEAR_PT) { dropped.push(`tree ${n.id} (${onRoute(x, z).toFixed(1)} m from the route)`); continue; } out.trees.push(dm(x), dm(z), dm(num(t.height))); continue; }
   const kind = t.highway === 'street_lamp' ? 'lamp' : t.amenity === 'bench' ? 'bench' : t.amenity === 'waste_basket' ? 'bin' : t.amenity === 'bicycle_parking' ? 'bikes'
     : t.barrier === 'bollard' ? 'bollard' : t.amenity === 'drinking_water' || t.amenity === 'fountain' ? 'fountain' : t.amenity === 'post_box' ? 'post' : t.amenity === 'shelter' ? 'shelter'
-    : t.highway === 'traffic_signals' ? 'signal' : t.man_made === 'street_cabinet' ? 'cabinet' : t.amenity === 'vending_machine' && /public_transport|parking_tickets/.test(t.vending || '') ? 'ticket' : null;
+    : t.highway === 'traffic_signals' ? 'signal' : t.man_made === 'street_cabinet' ? 'cabinet' : t.amenity === 'vending_machine' && /public_transport|parking_tickets/.test(t.vending || '') ? 'ticket'
+    : t.tourism === 'artwork' && /sculpture|statue/.test(t.artwork_type || '') ? 'art' : null;
   if (!kind) continue;
   if (onRoute(x, z) < CLEAR_PT && kind !== 'signal') { dropped.push(`${kind} ${n.id} (${onRoute(x, z).toFixed(1)} m from the route)`); continue; }
   const dir = t.direction != null && isFinite(+t.direction) ? Math.round(+t.direction) : -1;
-  out.pts.push([kind, dm(x), dm(z), dir]);
+  out.pts.push(kind === 'art' ? [kind, dm(x), dm(z), dir, dm(num(t.height) || 4)] : [kind, dm(x), dm(z), dir]);
 }
 // shelters mapped as areas (not buildings): their outline's middle
 for (const [t, o, , id] of polys) if (t.amenity === 'shelter' && !t.building && near(o)) { const x = o.reduce((s, q) => s + q[0], 0) / o.length, z = o.reduce((s, q) => s + q[1], 0) / o.length; out.pts.push(['shelter', dm(x), dm(z), -1]); }
 
 // ---- check: how far the route runs from the nearest car street's centreline ----
-const cars = out.roads.filter(r => r[0] === 'r').map(r => { const p = []; for (let k = 0; k < r[2].length; k += 2) p.push([r[2][k] / 10, r[2][k + 1] / 10]); return p; });
+const cars = out.roads.filter(r => r[0][0] === 'r').map(r => { const p = []; for (let k = 0; k < r[2].length; k += 2) p.push([r[2][k] / 10, r[2][k + 1] / 10]); return p; });
 let off = []; for (let s = 0, i = 0; i + 1 < ROUTE.length; i++) { const a = ROUTE[i], b = ROUTE[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let u = 0; u < L; u += 10) { const x = a[0] + (b[0] - a[0]) * u / L, z = a[1] + (b[1] - a[1]) * u / L; off.push([Math.round(s + u), Math.min(...cars.map(c => distTo(c)(x, z)))]); } s += L; }
 
 const js = `// The Zürich city map's streets, buildings and street furniture (phase 1, up to ${DEM.to} m along the route), generated by
 // tools/zh2_osm.js from an OpenStreetMap extract. Do not edit by hand. Frame as src/c9_zurich2_dem.js: x = E - ${E0} (east),
 // z = ${N0} - N (south); every coordinate in decimetres. roads: [kind, width, points] (r street, s service, a parking aisle,
-// p pedestrian, f footway or pavement, c cycleway, g path, t steps, P platform); areas: [kind, outer, inner...]; bld:
-// [height, kind, roof shape, outer, inner..., name]; roofs (canopies): [height, outline]; tram, kerb: centrelines; walls:
+// p pedestrian, f footway or pavement, c cycleway, g path, t steps, P platform; ':a' asphalt, ':c' concrete, ':p' paving, ':g'
+// gravel after it where OSM gives a surface); areas: [kind(:surface), outer, inner...]; bld: [height, kind, roof shape, outer,
+// inner..., name (else its address, else 'built' and its year)]; roofs (canopies): [height, outline]; tram, kerb: centrelines; walls:
 // [kind, height (0: not given), points]; cross: marked crossings [x0, z0, x1, z1]; trees: [x, z, height (0: not given)];
-// pts: [kind, x, z, direction in degrees or -1]. Data © OpenStreetMap contributors (ODbL).
+// pts: [kind, x, z, direction in degrees or -1 (, height for a sculpture)]. Data © OpenStreetMap contributors (ODbL).
 const ZH2_OSM = ${JSON.stringify(out).replace(/\],\[/g, '],\n[').replace(/"([a-z]+)":/g, '\n$1:')};
 `;
 const file = path.join(__dirname, '..', 'src', 'c9_zurich2_osm.js');
