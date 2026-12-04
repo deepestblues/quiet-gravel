@@ -227,7 +227,7 @@ function resetRun() {
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
-  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = G.st.startIdx - 3; G.loopSeen = []; G.noteIdx = 0;
+  G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = (heliStartOf(G.st) ? G.car.hint : G.st.startIdx) - 3; G.loopSeen = []; // a helicopter start drops you down the road: progress from there, or the drop reads as a corner cut G.noteIdx = 0;
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
