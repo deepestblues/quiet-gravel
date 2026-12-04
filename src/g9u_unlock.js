@@ -758,36 +758,91 @@ const peekDraw = (() => {
     finish(null);
   };
 
-  /* ---- Everglades: sawgrass and tea-dark channels, bald cypress in moss, airboats racing, gators gliding ---- */
+  /* ---- Everglades: a swamp at golden hour. Tea-dark water to the horizon, cypress domes, a causeway on a bridge over the airboat channel, a gator basking with its jaws open, another swimming at you ---- */
   const baldCypress = (x, y, h) => { P([[x - h * 0.08, y], [x - h * 0.025, y - h * 0.3], [x - h * 0.02, y - h * 0.8], [x + h * 0.02, y - h * 0.8], [x + h * 0.03, y - h * 0.3], [x + h * 0.09, y]], '#8a7a66');
     for (let k = 0; k < 4; k++) { const yy = y - h * (0.55 + k * 0.12), w = h * (0.3 - k * 0.05); gem(x + (rnd(k, x) - 0.5) * h * 0.1, yy, w, ['#6f7f4c', '#7c8a52', '#66764a'][k % 3], w * 0.4); for (let j = 0; j < 4; j++) L([[x - w * 0.8 + j * w * 0.5, yy + w * 0.2], [x - w * 0.8 + j * w * 0.5 + Math.sin(T + j) * 0.6, yy + w * 0.2 + h * 0.12 * rnd(j, k + x)]], rgba('#b8b8a4', 0.8), 0.8); } };
-  const gator = (x, y, s, dir = 1, open = 0) => { g.save(); g.translate(x, y); g.scale(dir, 1); E(0, 0, s * 1.3, s * 0.16, '#3e4a32'); P([[s * 1.2, -s * 0.05], [s * 1.9, -s * 0.02 - open * s * 0.25], [s * 1.9, 0], [s * 1.2, s * 0.08]], '#4a5638'); if (open) P([[s * 1.2, s * 0.02], [s * 1.9, s * 0.06], [s * 1.2, s * 0.1]], '#c88a7a');
-    C(s * 1.15, -s * 0.12, s * 0.07, '#5a6a42'); for (let k = 0; k < 6; k++) R(-s + k * s * 0.32, -s * 0.16, s * 0.1, s * 0.06, '#2e3826'); g.restore(); };
+  const mangrove = (x, y, h) => { // a clump on arching prop roots, standing in the water
+    for (let k = 0; k < 8; k++) { const u = (k - 3.5) / 3.5, rx = x + u * h * 0.42; L([[x + u * h * 0.06, y - h * 0.4], [x + u * h * 0.3, y - h * 0.3], [rx, y]], '#5e4c3a', 1.2); E(rx, y + 0.5, 2.4, 0.7, rgba('#f4e6c8', 0.25)); }
+    L([[x, y - h * 0.38], [x - h * 0.04, y - h * 0.7]], '#5e4c3a', 2.2);
+    for (let k = 0; k < 7; k++) gem(x + (rnd(k, x) - 0.5) * h * 0.8, y - h * 0.72 - rnd(k, x + 1) * h * 0.22, h * (0.16 + rnd(k, x + 2) * 0.08), ['#3c5630', '#4a6638', '#33492b'][k % 3], h * 0.12); };
+  const sawgrass = (x, y, w, i) => { // a low island of sawgrass, its stems in the light
+    P([[x - w, y], [x - w * 0.7, y - w * 0.09], [x, y - w * 0.12], [x + w * 0.8, y - w * 0.07], [x + w, y]], '#8e8650'); E(x, y + 0.6, w, w * 0.04, rgba('#1a1c14', 0.35));
+    for (let k = 0; k < w * 1.6; k++) { const sx = x - w * 0.95 + rnd(k, i) * w * 1.9, sh0 = (2 + rnd(k, i + 1) * 4) * (w / 30); L([[sx, y - w * 0.03], [sx + (rnd(k, i + 2) - 0.4) * 2, y - w * 0.03 - sh0]], ['#c8b46a', '#a69a52', '#d8c47c'][k % 3], 0.6); } };
+  const lily = (x, y, r, flower) => { g.fillStyle = '#4e6e34'; g.beginPath(); g.ellipse(x, y, r, r * 0.32, 0, 0.25, TAU - 0.05); g.lineTo(x, y); g.fill(); E(x - r * 0.15, y - r * 0.06, r * 0.6, r * 0.14, rgba('#a8c070', 0.35));
+    if (flower) { for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI; E(x + Math.cos(a) * r * 0.22, y - r * 0.2 - Math.sin(a) * r * 0.12, r * 0.16, r * 0.08, '#f2b8c8', a); } C(x, y - r * 0.24, r * 0.08, '#f2d060'); } };
   const egret = (x, y, s) => { L([[x, y], [x, y - s * 0.6]], '#2a2824', 0.5); E(x, y - s * 0.8, s * 0.35, s * 0.2, '#f6f6f2'); L([[x + s * 0.25, y - s * 0.85], [x + s * 0.35, y - s * 1.3], [x + s * 0.5, y - s * 1.35]], '#f6f6f2', s * 0.12); L([[x + s * 0.5, y - s * 1.35], [x + s * 0.75, y - s * 1.3]], '#e3b23c', 0.5); };
   const airboat = (x, y, s, dir) => { g.save(); g.translate(x, y); g.scale(dir, 1); for (let j = 0; j < 10; j++) C(-s * 1.2 - j * s * 0.5, -s * 0.1 + rnd(j, 1) * s * 0.2 - j * s * 0.04, s * (0.15 + j * 0.06), rgba('#ffffff', 0.55 - j * 0.05));
     P([[-s, 0], [s * 1.1, 0], [s * 0.9, s * 0.22], [-s * 0.9, s * 0.22]], '#e8e2d6'); R(-s, -s * 0.06, s * 2.1, s * 0.08, '#2f6fb0'); R(-s * 0.1, -s * 0.5, s * 0.2, s * 0.44, '#3a3a3c'); C(-s * 0.05, -s * 0.62, s * 0.1, '#e8c4a4');
     g.strokeStyle = '#3a3a3c'; g.lineWidth = 0.7; g.beginPath(); g.ellipse(-s * 0.75, -s * 0.55, s * 0.12, s * 0.55, 0, 0, TAU); g.stroke(); E(-s * 0.75, -s * 0.55, s * 0.08, s * 0.5, rgba('#5a5a5a', 0.35)); g.restore(); };
-  PEEK['everglades'] = () => { HZ = '#ead4b0';
-    const pts = spline([[350, 240, 26], [300, 196, 17], [196, 170, 11], [130, 148, 7], [180, 128, 4], [230, 116, 2.4], [260, 110, 1.6]], 6);
-    const ch = []; for (let x = -20; x <= W + 20; x += 10) ch.push([x, 160 + Math.sin(x * 0.012 + 1) * 6 - x * 0.02, 9]);
+  // a gator swimming: only its snout, eyes and the ridge of its back above the water, a V of wake behind (s 1: about 30 wide)
+  const gatorSwim = (x, y, s, dir = 1, blink = 0) => { g.save(); g.translate(x, y); g.scale(dir * s, s);
+    for (let k = 0; k < 4; k++) { const r = 8 + k * 9 + wrap(T * 5, 9); L([[-r * 1.7, -r * 0.3], [12, 0], [-r * 1.7, r * 0.3]], rgba('#f4e6c8', Math.max(0, 0.34 - k * 0.08)), 0.7); }
+    E(-12, 1.6, 30, 3.6, rgba('#141a12', 0.5)); // its body under the water
+    for (let k = 0; k < 7; k++) P([[-12 - k * 5, 0], [-10 - k * 5, -1.9 + k * 0.18], [-8 - k * 5, 0]], '#38422c');
+    E(-4, -1.4, 8, 2.4, '#44503a'); P([[-2, 0], [0, -3], [22, -2.4], [30, -1.3], [31.5, 0]], '#4c5a3a'); L([[1, -3.1], [22, -2.5], [30, -1.4]], rgba('#e8d8a0', 0.55), 0.5);
+    E(28.4, -2, 2.2, 1.5, '#55633f'); C(29, -2.6, 0.45, '#141410');
+    E(3, -4, 4, 3, '#4a5638'); E(3.6, -4.8, 2.4, Math.max(0.1, 1.5 * (1 - blink)), '#e8bc36'); R(3.3, -5.7 + 1.5 * blink, 0.6, Math.max(0, 1.8 * (1 - blink)), '#141410');
+    L([[-4, 0.3], [31.5, 0.3]], rgba('#f4e6c8', 0.55), 0.6); E(10, 2.4, 20, 1.2, rgba('#141a12', 0.45));
+    g.restore(); };
+  // a gator basking on a mud bank, side on, jaws opening (open 0..1; s 1: about 90 long)
+  const gatorBask = (x, y, s, dir = 1, open = 0) => { g.save(); g.translate(x, y); g.scale(dir * s, s);
+    E(-8, 1, 56, 3.2, rgba('#1e1a12', 0.35));
+    const tw = Math.sin(T * 0.7) * 2; P([[-14, -7], [-38, -5], [-58, -1 + tw], [-64, 0 + tw * 1.2], [-40, 0.6], [-14, 0]], '#46523a');
+    for (let k = 0; k < 9; k++) { const xx = -17 - k * 5, yy = -6.6 + k * 0.62 + tw * (k / 9) * 0.8, hh = 2.6 - k * 0.24; P([[xx - 1.8, yy + 0.4], [xx, yy - hh], [xx + 1.8, yy + 0.4]], '#353f2b'); }
+    P([[-17, -7.4], [-4, -10.6], [12, -10.6], [22, -8.6], [25, -2], [10, 0], [-15, 0]], '#4e5a3e');
+    P([[-14, -1.8], [10, -1.2], [24, -2.2], [12, 0], [-13, 0]], '#cbbf8c');
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) { const xx = -13 + k * 5 + r * 1.5, yy = -10 + r * 2.4 + (k === 0 || k === 6 ? 0.8 : 0); P([[xx - 1.5, yy + 1], [xx, yy - 1.2], [xx + 1.5, yy + 1]], '#3a4430'); }
+    L([[-15, -7.6], [-4, -10.8], [12, -10.8], [22, -8.8]], rgba('#e8d8a0', 0.45), 0.6);
+    for (const [lx, d] of [[-9, 0], [15, 0.6]]) { P([[lx - 2, -3], [lx - 0.5 + d, 2.6], [lx + 4.5 + d, 3.2], [lx + 3.5 + d, 2], [lx + 3, -3]], '#424d36'); for (let k = 0; k < 3; k++) L([[lx + 2 + d + k * 1.2, 2.8], [lx + 3 + d + k * 1.4, 3.6]], '#2a2a22', 0.4); }
+    g.save(); g.translate(23, -5.6);
+    P([[0, 1.4], [26, 3.6], [28, 4.8], [0, 5.6]], '#52603e'); P([[1, 1.6], [25, 3.6], [1, 3.4]], '#d4847c'); for (let k = 0; k < 7; k++) P([[3 + k * 3.2, 3.1 + k * 0.08], [4 + k * 3.2, 1.9 + k * 0.08], [5 + k * 3.2, 3.2 + k * 0.08]], '#f2ecd8');
+    g.rotate(-open * 0.42);
+    P([[0, -4.4], [7, -5.2], [22, -2.8], [29.5, -0.4], [27.5, 1.6], [0, 1.6]], '#56623f'); L([[1, -4.6], [7, -5.4], [22, -3], [29.5, -0.6]], rgba('#e8d8a0', 0.5), 0.5);
+    P([[1, 1.6], [27.5, 1.6], [26, 0.4], [1, 0.2]], open > 0.05 ? '#d4847c' : '#56623f'); for (let k = 0; k < 8; k++) P([[2.5 + k * 3.1, 1.4], [3.5 + k * 3.1, 2.9], [4.5 + k * 3.1, 1.4]], '#f2ecd8');
+    E(27.6, -1.6, 1.9, 1.2, '#5c6a44'); C(28.2, -2, 0.4, '#141410');
+    E(4.4, -5.2, 3.4, 2.4, '#4e5a3e'); E(5, -5.8, 1.9, 1.1, '#e8bc36'); R(4.75, -6.7, 0.5, 1.8, '#141410');
+    g.restore(); g.restore(); };
+  PEEK['everglades'] = () => { HZ = '#efd2a8';
+    const pts = spline([[452, 240, 24], [392, 196, 16], [318, 160, 10], [292, 140, 7], [328, 124, 4.4], [300, 112, 2.6], [282, 106, 1.6]], 6);
+    const CH = 138, chY = (x) => CH + Math.sin(x * 0.02) * 1.5; // the airboat channel
+    const isl = [[60, 118, 22], [170, 114, 14], [410, 116, 18], [120, 132, 26], [420, 140, 34], [40, 152, 30], [215, 156, 30], [360, 182, 40]];
     layer('bg', () => {
-      sky(['#d6966c', '#ecbc8e', '#f6dab2'], 112); sun(110, 84, 14, '#fff0cc', 0.6); clouds(4, 20, 56, 16, '#f8dcc0', 0, 6);
-      for (let i = 0; i < 26; i++) gem(rnd(i, 1) * W, 106 + rnd(i, 2) * 4, 8 + rnd(i, 3) * 10, hz('#4e6a40', 0.45), 4 + rnd(i, 4) * 4);
-      R(0, 108, W, H, '#a3a46a'); facets(108, H, '#a3a46a', 5, 30, 0.07);
-      for (let i = 0; i < 500; i++) { const x = rnd(i, 5) * W, y = 110 + Math.pow(rnd(i, 6), 1.3) * 108, s = scale(y, 100); L([[x, y], [x + (rnd(i, 7) - 0.5) * 3 * s, y - 6 * s]], ['#c4b464', '#8a9a4a', '#b0a858'][i % 3], 0.7); }
-      ribbon(ch, '#6a6a4a', 1.4, 0.8); ribbon(ch, '#5e6a5a', 1, 0.8); L(ch.map(([x, y]) => [x, y - 3]), rgba('#e8c8a0', 0.4), 1.2);
-      const side = []; for (let y = 120; y <= 160; y += 6) side.push([340 + Math.sin(y * 0.1) * 12 + (160 - y) * 1.5, y, 2 + (y - 120) * 0.1]); ribbon(side, '#5e6a5a', 1, 1);
-      road(pts, '#d8cfb2', '#b0a888');
-      scatter(40, 112, 150, 160, [pts, ch], (x, y, sc, i) => (rnd(i, 161) < 0.6 ? baldCypress(x, y, 56 * sc) : palm(x, y, 40 * sc, '#5f7a45')), 6);
-      baldCypress(40, 220, 140); palm(452, 220, 100, '#5f7a45'); palm(420, 216, 70, '#6b8650');
-      R(380, 196, 2, 20, '#5a5550'); g.save(); g.translate(381, 186); g.rotate(Math.PI / 4); R(-8, -8, 16, 16, '#f2c230'); R(-7, -7, 14, 14, '#2a2824'); R(-6, -6, 12, 12, '#f2c230'); g.restore(); gator(381, 186, 4.4);
+      sky(['#c98a64', '#e8b282', '#f6d6a6'], 106); sun(196, 82, 13, '#fff0cc', 0.7); clouds(4, 18, 54, 16, '#f8d6b8', 0, 9);
+      // water to the horizon: the sky in it near, tea-dark below, the sun's path
+      R(0, 104, W, H, vg(104, H, ['#d8b48a', '#8a7a58', '#4a4632', '#2c2c20']));
+      for (let i = 0; i < 40; i++) { const y = 106 + Math.pow(rnd(i, 21), 1.6) * 100, w = 6 + rnd(i, 22) * 20 * scale(y, 100); R(196 - w / 2 + (rnd(i, 23) - 0.5) * 10 * scale(y, 100), y, w, 0.7, rgba('#ffe8b8', 0.55 - (y - 106) / 220)); }
+      // cypress domes on the horizon, and their reflections
+      for (let i = 0; i < 46; i++) { const x = rnd(i, 1) * (W + 20) - 10, r = 5 + rnd(i, 3) * 10, c = hz(['#35552f', '#3f6236', '#2f4a2a'][i % 3], 0.3); E(x, 104 - r * 0.35, r, r * 0.55, c); E(x - r * 0.25, 104 - r * 0.6, r * 0.5, r * 0.3, rgba('#c8c070', 0.18)); g.globalAlpha = 0.3; E(x, 105 + r * 0.2, r, r * 0.3, '#1e2c1c'); g.globalAlpha = 1; }
+      R(0, 103, W, 2, rgba('#3a4a30', 0.5));
+      for (let i = 0; i < 10; i++) { const x = rnd(i, 7) * W; baldCypress(x, 104, 16 + rnd(i, 8) * 10); }
+      // sawgrass islands, nearer ones bigger
+      isl.forEach(([x, y, w], i) => sawgrass(x, y, w, i + 3));
+      // the channel: open water, a lighter band
+      L(Array.from({ length: 25 }, (_, k) => [k * 20 - 0, chY(k * 20)]), rgba('#d8c09a', 0.22), 5);
+      // the causeway on its embankment, its reflection below
+      ribbon(pts.map(([x, y, w]) => [x, y + w * 0.4, w]), rgba('#1c2016', 0.45), 1.5);
+      road(pts, '#d8cfb2', '#7a6a4e', { ek: 1.35 }); ribbon(pts, rgba('#8a9a52', 0.6), 1.2); ribbon(pts, '#d8cfb2', 1);
+      // trees on the islands and the banks
+      [[54, 116, 30], [178, 112, 20], [404, 114, 26], [118, 130, 40], [426, 138, 48], [38, 150, 52], [372, 178, 62]].forEach(([x, y, h], i) => (i % 3 === 1 ? mangrove(x, y, h * 0.9) : baldCypress(x, y, h)));
+      [[200, 154, 13], [420, 136, 11], [118, 128, 12], [346, 178, 14]].forEach(([x, y, s]) => egret(x, y, s));
+      // the near bank: mud, a mangrove, sawgrass; the sign at the road
+      P([[-10, 218], [-10, 196], [40, 192], [120, 196], [190, 204], [230, 218]], '#5a4c36'); P([[-10, 198], [40, 193.5], [120, 197.5], [190, 205], [192, 207], [120, 200], [40, 196], [-10, 201]], '#7a6a4c');
+      for (let k = 0; k < 60; k++) { const sx = -8 + rnd(k, 51) * 200, sy = 196 + rnd(k, 52) * 6 + sx * 0.04; if (sx > 30 && sx < 170 && sy < 204) continue; L([[sx, sy], [sx + (rnd(k, 53) - 0.4) * 4, sy - 5 - rnd(k, 54) * 8]], ['#c8b46a', '#a69a52', '#8a9a4a'][k % 3], 0.8); }
+      mangrove(14, 200, 90);
+      R(402, 190, 2, 22, '#5a5550'); g.save(); g.translate(403, 180); g.rotate(Math.PI / 4); R(-8, -8, 16, 16, '#f2c230'); R(-7, -7, 14, 14, '#2a2824'); R(-6, -6, 12, 12, '#f2c230'); g.restore();
+      g.save(); g.translate(397, 181); g.scale(0.11, 0.11); gatorBask(0, 0, 1); g.restore();
+      [[250, 200, 8, 1], [270, 208, 6, 0], [236, 212, 7, 0], [300, 214, 9, 1], [214, 196, 5, 0]].forEach(([x, y, r, f]) => lily(x, y, r, f));
     });
-    // airboats racing down the channel, gators in the water and on the bank, egrets
-    [[0, 1, 15], [0.6, 1, 13], [0.3, -1, 12]].forEach(([o, d, s]) => { const u = wrap(T * 0.32 + o, 1), x = d > 0 ? -60 + u * (W + 120) : W + 60 - u * (W + 120); airboat(x, ridgeY(ch, x) + 1, s, d); });
-    [[100, 0.6], [300, 0.3]].forEach(([x0, v], k) => { const x = x0 + Math.sin(T * v + k) * 20, y = ridgeY(ch, x) + 3; L([[x + 8, y], [x - 6, y - 2]], rgba('#ffffff', 0.4), 0.6); L([[x + 8, y], [x - 6, y + 2]], rgba('#ffffff', 0.4), 0.6); gator(x, y, 11, Math.cos(T * v + k) > 0 ? 1 : -1); });
-    gator(80, 192, 18, 1, 0.5 + 0.5 * Math.max(0, Math.sin(T * 1.2))); gator(250, 206, 22, -1);
-    [[200, 150, 12], [420, 144, 11], [30, 166, 14], [140, 196, 16]].forEach(([x, y, s]) => egret(x, y, s));
-    for (let k = 0; k < 3; k++) bird(wrap(k * 160 + T * 10, W + 40) - 20, 50 + k * 10, 4, '#3a3632', k);
+    // airboats down the channel; the causeway crosses it on a bridge, so they pass under
+    [[0, 1, 9], [0.55, -1, 8]].forEach(([o, d, s]) => { const u = wrap(T * 0.18 + o, 1), x = d > 0 ? -60 + u * (W + 120) : W + 60 - u * (W + 120); airboat(x, chY(x) + 1, s, d); });
+    const bx = pts.reduce((b, p) => (Math.abs(p[1] - CH) < Math.abs(b[1] - CH) ? p : b), pts[0]);
+    const bp = pts.filter((p) => Math.abs(p[1] - bx[1]) < 7); if (bp.length > 1) { ribbon(bp, '#7a6a4e', 1.35); ribbon(bp, '#d8cfb2', 1); const [a, b] = sides(bp, 1.4); L(a, '#e8e2d2', 0.8); L(b, '#e8e2d2', 0.8); for (const p of [bp[0], bp[bp.length - 1]]) R(p[0] - 0.6, p[1], 1.2, 4, '#4a4238'); }
+    // the gators: one swimming at you through the lilies, one basking on the bank with its jaws opening
+    const sx = 262 + Math.sin(T * 0.25) * 22, sy = 182 + Math.sin(T * 0.4) * 2; gatorSwim(sx, sy, 1.25, Math.cos(T * 0.25) > 0 ? 1 : -1, wrap(T, 4) < 0.15 ? 1 : 0);
+    gatorSwim(300, 150, 0.45, -1, 0);
+    gatorBask(104, 206, 1.35, 1, Math.max(0, Math.sin(T * 0.9)) ** 0.6);
+    glints(26, 160, 216, 31, '#fff2cc', 200, 480);
+    for (let k = 0; k < 3; k++) bird(wrap(k * 160 + T * 10, W + 40) - 20, 46 + k * 10, 4, '#3a3632', k);
     finish('#ff9a50', 0.1);
   };
 
