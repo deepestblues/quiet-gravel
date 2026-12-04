@@ -54,8 +54,11 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--ink);outline-of
 body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper) 80%,rgba(16,20,30,0) 100%)}
 .thead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;max-width:780px}
 /* Settings: a small boxed button in the screen's top-right corner */
-#setBtn{position:fixed;top:max(18px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));z-index:4;background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-#setBtn:hover{border-color:var(--ink)}
+/* the title's top right corner: full screen (where the browser allows it, FS in g_game) and settings */
+#tcorner{position:fixed;top:max(18px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));z-index:4;display:flex;gap:8px}
+#fsBtn{display:flex;align-items:center;justify-content:center;padding:0 10px}#fsBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}#fsBtn[hidden]{display:none}
+#setBtn,#fsBtn{background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#setBtn:hover,#fsBtn:hover{border-color:var(--ink)}
 .tpanel h1{font-weight:200;font-size:clamp(38px,5vw,54px);line-height:.95;margin:8px 0 0;letter-spacing:-.005em}
 .tcols{display:grid;grid-template-columns:minmax(250px,390px) minmax(0,1fr);gap:34px;flex:1;min-height:0;max-width:880px}
 .tlist{display:flex;flex-direction:column;min-height:0}
@@ -545,7 +548,8 @@ body.touch .choice{padding:9px 0 8px}
   .thead{align-items:center;min-height:44px;padding-right:118px}
   #tKicker{display:none}
   .tpanel h1{font-size:clamp(24px,7vw,30px);margin:0;line-height:1}
-  #setBtn{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));min-height:44px;min-width:44px}
+  #tcorner{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px))}#setBtn,#fsBtn{min-height:44px;min-width:44px}
+  html.fsok .thead,html.fsok body.wmap .thead{padding-right:170px}
   .tabs{gap:0;margin-bottom:6px}
   .tab{flex:1 1 auto;min-height:44px;padding:0 3px;text-align:center;font-size:11px;letter-spacing:.12em} /* each as wide as its name needs: equal shares ran Multiplayer into its neighbours */
   .srow{min-height:44px;align-items:center}
@@ -669,15 +673,15 @@ body.touch input[type=range]::-moz-range-thumb{width:22px;height:22px}
 body.touch .cardbtns .linkbtn,body.touch .cardbtns .primary{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0}
 body.touch .tpad small,body.touch .tcap{font-size:11px}
 /* touch on a tablet (the desktop layout): the same 44 px targets as on a phone */
-body.touch .tab,body.touch #setBtn,body.touch #setClose,body.touch #csBack,body.touch .srow,body.touch .garagebtn,body.touch .setfoot .linkbtn{min-height:44px;box-sizing:border-box}
+body.touch .tab,body.touch #setBtn,body.touch #fsBtn,body.touch #setClose,body.touch #csBack,body.touch .srow,body.touch .garagebtn,body.touch .setfoot .linkbtn{min-height:44px;box-sizing:border-box}
 body.touch #setClose,body.touch #csBack{min-width:56px}
 body.touch .tab{min-width:44px;text-align:center}
 body.touch .settabs .tab{padding:0 8px}
 body.touch .csskin{width:44px;height:44px}
 body.touch .keyrow .linkbtn,body.touch .prow .linkbtn,body.touch .pline .linkbtn,body.touch .setgrp .choice,body.touch .trow .rst{min-height:44px}
 body.touch .cardbtns{gap:4px 18px}
-/* the pause card on touch: Resume across the top, four links under it (sound, music and steering are in Settings) */
-body.touch #pause .cardbtns{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px 18px}
+/* the pause card on touch: Resume across the top, the links under it in rows of three (sound, music and steering are in Settings) */
+body.touch #pause .cardbtns{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px 18px}
 body.touch #pause .primary{grid-column:1/-1;justify-content:center;text-align:center}
 body.touch .ppanel .linkbtn,body.touch .ppanel .primary,body.touch .grades .choice{min-height:44px;min-width:44px;justify-content:center}
 body.touch #shot figcaption .linkbtn,body.touch #shot figcaption .primary{min-height:44px}
@@ -920,7 +924,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="tpanel">
       <header class="thead">
         <div><div class="kicker" id="tKicker">A slow rally</div><h1>Quiet Gravel</h1></div>
-        <button class="linkbtn" id="setBtn">Settings</button>
+        <div id="tcorner"><button class="linkbtn" id="fsBtn" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="setBtn">Settings</button></div>
       </header>
       <div class="tcols">
         <div class="tlist">
@@ -1050,7 +1054,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pMenu">Main menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pFull" hidden>Full screen</button><button class="linkbtn" id="pMenu">Main menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>
