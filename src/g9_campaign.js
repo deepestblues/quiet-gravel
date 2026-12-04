@@ -14,18 +14,22 @@ const CAR_UNLOCKS = { piuma: 'super-special', cuneo: 'pedal-to-the-metal', seiza
 const CAMP = {
   // campaign progress keeps its own best time per stage, set only by runs that count (medalWhy in g4_extras)
   // (a 3x engine would make every gold easy). 
-  best(id) { return store.get('qg:camp:' + id, null); },
+  // its key: one per layout (RECORD_VERSIONS), so a time from before a stage changed never sets its medal
+  key(id) { const v = (typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1; return 'qg:camp:' + id + (v > 1 ? '@' + v : ''); },
+  best(id) { return store.get(this.key(id), null); },
+  // your best on the stage's older layouts: it keeps the stage beaten (what it opened stays open), never its medal
+  older(id) { const v = (typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1; let t = null; for (let k = 1; k < v; k++) { const x = store.get('qg:camp:' + id + (k > 1 ? '@' + k : ''), null); if (x != null && (t == null || x < t)) t = x; } return t; },
   medal(id) { return medalFor(this.best(id), MEDALS[id]); },
   // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count
   record(id, t) {
     if (G.sel.tab === 'multi' || G.sel.tab === 'lab' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
     const why = medalWatch(); if (why) return { lines: [], counted: false, why: medalMsg(why) };
     const prev = this.best(id), items = this.afterRun(id, prev, t);
-    if (prev == null || t < prev) store.set('qg:camp:' + id, t);
+    if (prev == null || t < prev) store.set(this.key(id), t);
     this.paints(); // a gold just won: its paint is yours for good
     return { lines: items.map(u => u.text), items, counted: true };
   },
-  beaten(id) { return !!this.medal(id); },
+  beaten(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
     const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]);
@@ -33,7 +37,7 @@ const CAMP = {
   // the stage to play next: the first one without a medal (or the last one when everything is done)
   current() { return CAMPAIGN.find(s => !this.beaten(s)) || CAMPAIGN[CAMPAIGN.length - 1]; },
   next(id) { if (id === 'tutorial') return CAMPAIGN[0]; const i = CAMPAIGN.indexOf(id); return i >= 0 && i < CAMPAIGN.length - 1 ? CAMPAIGN[i + 1] : CAMPAIGN.every(s => this.beaten(s)) ? 'random' : null; },
-  counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (m) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
+  counts() { let done = 0, gold = 0; for (const s of CAMPAIGN) { const m = this.medal(s); if (this.beaten(s)) done++; if (m === 'gold') gold++; } return { done, gold, n: CAMPAIGN.length }; },
   // online races ignore the campaign: every car and paint is open in the Multiplayer tab
   carUnlocked(k) { if (CARS[k] && CARS[k].lab) return typeof LAB !== 'undefined' && LAB.on(CARS[k].lab); return G.sel.tab === 'multi' || G.sel.tab === 'lab' || G.sel.tab === 'traffic' || !CAR_UNLOCKS[k] || this.beaten(CAR_UNLOCKS[k]); },
   allGold() { return CAMPAIGN.every(s => this.medal(s) === 'gold'); },
@@ -71,7 +75,7 @@ const CAMP = {
   afterRun(id, prevBest, total) {
     if (!MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return [];
     const m = MEDALS[id], was = medalFor(prevBest, m), now = medalFor(Math.min(total, prevBest == null ? 1e9 : prevBest), m), out = [];
-    if (!was && now) {
+    if (!was && now && !medalFor(this.older(id), m)) { // beaten on an older layout: what it opened is open already
       const nx = this.next(id); if (nx) out.push(nx === 'random' ? { kind: 'random', key: 'random', text: 'Every stage beaten: the random stage is open' } : { kind: 'stage', key: nx, text: `Unlocked: ${STAGE_BY_ID[nx].name}` });
       const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push({ kind: 'car', key: car, text: `New car: the ${CARS[car].name}` });
     }
