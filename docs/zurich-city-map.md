@@ -18,6 +18,9 @@ The page leaves out the two piano recordings (the Worker may be 3 MB compressed 
 there. Keep `main` merged into the branch every day or two (`git merge origin/main`), so the final pull request stays
 small; `staging` (https://rally-staging.fstudents.workers.dev) can show the branch too, but it is shared by everyone.
 
+**Reference photos:** `docs/zurich-refs/` (Google Earth screenshots of the route, its `README.md` says what each
+shows). Look at them before detailing facades, roofs and ground; never trace or measure from them.
+
 ---
 
 ## 1. The route
