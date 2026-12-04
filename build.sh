@@ -11,5 +11,5 @@ cd "$(dirname "$0")"
   echo '</script>'
 } > quiet-gravel.html
 # local test page with a real document wrapper
-{ echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>'; echo '<script>if (location.search.includes("mockroom")) document.write("<script src=\\"tools/room_mock.js\\"><\\/script>")</script>'; cat quiet-gravel.html; echo '</body></html>'; } > test.html
+{ echo '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"></head><body>'; echo '<script>if (location.search.includes("mockroom")) document.write("<script src=\\"tools/room_mock.js\\"><\\/script>")</script>'; cat quiet-gravel.html; echo '</body></html>'; } > test.html
 wc -c quiet-gravel.html
