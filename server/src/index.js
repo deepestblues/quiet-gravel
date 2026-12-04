@@ -7,7 +7,7 @@
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
    /api/account/  accounts and saves across devices (accounts.js)
-   /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen; POST /api/notice/seen { id, dev } -> seen
+   /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
@@ -159,9 +159,10 @@ async function renamed(req, env) {
 // notices for this player (table notices, written by hand: tools/moderate.js notice): its account's and its device's, not yet seen
 async function notices(req, env) {
   const dev = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
-  if (!dev && !acc) return json({ notes: [] });
-  const r = await env.DB.prepare('SELECT id, text FROM notices WHERE seen IS NULL AND (acc = ?1 OR dev = ?2) ORDER BY id LIMIT 5').bind(acc ? acc.id : -1, dev || '-').all();
-  return json({ notes: r.results });
+  if (!dev && !acc) return json({ notes: [], fixes: [] });
+  const [r, f] = await env.DB.batch([env.DB.prepare('SELECT id, text FROM notices WHERE seen IS NULL AND (acc = ?1 OR dev = ?2) ORDER BY id LIMIT 5').bind(acc ? acc.id : -1, dev || '-'),
+    env.DB.prepare('SELECT stage, from_t AS "from", to_t AS "to" FROM fixes WHERE acc = ?1 OR dev = ?2 LIMIT 50').bind(acc ? acc.id : -1, dev || '-')]);
+  return json({ notes: r.results, fixes: f.results }); // fixes: the runs given a penalty, for the game to correct its own records (g8a_account NOTE)
 }
 async function noticeSeen(req, env) {
   const b = await body(req, 1000); if (!b) return json({ error: 'bad json' }, 400);

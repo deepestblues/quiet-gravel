@@ -138,6 +138,7 @@ export async function account(req, url, env) {
     const key = String(b.key || ''), time = Number(b.time), g = b.g;
     if (!KEY.test(key) || !stageOk(key, env) || !(time > 0 && time < 3600) || !g || typeof g !== 'object' || typeof g.d !== 'string' || (b.splits != null && !Array.isArray(b.splits))) return json({ error: 'rejected' }, 400);
     if (b.camp && Number(b.epoch) !== a.epoch) return json({ ok: false }); // from before a campaign reset
+    if ((await fixesOf(env, a.id)).some(f => f.stage === key && Math.abs(time - f.from_t) < FIXED)) return json({ ok: false }); // a run given a penalty (table fixes)
     const data = JSON.stringify({ time, g, splits: b.splits || null }); if (data.length > Math.min(200000, time * 400 + 8000)) return json({ error: 'too big' }, 413); // 320 characters a second (12 bytes a pose at 20 Hz)
     if (await full(env)) return json({ error: 'full' }, 507);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM save_ghosts WHERE acc = ? AND k <> ?').bind(a.id, key).first();
@@ -166,7 +167,19 @@ function merge(d, b, camp) {
   const day = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10).replace(/-/g, '');
   for (const k of Object.keys(d.best)) { const m = /^daily-(\d{8})@/.exec(k); if (m && m[1] < day) delete d.best[k]; }
 }
+// a run given a penalty by hand (table fixes): its time, wherever the save holds it, is the new one
+const FIXED = 0.006, fixedTo = (v, fx) => { for (const f of fx) if (typeof v === 'number' && Math.abs(v - f.from_t) < FIXED) return f.to_t; return v; };
+const campOf = (key) => { const [id, v] = key.split('@'); return v === '1' ? id : key; };
+function fix(d, fixes) {
+  for (const f of fixes) {
+    const c = campOf(f.stage), o = d.best[f.stage];
+    if (c in d.camp) d.camp[c] = fixedTo(d.camp[c], [f]);
+    if (o) d.best[f.stage] = { t: fixedTo(o.t, [f]), m: o.m == null ? o.m : fixedTo(o.m, [f]) };
+  }
+}
+export const fixesOf = async (env, acc) => (await env.DB.prepare('SELECT stage, from_t, to_t FROM fixes WHERE acc = ?').bind(acc).all()).results;
 async function sync(env, a, b) {
+  const fixes = await fixesOf(env, a.id);
   let epoch = a.epoch, stale = b.epoch != null && Number(b.epoch) < epoch; // stale: the campaign was reset on another device since
   for (let i = 0; i < 4; i++) {
     const row = await env.DB.prepare('SELECT data, rev FROM saves WHERE acc = ?').bind(a.id).first();
@@ -175,7 +188,7 @@ async function sync(env, a, b) {
     if (d.epoch > epoch) { epoch = d.epoch; stale = b.epoch != null && Number(b.epoch) < epoch; }
     const reset = !!b.reset && !stale; if (reset) d.camp = {};
     d.epoch = reset ? epoch + 1 : epoch;
-    merge(d, b, !stale);
+    merge(d, b, !stale); fix(d, fixes);
     const s = JSON.stringify(d); if (s.length > 60000) return json({ error: 'too big' }, 413);
     const w = row && s === row.data ? { meta: { changes: 1 } } : row ? await env.DB.prepare('UPDATE saves SET data = ?, rev = rev + 1 WHERE acc = ? AND rev = ?').bind(s, a.id, row.rev).run()
       : await env.DB.prepare('INSERT INTO saves (acc, data, rev) VALUES (?, ?, 1) ON CONFLICT(acc) DO NOTHING').bind(a.id, s).run();
@@ -183,9 +196,10 @@ async function sync(env, a, b) {
     if (d.epoch > a.epoch) await env.DB.batch([env.DB.prepare('UPDATE accounts SET epoch = ?1 WHERE id = ?2 AND epoch < ?1').bind(d.epoch, a.id)].concat(reset ? [env.DB.prepare('DELETE FROM save_ghosts WHERE acc = ? AND camp = 1').bind(a.id)] : []));
     const today = new Date(Date.now() - 3 * 86400e3).toISOString().slice(0, 10).replace(/-/g, '');
     await env.DB.prepare("DELETE FROM save_ghosts WHERE acc = ? AND k LIKE 'daily-%' AND k < ?").bind(a.id, 'daily-' + today).run();
+    for (const f of fixes) await env.DB.prepare('DELETE FROM save_ghosts WHERE acc = ? AND k = ? AND abs(time - ?) < ?').bind(a.id, f.stage, f.from_t, FIXED).run(); // the run's ghost goes with it
     const { results } = await env.DB.prepare('SELECT k, time FROM save_ghosts WHERE acc = ?').bind(a.id).all();
     const ghosts = Object.fromEntries(results.map(g => [g.k, g.time]));
-    const want = stale ? [] : entries(b.ghosts, KEY, 100).filter(([k, t]) => num(t, 3600) != null && stageOk(k, env) && !(ghosts[k] <= t)).map(([k]) => k);
+    const want = stale ? [] : entries(b.ghosts, KEY, 100).filter(([k, t]) => num(t, 3600) != null && stageOk(k, env) && !(ghosts[k] <= t) && !fixes.some(f => f.stage === k && Math.abs(t - f.from_t) < FIXED)).map(([k]) => k);
     return json({ name: a.name, epoch: d.epoch, stale, camp: d.camp, best: d.best, traffic: d.traffic, paints: d.paints, ghosts, want });
   }
   return json({ error: 'busy' }, 503);
