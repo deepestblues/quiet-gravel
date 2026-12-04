@@ -8,7 +8,10 @@
    g0_stages before that date), its builders here and its peek in g9u_unlock stay for when it comes back.
    ============================================================ */
 // where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
-const GL_JUMP = 1255, GL_CAMP = 2130, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
+// GL_JUMP on a whole 2 m sample: at an odd metre the ramp's last sample sloped down to the gap and threw the car down into the cut
+// GL_JUMP on a whole 2 m sample: at an odd metre (1255) the ramp's last sample sloped down into the gap and threw the car
+// down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank
+const GL_JUMP = 1256, GL_CAMP = 2130, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
 const FL = {
   white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
   navy: '#2f4a6f', thatch: '#b8975a', thatch2: '#a38449', gator: '#4a5233', gator2: '#3c4329', belly: '#8f8b62', asphalt: '#5a5a58',
@@ -264,12 +267,13 @@ LANDMARKS.glades = (c) => {
     for (let k = 0; k < 16; k++) { const a = R.f() * TAU, r = Math.sqrt(R.f()) * 9, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (c.roadOK(tx, tz, 4) && c.occFree(tx, tz, 1)) c.addTree(tx, tz, R.range(0.9, 1.35) * (1.2 - r / 18), 'baldcypress'); }
   }
   { const k = a0 + 30, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 3.6, 1.6, 'DANGER\nALLIGATORS · NO SWIMMING', { bg: '#e3b23c', lift: 1.2 }); }
-  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there
+  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there. Quick
+  // (GL_GATOR s bank to bank): you get by ahead of it or behind it
   {
     const sX = 860, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
     const h = H[i];
     W.movers = (W.movers || []).concat([{ mesh: m, box: { hx: 0.55, hy: 0.4, hz: 2.4 }, msg: 'Hit a gator',
-      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + 6) / 13, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
+      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
 
