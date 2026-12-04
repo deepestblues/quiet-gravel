@@ -12,3 +12,4 @@ server/.wrangler/
 server/src/stages.gen.js
 asset-candidates/
 server/.dev.vars
+zurich-site.html

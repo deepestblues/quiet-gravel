@@ -10,10 +10,13 @@ trees, street furniture, the other buildings) along the whole route (see Steps 3
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
 request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
 https://zurich.quiet-gravel.workers.dev (the Cloudflare Worker `zurich`, on its own account, not the game's): nothing
-deploys it by itself. After a change on `amin/zurich-map`, build (`sh build.sh`) and upload the page to it, wrapped so it
-opens on the map: a head that skips the tutorial and the name prompt (`qg:tut` done, `qg:nick` Tester, `qg:acctHint`),
-then `quiet-gravel.html`, then a script that unlocks the Lab and picks `zurich2` on the title. The Worker is one module
-that returns that page (`import page from "./page.html"`, `no-cache`, `noindex`).
+deploys it by itself. After a change on `amin/zurich-map`, run `node tools/zurich_site.js`: it builds, wraps the page
+so it opens on the map (skips the tutorial and the name prompt, unlocks the Lab, picks `zurich2`), uploads it and reads
+it back (`--dry` only writes `zurich-site.html`, to open on the local preview server first). Its header says what it
+needs: in a Claude Code cloud session connected to that Cloudflare account, nothing; by hand, `CLOUDFLARE_API_TOKEN`.
+The page leaves out the two piano recordings (the Worker may be 3 MB compressed at most), so that music style is silent
+there. Keep `main` merged into the branch every day or two (`git merge origin/main`), so the final pull request stays
+small; `staging` (https://rally-staging.fstudents.workers.dev) can show the branch too, but it is shared by everyone.
 
 ---
 
