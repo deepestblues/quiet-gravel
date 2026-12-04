@@ -335,7 +335,7 @@ function record() {
   RV.step(); // the full replay's recording (g9r_replay)
 }
 function startReplay() {
-  G.rpEndTime = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); // the clock at the last replay frame (set pieces replay on it)
+  G.rpOwnEnd = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); G.rpEndTime = worldNow(); // the clocks at the last replay frame (set pieces replay on them: ownTime, worksTime in g4_extras; online the second is the race's)
   const R_ = G.rec, n = Math.min(R_.count, 60 * 5.5 | 0);
   const frames = new Float32Array(n * REC_F);
   for (let i = 0; i < n; i++) {
@@ -383,7 +383,7 @@ function endReplay() {
   if (RV.on) return RV.close(true);
   RV.repair('me');
   DAMAGE.restore(G.carMesh);
-  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
+  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), worldNow()), ci = sp.i; // clear of the movers (g4_extras; online on the race's clock, which ran on through the replay)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
   TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
   G.pen.rec++; if (!TRAFFIC.active()) G.pen.recS += 5;
