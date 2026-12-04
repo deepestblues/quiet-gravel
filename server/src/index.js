@@ -1,6 +1,7 @@
 /* Quiet Gravel server (Cloudflare Worker).
    /ws/<room>        WebSocket into a race room (Durable Object `Room`)
-   /api/health       { ok: true }: the game uses it to know it's hosted
+   /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
+   /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
@@ -11,6 +12,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
+import { seen, stats } from './stats.js';
 import { CARS, stageOk, floorOf } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -21,11 +23,11 @@ const MANIFEST = { id: '/', name: 'Quiet Gravel', short_name: 'Quiet Gravel', de
 const ICON = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='512' height='512'><rect width='64' height='64' fill='#2f4a36'/><path d='M14 62 C14 44 50 46 50 30 S20 16 24 2' fill='none' stroke='#e8742c' stroke-width='11' stroke-linecap='round'/><rect x='42' y='26' width='13' height='8' rx='2.5' transform='rotate(-70 48 30)' fill='#f6f2ea'/></svg>";
 
 export default {
-  async fetch(req, env) {
-    try { return await route(req, env); } catch (e) { console.error(e && e.stack || e); return json({ error: 'server error' }, 500); }
+  async fetch(req, env, ctx) {
+    try { return await route(req, env, ctx); } catch (e) { console.error(e && e.stack || e); return json({ error: 'server error' }, 500); }
   },
 };
-async function route(req, env) {
+async function route(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, ws = path.startsWith('/ws/');
   if (ws || path.startsWith('/api/')) {
     // per device, and a high ceiling per address: a whole university can share one (wrangler.jsonc)
@@ -42,7 +44,8 @@ async function route(req, env) {
     if (await banned(env, ipOf(req))) return json({ error: 'forbidden' }, 403);
     return env.ROOMS.getByName(name).fetch(req); // one object per room name
   }
-  if (path === '/api/health') return json({ ok: true });
+  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
+  if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
