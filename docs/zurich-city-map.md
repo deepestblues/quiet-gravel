@@ -190,6 +190,25 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
    - the height profile along the route compared with Google Earth's;
    - a free drive over the bare terrain.
 
+**Step 1 status: done for section 1** (branch `amin/zurich-map`)
+
+- `node tools/zh2_terrain.js <tiles folder> [--to 1030]` writes `src/c9_zurich2_dem.js`: the route up to 1,030 m (32
+  points) and a 2 m grid within 150 m of it, 93,000 points, 410.9–508.4 m, **134 KB**. For now one grid at 2 m
+  everywhere: the 6 m grid further out is still to do (the whole route would be about 500 KB without it).
+- `src/c9_zurich2.js`: the map "Zürich · Layout", only in the Lab tab (Ctrl+L on the title, row "LB" at the end of the
+  list). The ground is the terrain model (`gen.dem`), no road ribbon; the route is an orange line on the ground, grey
+  on the run-out.
+- `buildWorld` (`c_world`) takes a terrain model when a map has one (`gen.dem`): its own grid, its heights, no ribbon.
+  Every other stage builds exactly as before (all 25 hashed against main: no difference); `lab_guard` passes.
+- **Checks:**
+  - the route's line and the ground under it agree within 0.2 m all the way;
+  - heights along the route: 472.7 m at the start, 448 m lowest on Gloriastrasse, 455 m along the ETH, 448 m at the
+    end of section 1 (Google Earth: the same shape);
+  - the Cuneo drives it with the test driver in **45 s** (83 km/h on average, 133 km/h at most), no crash, no reset.
+- Still open from step 1: the retaining walls (steep cells as walls), the deck over the Polyterrasse tunnel and the water
+  come with the sections that need them. The terrain mesh is 180,000 triangles at 2 m: measure it with `bench.js` once
+  the boxes are in.
+
 ### Step 2: the route
 
 - The Google Earth line (`tools/zurich2/main2.kml`), snapped to OSM street centrelines, with heights from the terrain.
