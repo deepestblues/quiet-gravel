@@ -241,7 +241,7 @@ function resetRun() {
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? medalBest(bestKey()) : null;
   G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = (heliStartOf(G.st) ? G.car.hint : G.st.startIdx) - 3; G.loopSeen = []; G.noteIdx = 0; // a helicopter start drops you down the road: progress from there, or the drop reads as a corner cut. (The calls start again from the first: once lost at the end of this comment, every run after a longer one had no calls until it got past where that one ended.)
-  clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
+  clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0; G.wrongT = 0; G.wrongOn = false;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
@@ -268,6 +268,7 @@ function setState(s) {
   $('photoUi').classList.toggle('on', s === 'photo');
   $('results').hidden = s !== 'results' || TUT.active(); // the tutorial has its own card
   $('pause').hidden = s !== 'paused';
+  if (s === 'paused') $('pRestart').hidden = typeof MP !== 'undefined' && !MP.canRestart(); // none in an online race (g7_multi)
   if (s !== 'photo') $('photoUi').classList.remove('bare');
   const drive = ['countdown', 'run', 'finish', 'crash'].includes(s);
   $('touch').classList.toggle('on', drive);
@@ -471,7 +472,8 @@ function updateHud(dt) {
   const c = G.car, st = G.st;
   if (st.loop) {
     setText('hudTime', fmtTime(G.runTime - G.lapStart));
-    setText('hudPen', `Lap ${G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
+    const nl = typeof MP !== 'undefined' ? MP.lapsOf() : 0; // an online race on a circuit: a fixed number of laps (g7_multi)
+    setText('hudPen', `Lap ${nl ? Math.min(G.lap + 1, nl) + '/' + nl : G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
   } else {
     setText('hudTime', fmtTime(G.runTime));
     const ps = penTotal(); setText('hudPen', ps ? `+${ps} s penalty` : '');
@@ -484,6 +486,7 @@ function updateHud(dt) {
   setText('hudDist', st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`);
   if (TRAFFIC.active()) TRAFFIC.hud(); // the clock counts down, the distance counts up (g9t_traffic)
   if (G.msgT > 0) { G.msgT -= dt; if (G.msgT <= 0) showMsg(''); }
+  const ww = !!G.wrongOn && G.state === 'run'; if ($('wrongWay')._on !== ww) { $('wrongWay')._on = ww; $('wrongWay').classList.toggle('on', ww); }
   if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
 
@@ -635,13 +638,14 @@ function showResults() {
   const total = G.runTime + penTotal();
   const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
   // best: the best run that counted (a plain best from one that didn't is kept, never shown)
-  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
+  const lapRace = !!G.st.loop; // an online race's laps on a circuit: its total is no lap time, so nothing is kept (the laps were, in lapDone)
+  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !lapRace && !noMedal && (prev == null || total < prev), last = lapRace ? null : store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
-  const gPrev = ghostTime(), newGhost = !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
-  const prevMed = prev; if (!noMedal) medalNote(key, total);
+  const gPrev = ghostTime(), newGhost = !lapRace && !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  const prevMed = prev; if (!noMedal && !lapRace) medalNote(key, total);
   if (isBest && (raw == null || total < raw)) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
-  lastSet(lastKey(), total, noMedal);
+  if (!lapRace) lastSet(lastKey(), total, noMedal);
   // deltas to your best (before this run) and your last run, green when faster
   const dBox = $('resDelta'); dBox.innerHTML = '';
   const dl = (label, ref) => {
@@ -678,7 +682,7 @@ function showResults() {
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
   // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
+  const camp = !lapRace && G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
   $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
@@ -927,6 +931,7 @@ function physicsStep() {
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
       cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
+      wrongWayStep(p);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (G.goal) G.progIdx = Math.max(G.progIdx, st.finishIdx);
       if (!st.loop && G.goal) finish();
@@ -939,6 +944,22 @@ function physicsStep() {
   }
   G.stepN++;
   if (G.stepN % 2 === 0) record();
+}
+/* ---------- wrong way: driving back along the road shows a banner ----------
+   On the road (or near it), faster than WRONG.v m/s, with the velocity more than about 110° off the road's direction
+   for WRONG.on s, #wrongWay shows; it goes once the car has run the right way for a moment (G.wrongT back to 0). Below
+   WRONG.v nothing changes, so a car stopped facing back keeps it until it turns. Not on the highway (its oncoming lanes
+   are the road), in the tutorial, or while a helicopter or the crane carries the car. Looks only: nothing on the clock. */
+const WRONG = { v: 5, cos: -0.35, on: 0.8 };
+function wrongWayStep(p) {
+  const c = G.car, st = G.st, sp = c.speed();
+  if (!p || TRAFFIC.active() || TUT.active() || G.fly || G.lift || Math.abs(p.lat) > roadHalf(st, p.i) + 12) { G.wrongT = 0; G.wrongOn = false; return; }
+  if (sp < WRONG.v) return;
+  const i = clamp(Math.round(p.i), 0, st.N - 2); if (i === st.flyIdx) return;
+  const dx = st.X[i + 1] - st.X[i], dz = st.Z[i + 1] - st.Z[i], d = Math.hypot(dx, dz) || 1;
+  const bad = (c.vx * dx + c.vz * dz) / (sp * d) < WRONG.cos;
+  G.wrongT = bad ? Math.min(G.wrongT + DT, WRONG.on + 0.4) : Math.max(G.wrongT - 3 * DT, 0); // gone about 0.4 s after turning round
+  G.wrongOn = G.wrongOn ? G.wrongT > 0 : G.wrongT > WRONG.on;
 }
 /* ---------- the finish: only through the line, forwards ----------
    The road runs on past the line, so arriving on it from the side or from behind would otherwise count. G.goal is set
@@ -1019,6 +1040,7 @@ function lapDone() {
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
   G.lapValid = true; G.medalOff = '';
+  if (typeof MP !== 'undefined' && MP.lapsOf() && G.lap >= MP.lapsOf() && G.state === 'run') finish(); // an online race on a circuit ends after its laps, as a stage at its line (g7_multi)
 }
 function resetToRoad() {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
