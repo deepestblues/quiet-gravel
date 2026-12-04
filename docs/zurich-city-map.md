@@ -10,10 +10,19 @@ trees, street furniture, the other buildings) along the whole route (see Steps 3
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
 request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
 https://zurich.quiet-gravel.workers.dev (the Cloudflare Worker `zurich`, on its own account, not the game's): nothing
-deploys it by itself. After a change on `amin/zurich-map`, build (`sh build.sh`) and upload the page to it, wrapped so it
-opens on the map: a head that skips the tutorial and the name prompt (`qg:tut` done, `qg:nick` Tester, `qg:acctHint`),
-then `quiet-gravel.html`, then a script that unlocks the Lab and picks `zurich2` on the title. The Worker is one module
-that returns that page (`import page from "./page.html"`, `no-cache`, `noindex`).
+deploys it by itself. After a change on `amin/zurich-map`, run `node tools/zurich_site.js`: it builds, wraps the page
+so it opens on the map (skips the tutorial and the name prompt, unlocks the Lab, picks `zurich2`), uploads it and reads
+it back (`--dry` only writes `zurich-site.html`, to open on the local preview server first). Its header says what it
+needs: in a Claude Code cloud session connected to that Cloudflare account, nothing; by hand, `CLOUDFLARE_API_TOKEN`.
+The page leaves out the two piano recordings (the Worker may be 3 MB compressed at most), so that music style is silent
+there. Keep `main` merged into the branch every day or two (`git merge origin/main`), so the final pull request stays
+small; `staging` (https://rally-staging.fstudents.workers.dev) can show the branch too, but it is shared by everyone.
+
+**Source data:** `data/zurich/` (`sh data/zurich/fetch.sh`, then the commands in its `README.md`): everything the
+generated `src/c9_zurich2_*.js` files are built from, so any session can rebuild them or build more of the route.
+
+**Reference photos:** `docs/zurich-refs/` (19 Google Earth screenshots covering the whole route, from the GLC to
+Central; its `README.md` says what each shows and where, in metres along the route, with the street the route follows at each stretch). Look at them before detailing facades, roofs and ground; never trace or measure from them.
 
 ---
 
@@ -309,6 +318,79 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **Not yet:** the route is not snapped to OSM's centrelines (step 2): it runs up to 8.6 m off the nearest one in front of
   the ETH main building (881 m) and 14 m at the start (the garden); no road markings beyond the crossings (OSM has
   none); kerbs only where a street meets a mapped pavement.
+
+**Detailing the start (0-350 m), matched by eye to `docs/zurich-refs/` 01-03** (December 2026)
+
+- **OSM extract:** the whole route now (bbox `8.5395,47.3715,8.5575,47.3810`, the command in `tools/zh2_osm.js`): about
+  1,240 streets and paths, 184 areas, 509 buildings, 11 sculptures. Roads and areas carry their surface (`:a` asphalt,
+  `:c` concrete, `:p` paving, `:g` gravel; a footway with none is asphalt). A building's name falls back to
+  `addr:housename`, then "street number", then "built YYYY" (the University's main building has only its date).
+  Buildings under construction are left out (their site is drawn).
+- **Facades and roofs:** the atlas (`c8_city`) is 8 × 4 cells now; the first 16 are unchanged (Rämistrasse looks the
+  same, checked by screenshot). New: `grid` (the GLC's anthracite grid), `slats` (the ASVZ's rust-brown slats), `brick`
+  (Careum), `panel` (UZH GLL's grey-blue panels), `band` (1960s concrete bands: ETZ, ETF, USZ), `tower` (the Careum
+  tower's balconies), `solar` and `sedsol` (roofs with solar panels, on gravel or sedum).
+- **Which look a building gets:** the 3D model's buildings take the most frequent OSM building inside their footprint
+  (`zh2OsmAt`) and look it up by name in `ZH2_LOOKS` (`c9_zurich2.js`), else by kind and height (`zh2Look`). Walls get
+  a ground floor (`CITY.GF`) and floors fitted under the eaves; flat roofs their roof cell turned to the footprint's
+  long side, with roof plant (vents, boxes, skylights); slopes tile or copper. OSM-only buildings use `ZH2_LOOKS` too.
+- **Ground:** asphalt, concrete slabs, paving, gravel and walkways from the OSM surfaces (`zh2Surf`). The GLC forecourt
+  is asphalt as in the photos, though OSM maps a garden near it: `ZH2C.court` fills what OSM leaves unmapped within 24 m
+  of the route's first 60 m on the GLC side (lawns kept), laid under everything else.
+- **Building sites** (`zh2Site`, `ZH2C.site`): site huts of stacked containers, white tents, earth heaps, diggers,
+  pallets and a skip; red-and-white poles along the hoarding near the route. Their dirt is draped exactly on the
+  terrain, so no lawn shows through.
+- **Sculptures** (OSM `tourism=artwork`): a plinth and leaning white blocks, sized by OSM's height; a collider.
+- **Checks:** no page errors; the stage builds in about 2.5 s in the software renderer; the 3D model's 62 buildings make
+  about 21,000 triangles; the page is 1.53 MB compressed. The test driver drives exactly as before (same time, same
+  place). It crashed at 1022 m (x 176, z −417), in that build and in the one before: three retaining walls from
+  `zh2Walls` (a 0.8 m step in the terrain) stood across the route there, at the start of the Polyterrasse cut (1004-1172 m).
+  Fixed below (the walled streets).
+
+**The walled streets: the crash at 1022 m fixed** (December 2026)
+
+- **Why:** on the 2 m grid a wall is a slope from the street's last point to the first on top, so it takes a cell off the
+  street beside it. In the cut under the Polyterrasse the floor ended 2-3 m from the line (the cutting is about 7.5 m wide)
+  and in Künstlergasse 1.5-2 m, and `zh2Walls` made each grid step a box turned with the grid: a staircase whose corners
+  stood in the street, one 0.9 m from the line at 1422 m.
+- **The fix** (`ZH2.LANES` and `zh2Lanes` in `c9_zurich2.js`, no tool changed): along each walled street (Leonhardstrasse
+  in the cut, 994-1180 m, half-width 3.75 m: OSM's 5 m road and 2.2 m pavement; Künstlergasse, 1288-1432 m, 3.5 m: a 4.7 m
+  road, pavements, retaining walls 3-4.5 m off the line) the grid points within the half-width and 1.4 m are laid at the
+  street's own height (the line's, a 5 m running mean, easing in and out over 6 m), so the floor is as wide as the street.
+  Its walls are boxes turned along the line every metre where the floor ends, held to the nearest such end by at most
+  0.25 m per metre (`LANE_W`), so they never stand on the slope and no corner pokes into the street: 3.2-4.6 m from the line
+  in the cut. `zh2Walls` leaves out its own boxes inside them, and elsewhere any within 2.5 m of the line (one at 1223 m):
+  29 of 12,335.
+- **Checks:** the Cuneo with the test driver, `autoDrive({ l0: 5, l1: 0.35 })` (a shorter look-ahead for the narrow
+  streets): from the GLC to Central in **81.3 s**, no crash, no reset, no wall contact anywhere, at least 2.4 m clear of
+  the cut's walls and 1.7 m of Künstlergasse's (`{ l0: 6, l1: 0.4, latK: 0.4 }` and `{ l0: 4, l1: 0.3, latK: 0.45, kd:
+  0.15 }` also finish, 85.2 s and 83.6 s; the earlier `{ latK: 0.4 }` too, 85.0 s, brushing the cut's right wall twice at
+  63 km/h). With the default options it comes out of the 10 m corner into the cut (996-1004
+  m) sliding wide, weaves along the cutting and loses its way (no crash). The old walls stopped even the careful driver,
+  at 1422 m. No page errors; the page is 1.55 MB compressed; screenshots of both streets before and after.
+- **Not yet:** the cutting's walls are the terrain's rock slopes (no built wall faces), and still no roof over the cut.
+
+**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026)
+
+- The 3D model (`ZH2_BLD`) stops at 570 m, before the ETH, and OSM has the main building as one outline (its two
+  courtyards as holes, 4 levels). So `zh2Eth` (`c9_zurich2.js`) builds it by hand on that outline: OSM's building named
+  "ETH Hauptgebäude" goes to it instead of the generic `cityBuilding`. Its plan (`ZH2E.wings`, `pav`, `courts`, in the
+  outline's own frame from `zhOBB`) takes every line from the OSM ring; the depths of the wings (about 17 m, the middle
+  wing 30 m) and the heights (eaves 21 m over the forecourt, as the old `c8_eth` model) are estimates, not measured.
+- **Walls:** sandstone (`sand`) over a rusticated ground floor (`plinth`), along every edge of the OSM outline; a cornice
+  ledge at the eaves. The courtyards' inner walls in the plaster with stone surrounds (`old_b`), lighter.
+- **Roofs:** each wing a mansard: dark slate slopes 4.5 m high on its outer sides with dormers every 8.5 m, a flat grey
+  top with vents and boxes; vertical slate ends where a wing steps. The four corner pavilions on the west are hipped; the
+  middle wing (the Auditorium Maximum) is a raised light-grey roof with a glass ridge down its middle. The two courtyards
+  are glazed 13 m up, a shallow ridge each.
+- **The dome:** the rotunda's 13 giant columns and balustrade facing the forecourt, the drum (sandstone, 13.5 m), the dome
+  (dark slate, 13.8 m across, 15.5 m high, 16 light ribs), the lantern (columns, copper cap, finial).
+- **New atlas cells** (`c8_city`, appended after the others, so every earlier cell stays pixel-identical: checked by a
+  hash of the atlas and by screenshots of Rämistrasse): `slate` (dark slate courses) and `glassroof` (glazing bars).
+- **Not yet:** the forecourt's terraces and steps, the east front's details (balconies, the giant pilasters), the
+  courtyards' own roofs as the photos show them in detail. When the 3D model is extended past 570 m, keep its ETH main
+  building out (`zh2Eth` is built on OSM's outline) or take its roof heights over.
+- **Checks:** no page errors; the page is 1.55 MB compressed.
 
 ### Step 5: barriers and checkpoints
 
