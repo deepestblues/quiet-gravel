@@ -10,7 +10,9 @@
    Where the model is wrong for a car: under the Polyterrasse the model is filled up to the terrace, so the tool cuts the
    road back down into it (ZH2_DEM.cuts: an open cut for now, no tunnel roof), and a
    retaining wall is a steep slope between two grid points (a step of WALL.rise or more becomes a solid wall, solid only
-   below its top, so a car on the upper level drives off it; its face is painted stone).
+   below its top, so a car on the upper level drives off it; its face is painted stone). In the walled streets (LANES:
+   the cut, Künstlergasse) those slopes took a cell off either side of the street, so their floors are laid out to the
+   real width (ZH2) and their walls run smooth along the line (zh2Lanes); the grid's steps keep off the street (zh2OnRoad).
    Step 4, the buildings (from the start to the turn onto Rämistrasse for now): Stadt Zürich's 3D model as it is (ZH2_BLD in
    c9_zurich2_bld.js, made by tools/zh2_buildings.js), walls and roofs in one plain colour (no facades or colours yet),
    the walls run down into the ground, and each footprint's edges are solid (zh2Buildings).
@@ -32,6 +34,52 @@ const ZH2 = (() => {
     let v = r16(data, p); p += 2; grid[j * nx + i0] = v / 100;
     for (let k = 1; k < n; k++) { const b = data[p++]; if (b === 128) { v += r16(data, p); p += 2; } else v += b > 127 ? b - 256 : b; grid[j * nx + i0 + k] = v / 100; }
   }
+  // the traced line (the route's own metres): where a point lies along it (s) and beside it (l, to the right; d its distance),
+  // on the nearest segment between s0 and s1; and the line's point and direction at s
+  const RT = D.route, seg = []; { let s = 0; for (let i = 0; i + 1 < RT.length; i++) { const a = RT[i], b = RT[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); seg.push({ a, dx: (b[0] - a[0]) / L, dz: (b[1] - a[1]) / L, L, s }); s += L; } }
+  const line = {
+    along(x, z, s0 = -1e9, s1 = 1e9) {
+      let best = null;
+      for (const g of seg) {
+        if (g.s + g.L < s0 || g.s > s1) continue;
+        const rx = x - g.a[0], rz = z - g.a[1], t = Math.max(0, Math.min(g.L, rx * g.dx + rz * g.dz)), d = Math.hypot(rx - g.dx * t, rz - g.dz * t);
+        if (!best || d < best.d) best = { d, s: g.s + t, l: -rx * g.dz + rz * g.dx };
+      }
+      return best;
+    },
+    at(s) { let g = seg[0]; for (const q of seg) { if (q.s > s) break; g = q; } const t = Math.min(g.L, s - g.s); return [g.a[0] + g.dx * t, g.a[1] + g.dz * t, g.dx, g.dz]; },
+  };
+  // the walled streets: on the 2 m grid a wall takes a cell off the street at its foot (the grid's slope runs from the
+  // street's last point to the first on top), and the street's floor ended 2-3 m from the line, so a car on it hit the walls
+  // (the cut under the Polyterrasse at 1022 m). Along each lane every grid point within half + margin of the line takes the
+  // street's own height there (the line's, a 5 m running mean), easing in and out over ease m at its ends; its walls are
+  // smooth (zh2Lanes) in place of the grid's steps (zh2Walls). half: OpenStreetMap's road and pavements between the walls
+  const LANES = { margin: 1.4, ease: 6, list: [
+    { name: 'Leonhardstrasse', s0: 994, s1: 1180, half: 3.75 }, // the cut under the Polyterrasse: a 5 m road, a 2.2 m pavement (the terrain tool: 7.5 m)
+    { name: 'Künstlergasse', s0: 1288, s1: 1432, half: 3.5 }, // a 4.7 m road, 2.5 m pavements, retaining walls 3-4.5 m off the line
+  ] };
+  for (const C of LANES.list) {
+    const n = Math.round(C.s1 - C.s0) + 1, own = [], fl = [], W = C.half + LANES.margin;
+    // the line's own height every metre (bilinear on the model as it came), then a 5 m running mean
+    for (let k = 0; k < n; k++) {
+      const [x, z] = line.at(C.s0 + k), fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      own.push((grid[j * nx + i] * (1 - u) + grid[j * nx + i + 1] * u) * (1 - v) + (grid[(j + 1) * nx + i] * (1 - u) + grid[(j + 1) * nx + i + 1] * u) * v);
+    }
+    for (let k = 0; k < n; k++) { let sum = 0, c = 0; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) if (own[q] === own[q]) { sum += own[q]; c++; } fl.push(c ? sum / c : NaN); }
+    C.floor = fl;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < n; k++) { const [x, z] = line.at(C.s0 + k); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const i0 = Math.max(0, Math.floor((x0 - W - 2 - D.x0) / cs)), i1 = Math.min(nx - 1, Math.ceil((x1 + W + 2 - D.x0) / cs));
+    const j0 = Math.max(0, Math.floor((z0 - W - 2 - D.z0) / cs)), j1 = Math.min(nz - 1, Math.ceil((z1 + W + 2 - D.z0) / cs));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const id = j * nx + i, h0 = grid[id]; if (h0 !== h0) continue;
+      const q = line.along(D.x0 + i * cs, D.z0 + j * cs, C.s0 - 20, C.s1 + 20);
+      if (!q || q.s < C.s0 || q.s > C.s1 || Math.abs(q.l) > W) continue;
+      const f = Math.min(n - 1.001, q.s - C.s0), k = Math.floor(f), h = fl[k] + (fl[k + 1] - fl[k]) * (f - k); if (h !== h) continue;
+      const w = Math.max(0, Math.min(1, (q.s - C.s0) / LANES.ease, (C.s1 - q.s) / LANES.ease));
+      grid[id] = h0 + (h - h0) * w * w * (3 - 2 * w);
+    }
+  }
   // the height at a point: the grid's own value at its points, bilinear between them (NaN off the model)
   const at = (x, z) => {
     const fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz);
@@ -41,12 +89,17 @@ const ZH2 = (() => {
     return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
   };
   return {
-    at, grid,
+    at, grid, line, LANES,
     LINE: { w: 0.35, lift: 0.2, col: '#f08a1c', run: '#9a9a96' }, // the route's line: half-width, height over the ground, colour (the run-out grey)
     // retaining walls: a step of rise m or more between two neighbouring grid points is a wall, solid from under m below its
     // foot to clear m below its top; neighbours along it join into one collider while their feet and tops stay within
     // join m, at most run points long
     WALL: { rise: 0.8, under: 1, clear: 0.25, join: 0.6, run: 8 },
+    // the walled streets' walls (zh2Lanes): where the floor ends (the first point beside the line lift m above it, looked
+    // for out to reach m), at most cone m further out per metre along the line than the nearest such end, a box thick m
+    // thick each way, its solid top clear m under the highest ground back m behind it; zh2Walls leaves out its own steps
+    // within gap m of them, and elsewhere within off m of the line (on the route's own road)
+    LANE_W: { lift: 0.15, reach: 7, cone: 0.25, back: 3, thick: 1, gap: 0.3, off: 2.5 },
     // the buildings: walls reach sink m below the ground under them; a footprint edge is a collider half thick m thick,
     // inside the wall, solid up to clear m under the building's top (their looks: zh2Look)
     BLD: { sink: 0.6, thick: 0.3, clear: 0.3 },
@@ -61,8 +114,8 @@ const ZH2 = (() => {
 })();
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
-// the map: retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Walls(c); zh2Buildings(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
+// the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
 // the route as a line on the ground: orange from start to finish, grey on the run-out
 function zh2Line(c) {
   const { W, st, N } = c, L = ZH2.LINE, pos = [], cols = [], oc = col(L.col), rc = col(L.run);
@@ -86,7 +139,7 @@ function zh2Line(c) {
 function zh2Walls(c) {
   const D = ZH2_DEM, g = ZH2.grid, nx = D.nx, nz = D.nz, cs = D.cs, WL = ZH2.WALL;
   const step = (a, b) => { const ha = g[a], hb = g[b]; if (ha !== ha || hb !== hb || Math.abs(hb - ha) < WL.rise) return null; return { lo: Math.min(ha, hb), hi: Math.max(ha, hb), up: hb > ha }; };
-  let n = 0;
+  let n = 0, off = 0;
   // dir 0: steps along x (between (i, j) and (i + 1, j)), joined along z; dir 1: steps along z, joined along x
   for (const dir of [0, 1]) {
     const A = dir ? nz - 1 : nx - 1, Bn = dir ? nx : nz;
@@ -96,9 +149,10 @@ function zh2Walls(c) {
         if (!run) return;
         const k = run.k1 - run.k0 + 1, mid = (run.k0 + run.k1) / 2, y = [run.lo - WL.under, run.hiMin - WL.clear];
         const across = (a + (run.up ? 0.75 : 0.25)) * cs;
-        if (dir) c.addBox(D.x0 + mid * cs, D.z0 + across, k * cs / 2, cs / 4, 0, 'wall', y);
-        else c.addBox(D.x0 + across, D.z0 + mid * cs, cs / 4, k * cs / 2, 0, 'wall', y);
-        n++; run = null;
+        const bx = dir ? D.x0 + mid * cs : D.x0 + across, bz = dir ? D.z0 + across : D.z0 + mid * cs, hx = dir ? k * cs / 2 : cs / 4, hz = dir ? cs / 4 : k * cs / 2;
+        run = null;
+        if (zh2OnRoad(bx, bz, hx, hz)) { off++; return; }
+        c.addBox(bx, bz, hx, hz, 0, 'wall', y); n++;
       };
       for (let b = 0; b < Bn; b++) {
         const s = dir ? step(a * nx + b, (a + 1) * nx + b) : step(b * nx + a, b * nx + a + 1);
@@ -111,7 +165,49 @@ function zh2Walls(c) {
       flush();
     }
   }
-  ZH2.walls = n;
+  ZH2.walls = n; ZH2.wallsOff = off;
+}
+// whether a box of zh2Walls (turned with the grid) reaches into the route's street: in a lane (ZH2.LANES) within gap of its
+// wall or its floor's edge, elsewhere within off m of the line (a step of the grid there stands on the road itself)
+function zh2OnRoad(x, z, hx, hz) {
+  const LW = ZH2.LANE_W, LN = ZH2.LANES, ln = ZH2.line, q0 = ln.along(x, z);
+  if (!q0 || q0.d > Math.hypot(hx, hz) + LW.reach + LW.thick) return false;
+  for (let u = -1; u <= 1; u += 0.5) for (let v = -1; v <= 1; v += 0.5) {
+    const q = ln.along(x + u * hx, z + v * hz), C = LN.list.find(C => q.s >= C.s0 && q.s <= C.s1);
+    if (!C) { if (q.d < LW.off) return true; continue; }
+    const inn = C.inner && C.inner[q.l < 0 ? -1 : 1], w = inn ? inn[Math.round(q.s - C.s0)] : Infinity;
+    if (Math.abs(q.l) < Math.min(w, C.half + LN.margin) + LW.gap) return true;
+  }
+  return false;
+}
+
+// the walled streets' walls (ZH2.LANES, their floors laid out in ZH2): every metre along a lane, on each side, a box turned
+// along the line where the street's floor ends (LANE_W), held to the nearest ends before and after it by at most cone m per
+// metre, so it never stands on the slope behind and no corner of it pokes into the street; solid from WALL.under below the
+// floor to WALL.clear under the top of the ground behind it, none where that rises less than WALL.rise (a car drives up it)
+function zh2Lanes(c) {
+  const LW = ZH2.LANE_W, WL = ZH2.WALL, ln = ZH2.line, at = ZH2.at, R = Math.ceil(LW.reach / LW.cone);
+  let n = 0;
+  for (const C of ZH2.LANES.list) {
+    const N = Math.round(C.s1 - C.s0) + 1, P = [];
+    for (let k = 0; k < N; k++) { const q = ln.at(C.s0 + k); P.push([q[0], q[1], q[2], q[3], at(q[0], q[1])]); }
+    C.inner = {};
+    for (const side of [-1, 1]) {
+      const foot = new Float32Array(N).fill(Infinity), inn = new Float32Array(N).fill(Infinity);
+      const pt = (k, l) => { const [x, z, dx, dz] = P[k]; return [x - dz * l * side, z + dx * l * side]; };
+      for (let k = 0; k < N; k++) for (let l = 0; l <= LW.reach; l += 0.1) { const [x, z] = pt(k, l), y = at(x, z); if (y - P[k][4] > LW.lift) { foot[k] = l; break; } }
+      for (let k = 0; k < N; k++) { let m = Infinity; for (let q = Math.max(0, k - R); q <= Math.min(N - 1, k + R); q++) m = Math.min(m, foot[q] + LW.cone * Math.abs(k - q)); inn[k] = m; }
+      for (let k = 0; k < N; k++) {
+        const l0 = inn[k], h = P[k][4]; if (!(l0 <= LW.reach) || h !== h) { inn[k] = Infinity; continue; }
+        let top = -1e9; for (let l = l0; l <= l0 + LW.back; l += 0.5) { const [x, z] = pt(k, l), y = at(x, z); if (y === y) top = Math.max(top, y); }
+        if (top - h < WL.rise) { inn[k] = Infinity; continue; }
+        const [x, z] = pt(k, l0 + LW.thick);
+        c.addBox(x, z, LW.thick, 0.6, Math.atan2(P[k][2], P[k][3]), 'wall', [h - WL.under, top - WL.clear]); n++;
+      }
+      C.inner[side] = inn;
+    }
+  }
+  ZH2.laneWalls = n;
 }
 
 // the buildings: every face of the model triangulated in its own plane (holes kept); points at the building's foot go down
