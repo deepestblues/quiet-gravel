@@ -76,6 +76,7 @@ const STAGES = [
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
         quay: { s0: 1470, s1: 2174, side: -1, apron: 3.5, y: -2.2 },
+        wide: [{ s0: 1245, s1: 1385, half: 6, rin: 20, rout: 20 }], // the flyover's bend over the tracks: 12 m between thin rails
         // four through tracks east-west (z metres), crossed by the flyover; trains meet a silver-pace driver at meetS
         yard: { tracks: [215, 220, 225, 230], x0: -120, x1: 720, bridge: [1225, 1405], trains: [
           { track: 0, dir: -1, v: 21, cars: ['box', 'box', 'tank', 'tank', 'tank', 'flat', 'flat', 'box', 'hopper', 'hopper'], meetS: 1120, lead: 60, period: 100, seed: 3 },
@@ -232,8 +233,8 @@ const MEDALS = {
   'blind-crests': [95, 106, 127], // gold 1:35 (set by hand)
   'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
-  'quiet-park': [64, 71, 85],
-  'iron-works': [62, 69, 83], // autodrive Cuneo 82.7 s, scaled like the others
+  'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
+  'iron-works': [73, 81, 97], // gold 1:13 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 82.7 s
   'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
   'sakura-pass': [75, 83, 100], // gold 1:15 (set by hand, Hanno), the others scaled with it; longer straight after the torii jump (version 2)
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
