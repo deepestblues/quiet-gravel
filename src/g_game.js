@@ -41,7 +41,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
@@ -64,6 +64,12 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
 if (store.get('qg:ver:highway', 1) < 2) {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
   store.set('qg:ver:highway', 2);
+}
+// and those from before the five traffic levels, each with its own leaderboard (2026-12-05): a best was kept per
+// direction and time whatever the traffic, so it can't be told which level it belongs to: wiped once
+if (store.get('qg:ver:highway', 1) < 3) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:')) localStorage.removeItem(k); } catch (e) { }
+  store.set('qg:ver:highway', 3);
 }
 const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
 const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
