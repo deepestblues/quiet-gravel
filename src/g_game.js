@@ -1484,20 +1484,32 @@ const SCARD = { TOP: 33, cv: new Map(), t0: 0,
   canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
   // the Multiplayer tab's grid shows whole rows only (as many as fit), so its edge never cuts a card, and a line marks
   // where it ends; it scrolls a row at a time
+  // the grid shows whole rows down to the column's foot: as many as fit, each a little taller or shorter (at most a
+  // fifth) so they fill it exactly; the pictures are cropped, not stretched (object-fit)
   fit() {
     const box = $('stageList'); if (!box) return;
-    box.style.maxHeight = ''; box.classList.remove('fit');
+    box.style.maxHeight = ''; box.style.removeProperty('--rowh'); box.classList.remove('fit');
     if (!box.classList.contains('sgrid') || !box.offsetParent || !box.firstElementChild || getComputedStyle(box).overflowY !== 'auto' || box.scrollHeight <= box.clientHeight + 1) return;
-    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0, rh = box.firstElementChild.offsetHeight + gap;
-    const rows = Math.floor((box.clientHeight - pt - pb + gap) / rh); if (rows < 1) return;
-    box.style.maxHeight = (rows * rh - gap) + 'px'; box.classList.add('fit'); // (content box; .fit drops the bottom padding, where a scrolling box would show the next row)
+    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, ch = box.firstElementChild.offsetHeight;
+    const room = box.clientHeight - pt; // .fit drops the bottom padding, where a scrolling box would show the next row
+    let rows = Math.max(1, Math.round((room + gap) / (ch + gap))), h = (room + gap) / rows - gap;
+    if (h < ch * 0.8 && rows > 1) { rows--; h = (room + gap) / rows - gap; }
+    h = Math.min(h, ch * 1.2); if (h < 24) return;
+    box.style.setProperty('--rowh', h + 'px'); box.style.maxHeight = (rows * (h + gap) - gap) + 'px'; box.classList.add('fit'); // (the content box)
+  },
+  // wide screens: the tabs beside the title, giving the list their row; the campaign's narrow panel keeps them in the list
+  tabs() {
+    const t = document.querySelector('#title .tabs'), head = document.querySelector('#title .thead'), list = document.querySelector('#title .tlist'); if (!t || !head || !list) return;
+    const up = matchMedia('(min-width: 901px) and (min-height: 521px)').matches && G.sel.tab !== 'campaign';
+    if (up && t.parentNode !== head) head.insertBefore(t, $('tcorner')); else if (!up && t.parentNode !== list) list.insertBefore(t, list.firstChild);
+    head.classList.toggle('withtabs', up);
   },
   frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
     if (!SCARD.t0) SCARD.t0 = now;
     for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
   },
 };
-addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => SCARD.fit(), 120); });
+addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => { SCARD.tabs(); SCARD.fit(); }, 120); });
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1562,7 +1574,7 @@ function renderTitle() {
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
-  SCARD.fit();
+  SCARD.tabs(); SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {
