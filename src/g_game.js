@@ -1344,13 +1344,14 @@ function nextStage() {
   if (TUT.active()) return G.state === 'results' ? TUT.menu() : TUT.leave();
   const t = G.sel.tab, id = G.sel.stageId;
   if (t === 'traffic') { if (!MP.again()) startCountdown(); return; } // the highway again, with new traffic
+  if (MP.next()) return; // an online race: the host starts the next stage for the whole room (g7_multi)
   let nx = null; // the stage to build; none: run this one again (the next is locked)
   if (id === 'random') nx = id;
   else if (t !== 'multi' && t !== 'lab') { nx = CAMP.next(id); if (nx && !CAMP.unlocked(nx)) nx = null; }
   else nx = CAMPAIGN[(CAMPAIGN.indexOf(id) + 1) % CAMPAIGN.length];
   if (!nx) return startCountdown();
   const build = () => { G.sel.stageId = nx; saveSel(); newStage(nx === 'random' ? randomSeed() : undefined); };
-  if (MP.race) { build(); startCountdown(); } else withLoader(build, nx === 'random' ? 'New stage' : STAGE_BY_ID[nx].name, startCountdown);
+  withLoader(build, nx === 'random' ? 'New stage' : STAGE_BY_ID[nx].name, startCountdown);
 }
 
 /* ---------- title UI ---------- */
