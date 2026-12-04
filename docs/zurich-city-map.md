@@ -244,6 +244,21 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   More stretches go into `FLATTEN` the same way.
 - Still open: the tunnel roof over the cut, the water (Limmat) and the Bahnhofbrücke come with the next section.
 
+**Step 4 started: the buildings round the start** (2026-12-04)
+
+- The data: Stadt Zürich's "Bauten – Kombinierte Darstellung heute" (3D, LoD2), GeoPackage, own extent LV95 E
+  2682061–2684739, N 1246201–1248839 (the whole route), 8,486 buildings. It stays out of git.
+- `node tools/zh2_buildings.js <data.gpkg> [--from 0] [--to 570]` writes `src/c9_zurich2_bld.js`: every building within
+  80 m of the route between those metres (the camera sees 30–40 m either side), turned to face outwards, without its
+  ground faces; the largest ground face is kept as its footprint. Piers, landing stages and bridges are left out, and so
+  is any building within 3 m of the route line (it stands in the street the route takes; now one shelter by the start).
+  For now the start to the turn onto Rämistrasse: **62 buildings**, 8,400 faces, 211 KB, 14,000 triangles.
+- In the game (`zh2Buildings` in `c9_zurich2`): the model's own walls and roofs, triangulated in their planes (courtyards
+  kept), **one plain colour, no facades yet**; the points at a building's foot go 0.6 m under the ground there, so no
+  building floats on a slope; each footprint edge is a collider just inside the wall, solid up to 0.3 m under the
+  building's top. One mesh, one draw call. The test driver's time is unchanged (86.0 s).
+- Past the Platte the model has only a few buildings within reach (the hospital's grounds): that stretch stays open.
+
 ### Step 2: the route
 
 - The Google Earth line (`tools/zurich2/main2.kml`), snapped to OSM street centrelines, with heights from the terrain.
