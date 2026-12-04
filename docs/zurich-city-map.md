@@ -1,0 +1,200 @@
+# Zürich city map: the plan (up to phase 1)
+
+A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its own stage, not a replacement for
+Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
+
+Status: planning. Nothing is built yet.
+
+---
+
+## 1. The route
+
+About **3.8 km**, from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "V2"):
+
+1. **Start:** the car park in front of the ETH GLC building, by the statue (Gloriastrasse).
+2. Out across the tram tracks, then the hairpin round the ASVZ Sport Center at the **Gloriarank**, and down
+   Gloriastrasse beside the tram line.
+3. Along Rämistrasse past the **ETH main building** (dome, half-round forecourt, the tram stop opposite the USZ), then
+   round the building.
+4. Through the **tunnel under the Polyterrasse**.
+5. Steeply down the Seilergraben **under the Polybahn bridge** to **Central**, across the square past the tram shelters.
+6. Along the **Limmatquai** (Rathaus, Wasserkirche, Grossmünster) to **Bellevue**.
+7. Past the **Bellevue tram station**, the Quaibrücke beside the road, onto Sechseläutenplatz.
+8. **Finish:** somewhere by the **Opera** (exact spot not decided yet).
+
+Height profile (Google Earth): a steep first ~2 km (up to about 10%), then flat along the water for the last ~1.8 km.
+
+### Rough run time (an estimate, to be measured with `autoDrive` once the route exists)
+
+Based on the average speeds of comparable stages (Rämistrasse, Dakar Dunes, Frozen Lake, Carrier Run):
+
+$$t_\text{driver} \approx \frac{3814\ \text{m}}{90/3.6\ \text{m/s}} \approx 153\ \text{s} \quad (145\text{–}165\ \text{s})$$
+
+| | Time |
+|---|---|
+| Test driver | ~2:25 – 2:45 |
+| Gold | ~1:50 – 2:05 |
+| Silver | ~2:02 – 2:19 |
+| Bronze | ~2:26 – 2:47 |
+
+## 2. The moments
+
+Several signature moments, not just one:
+
+| # | Moment | What it is |
+|---|---|---|
+| 1 | **GLC start** | The start on the car park in front of the GLC, then straight into the Gloriarank hairpin |
+| 2 | **ETH main building** | Along its front past the dome |
+| 3 | **Tunnel under the Polyterrasse** | A small one: under the terrace and out on the other side |
+| 4 | **Polybahn bridge** | Down the Seilergraben under the Polybahn's steel bridge |
+| 5 | **Bellevue tram station** | Past the triangular canopy and the tram junction |
+
+Landmarks along the way (later phases): Grossmünster, Wasserkirche, Rathaus, Central, Opera.
+
+## 3. The concept: city maps
+
+**Only for city maps for now.** The other maps stay exactly as they are.
+
+Today a map is a centreline with a width: the road is a ribbon drawn along it, and the car has road grip only while it
+is within that width. A city map works differently:
+
+- **The ground of the city is the track.** What lies under the car (asphalt, tram rails, setts, pavement, square,
+  water) comes from real survey data. A street is as wide as the real street; junctions and squares come for free.
+- **The city's walls are the road's edge.** Building walls, kerbs, bollards, tram poles, trees and parked cars.
+- **Tight to the street.** The route keeps to the real streets. Alternative lines exist only where we place them on
+  purpose.
+- **Showing the way belongs to the map and must look good:** barriers and fences at closed side streets, trams,
+  crowds, marshals, signs and arrow boards. No painted strip and no on-screen arrow.
+- **An invisible route line** stays for what needs one: progress, splits, the ghost, the co-driver's pace notes, the
+  crane and the rivals.
+- **Checkpoints** instead of corner-cut penalties.
+- **Real proportions (1:1).** Where it gets too tight to drive, we may widen it a little.
+- **The car physics stays untouched.** The Cuneo drives exactly as now.
+
+## 4. The data
+
+| Source | For | Verdict |
+|---|---|---|
+| **swisstopo swissALTI3D** (0.5 m terrain model, open data) | The terrain and the road heights | ✅ Phase 1 |
+| **Stadt Zürich official survey** (Amtliche Vermessung, ground cover) | Street, pavement, island, water and building outlines | ✅ Phase 1 (street widths, building boxes) |
+| **Stadt Zürich 3D city model, LoD2** (open data) | Building heights now, real roofs later | ✅ Phase 1 (heights), details later |
+| **OpenStreetMap** | Street centrelines, tram tracks, markings, street furniture | ✅ Phase 1 (route), details later |
+| **Stadt Zürich tree register** (Baumkataster) | Real street trees | Later |
+| Google Earth / Photorealistic 3D Tiles | | ❌ Not allowed (no extraction or offline use, not even traced) and far too heavy. Only for looking at, and the route line we drew ourselves |
+
+- The data comes in over **Google Drive**.
+- Raw data stays out of git. Only the generated files go into `src/`, made by tools in `tools/` whose header gives the
+  command, as with `tools/zurich_3d.js`.
+
+## 5. How we work
+
+- **Branch:** all work happens on its own branch, not on `main`, so current players are not disturbed. Every merge to
+  `main` deploys the live website, so nothing reaches `main` until it is ready, and then only through a pull request
+  that Hanno approves.
+- **Testing:** in the local browser preview (see `CONTRIBUTING.md`). While it is being built, the map is a stage that
+  only appears in the Lab tab (Ctrl+L on the title), so even once merged nobody sees it by accident.
+- **In phases:** first a rough layout to tune the track, then detail added step by step.
+- **In sections:** the layout is built **from the GLC to the ETH main building first**, not the whole route at once.
+
+---
+
+## 6. Phase 1: the layout
+
+Goal: a very low-poly version of the map (terrain, buildings as plain boxes, the route) that can be driven, so the
+layout can be fine-tuned before any detail goes in.
+
+**Section 1 first: GLC → ETH main building.** The GLC start, the Gloriarank hairpin, Gloriastrasse, and along the ETH
+main building. Phase 1 is done for this section, tuned, and only then extended down to the Opera.
+
+### Step 1: the terrain
+
+1. **Coordinate frame:** Swiss coordinates (LV95) in metres, so all the Swiss data fits exactly without conversion
+   (only OSM is converted, once):
+
+   $$x = E - E_0, \qquad z = N_0 - N, \qquad y = H - 406\ \text{m}$$
+
+2. **Data:** swissALTI3D GeoTIFF tiles (1 × 1 km) covering the route's bounding box plus 150 m. For section 1, the
+   tiles round the GLC and the ETH.
+3. **Tool** (`tools/zh2_terrain.js`, Node, no dependencies):
+   - crop to a strip of ±150 m along the route;
+   - resample to 2 m within ~40 m of the route and to 6 m beyond (the game's terrain grid);
+   - smooth the road surfaces along the road, so the noise and kerb edges in the 0.5 m data don't shake the car,
+     keeping the real slopes;
+   - write `src/c9_zurich2_dem.js` (estimate for the whole route: 150 to 250 KB).
+4. **Where the terrain model is wrong for us:**
+
+   | Place | Problem | Phase 1 fix |
+   |---|---|---|
+   | Polyterrasse | It's a structure: the terrain has only the road under it | The terrace as a box deck over the road (the existing over-and-under system) |
+   | Retaining walls (e.g. Seilergraben) | The grid makes a vertical wall a slope you can drive up | Detect very steep cells and put walls there |
+   | Limmat, lake | Only a flat surface | Water polygons at $y = 0$; falling in is a crash |
+   | Bridges | Removed | Not on the route; scenery later |
+
+5. **In the game:** a city map takes its heights from this grid (`heightAt` samples it) and its terrain mesh from the
+   same grid; no road ribbon pulls the ground. This lives in the stage and world code, not in the physics files that
+   `lab_guard` watches (`a_core`, `a2_tune`, `d_car`, `d3_cars`). The other maps' built worlds are hashed before and
+   after, to show they did not change.
+6. **Check:**
+   - a top-down picture of the terrain coloured by height, with the route on it;
+   - the height profile along the route compared with Google Earth's;
+   - a free drive over the bare terrain.
+
+### Step 2: the route
+
+- The Google Earth line (KML), snapped to OSM street centrelines, with heights from the terrain.
+- The invisible route line for progress, splits, ghost and pace notes.
+
+### Step 3: streets and water
+
+- Street surfaces flat grey, pavements lighter, water blue, from the survey polygons. The real widths can be seen from
+  the start.
+
+### Step 4: buildings as boxes
+
+- Footprints from the survey, heights from the 3D model, as plain boxes.
+- Their walls are colliders: the edge of the drivable space.
+- The ETH main building and the Polyterrasse as rough boxes too.
+
+### Step 5: barriers and checkpoints
+
+- Simple boxes across the closed side streets.
+- Invisible checkpoints at the key points.
+
+### Step 6: drive and tune
+
+- Drive section 1, get its time from `autoDrive`, and tune the line, widths and barriers together.
+- Then the same steps for the rest of the route, down to the Opera.
+
+**Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
+
+---
+
+## 7. For later (not part of phase 1)
+
+### The event
+
+- The map launches as an **event** in the game: players compete for the best time over **3 or 4 days**.
+- **Only one car** can be driven on this map, for fairness. Which car is still open (the Cuneo is the game's baseline).
+- To work out later:
+  - the event's own leaderboard and its time window (start, end, time zone);
+  - the map hidden until launch;
+  - what happens after the event (does the map stay, frozen board, results);
+  - the rules for a time to count (default settings, as for the campaign's medals);
+  - announcing the winners.
+
+### Later phases
+
+- Real roofs and facades (the LoD2 model and `c8_city`), the hand-modelled ETH main building and Opera (moved into the
+  new frame).
+- Road markings, tram tracks, kerbs, setts on the Limmatquai, street furniture, trees from the tree register.
+- The moments built out: trams at the Gloriarank and at Bellevue, the Polybahn and its car, the Polyterrasse tunnel,
+  crowds and barriers that look good.
+- Landmarks: Grossmünster, Wasserkirche, Rathaus, Central, Opera.
+- Lighting, sound, the co-driver's calls, medals, performance (`bench.js`).
+
+## 8. Open questions
+
+- The exact finish by the Opera.
+- Where section 1 ends exactly (just past the ETH main building, before the Polyterrasse tunnel?).
+- Which car for the event.
+- The event's dates.
