@@ -1,9 +1,11 @@
-# Builds the game and runs the headless tests on every pull request and on main.
+# Builds the game and runs the headless tests on every pull request and on main, and before every test-site deploy
+# (staging-build.yml calls it).
 name: test
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
 jobs:
   test:
     runs-on: ubuntu-latest

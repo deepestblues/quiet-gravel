@@ -17,5 +17,23 @@
     { "name": "RL_WS", "namespace_id": "4103", "simple": { "limit": 600, "period": 60 } },
     { "name": "RL_MSG", "namespace_id": "4104", "simple": { "limit": 15000, "period": 60 } },
     { "name": "RL_DEV", "namespace_id": "4105", "simple": { "limit": 150, "period": 60 } }
-  ]
+  ],
+  // the test site (rally-staging.fstudents.workers.dev): the same Worker with its own rooms, database and rate limits, so
+  // nothing tried there touches the live site's players. Deployed from the `staging` branch (npm run deploy:staging)
+  "env": {
+    "staging": {
+      "name": "rally-staging",
+      "vars": { "TEST_STAGES": "1" },
+      "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+      "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel-staging", "database_id": "f57c0bf4-6514-486a-bec0-196bfe87c4aa", "migrations_dir": "migrations" }],
+      "ratelimits": [
+        { "name": "RL_API", "namespace_id": "4201", "simple": { "limit": 6000, "period": 60 } },
+        { "name": "RL_POST", "namespace_id": "4202", "simple": { "limit": 1500, "period": 60 } },
+        { "name": "RL_WS", "namespace_id": "4203", "simple": { "limit": 600, "period": 60 } },
+        { "name": "RL_MSG", "namespace_id": "4204", "simple": { "limit": 15000, "period": 60 } },
+        { "name": "RL_DEV", "namespace_id": "4205", "simple": { "limit": 150, "period": 60 } }
+      ]
+    }
+  }
 }

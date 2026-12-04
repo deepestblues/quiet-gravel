@@ -26,7 +26,7 @@ const DAILY = {
     const def = this.def();
     if (G.sel.stageId !== def.id) { G.sel.stageId = def.id; saveSel(); newStage(); }
     const B = BIOMES[def.biome], card = document.createElement('div'); card.className = 'dailyCard';
-    const best = store.get('qg:best:' + def.id, null), y = new Date(Date.now() - 86400000);
+    const best = medalBest('qg:best:' + def.id), y = new Date(Date.now() - 86400000);
     card.innerHTML = `<div class="kicker">Today</div><h3></h3><p class="dm"></p><p class="dl"></p><p class="dy"></p>`;
     card.querySelector('h3').textContent = def.name.replace('Daily · ', '');
     card.querySelector('.dm').textContent = `${B.name} · ${['day', 'golden hour', 'night'][def.tod]} · ${def.weather === 'clear' ? 'clear' : B.precip === 'snow' ? 'snowfall' : 'rain'}`;

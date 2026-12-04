@@ -15,7 +15,8 @@
    and runs its 3-2-1 off the wall clock, so GO lands at the same moment on every screen. Meanwhile "Waiting for N
    players…". The host (the starter) going back to the menu, or out of the room, ends the race: everyone in it goes
    back to the menu with a note (`out` in the host's presence, `kick`), except on the highway once it has started: there
-   it runs on without its host. The host restarting on the highway starts it again for everyone (`again`). Anyone else going to the menu only leaves it
+   it runs on without its host. The host restarting on the highway starts it again for everyone (`again`). The host's Next stage on the results card starts the next stage as a
+   new race for the whole room (`next`); everyone else's Next waits for the host. Anyone else going to the menu only leaves it
    themselves (the others' standings show "left", or their time). A new race doesn't pull in anyone still driving
    someone else's race: they join it when they're done, if it hasn't started yet.
    ============================================================ */
@@ -74,6 +75,7 @@ function wsLobby() {
 }
 const MP_LAPS = 3;
 const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
+const MP_NEXT_ARM = 4000; // ms: the host's second press of Next stage, with players still driving, counts within this long
 const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
 const _mpRed = new THREE.Color('#ff6a3a');
@@ -131,7 +133,7 @@ const MP = {
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.last = null; this.lead = null; this.pending = null; this.phase = null; this.rdy = null; clearTimeout(this.buildTm); this.clearRemote(); this.restoreOwn();
     try { this.offPeers && this.offPeers(); this.offConn && this.offConn(); await (r && r.leave()); } catch (e) { }
-    this.status = 'ready'; this.renderUI(); this.restoreEnv();
+    this.status = 'ready'; this.renderUI(); this.restoreEnv(); this.nextUI();
   },
   // a new race: a fresh id in my presence; the others load it when they see it, and I lead its start
   start() {
@@ -151,6 +153,45 @@ const MP = {
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) popup('Only the host can restart the race'); else this.start();
     return true;
+  },
+  // the next stage, together: the host's Next stage (results card, Enter, the pad) starts the next stage as a new race
+  // for the whole room, through the usual start (loading, grid, shared GO). Anyone else waits for the host. With players
+  // still driving, a second press within NEXT_ARM ms confirms (they are pulled into the new race: it is their host's).
+  // True if it was handled here (out of a room, or on the highway, nextStage carries on as before)
+  next() {
+    if (!this.r || !this.race || this.race.tr) return false;
+    if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
+    if (this.race.by) { popup('Only the host can start the next stage'); return true; }
+    const n = this.stillDriving(), t = performance.now();
+    if (n && !(this.nextArm && t - this.nextArm < MP_NEXT_ARM)) { this.nextArm = t; popup(`${n} still driving · press again to start without waiting`); return true; }
+    this.nextArm = 0;
+    const nx = this.nextStage(); if (!nx) { popup('No stage takes this many players'); return true; }
+    if (nx.skipped.length) popup(`Skipped ${nx.skipped.join(', ')}: too many players`);
+    G.sel.stageId = nx.id; saveSel(); this.start();
+    return true;
+  },
+  // the stage after this race's, in the Multiplayer tab's order (as nextStage), past any with fewer places than the room
+  nextStage() {
+    const n = this.r.peers().length, i = CAMPAIGN.indexOf(this.race.stage), skipped = [];
+    for (let k = 1; k <= CAMPAIGN.length; k++) {
+      const id = CAMPAIGN[(i + k) % CAMPAIGN.length], def = STAGE_BY_ID[id];
+      if (def && def.maxPlayers && n > def.maxPlayers) { skipped.push(def.name); continue; }
+      return { id, skipped };
+    }
+    return null;
+  },
+  // how many others in my race are still on the stage (not finished, not gone)
+  stillDriving() { return this.race ? this.standings(this.r.peers()).filter(r => !r.me && r.fin == null && !r.left).length : 0; },
+  // the results card's Next button in an online race: names the next stage for the host, waits for them otherwise
+  nextUI() {
+    const b = $('resNext'); if (!b) return;
+    let txt = 'Next stage', off = false;
+    if (this.r && this.race && !this.race.tr && G.state === 'results') {
+      if (this.race.by) { txt = 'Waiting for host…'; off = true; }
+      else { const nx = this.nextStage(), n = this.stillDriving(); txt = (nx ? 'Next: ' + STAGE_BY_ID[nx.id].name : 'Next stage') + (n ? ` · ${n} still driving` : ''); }
+    }
+    if (b.textContent !== txt) b.textContent = txt;
+    b.disabled = off;
   },
   // join a race: say so at once, then load the stage (that blocks for a moment, so the room hears first)
   begin(race, mine) {
@@ -319,6 +360,7 @@ const MP = {
     if (menu) this.restoreEnv(); // and my own weather and hour
     if (this.wrecks.length && menu) this.clearWrecks();
     this.leadStep(); this.startStep();
+    if (G.state === 'results') this.nextUI();
     // a race someone started while I was driving mine: join it once I'm done, if it hasn't gone yet
     if (this.pending && !this.busy()) {
       const pd = this.pending, h = this.r.peers().find(p => p.peer === pd.by), hs = h ? h.presence || {} : {}; this.pending = null;
