@@ -238,7 +238,7 @@ function resetRun() {
   if (G.opts.race === 'rivals') placePlayerOnGrid();
   if (heliStartOf(G.st)) heliHang(G.car, G.st, HELI_ORDER[0]); // under the middle helicopter (online: g7_multi gridPlace)
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
-  G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? store.get(bestKey(), null) : null;
+  G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? medalBest(bestKey()) : null;
   G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = (heliStartOf(G.st) ? G.car.hint : G.st.startIdx) - 3; G.loopSeen = []; G.noteIdx = 0; // a helicopter start drops you down the road: progress from there, or the drop reads as a corner cut. (The calls start again from the first: once lost at the end of this comment, every run after a longer one had no calls until it got past where that one ended.)
   clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
@@ -484,10 +484,10 @@ function updateTitleBest() {
   if (TRAFFIC.active()) return TRAFFIC.renderBest(); // the highway's score is a distance (g9t_traffic)
   // two bests: your personal best (every run, any settings) and the campaign's (runs on the default settings since the
   // last campaign reset: the one that earns medals and unlocks, CAMP.best); the card's colour is the campaign medal
-  const b = store.get(bestKey(), null), l = store.get(lastKey(), null), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
+  const b = medalBest(bestKey()), l = lastShown(lastKey()), S = shownSt(), lap = S && S.loop, el = $('titleBest'), mt = medalTimes();
   const id = S && S.def && S.def.id, inCamp = !!id && typeof CAMPAIGN !== 'undefined' && CAMPAIGN.includes(id);
   const cb = inCamp ? CAMP.best(id) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null; // this layout's (CAMP.key)
-  const pmd = mt ? medalFor(medalBest(bestKey()), mt) : null;
+  const pmd = mt ? medalFor(b, mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
   el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
   if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
@@ -624,13 +624,14 @@ function showResults() {
   if (TRAFFIC.active()) return TRAFFIC.results(); // the highway's results: the distance (g9t_traffic)
   const total = G.runTime + penTotal();
   const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
-  const key = bestKey(), prev = store.get(key, null), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
+  // best: the best run that counted (a plain best from one that didn't is kept, never shown)
+  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
   const gPrev = ghostTime(), newGhost = !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
-  const prevMed = medalBest(key); if (!noMedal) medalNote(key, total);
-  if (isBest) store.set(key, total);
+  const prevMed = prev; if (!noMedal) medalNote(key, total);
+  if (isBest && (raw == null || total < raw)) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
-  store.set(lastKey(), total);
+  lastSet(lastKey(), total, noMedal);
   // deltas to your best (before this run) and your last run, green when faster
   const dBox = $('resDelta'); dBox.innerHTML = '';
   const dl = (label, ref) => {
@@ -947,10 +948,10 @@ function lapStep(p) {
 function lapDone() {
   const t = G.runTime - G.lapStart, first = G.lap === 0, off = medalWatch();
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
-  G.lastLap = G.lapValid ? t : null; store.set(lastKey(), t);
+  G.lastLap = G.lapValid ? t : null; lastSet(lastKey(), t, off || !G.lapValid);
   if (G.lapValid && G.st.def) { const rec = CAMP.record(G.st.def.id, t); if (!off) medalNote(bestKey(), t); if (off) setTimeout(() => popup(medalMsg(off)), 1800); rec.lines.forEach((u, k) => setTimeout(() => popup(u), 1800 + k * 1700)); }
   if (G.lapValid && !off && (G.bestLap == null || t < G.bestLap)) {
-    G.bestLap = t; store.set(bestKey(), t);
+    G.bestLap = t; { const raw = store.get(bestKey(), null); if (raw == null || t < raw) store.set(bestKey(), t); }
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
   G.lapValid = true; G.medalOff = '';
@@ -1434,7 +1435,7 @@ function renderTitle() {
   const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'srow'; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
-    const best = d.id === 'random' ? null : store.get('qg:best:' + d.id, null), md = d.id === 'random' ? null : medalFor(medalBest('qg:best:' + d.id), MEDALS[d.id]);
+    const best = d.id === 'random' ? null : medalBest('qg:best:' + d.id), md = d.id === 'random' ? null : medalFor(best, MEDALS[d.id]);
     const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : String(n + 1).padStart(2, '0');
     const nm = document.createElement('span'); nm.textContent = d.name;
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.style.visibility = 'hidden';

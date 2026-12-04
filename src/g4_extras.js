@@ -194,7 +194,8 @@ function medalTimes() { const d = shownSt() && shownSt().def; return d && MEDALS
    physics) and in the stage's own weather; the hour, graphics, sound and keys are free. A run that doesn't count sets no best
    time, ghost, medal, campaign progress, traffic distance or leaderboard time. medalWhy: what is off ('' when a run counts),
    medalWatch: kept through the run or lap (G.medalOff), so putting it back before the finish doesn't help. Before this, the
-   plain best time counted every run: where one of those beat the best run that counted, medalBest is the latter (key + ':medal', 0 = none). */
+   plain best time counted every run: where one of those beat the best run that counted, medalBest is the latter (key + ':medal', 0 = none).
+   Every time is kept; the menus and results show only medalBest, never a plain best from a run that didn't count. */
 function medalWhy(wx = G.opts.weather) {
   const def = stageDef(), out = tuneOff(TUNE.v);
   if (def && wx !== weatherOf('sig', def)) out.unshift('Weather');
@@ -205,6 +206,9 @@ function weatherOf(w, def) { const x = w === 'sig' ? (def ? def.weather : 'clear
 function medalWatch() { const w = medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
 const medalMsg = (w) => `Time not counted: ${w} changed`;
 function medalBest(key) { const v = store.get(key + ':medal', null); return v == null ? store.get(key, null) : v || null; }
+// your last run: kept whatever it was, shown in the menu only if it counted (key + ':off' marks one that didn't)
+function lastSet(key, t, off) { store.set(key, t); try { if (off) store.set(key + ':off', 1); else localStorage.removeItem(key + ':off'); } catch (e) { } }
+function lastShown(key) { return store.get(key + ':off', null) ? null : store.get(key, null); }
 // a run that counted, where the plain best is from one that didn't
 function medalNote(key, t) { const own = store.get(key + ':medal', null); if (own != null && (!own || t < own)) store.set(key + ':medal', t); }
 // what is off now, stated in the settings and under the title's medals (the weather as set, not yet driven)
