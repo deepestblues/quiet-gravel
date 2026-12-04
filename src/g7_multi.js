@@ -438,9 +438,10 @@ const MP = {
       if (cr && typeof cr.n === 'number' && cr.n !== R.crashN && !this.soon('crash:' + p.peer, 1500)) {
         R.crashN = cr.n; o.updateMatrixWorld(true);
         const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: clamp(+cr.roll || 1, -10, 10), seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
-        DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
-        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
-        RV.crash('p:' + p.peer, info, +cr.imp || 15, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
+        const wet = cr.mat === 'water', near = Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120; // into the water: it sinks whole, with a splash
+        if (wet) { splash(o.position.x, o.position.y, o.position.z, 0, 0, 30, 1.6); if (near) AU.splash && AU.splash(1); }
+        else { DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene); if (near) AU.crash(+cr.imp || 15, info.sev, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null); }
+        RV.crash('p:' + p.peer, info, +cr.imp || 15, wet ? 'water' : this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
       } else if (!cr && R.crashN != null && !this.soon('fix:' + p.peer, 1000)) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);

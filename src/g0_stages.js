@@ -238,7 +238,7 @@ const MEDALS = {
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
   'iron-works': [73, 81, 97], // gold 1:13 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 82.7 s
-  'everglades': [81, 90, 108], // gold 1:21 (set by hand, Hanno), the others scaled with it; the esses after the jump (version 2)
+  'everglades': [81, 90, 108], // gold 1:21 (set by hand, Hanno), the others scaled with it; the esses after the jump (version 2; 3: its lip on a whole sample)
   'sakura-pass': [75, 83, 100], // gold 1:15 (set by hand, Hanno), the others scaled with it; longer straight after the torii jump (version 2)
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
