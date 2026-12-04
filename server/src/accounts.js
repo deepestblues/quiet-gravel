@@ -11,7 +11,7 @@ import NAMES from '../../src/a3_names.js';
 import { ipOf, json, body, banned, full } from './guard.js';
 import { stageOk } from './stages.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
-const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/;
+const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/, CAMPK = /^[a-z0-9-]{1,40}(@\d{1,4})?$/; // campaign times: a stage, or a stage@layout (CAMP.key)
 const COOKIE = 'qg_session';
 const hex = (buf) => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -155,7 +155,7 @@ const num = (v, max) => typeof v === 'number' && isFinite(v) && v > 0 && v < max
 const least = (x, y) => x == null ? y : y == null ? x : Math.min(x, y);
 const entries = (o, re, n) => o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([k]) => re.test(k)).slice(0, n) : [];
 function merge(d, b, camp) {
-  if (camp) for (const [k, v] of entries(b.camp, ID, 100)) { const t = least(num(d.camp[k], 3600), num(v, 3600)); if (t != null) d.camp[k] = t; }
+  if (camp) for (const [k, v] of entries(b.camp, CAMPK, 100)) { const t = least(num(d.camp[k], 3600), num(v, 3600)); if (t != null) d.camp[k] = t; }
   for (const [k, v] of entries(b.best, KEY, 100)) { // t: the best time, m: the best that counts for medals
     const o = d.best[k] || {}, t = least(num(o.t, 3600), num(v && v.t, 3600)), m = least(num(o.m, 3600), num(v && v.m, 3600));
     if (t != null) d.best[k] = { t, m: m ?? null };
