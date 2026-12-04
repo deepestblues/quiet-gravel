@@ -365,6 +365,12 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 @keyframes cd{0%{opacity:0;transform:translate(-50%,-40%) scale(1.1)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-56%) scale(.96)}}
 #popups{position:absolute;top:max(84px,calc(env(safe-area-inset-top,0px) + 60px));right:max(28px,env(safe-area-inset-right,0px));text-align:right}
 .popup{font-family:var(--f-mono);font-size:13px;color:var(--accent);animation:pop 1.6s ease-out forwards}
+/* a time penalty, for about a second in the middle, a quarter of the screen above the car (penPop in g_game); the total stays at the top right.
+   In 0.12 s, held to 0.75 s, gone by 1.05 s; signal red, lighter at night */
+#penPop{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;opacity:0;font-family:var(--f-mono);font-size:20px;letter-spacing:.06em;color:#d4261c}
+body.night #penPop{color:#ff5a4d}
+#penPop.on{animation:penPop 1.05s linear forwards}
+@keyframes penPop{0%{opacity:0;margin-top:6px}11%{opacity:1;margin-top:0}71%{opacity:1;margin-top:0}100%{opacity:0;margin-top:-3px}}
 @keyframes pop{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-14px)}}
 
 /* ---------- replay ---------- */
@@ -1002,6 +1008,7 @@ body.lab::after{content:'LAB';position:fixed;left:50%;top:max(8px,env(safe-area-
     <div id="powerHint" role="status"><b></b>Low power mode or your browser’s energy saver may be limiting the frame rate. Plug in or turn it off for smoother driving.</div>
     <div id="countdown"></div>
     <div id="popups"></div>
+    <div id="penPop" aria-hidden="true"></div>
     <div id="split" aria-live="polite"></div>
   </section>
 
