@@ -6,6 +6,7 @@
 import { json } from './guard.js';
 
 const TZ = 'Europe/Zurich';
+const COUNTED = '2026-12-04'; // the counter went live (16:50); the days before it come from the leaderboard (migrations/0009)
 const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 export const dayOf = (t = new Date()) => DAY_FMT.format(t); // YYYY-MM-DD in Zürich
 const shift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); // n days on (noon: no DST edge)
@@ -78,7 +79,7 @@ td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:5
 <div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
 <svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
 <details><summary>Table</summary><table><tr><th>Day</th><th>Players</th><th>New</th><th>Returning</th></tr>${rowsHtml}</table></details>
-<p class="note">A player is a browser that opened the game that day: the same person on a phone and a laptop counts twice, a private window counts each time. Counting started when this page went live${d.since ? ' (' + d.since + ')' : ''}; nothing before that was recorded.</p>
+<p class="note">A player is a browser that opened the game that day: the same person on a phone and a laptop counts twice, a private window counts each time. Before ${COUNTED} the days come from the leaderboard: everyone who set a time that day, new on the day of their first. That is fewer than really played (only each player's best time per stage and car is kept, and a player who never finished a stage isn't there).</p>
 <script>{
 const D=${JSON.stringify(d.days)},svg=document.getElementById('c'),tip=document.getElementById('tip'),NS='http://www.w3.org/2000/svg';
 const W=1000,H=300,L=34,B=22,T=8,max=Math.max(4,...D.map(x=>x.players)),step=Math.pow(10,Math.floor(Math.log10(max/4))),tick=[1,2,5,10].map(m=>m*step).find(s=>max/s<=5),ymax=Math.ceil(max/tick)*tick;
@@ -90,7 +91,7 @@ D.forEach((d,i)=>{const x=L+i*bw+(bw-w)/2,ret=d.players-d.fresh,yr=y(ret),yt=y(d
  if(ret>0)bar(x,y(0),yr,d.fresh>0?0:4,'var(--ret)');if(d.fresh>0)bar(x,ret>0?yr-2:y(0),yt,4,'var(--new)');
  if(i%every===0||i===D.length-1)el('text',{x:x+w/2,y:H-6,'text-anchor':'middle'}).textContent=d.day.slice(5).replace('-','.');
  const hit=el('rect',{x:L+i*bw,y:T,width:bw,height:H-T-B,fill:'transparent'});
- hit.addEventListener('pointerenter',()=>{const r=svg.getBoundingClientRect(),s=r.width/W;tip.innerHTML='<b>'+d.day+'</b><br>'+d.players+' players<br>'+d.fresh+' new · '+ret+' returning';tip.style.opacity=1;
+ hit.addEventListener('pointerenter',()=>{const r=svg.getBoundingClientRect(),s=r.width/W;tip.innerHTML='<b>'+d.day+'</b><br>'+d.players+' players<br>'+d.fresh+' new · '+ret+' returning'+(d.day<'${COUNTED}'?'<br><i>from the leaderboard</i>':'');tip.style.opacity=1;
   const tx=(x+w/2)*s+16,ty=yt*s;tip.style.left=Math.min(tx-tip.offsetWidth/2,r.width-tip.offsetWidth+16)+'px';tip.style.top=Math.max(0,ty-tip.offsetHeight-4)+'px'});
  hit.addEventListener('pointerleave',()=>tip.style.opacity=0)});
 }</script></body></html>`;
