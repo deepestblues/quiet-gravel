@@ -7,10 +7,10 @@
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
   'pedal-to-the-metal': 'police', 'coastal-tarmac': 'riviera', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon',
-  'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger', 'florida-keys': 'miami',
+  'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger',
   'frozen-lake': 'aurora', 'alpine-lift': 'edelweiss',
 };
-const CAR_UNLOCKS = { piuma: 'super-special', cuneo: 'pedal-to-the-metal', seiza: 'marathon', taurus: 'col-du-ciel', fjord: 'alpine-lift', vortex: 'quiet-park', mesa: 'florida-keys' };
+const CAR_UNLOCKS = { piuma: 'super-special', cuneo: 'pedal-to-the-metal', seiza: 'marathon', taurus: 'col-du-ciel', fjord: 'alpine-lift', vortex: 'quiet-park', mesa: 'everglades' };
 const CAMP = {
   // campaign progress keeps its own best time per stage, set only by runs that count (medalWhy in g4_extras)
   // (a 3x engine would make every gold easy). 
@@ -53,13 +53,15 @@ const CAMP = {
     return set;
   },
   skinUnlocked(sk) { return sk === 'factory' || this.paints().has(sk); },
-  skinHow(sk) { return sk === 'gold' ? 'Gold on every campaign stage' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name} in the campaign`; },
+  skinHow(sk) { return sk === 'gold' ? 'Gold on every campaign stage' : this.retired(sk) ? 'No longer won' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name} in the campaign`; },
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
   // the garage lists cars and paints in the order the campaign hands them out: the Meridian (the car you start with) and
   // the factory paint first, then by the stage that unlocks each (CAMPAIGN order), Solid Gold last
   stageAt(id) { const i = CAMPAIGN.indexOf(id); return i < 0 ? CAMPAIGN.length : i; },
   carOrder() { const at = (k) => CAR_UNLOCKS[k] ? this.stageAt(CAR_UNLOCKS[k]) : -1; return CARS_BY_MODE.rally.filter(k => this.carUnlocked(k) || !CARS[k].lab).sort((a, b) => at(a) - at(b)); }, // a lab car only while its experiment is on
-  skinOrder() { const at = (sk) => sk === 'factory' ? -1 : sk === 'gold' ? CAMPAIGN.length + 1 : this.stageAt(this.skinStage(sk)); return Object.keys(SKINS).sort((a, b) => at(a) - at(b)); },
+  // a paint whose stage is gone (Miami, with Florida Keys) stays with those who won it and is hidden from everyone else
+  retired(sk) { return sk !== 'factory' && sk !== 'gold' && !this.skinStage(sk); },
+  skinOrder() { const at = (sk) => sk === 'factory' ? -1 : sk === 'gold' ? CAMPAIGN.length + 1 : this.stageAt(this.skinStage(sk)); return Object.keys(SKINS).filter(sk => !this.retired(sk) || this.skinUnlocked(sk)).sort((a, b) => at(a) - at(b)); },
   // the paint on a car: what you picked for it, if it is unlocked
   skinOf(k) { const sk = (G.sel.skins || {})[k] || 'factory'; return SKINS[sk] && this.skinUnlocked(sk) ? sk : 'factory'; },
   colorsOf(k, sk) { const s = SKINS[sk || this.skinOf(k)] || {}, o = {}; for (const f of ['body', 'stripe', 'hub', 'metal', 'rough', 'decal', 'lightbar', 'shine']) if (s[f] != null) o[f] = s[f]; return o; },

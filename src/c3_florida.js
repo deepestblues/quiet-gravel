@@ -4,6 +4,8 @@
    bridge, a lift for the deck); these builders dress them densely, since the camera only ever sees about 40 m either
    side of the road, so every metre of that strip gets something. Runtime (sliding gators, airboats, the crossing gator,
    the sea battle) is floridaStep at the bottom, called from setpieceStep.
+   Florida Keys is shelved (2026-12-05, at Hanno's request): its stage entry left STAGES (it is in git history, in
+   g0_stages before that date), its builders here and its peek in g9u_unlock stay for when it comes back.
    ============================================================ */
 // where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
 const GL_JUMP = 1255, GL_CAMP = 2130, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right

@@ -32,6 +32,7 @@ const ACCT = {
     try { const j = await this.req('me'); this.user = j.none ? null : j; }
     catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name }; } // the server can't be reached: as it was
     if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name }); store.set('qg:nick', this.user.name); this.soon(0); }
+    NOTE.check(); // a message for this player (below)
   },
   // the prompt on opening: without a name, when this device's login has run out, or when its name has an account by now
   opening(noName) {
@@ -156,7 +157,7 @@ const ACCT = {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
     this.user = u; this.put({ id: u.id, name: u.name }); 
     if (store.get('qg:tut', null)) store.set('qg:tut', 'done'); // a player from another device
-    this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0);
+    this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0); NOTE.check();
   },
   clear() { try { for (const k of Object.keys(localStorage)) if (this.SHARED.test(k) || /^qg:(last:|traffic:last$|acct$)/.test(k)) localStorage.removeItem(k); } catch (e) { } },
   shown() { if (SET.open && SET.tab === 'account') renderSettings(); }, // signed in or out meanwhile
@@ -239,5 +240,52 @@ const ACCT = {
     if (G.state !== 'title') return;
     if (CAMP.ensure()) newStage(); else { ghostLoad(); if (!CAMP.carUnlocked(G.carKey)) setCar(G.carKey); }
     renderTitle(); if (typeof WMAP !== 'undefined' && WMAP.sync) WMAP.sync();
+  },
+};
+
+/* ---------- notices: a message for this player, shown once as a card on the title ----------
+   Written by hand on the server (table notices, tools/moderate.js notice), for an account or a device: e.g. a time that
+   was given a penalty. Asked for once the account is known (ACCT.init) and after signing in; shown when the title is free
+   (not under the intro, the username prompt, the tutorial or the menu tour, Settings or the loading sheet); OK marks it seen.
+   Fixes come with them: a run given a penalty by hand (table fixes, tools/moderate.js penalty), on a stage key, its old
+   time and its new one. Wherever this device keeps that time (campaign, best, medal best, its own ghost) it becomes the new
+   one, and the ghost of that run goes; the server does the same to the account's save, so neither brings it back. */
+const NOTE = {
+  list: [], shown: null, t: 0,
+  async check() {
+    if (!ACCT.on) return;
+    try { const r = await fetch('/api/notice', { cache: 'no-store', headers: { 'x-qg-dev': LB.dev() } }); if (!r.ok) return; const j = await r.json(); this.list = (j.notes || []).filter(n => n && n.text); this.fix(j.fixes || []); }
+    catch (e) { return; }
+    if (this.list.length && !this.t) this.t = setInterval(() => this.tryShow(), 700);
+  },
+  fix(fixes) {
+    const near = (v, f) => typeof v === 'number' && Math.abs(v - f.from) < 0.006;
+    let ch = false;
+    for (const f of fixes) {
+      if (!f || typeof f.stage !== 'string' || !(f.to > f.from)) continue;
+      const id = ACCT.idOf(f.stage); if (!id) continue; // a layout this game no longer has
+      const [, v] = f.stage.split('@'), ck = 'qg:camp:' + (v === '1' ? id : f.stage), bk = 'qg:best:' + id, gk = 'qg:ghost:' + id;
+      for (const k of [ck, bk, bk + ':medal']) if (near(store.get(k, null), f)) { store.set(k, f.to); ch = true; }
+      const g = store.get(gk, null); if (g && near(ghostTimeOf(g, bk), f)) { try { localStorage.removeItem(gk); localStorage.removeItem(bk + ':splits'); } catch (e) { } ch = true; }
+    }
+    if (ch) { LB.cache.clear(); if (G.state === 'title') { if (typeof renderTitle === 'function') renderTitle(); if (typeof ghostLoad === 'function' && G.st) ghostLoad(); } }
+  },
+  free() {
+    const h = document.documentElement.classList;
+    return G.state === 'title' && !h.contains('intro') && !ACCT.asking && $('settings').hidden && $('carsel').hidden && !(typeof TUT !== 'undefined' && (TUT.touring || TUT.choosing || TUT.active() || (TUT.well && !TUT.well.hidden))) && !(typeof WIPE !== 'undefined' && WIPE.up);
+  },
+  tryShow() {
+    if (this.shown || !this.list.length) { if (!this.shown && this.t) { clearInterval(this.t); this.t = 0; } return; }
+    if (!this.free()) return;
+    const n = this.shown = this.list.shift();
+    $('ntText').textContent = n.text; $('notice').hidden = false; $('title').inert = true;
+    this.keys = this.keys || ((e) => { e.stopImmediatePropagation(); if (e.type === 'keydown' && (e.code === 'Enter' || e.code === 'Escape' || e.code === 'NumpadEnter')) { e.preventDefault(); this.ok(); } });
+    for (const k of ['keydown', 'keyup']) window.addEventListener(k, this.keys, true);
+    $('ntOk').onclick = () => this.ok(); $('ntOk').focus({ preventScroll: true });
+  },
+  ok() {
+    const n = this.shown; if (!n) return; this.shown = null;
+    $('notice').hidden = true; $('title').inert = false; for (const k of ['keydown', 'keyup']) window.removeEventListener(k, this.keys, true);
+    fetch('/api/notice/seen', { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json', 'x-qg-dev': LB.dev() }, body: JSON.stringify({ id: n.id, dev: LB.dev() }) }).catch(() => { });
   },
 };
