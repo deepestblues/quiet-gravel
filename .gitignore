@@ -10,3 +10,4 @@ server/node_modules/
 server/public/
 server/.wrangler/
 server/src/stages.gen.js
+asset-candidates/
