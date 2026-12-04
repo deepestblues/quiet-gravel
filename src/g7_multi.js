@@ -19,6 +19,15 @@
    new race for the whole room (`next`); everyone else's Next waits for the host. Anyone else going to the menu only leaves it
    themselves (the others' standings show "left", or their time). A new race doesn't pull in anyone still driving
    someone else's race: they join it when they're done, if it hasn't started yet.
+
+   The public room (MP_PUB, the website only; its card is above your private room's): open to everyone, at most 12 (the
+   server's ROOM_MAX). It has no host and runs itself: whoever has been in it longest (the server's `j` in presence) runs
+   it, unseen. When the first player finishes (or nobody is racing) it opens a vote on six stages (`pv`: round, options,
+   time left), everyone votes with `vt` (stage, weather, hour), and MP_VOTE_AFTER after everyone has finished (MP_VOTE_MAX
+   after it opened at most) the winner starts as a race for the whole room: anyone still driving is pulled in, anyone
+   who came in during a race joins the next one. Collisions are on, physics and car settings are the defaults; the
+   runner leaving hands it all to the next in line (a vote carries on, a race too). Its results show the standings with
+   the gap to the car in front, and the vote beside them (`voteUI`).
    ============================================================ */
 const MP_ENABLED = true;
 // is this page served by the Quiet Gravel server? (answers false for the artifact, a file, or a plain static host)
@@ -33,9 +42,9 @@ function wsLobby() {
   return {
     join(name) {
       return new Promise((resolve, reject) => {
-        let me = null, ws = null, ok = false, left = false, pend = null, tries = 0;
+        let me = null, myJ = null, ws = null, ok = false, left = false, pend = null, tries = 0;
         const peers = new Map(), subs = [], conn = [], mine = {};
-        const self = () => ({ peer: me || 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: Object.freeze(Object.assign({}, mine)), updatedAt: Date.now() });
+        const self = () => ({ peer: me || 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: Object.freeze(Object.assign({}, mine, myJ != null ? { j: myJ } : {})), updatedAt: Date.now() }); // j: when I joined, as the room says
         const mk = (peer, presence) => ({ peer, by: null, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: Object.freeze(presence || {}), updatedAt: Date.now() });
         const all = () => [self(), ...peers.values()];
         const fire = (joined, gone, updated) => { const ch = { peers: all(), joined, left: gone, updated }; subs.slice().forEach(f => f(ch)); };
@@ -51,11 +60,12 @@ function wsLobby() {
           leave() { left = true; try { ws && ws.close(1000); } catch (e) { } return Promise.resolve(); },
         };
         const open = () => {
-          ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name));
+          const dev = name === MP_PUB ? store.get('qg:device', '') : ''; // the public room counts its players a day
+          ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name) + (/^[0-9a-f]{32}$/.test(dev) ? '?d=' + dev : ''));
           ws.onmessage = (e) => {
             let m; try { m = JSON.parse(e.data); } catch (x) { return; }
             if (m.t === 'hello') {
-              me = m.you; const gone = [...peers.values()]; peers.clear();
+              me = m.you; myJ = typeof m.j === 'number' ? m.j : null; const gone = [...peers.values()]; peers.clear();
               for (const p of m.peers || []) peers.set(p.peer, mk(p.peer, p.presence));
               tries = 0; setConn(true); flush(); fire([...peers.values()], gone, []);
               if (resolve) { resolve(api); resolve = null; }
@@ -74,13 +84,19 @@ function wsLobby() {
   };
 }
 const MP_LAPS = 3;
+const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
+const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
+// private rooms are named with one easy word (anyone can still type their own)
+const MP_WORDS = ['fox', 'owl', 'rally', 'gravel', 'dune', 'pine', 'ridge', 'comet', 'otter', 'maple', 'canyon', 'harbor', 'meadow', 'summit', 'falcon', 'badger', 'cobalt', 'ember', 'frost', 'lynx', 'marble', 'orbit', 'pebble', 'quartz', 'raven', 'saffron', 'tundra', 'willow', 'zephyr', 'alpine', 'birch', 'cedar', 'drift', 'fjord', 'glacier', 'hazel', 'juniper', 'kestrel', 'lagoon', 'mesa', 'oasis', 'prairie', 'reef', 'sierra', 'thistle', 'velvet', 'tiger', 'mango', 'cactus', 'piston'];
+const MP_WX = [['clear', 'Clear'], ['wet', 'Rain · snow'], ['sig', 'Stage’s own']], MP_HR = [[0, 'Day'], [1, 'Golden'], [2, 'Night'], ['sig', 'Stage’s own']]; // the vote's weather and hour, the first of each what nobody voting for either gets
+const MP_WX0 = MP_WX[0][0], MP_HR0 = MP_HR[0][0];
 const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
 const MP_NEXT_ARM = 4000; // ms: the host's second press of Next stage, with players still driving, counts within this long
 const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
-const _mpRed = new THREE.Color('#ff6a3a');
 const MP = {
-  fx: [], strikeSeen: new Map(), own: null, wrecks: [], hosted: new Set(), // hosted: the ids of the races I started
+  own: null, wrecks: [], hosted: new Set(), // hosted: the ids of the races I started
+  pub: false, site: false, vote: null, lastPv: null, myVote: null, pubInfo: null, // the public room: in it, the website, the vote I run, the last one I saw run, mine, its card
   lobby: null, r: null, code: '', nick: '', race: null, seen: new Map(), remote: new Map(), myFin: null, status: 'off', ui: null,
   async init() {
     if (!MP_ENABLED) return;
@@ -88,14 +104,18 @@ const MP = {
     const artifact = !!(window.claude && window.claude.use), site = !artifact && await mpHosted();
     if (!artifact && !site) { TUT.ready = true; TUT.boot(); return; }
     if (site) await ACCT.init(); // the account this device is logged in to (g8a_account)
+    this.site = site;
     const own = NAMES.tidy(store.get('qg:nick', '')), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
     this.nick = String((!ask && own) || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
-    this.code = String(store.get('qg:roomCode', '') || (this.newCode()));
+    let code = store.get('qg:roomCode', ''); if (!code || /^rally-[a-z0-9]{7}$/.test(code)) { code = this.newCode(); store.set('qg:roomCode', code); } // the old long names: an easy word instead
+    this.code = String(code);
     this.buildUI(); this.status = 'checking'; this.renderUI(); TUT.ready = true; TUT.noName = ask; if (!TUT.first) ACCT.opening(ask); // a first opening: after the tutorial (TUT.land)
     const inv = new URLSearchParams(location.search).get('room');
-    if (inv) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
+    const invPub = this.site && inv === MP_PUB;
+    if (inv && !invPub) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
+    if (invPub && G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); }
     TUT.boot(); // the tour, if a new player hasn't had it yet (g9x_tutorial)
-    if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); if (inv) this.join(this.code); return; }
+    if (site) { this.lobby = wsLobby(); this.status = 'ready'; this.renderUI(); this.pubPoll(true); if (invPub) this.join(MP_PUB, true); else if (inv) this.join(this.code); return; }
     await this.connect();
   },
   // get the room; when this view can't have it, say why and offer the one thing that can help
@@ -113,34 +133,42 @@ const MP = {
     } catch (e) { this.note('Open the page’s Permissions menu (top right) and switch Room on.'); }
     await this.connect();
   },
-  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return 'rally-' + a[0].toString(36).padStart(7, '0').slice(-7); }, // long enough that nobody finds a room by trying names
+  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); let w; do { w = MP_WORDS[a[0] % MP_WORDS.length]; a[0] = (a[0] * 2654435761) >>> 0; } while (w === this.code); return w; }, // one easy word: friends type it in
   real(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }, // what others send names cars, paints and stages: only real ones ('constructor' isn't)
   slow: new Map(), // `who`'s last time for something that must not come faster than every ms: true if it does
   soon(what, ms) { const t = performance.now(), l = this.slow.get(what); if (l != null && t - l < ms) return true; if (this.slow.size > 500) this.slow.clear(); this.slow.set(what, t); return false; },
   /* ---------- lobby ---------- */
-  async join(code) {
-    code = String(code || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
+  // a room: a private one by its name, or (pub) the public room
+  async join(code, pub) {
+    code = pub ? MP_PUB : String(code || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
     if (!/^[a-z0-9]/.test(code)) { this.note('Room names start with a letter or digit.'); return; }
+    if (!pub && this.site && code.startsWith(MP_PUB)) { this.note('That’s the public room’s name: join it with Join public room.'); return; }
+    if (pub && this.pubInfo && this.pubInfo.n >= MP_ROOM_MAX) { this.note('The public room is full. Try again in a moment.'); return; }
     if (this.r) await this.leave();
-    this.status = 'joining'; this.renderUI();
-    try { this.r = await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : 'Could not join the room. Try again.'); this.renderUI(); return; }
+    this.status = 'joining'; this.joinPub = !!pub; this.renderUI();
+    try { this.r = await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : pub ? 'Could not join the public room: it may be full. Try again.' : 'Could not join the room. Try again.'); this.renderUI(); return; }
     TRAFFIC.def(); // the highway is known only once made: without it a race there would pass by someone who hasn't opened the Traffic tab
-    this.code = code; store.set('qg:roomCode', code); this.status = 'in'; this.seen.clear();
+    this.pub = !!pub; this.vote = null; this.lastPv = null; this.myVote = null;
+    if (!pub) { this.code = code; store.set('qg:roomCode', code); }
+    this.status = 'in'; this.seen.clear();
     this.offPeers = this.r.onPeers((ch) => this.onPeers(ch), () => { this.status = 'ready'; this.r = null; this.clearRemote(); this.note('The room connection ended.'); this.renderUI(); });
     this.offConn = this.r.onConnection((ok) => { this.connected = ok; this.renderUI(); });
     this.send(true); this.renderUI();
   },
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.last = null; this.lead = null; this.pending = null; this.phase = null; this.rdy = null; clearTimeout(this.buildTm); this.clearRemote(); this.restoreOwn();
+    this.pub = false; this.vote = null; this.lastPv = null; this.myVote = null; this.voteUI(); this.pubPoll(true);
     try { this.offPeers && this.offPeers(); this.offConn && this.offConn(); await (r && r.leave()); } catch (e) { }
     this.status = 'ready'; this.renderUI(); this.restoreEnv(); this.nextUI();
   },
-  // a new race: a fresh id in my presence; the others load it when they see it, and I lead its start
-  start() {
-    if (!this.r) return;
-    const def = stageDef(); if (def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
+  // a new race: a fresh id in my presence; the others load it when they see it, and I lead its start. In the public room
+  // only the vote starts one (pick: its stage and weather), with collisions on and the default physics
+  start(pick) {
+    if (!this.r || (this.pub && !pick)) return;
+    const def = pick ? STAGE_BY_ID[pick.stage] : stageDef(); if (!pick && def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
-    const race = { id: Math.max(Date.now(), (this.race && this.race.id + 1) || 0), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff(), set: { tod: G.sel.set.tod, weather: G.sel.set.weather } };
+    const race = pick ? { id: Math.max(Date.now(), (this.race && this.race.id + 1) || 0), stage: pick.stage, col: true, phys: null, set: pick.set }
+      : { id: Math.max(Date.now(), (this.race && this.race.id + 1) || 0), stage: G.sel.stageId === 'random' ? STAGES[0].id : G.sel.stageId, col: this.colPref(), phys: this.physDiff(), set: { tod: G.sel.set.tod, weather: G.sel.set.weather } };
     if (G.sel.tab === 'traffic') { const c = TRAFFIC.ownCfg(); race.stage = 'highway'; race.tr = { dens: c.dens, two: c.two, time: c.time, seed: (Math.random() * 1e9) >>> 0 }; } // the Traffic tab: everyone gets the same traffic (g9t_traffic)
     const exp = new Map(); for (const p of this.r.peers()) if (!p.sameTab) exp.set(p.peer, 'wait'); // everyone in the room now: who the start waits for
     this.hosted.add(race.id); this.lead = { id: race.id, t0: this.clk(), exp, go: null, wt: exp.size };
@@ -149,6 +177,7 @@ const MP = {
   // restarting (R, the pause and results cards) an online race on the highway, which runs on one clock for everyone: the
   // host starts it again for everyone, anyone else can't. True if it was handled here (elsewhere you restart alone)
   again() {
+    if (this.r && this.race && this.pub) { popup('No restarts in the public room'); return true; }
     if (!this.r || !this.race || !this.race.tr) return false;
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) popup('Only the host can restart the race'); else this.start();
@@ -159,6 +188,7 @@ const MP = {
   // still driving, a second press within NEXT_ARM ms confirms (they are pulled into the new race: it is their host's).
   // True if it was handled here (out of a room, or on the highway, nextStage carries on as before)
   next() {
+    if (this.r && this.race && this.pub) { popup('The next stage is voted on'); return true; }
     if (!this.r || !this.race || this.race.tr) return false;
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) { popup('Only the host can start the next stage'); return true; }
@@ -200,7 +230,7 @@ const MP = {
     this.sync = { s: [], u: null, one: null }; this.clearWrecks();
     G.sel.tab = race.tr ? 'traffic' : 'multi'; // online races ignore the campaign: they live in the Multiplayer tab (the highway's in the Traffic tab)
     LAB.sync(); // out of the lab: your own physics first, so useHost keeps those
-    if (!mine) this.useHost(race.phys);
+    if (!mine || this.pub) this.useHost(this.pub ? null : race.phys); // the public room: everyone on the defaults
     if (!$('carsel').hidden) closeCarSel(); if (!$('settings').hidden) closeSettings();
     this.send(true);
     clearTimeout(this.buildTm); this.buildTm = setTimeout(() => this.build(race, mine), 120);
@@ -214,7 +244,8 @@ const MP = {
     newStage(); renderTitle(); startCountdown(); this.gridPlace(); this.hold();
     this.phase = 'wait'; this.rdy = race.id; this.waitT0 = this.clk(); this.send(true);
     const nPhys = race.phys ? Object.keys(race.phys).length : 0;
-    if (!mine) showMsg('Race started by ' + this.nickOf(race.by) + (race.col ? ' · collisions on' : ' · no collisions') + (nPhys ? ` · their physics (${nPhys} changed)` : ''), 2.6);
+    if (this.pub) showMsg(STAGE_BY_ID[race.stage].name + ' · picked by vote', 2.6);
+    else if (!mine) showMsg('Race started by ' + this.nickOf(race.by) + (race.col ? ' · collisions on' : ' · no collisions') + (nPhys ? ` · their physics (${nPhys} changed)` : ''), 2.6);
   },
   // the countdown waits: 3-2-1 doesn't begin until the GO time is known
   hold() { G.cd = 4.5; G.cdShown = 5; },
@@ -237,12 +268,12 @@ const MP = {
       if (this.race && this.race.by && ps.hst === this.race.id) this.race.by = p.peer; // my host, back under a new room id (it reconnected)
       // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
       const prev = this.seen.get(p.peer);
-      if (race && Number.isInteger(race.id) && race.id < 1e15 && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id)) {
+      if (race && Number.isInteger(race.id) && race.id < 1e15 && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
         if (this.soon('race:' + p.peer, 2500)) continue; // (not marked as seen: a real host's next update starts it)
-        const r = { id: race.id, stage: race.stage, col: !!race.col, phys: race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
+        const r = { id: race.id, stage: race.stage, col: this.pub || !!race.col, phys: !this.pub && race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
         // still driving someone else's race: finish it first (the host of my race starting a new one has left mine)
-        if (this.busy() && p.peer !== this.race.by) { this.pending = r; popup(this.nickOf(p.peer) + ' started a new race · finish yours to join'); }
+        if (this.busy() && p.peer !== this.race.by && !this.pub) { this.pending = r; popup(this.nickOf(p.peer) + ' started a new race · finish yours to join'); }
         else this.begin(r);
       }
       // the host of my race changed the hour while it runs
@@ -293,7 +324,7 @@ const MP = {
     const R = this.race; if (!R) return;
     const now = this.clk(), peers = this.r.peers();
     const h = R.by ? peers.find(p => p.peer === R.by) : null, hs = h ? h.presence || {} : null;
-    if (R.by && !(R.tr && this.phase === 'go')) { // (the highway runs on without its host)
+    if (R.by && !(R.tr && this.phase === 'go') && !this.pub) { // (the highway runs on without its host; the public room has none)
       if (!h) { this.kick('The host left the room.'); return; }
       if (!hs.race || (hs.race.id === R.id && hs.out)) { this.kick(String(hs.nick || 'The host').slice(0, 18) + ' (the host) went back to the menu.'); return; }
     }
@@ -302,7 +333,7 @@ const MP = {
     if (!R.by) { const L = this.lead; if (L && L.id === R.id) { go = L.go; wt = L.wt; } else go = this.waitT0; }
     else {
       if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); wt = +hs.wt || 0; }
-      if (go == null && now - this.waitT0 > MP_WAIT + 8000) go = now + 3000; // the lead never said GO: go on alone
+      if (go == null && (now - this.waitT0 > MP_WAIT + 8000 || (this.pub && !h))) { if (R.goFix == null) R.goFix = now + 3000; go = R.goFix; } // the lead never said GO (or left the public room before it): go on without it
     }
     if (go == null) { this.hold(); const t = `Waiting for ${Math.max(1, wt)} player${wt > 1 ? 's' : ''}…`; if ($('msg').textContent !== t || G.msgT < 0.2) showMsg(t, 0.5); return; }
     this.goLocal = go;
@@ -324,7 +355,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic)
+    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut(), rw: railOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic); rw: the railway's train, timed to me (c4_alpine)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -341,7 +372,9 @@ const MP = {
     P.crash = this.race && (G.state === 'crash' || (G.state === 'replay' && !RV.on)) ? this.crashInfo : null;
     // my crane, while it lifts me back onto the road: where it stands and how far into the lift it is
     const L = G.lift; P.lift = L && this.race ? [q(L.base.x), q(L.base.y), q(L.base.z), q(L.base.ry), q(L.top), q(L.t)] : null;
-    P.strike = this.strikeOut && G.time - this.strikeAt < 4 ? this.strikeOut : null;
+    // the public room's vote: the one running it says which round, the stages and the time left; everyone sends their own vote
+    const V = this.pub && this.vote; P.pv = V ? { r: V.r, o: V.o, left: Math.max(0, Math.round(V.end - Date.now())) } : null;
+    P.vt = this.pub && this.myVote ? this.myVote : null;
     const racing = (this.race && ['countdown', 'run', 'finish', 'crash'].includes(G.state)) || pre || leading;
     if (!racing && !force) {
       const key = JSON.stringify(P), now = performance.now();
@@ -366,7 +399,7 @@ const MP = {
       const pd = this.pending, h = this.r.peers().find(p => p.peer === pd.by), hs = h ? h.presence || {} : {}; this.pending = null;
       if (h && hs.race && hs.race.id === pd.id && !hs.out && hs.go == null) this.begin(pd); else this.note(`Missed the start of ${this.nickOf(pd.by)}’s race.`);
     }
-    this.strikes(dt);
+    if (this.pub) this.pubStep();
     // my finish: a stage's finish line, or MP_LAPS laps on a circuit
     if (this.race && this.phase === 'go' && this.myFin == null && G.st && G.st.def && G.st.def.id === this.race.stage) {
       if (G.st.loop ? (G.lap || 0) >= MP_LAPS && G.state === 'run' : ['finish', 'results'].includes(G.state)) this.myFin = this.race.tr ? Math.round(TRAFFIC.finalDist()) : +(G.runTime + penTotal()).toFixed(2); // the highway: metres
@@ -495,66 +528,12 @@ const MP = {
      everyone else's stage is built with them (newStage, hostEnv) and built again with their own back in the menu. If the
      host changes the hour during the race, it changes for everyone. */
   envIn(s) { return s && typeof s === 'object' ? { tod: s.tod === 0 || s.tod === 1 || s.tod === 2 ? s.tod : 'sig', weather: s.weather === 'clear' || s.weather === 'wet' ? s.weather : 'sig' } : null; },
-  hostEnv() { return this.race && this.race.by ? this.race.set : null; },
+  hostEnv() { return this.race && (this.race.by || this.pub) ? this.race.set : null; }, // the public room's: the vote's
   sendTod() { if (this.race && !this.race.by && this.race.set) { this.race.set.tod = G.sel.set.tod; this.send(true); } },
   restoreEnv() {
     if (!G.envHost || this.race || G.state !== 'title') return;
     G.envHost = false;
     withLoader(() => { if (!this.race && G.state === 'title') { newStage(G.opts.seed); renderTitle(); } });
-  },
-  /* Developer cheat: Cmd+Ö (Ctrl+Ö off a Mac) during an online race calls an orbital strike on the nearest other player. The strike travels
-     in my presence ({ n, t: their room id }); every screen draws the beam, and the target's own game crashes its car. */
-  strikeKey() {
-    if (!this.r || !this.race || !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return false;
-    let best = null, bd = 1e9;
-    for (const [peer, R] of this.remote) { if (!R.cm.root.visible) continue; const d = Math.hypot(R.cm.root.position.x - G.car.x, R.cm.root.position.z - G.car.z); if (d < bd) { bd = d; best = peer; } }
-    if (!best) { showMsg('No one to strike', 1.2); return true; }
-    if (G.time - (this.strikeAt || -9) < 3) return true; // the satellite needs to recharge
-    this.strikeAt = G.time; this.strikeN = (this.strikeN || 0) + 1; this.strikeOut = { n: this.strikeN, t: best };
-    this.fire(this.remote.get(best).cm.root.position); this.send(true);
-    return true;
-  },
-  strikes(dt) {
-    const meP = this.r.peers().find(p => p.sameTab), me = meP ? meP.peer : null;
-    for (const p of this.r.peers()) {
-      if (p.sameTab) continue;
-      const st = (p.presence || {}).strike, n = st && typeof st.n === 'number' ? st.n : null, seen = this.strikeSeen.get(p.peer);
-      if (seen === undefined) { this.strikeSeen.set(p.peer, n); continue; } // don't replay old strikes on arrival
-      if (n == null || n === seen) continue;
-      this.strikeSeen.set(p.peer, n);
-      if (this.soon('strike:' + p.peer, 2500) || (st.t === me && this.soon('struck', 20000))) continue; // an altered game can't fire faster, nor anyone keep you from driving
-      if (st.t === me) { // it's me
-        this.fire(G.car); showMsg('Orbital strike from ' + this.nickOf(p.peer), 2.5);
-        if (G.state === 'run') setTimeout(() => { if (G.state === 'run') { G.car.vy = 7; G.car.lastHit = null; crash(38); } }, 300);
-      } else { const R = this.remote.get(st.t); if (R && R.cm.root.visible) this.fire(R.cm.root.position); }
-    }
-    // the beams
-    for (const f of this.fx.slice()) {
-      f.t += dt; const u = f.t / 1.5;
-      if (u >= 1) { GFX.scene.remove(f.g); f.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.fx.splice(this.fx.indexOf(f), 1); continue; }
-      const k = u < 0.18 ? u / 0.18 : 1 - (u - 0.18) / 0.82, w = u < 0.18 ? 0.25 + u * 4 : 1 + (u - 0.18) * 0.6;
-      f.core.scale.set(w, 1, w); f.glow.scale.set(w * 1.4, 1, w * 1.4); f.core.material.opacity = 0.95 * k; f.glow.material.opacity = 0.35 * k;
-      f.ring.scale.setScalar(1 + u * 9); f.ring.material.opacity = 0.8 * (1 - u); f.pool.material.opacity = 0.4 * k;
-      if (!f.boom && f.follow) { f.x = f.follow.x; f.y = f.follow.y; f.z = f.follow.z; f.g.position.set(f.x, f.y, f.z); } // it locks on until it hits
-      if (u > 0.18 && !f.boom) { f.boom = true; G.shake = Math.max(G.shake, Math.hypot(f.x - G.car.x, f.z - G.car.z) < 60 ? 0.9 : 0.25); for (let i = 0; i < 40; i++) { const a = Math.random() * TAU, s = 2 + Math.random() * 9; emitDust(f.x, f.y + 0.3, f.z, Math.cos(a) * s, 1.5 + Math.random() * 5, Math.sin(a) * s, 1.2, 6, 1.6, 0.5, _mpRed); } }
-    }
-  },
-  flash() {
-    let el = $('mpFlash'); if (!el) { el = document.createElement('div'); el.id = 'mpFlash'; el.style.cssText = 'position:fixed;inset:0;background:#ff2a10;pointer-events:none;z-index:8;opacity:0'; document.body.appendChild(el); }
-    el.style.transition = 'none'; el.style.opacity = '0.5'; void el.offsetWidth; el.style.transition = 'opacity 1s ease-out'; el.style.opacity = '0';
-  },
-  fire(pos) {
-    const x = pos.x, y = pos.y, z = pos.z, g = new THREE.Group(), H = 400;
-    const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, H, 12, 1, true), mat('#ff2a1a', 0)); core.position.y = H / 2;
-    const glow = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, H, 16, 1, true), mat('#ff5a3a', 0)); glow.position.y = H / 2;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.9, 32), mat('#ff3a24', 0.8)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15;
-    // no light: adding one makes three.js recompile every material, which froze the target's game
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(9, 32), mat('#ff2a10', 0)); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.1;
-    g.add(core, glow, ring, pool); g.position.set(x, y, z); GFX.scene.add(g);
-    this.fx.push({ g, core, glow, ring, pool, t: 0, x, y, z, boom: false, follow: pos });
-    if (pos === G.car) this.flash();
-    if (AU.laser) AU.laser(clamp(1 - Math.hypot(x - G.car.x, z - G.car.z) / 300, 0.25, 1));
   },
   // my preference for races I start (the race itself carries the setting everyone uses)
   colPref() { return store.get('qg:mpCol', true) !== false; },
@@ -596,9 +575,9 @@ const MP = {
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
       const me = p.sameTab, fin = me ? this.myFin : (typeof ps.fin === 'number' ? ps.fin : null);
       const lap = me ? (G.lap || 0) : (+ps.lap || 0), prog = me ? (G.st.loop ? (G.progIdx - G.st.startIdx) / (G.st.N - 1) : (G.progIdx - G.st.startIdx) / Math.max(1, G.st.finishIdx - G.st.startIdx)) : (+ps.prog || 0);
-      rows.push({ me, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || (G.state === 'replay' && !RV.on) : !!ps.crashed, left: !me && !!ps.out });
+      rows.push({ me, peer: p.peer, car: me ? G.carKey : ps.car, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || (G.state === 'replay' && !RV.on) : !!ps.crashed, left: !me && !!ps.out });
     }
-    if (!rows.some(r => r.me)) rows.push({ me: true, nick: this.nick, fin: this.myFin, prog: 0 });
+    if (!rows.some(r => r.me)) rows.push({ me: true, peer: this.myId(), car: G.carKey, nick: this.nick, fin: this.myFin, prog: 0 });
     if (mine.tr) { const L = this.stageLen(), far = (r) => r.fin != null ? r.fin : r.prog * L; rows.sort((a, b) => !!a.left - !!b.left || far(b) - far(a)); return rows; } // the highway: furthest first (fin is metres)
     rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : !!a.left - !!b.left || b.prog - a.prog)); // finished, then still racing, then those who left
     return rows;
@@ -629,6 +608,134 @@ const MP = {
     const N = this.addRemote(peer, R.car, R.skin); N.crashN = null; return N;
   },
   clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
+  /* ---------- the public room: no host (see the header) ---------- */
+  // who runs it: whoever has been in the room longest (the room's j; then the id, so every screen agrees)
+  coordId() {
+    let best = null, bj = Infinity;
+    for (const p of this.r.peers()) { const j = p.presence && typeof p.presence.j === 'number' ? p.presence.j : Infinity; if (j < bj || (j === bj && (best == null || String(p.peer) < String(best)))) { bj = j; best = p.peer; } }
+    return best;
+  },
+  // the room's newest race (null: nobody has raced) and how many in it have finished and are still driving
+  roomRace(peers) {
+    let R = null; for (const p of peers) { const r = (p.presence || {}).race; if (r && Number.isInteger(r.id) && (!R || r.id > R.id)) R = r; }
+    if (!R) return null;
+    const ps = peers.map(p => p.presence || {}).filter(q => q.race && q.race.id === R.id);
+    return { id: R.id, stage: R.stage, fin: ps.filter(q => typeof q.fin === 'number').length, drv: ps.filter(q => typeof q.fin !== 'number' && !q.out).length };
+  },
+  // the vote as the room sees it: mine if I run it, else the runner's as it last said (its end on my clock)
+  shownVote() {
+    if (!this.pub || !this.r) return null;
+    if (this.vote) return this.vote;
+    const c = this.coordId(), p = this.r.peers().find(q => q.peer === c), pv = p && !p.sameTab && p.presence && p.presence.pv;
+    if (!(pv && Number.isInteger(pv.r) && Array.isArray(pv.o))) return null;
+    const o = pv.o.filter(id => id === 'random' || (this.real(STAGE_BY_ID, id) && CAMPAIGN.includes(id))).slice(0, 6);
+    return o.length ? (this.lastPv = { r: pv.r, o, end: p.updatedAt + clamp(+pv.left || 0, 0, MP_VOTE_MAX) }) : null;
+  },
+  // every frame in the public room: the one running it opens votes, closes them and starts the winner
+  pubStep() {
+    const peers = this.r.peers(), me = this.myId();
+    if (me && this.coordId() === me) {
+      const t = Date.now();
+      if (!this.vote && this.lastPv && this.lastPv.end > t) { const end = Math.max(this.lastPv.end, t + 3000); this.vote = { r: this.lastPv.r, o: this.lastPv.o, open: end - MP_VOTE_MAX, done: null, end }; } // the one running it left: its vote carries on
+      this.lastPv = null;
+      const cur = this.roomRace(peers), starting = this.race && (this.phase === 'load' || this.phase === 'wait');
+      if (!this.vote) { if (!starting && (!cur || cur.fin > 0 || cur.drv === 0)) this.openVote(peers, cur); }
+      else {
+        const V = this.vote;
+        if (!cur || cur.drv === 0) { if (V.done == null) V.done = t; } else V.done = null;
+        V.end = Math.min(V.open + MP_VOTE_MAX, V.done != null ? V.done + MP_VOTE_AFTER : Infinity);
+        if (t >= V.end) this.closeVote(peers, cur);
+      }
+    } else if (this.vote) this.vote = null; // someone else runs it now
+    this.voteUI();
+  },
+  // stages a race can go to: the Multiplayer tab's, not the one just raced, none with fewer places than the room
+  votePool(peers, cur) { const n = peers.length; return CAMPAIGN.filter(id => id !== (cur && cur.stage) && !(STAGE_BY_ID[id].maxPlayers && n > STAGE_BY_ID[id].maxPlayers)); },
+  openVote(peers, cur) {
+    const pool = this.votePool(peers, cur), o = [];
+    while (o.length < 5 && pool.length) o.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    o.push('random'); const t = Date.now();
+    this.vote = { r: t, o, open: t, done: null, end: t + MP_VOTE_MAX }; this.send(true);
+  },
+  // the most votes wins (a tie is drawn; no votes: any of the six); the weather and the hour the same way, else Clear and Day
+  closeVote(peers, cur) {
+    const V = this.vote; this.vote = null;
+    const votes = peers.map(p => p.sameTab ? this.myVote : (p.presence || {}).vt).filter(v => v && v.r === V.r);
+    const any = (a) => a[Math.floor(Math.random() * a.length)];
+    const top = (key, opts) => { const c = new Map(); for (const v of votes) if (opts.includes(v[key])) c.set(v[key], (c.get(v[key]) || 0) + 1); const m = Math.max(0, ...c.values()), best = [...c].filter(([, x]) => x === m).map(([k]) => k); return best.length ? any(best) : null; };
+    let stage = top('s', V.o) || any(V.o);
+    if (stage === 'random') stage = any(this.votePool(peers, cur)) || CAMPAIGN[0];
+    const w = top('w', MP_WX.map(x => x[0])), h = top('h', MP_HR.map(x => x[0]));
+    this.start({ stage, set: { tod: h == null ? MP_HR0 : h, weather: w || MP_WX0 } });
+  },
+  castVote(k, v) { const V = this.shownVote(); if (!V) return; if (!this.myVote || this.myVote.r !== V.r) this.myVote = { r: V.r }; this.myVote[k] = v; this.send(true); this.voteUI(); },
+  // the vote: beside the results card, or in the menu in place of the stage's details. Six stages two wide, then the weather and the hour
+  voteUI() {
+    const box = $('pvVote'); if (!box) return;
+    const V = this.shownVote(), resO = $('results'), det = document.querySelector('.tdetail');
+    const res = G.state === 'results' && !resO.hidden, menu = G.state === 'title' && G.sel.tab === 'multi' && !(this.race && (this.phase === 'load' || this.phase === 'wait'));
+    if (!V || !(res || menu)) { if (!box.hidden) { box.hidden = true; resO.classList.remove('pv'); det.classList.remove('pvmenu'); this.fitRes(true); } return; }
+    if (res && box.parentNode !== resO) resO.appendChild(box);
+    if (menu && box.parentNode !== det) det.insertBefore(box, det.firstChild);
+    box.hidden = false; resO.classList.toggle('pv', res); det.classList.toggle('pvmenu', menu);
+    if (this.myVote && this.myVote.r !== V.r) this.myVote = null;
+    const grid = box.querySelector('.vgrid');
+    if (box._r !== V.r || box._o !== V.o.join()) { // a new round: its six cards
+      box._r = V.r; box._o = V.o.join(); grid.textContent = '';
+      for (const id of V.o) {
+        const b = document.createElement('button'); b.className = 'scard'; b.dataset.id = id;
+        const pk = document.createElement('span'); pk.className = 'pk'; const src = SCARD.canvas(id), c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); pk.append(c);
+        const vc = document.createElement('span'); vc.className = 'vc'; vc.hidden = true;
+        const cap = document.createElement('span'); cap.className = 'cap'; cap.append(el('span', 'nm', id === 'random' ? 'Random stage' : STAGE_BY_ID[id].name), el('span', 'bt', ''));
+        b.append(pk, vc, cap); b.onclick = () => this.castVote('s', id); grid.appendChild(b);
+      }
+    }
+    const peers = this.r.peers(), votes = peers.map(p => ({ peer: p.peer, v: p.sameTab ? this.myVote : (p.presence || {}).vt })).filter(x => x.v && x.v.r === V.r), mv = this.myVote || {};
+    const left = Math.max(0, Math.ceil((V.end - Date.now()) / 1000)), n = votes.filter(x => V.o.includes(x.v.s)).length;
+    const key = [left, n, peers.length, votes.map(x => x.peer + x.v.s + x.v.w + x.v.h).join()].join('|');
+    if (key !== box._k) {
+      box._k = key;
+      box.querySelector('.vt').textContent = `${left / 60 | 0}:${String(left % 60).padStart(2, '0')}`;
+      box.querySelector('.vn').textContent = `${n} of ${peers.length} voted`;
+      for (const b of grid.children) {
+        const id = b.dataset.id, who = votes.filter(x => x.v.s === id), vc = b.querySelector('.vc');
+        b.setAttribute('aria-pressed', String(mv.s === id)); b.querySelector('.bt').textContent = mv.s === id ? 'your vote' : '';
+        vc.hidden = !who.length; vc.textContent = '';
+        for (const x of who) { const d = document.createElement('i'); d.style.background = this.colorOf(x.peer); vc.appendChild(d); }
+        if (who.length) vc.appendChild(el('span', null, String(who.length)));
+      }
+      for (const seg of box.querySelectorAll('.seg')) { // each pill: your vote filled, what would win now outlined (nobody voting: the first)
+        const k = seg.dataset.k, bs = [...seg.querySelectorAll('button')], val = (b) => k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v;
+        const cs = bs.map(b => votes.filter(x => x.v[k] === val(b)).length), top = Math.max(...cs);
+        bs.forEach((b, j) => { b.setAttribute('aria-pressed', String(mv[k] === val(b))); b.classList.toggle('lead', top ? cs[j] === top : j === 0); b.textContent = b.dataset.l; if (cs[j]) b.appendChild(el('sup', null, String(cs[j]))); });
+      }
+    }
+    if (res) this.fitRes();
+  },
+  // results and vote side by side, top and bottom in line (a wide screen; narrower, the vote goes under the card)
+  fitRes(off) {
+    const card = $('results').querySelector('.card.res'), box = $('pvVote'); if (!card || !box) return;
+    if (off || box.hidden || box.parentNode !== $('results') || window.innerWidth < 900) { card.style.minHeight = ''; box.style.height = ''; return; }
+    const t = performance.now(); if (t - (this.fitAt || 0) < 300) return; this.fitAt = t;
+    card.style.minHeight = ''; box.style.height = '';
+    const H = Math.min(Math.max(card.offsetHeight, box.offsetHeight), $('results').clientHeight - 16);
+    card.style.minHeight = H + 'px'; box.style.height = H + 'px';
+  },
+  // the public room's card before joining: how many are in it and what they race (the server's /api/room), every 8 s on the Multiplayer tab
+  pubPoll(now) {
+    if (!this.site) return;
+    clearTimeout(this.pollTm); this.pollTm = setTimeout(() => this.pubPoll(), 8000);
+    if (!now && (this.pub || G.state !== 'title' || G.sel.tab !== 'multi' || document.hidden)) return;
+    const dev = store.get('qg:device', '');
+    fetch('/api/room', { cache: 'no-store', headers: /^[0-9a-f]{32}$/.test(dev) ? { 'x-qg-dev': dev } : {} }).then(r => r.ok ? r.json() : null).then(j => { if (j && typeof j.n === 'number') { this.pubInfo = j; this.renderUI(); } }).catch(() => { });
+  },
+  // a room race just finished: its standings instead of medals (g_game showResults); the public room has no Next or Retry
+  roomRes() {
+    const card = $('results').querySelector('.card.res'), room = !!(this.r && this.race && !this.race.tr); // (the highway keeps its own results)
+    card.classList.toggle('room', room); card.classList.toggle('pub', room && this.pub);
+    if (room) $('resKicker').textContent = `${STAGE_BY_ID[this.race.stage] ? STAGE_BY_ID[this.race.stage].name : ''} · ${this.pub ? 'Public room' : 'Room ' + this.code}`;
+    return room;
+  },
   /* ---------- UI: a block on the title screen, a board during and after a race ---------- */
   buildUI() {
     const css = document.createElement('style');
@@ -654,21 +761,74 @@ const MP = {
 #mpDots i b{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font:400 10px/1 var(--f-mono);white-space:nowrap;background:var(--paper);padding:1px 4px}
 #mpBoard{position:absolute;left:max(28px,env(safe-area-inset-left,0px));top:calc(max(22px,env(safe-area-inset-top,0px)) + 96px);font-family:var(--f-mono);font-size:12px;color:var(--ink);background:var(--paper);padding:6px 10px;z-index:3;pointer-events:none;line-height:1.55;min-width:11em}
 #mpBoard .me{color:var(--accent)}
-.res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}`;
+.res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}
+.mpbox.tight{gap:7px;padding:10px 14px}.mpctx{font-size:12px;color:var(--ink-2);margin-top:-3px}
+#pubBox{border-color:var(--accent)}#pubBox .pnow{font-size:12.5px;color:var(--ink-2);line-height:1.45}#pubBox .pnow b{font-weight:400;color:var(--ink)}
+#pubBox .pdots{display:flex;gap:5px}#pubBox .pdots i{width:9px;height:9px;border-radius:50%}#pubBox .pdots i.e{box-shadow:inset 0 0 0 1px var(--ink-3)}
+.mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
+#pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
+#pubNext .pn{font-size:15px;color:var(--ink)}
+.card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.pub #resRetry{display:none!important}
+.card.res.room #mpRes{margin:6px 0 4px;font-family:inherit}
+.rstand{display:flex;flex-direction:column;margin:0 -10px}
+.rstand .r{display:grid;grid-template-columns:20px 10px minmax(0,1fr) auto 60px;gap:0 10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--hair)}
+.rstand .r:last-child{border-bottom:0}.rstand .p{font-family:var(--f-mono);font-size:12px;color:var(--ink-3)}.rstand .d{width:9px;height:9px;border-radius:50%}
+.rstand .nm{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rstand .nm small{font-size:11px;color:var(--ink-3);margin-left:6px}
+.rstand .t{font-family:var(--f-mono);font-size:13.5px;color:var(--ink);text-align:right}.rstand .g{font-family:var(--f-mono);font-size:12px;color:var(--ink-3);text-align:right}
+.rstand .r.me{background:rgba(181,101,63,.09);box-shadow:inset 2px 0 0 var(--accent)}.rstand .r.me .nm{color:var(--accent)}.rstand .r.me .g{color:var(--accent)}
+.rstand .r.left .nm,.rstand .r.left .t{color:var(--ink-3)}
+.rstand .bar{height:3px;background:var(--hair);position:relative;width:70px;margin-left:auto}.rstand .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink-3)}
+#pvVote{display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:min(470px,100%);flex:none}#pvVote[hidden]{display:none}
+#pvVote .pill{align-self:flex-start;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px;background:var(--paper-solid);padding:8px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(20,18,14,.18)}
+#pvVote .vt{font-family:var(--f-mono);font-size:20px;color:var(--ink)}#pvVote .vn{font-size:12px;color:var(--ink-3)}
+#pvVote .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#pvVote .scard{box-shadow:0 0 0 1px rgba(255,255,255,.5),0 8px 26px rgba(20,18,14,.22)}#pvVote .scard[aria-pressed="true"]{box-shadow:0 0 0 2.5px var(--accent),0 8px 26px rgba(20,18,14,.28)}
+#pvVote .scard .cap{grid-template-columns:1fr auto}#pvVote .scard .bt{color:var(--accent);font-family:inherit;font-size:11.5px}
+#pvVote .vc{position:absolute;right:7px;top:6px;display:flex;gap:3px;align-items:center;background:rgba(42,40,36,.5);border-radius:8px;padding:3px 6px;color:#fff;font:11px var(--f-mono)}#pvVote .vc[hidden]{display:none}
+#pvVote .vc i{width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.8)}#pvVote .vc span{margin-left:2px}
+#pvVote .vopts{display:flex;flex-wrap:wrap;gap:8px 10px}
+#pvVote .seg{display:inline-flex;align-items:center;gap:2px;background:var(--paper-solid);border-radius:999px;padding:4px;box-shadow:0 6px 24px rgba(20,18,14,.18)}
+#pvVote .seg .k{color:var(--ink-3);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;padding:0 8px 0 10px}
+#pvVote .seg button{font:inherit;font-size:12.5px;color:var(--ink-2);background:none;border:0;border-radius:999px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+#pvVote .seg button:hover{color:var(--ink)}#pvVote .seg button.lead{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink-3)}
+#pvVote .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper-solid);box-shadow:none}
+#pvVote .seg sup{font:10px var(--f-mono);margin-left:4px;vertical-align:4px;opacity:.8}
+#results.pv{gap:28px}
+.tlist.pubin #stageList{display:none!important}
+.tdetail.pvmenu>:not(#pvVote){display:none!important}.tdetail.pvmenu #pvVote{width:100%;justify-content:flex-start}
+@media (max-width:899px){#results.pv{flex-direction:column;justify-content:flex-start;overflow-y:auto}#results.pv .card.res{max-height:none;flex:none;overflow:visible}#results.pv #pvVote{margin-bottom:16px}}`;
     document.head.appendChild(css);
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
     // the lobby: its own card at the top of the Multiplayer tab's left column; the race box beside the stage details
-    box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Room</span><span class="mpstat" id="mpStat"></span></div>
+    box.className = 'mpbox tight';
+    box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Private room</span><span class="mpstat" id="mpStat"></span></div>
+<div class="mpctx" id="mpCtx">Only for friends: they type the room name or open your invite link.</div>
 <div class="mpfield"><span class="hint">Your name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><button class="linkbtn" id="mpName" title="Your username is set in Settings">Settings</button></div>
 <div class="mpfield"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpNew" title="A fresh room name">New</button></div>
 <div class="mprow"><button class="primary mpjoin" id="mpJoin"></button><button class="linkbtn" id="mpInvite" title="Copy a link that opens this game straight into the room">Copy invite link</button></div>
 <div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mpnote" id="mpNote"></div>`;
     const tl = document.querySelector('.tlist'); tl.insertBefore(box, $('stageList'));
+    // the public room's card, above the private one (the website only)
+    const pb = document.createElement('div'); pb.className = 'mpbox'; pb.id = 'pubBox'; pb.style.display = 'none';
+    pb.innerHTML = `<div class="mphead"><span class="mpdot" id="pubDot"></span><span class="kicker">Public room</span><span class="mpstat" id="pubStat"></span></div>
+<div class="pdots" id="pubDots"></div><div class="pnow" id="pubNow"></div><div class="mppeers" id="pubPeers"></div>
+<div class="mprow"><button class="primary mpjoin" id="pubJoin">Join public room</button><span class="hint" id="pubHint"></span><button class="linkbtn" id="pubInvite" title="Copy a link that opens this game straight into the public room" hidden>Copy invite link</button></div>`;
+    tl.insertBefore(pb, box);
+    $('pubJoin').onclick = () => { if (!this.lobby) return; if (this.pub) this.leave(); else this.join(MP_PUB, true); };
+    $('pubInvite').onclick = async () => { const url = location.origin + location.pathname + '?room=' + MP_PUB; try { await navigator.clipboard.writeText(url); this.note('Invite link copied.'); } catch (e) { this.note(url); } };
+    // the vote (voteUI moves it beside the results card or into the menu) and, in the menu, what the public room is doing
+    const pv = document.createElement('div'); pv.id = 'pvVote'; pv.hidden = true;
+    const opt = (k, list) => list.map(([v, l]) => `<button data-k="${k}" data-v="${v}" data-l="${l}">${l}</button>`).join('');
+    pv.innerHTML = `<div class="pill"><span class="kicker">Vote for the next stage</span><span class="vt"></span><span class="vn"></span></div>
+<div class="vopts"><div class="seg" data-k="w"><span class="k">Weather</span>${opt('w', MP_WX)}</div><div class="seg" data-k="h"><span class="k">Time</span>${opt('h', MP_HR)}</div></div><div class="vgrid"></div>`;
+    for (const b of pv.querySelectorAll('.seg button')) b.onclick = () => this.castVote(b.dataset.k, b.dataset.k === 'h' && b.dataset.v !== 'sig' ? +b.dataset.v : b.dataset.v);
+    document.body.appendChild(pv);
+    const nx = document.createElement('div'); nx.id = 'pubNext'; nx.style.display = 'none'; nx.innerHTML = '<span class="kicker">Next race</span><span class="pn" id="pubNextT"></span><span class="hint" id="pubNextH"></span>';
     const race = document.createElement('div'); race.className = 'mprace'; race.id = 'mpRace';
     race.innerHTML = `<div class="kicker">Race for everyone in the room</div>
 <div class="choices" id="mpColGrp" role="group" aria-label="Collisions"><span class="hint">Cars collide</span><button class="choice" id="mpColOn">On</button><button class="choice" id="mpColOff">Off</button><button class="linkbtn" id="mpCol" hidden></button></div>
 <div class="mprow"><button class="primary" id="mpStart">Start race for everyone</button><span class="hint" id="mpStartHint"></span></div>`;
-    const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(race, anchor);
+    const anchor = document.querySelector('.tdetail .startrow'); anchor.parentNode.insertBefore(race, anchor); anchor.parentNode.insertBefore(nx, anchor);
     const board = document.createElement('div'); board.id = 'mpBoard'; board.hidden = true; $('ui').appendChild(board);
     const res = document.createElement('div'); res.id = 'mpRes'; res.hidden = true; $('resDelta').parentNode.insertBefore(res, $('resDelta').nextSibling);
     $('mpNick').value = this.nick; $('mpCode').value = this.code;
@@ -690,56 +850,110 @@ const MP = {
   renderUI() {
     if (!$('mpBox')) return;
     const tab = G.sel.tab === 'multi' || G.sel.tab === 'traffic', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
-    $('mpBox').style.display = tab ? '' : 'none'; $('mpRace').style.display = tab && inRoom ? '' : 'none';
+    $('mpBox').style.display = tab && !this.pub ? '' : 'none'; $('mpRace').style.display = tab && inRoom && !this.pub ? '' : 'none';
+    $('pubBox').style.display = G.sel.tab === 'multi' && this.site && !blocked ? '' : 'none';
+    document.querySelector('.tlist').classList.toggle('pubin', G.sel.tab === 'multi' && !!this.pub); // the public room picks its stages by vote: no list
     if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
     // alone in a room, "Practice alone" is only a trap (pressed by accident, you then miss your friends' race): the race button starts it, and Enter presses that (soloOff)
     $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
     for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked;
     $('mpJoin').parentNode.hidden = blocked; $('mpFix').hidden = true;
-    const dot = $('mpDot'), stat = $('mpStat');
+    const dot = $('mpDot'), stat = $('mpStat'), pe = $('mpPeers');
     if (blocked) {
       const why = { checking: 'Checking whether online races work here…', prompt: 'Online races need your permission on this page.', denied: 'Online races are switched off for this page in your permissions.', unavailable: 'Online races aren’t available in this view.' };
-      dot.className = 'mpdot'; stat.textContent = '';
-      $('mpPeers').textContent = why[this.status === 'checking' ? 'checking' : this.permState] || why.unavailable;
+      dot.className = 'mpdot'; stat.textContent = ''; $('mpCtx').hidden = true; pe.hidden = false;
+      pe.textContent = why[this.status === 'checking' ? 'checking' : this.permState] || why.unavailable;
       if (this.status === 'blocked' && (this.permState === 'prompt' || this.permState === 'denied')) { $('mpFix').hidden = false; $('mpFix').textContent = this.permState === 'prompt' ? 'Enable online races' : 'Open permissions'; }
       return;
     }
-    const joining = this.status === 'joining', live = inRoom && this.connected !== false;
+    const joining = this.status === 'joining' && !this.joinPub, live = inRoom && this.connected !== false;
     dot.className = 'mpdot' + (live ? ' on' : inRoom || joining ? ' wait' : '');
-    stat.textContent = inRoom ? (this.connected === false ? 'reconnecting…' : this.code) : joining ? 'joining…' : 'not in a room';
-    $('mpJoin').textContent = inRoom ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = joining;
+    stat.textContent = inRoom && !this.pub ? (this.connected === false ? 'reconnecting…' : this.code) : joining ? 'joining…' : 'not in a room';
+    $('mpJoin').textContent = inRoom && !this.pub ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = this.status === 'joining';
     $('mpNick').disabled = ACCT.on; $('mpName').hidden = !ACCT.on; // the website: the username, set in Settings → Account (the artifact has no accounts)
-    $('mpCode').disabled = inRoom; $('mpNew').hidden = inRoom;
+    $('mpCode').disabled = inRoom && !this.pub; $('mpNew').hidden = inRoom && !this.pub;
     $('mpColOn').setAttribute('aria-pressed', String(this.colPref())); $('mpColOff').setAttribute('aria-pressed', String(!this.colPref()));
-    const pe = $('mpPeers'); pe.textContent = '';
-    if (!inRoom) { pe.textContent = 'Pick a room name (or keep this one), join it, and send your friends the invite link. Anyone in the room can start a race on the stage they have selected; everyone races it together.'; return; }
+    const priv = inRoom && !this.pub; $('mpCtx').hidden = priv; pe.hidden = !priv; pe.textContent = '';
+    this.renderPub(); this.pubNextUI(); if (typeof SCARD !== 'undefined') SCARD.fit();
+    if (!priv) return;
+    const n = this.peerList(pe);
+    const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers;
+    $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
+    $('mpStart').disabled = !!full;
+  },
+  // everyone in my room: colour, name, car and paint, what they are doing. Returns how many
+  peerList(box) {
     const peers = this.r.peers().slice().sort((a, b) => (b.sameTab - a.sameTab) || String(a.peer).localeCompare(String(b.peer)));
-    pe.appendChild(el('div', 'mpcount', `${peers.length} in the room`));
+    box.textContent = ''; box.appendChild(el('div', 'mpcount', `${peers.length} in the room`));
     for (const p of peers) {
       const me = p.sameTab, ps = me ? { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
       const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
       const car = this.real(CARS, ps.car) ? CARS[ps.car].name : '—', paint = ps.skin !== 'factory' && this.real(SKINS, ps.skin) ? ' · ' + SKINS[ps.skin].name : '';
       const stg = ps.race && this.real(STAGE_BY_ID, ps.race.stage) ? STAGE_BY_ID[ps.race.stage].name : '';
-      const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${this.fmtFin(ps.fin, ps.race && ps.race.tr)}` : stg ? `racing ${stg}` : 'driving') : 'in the menu';
+      const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${this.fmtFin(ps.fin, ps.race && ps.race.tr)}` : stg ? `racing ${stg}` : 'driving') : this.pub ? 'waiting for the next race' : 'in the menu';
       row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
-      pe.appendChild(row);
+      box.appendChild(row);
     }
-    const def = stageDef(), full = def && def.maxPlayers && peers.length > def.maxPlayers;
-    $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
-    $('mpStart').disabled = !!full;
+    return peers.length;
   },
-  soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' && this.r.peers().length <= 1; }, // the stage card's own start button hidden: alone in a room
+  // the public room's card: before joining what the server says (pubPoll), in it everyone there
+  renderPub() {
+    if (!$('pubBox') || $('pubBox').style.display === 'none') return;
+    const I = this.pubInfo, inP = this.pub, n = inP ? this.r.peers().length : I ? I.n : 0, full = !inP && n >= MP_ROOM_MAX, joining = this.status === 'joining' && this.joinPub;
+    $('pubDot').className = 'mpdot' + (inP ? (this.connected === false ? ' wait' : ' on') : joining ? ' wait' : n ? ' on' : '');
+    $('pubStat').textContent = n ? `${n} / ${MP_ROOM_MAX}` : 'open to everyone';
+    const dots = $('pubDots'); dots.hidden = inP || !n;
+    if (!dots.hidden && dots.childElementCount !== MP_ROOM_MAX + n) { dots.textContent = ''; for (let i = 0; i < MP_ROOM_MAX; i++) { const d = el('i', i < n ? null : 'e'); if (i < n) d.style.background = MP_COLORS[i % MP_COLORS.length]; dots.appendChild(d); } dots.dataset.n = n; }
+    const now = $('pubNow'); now.hidden = inP; now.textContent = '';
+    if (!inP) {
+      const today = I && I.today ? ` ${I.today} driver${I.today > 1 ? 's' : ''} raced here today.` : '';
+      if (!n) now.textContent = 'Nobody’s in right now. Join and the races start with you: whoever comes in next races with you.' + today;
+      else if (I.vote) now.textContent = 'Voting for the next stage.' + today;
+      else if (I.stage && STAGE_BY_ID[I.stage]) { now.append('Racing ', el('b', null, STAGE_BY_ID[I.stage].name), ` · ${I.fin} finished, ${I.drv} driving.` + today); }
+      else now.textContent = 'In the menu.' + today;
+    }
+    const pp = $('pubPeers'); pp.hidden = !inP; if (inP) this.peerList(pp);
+    const b = $('pubJoin'); b.textContent = inP ? 'Leave room' : joining ? 'Joining…' : full ? 'Room full' : 'Join public room';
+    b.className = 'mpjoin ' + (inP ? 'mpbtn2' : 'primary'); b.disabled = joining || full;
+    $('pubHint').textContent = !inP && n && I && I.stage && !I.vote ? 'you join the next race' : '';
+    $('pubInvite').hidden = !inP;
+  },
+  // in the menu, in the public room with no vote on: what is happening and when you race
+  pubNextUI() {
+    const nx = $('pubNext'); if (!nx) return;
+    const on = this.pub && G.state === 'title' && G.sel.tab === 'multi'; nx.style.display = on ? '' : 'none'; if (!on) return;
+    const cur = this.roomRace(this.r.peers()), stg = cur && STAGE_BY_ID[cur.stage] ? STAGE_BY_ID[cur.stage].name : '';
+    const t = cur && cur.drv ? `${stg} is running` : 'Starting soon', h = cur && cur.drv ? `${cur.drv} on the road · you join the next race, picked by vote when it ends` : 'The next stage is picked by vote';
+    if ($('pubNextT').textContent !== t) $('pubNextT').textContent = t; if ($('pubNextH').textContent !== h) $('pubNextH').textContent = h;
+  },
+  soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' && (this.pub || this.r.peers().length <= 1); }, // the stage card's own start button hidden: alone in a room, or in the public room (the vote starts its races)
   fmtFin(fin, tr = this.race && this.race.tr) { return tr ? TRAFFIC.fmtKm(fin) : fmtTime(fin); }, // a finish: a time, or on the highway a distance
+  // the standings: as text in the HUD while racing; on the results card a row per player: place, colour, name and car,
+  // time and the gap to the one in front (still driving: how far along), and my place as the card's title
   renderBoard(rows) {
     const b = $('mpBoard'), res = $('mpRes'); if (!b) return;
-    const show = rows && rows.length > 1 && ['countdown', 'run', 'finish', 'crash'].includes(G.state);
-    b.hidden = !show; res.hidden = !(rows && rows.length > 1 && G.state === 'results');
-    if (!rows || rows.length < 2) return;
-    const key = rows.map(r => r.nick + (r.fin ?? '') + r.out + r.left + (r.prog * 50 | 0)).join('|'); if (key === this.boardKey) return; this.boardKey = key;
-    for (const el of [b, res]) {
-      el.textContent = '';
-      rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + this.fmtFin(r.fin) : r.left ? '  left' : r.out ? '  out' : this.race && this.race.tr ? '  ' + TRAFFIC.fmtKm(Math.max(0, r.prog) * this.stageLen()) : ''}`; el.appendChild(d); });
-    }
+    const show = rows && rows.length > 1 && ['countdown', 'run', 'finish', 'crash'].includes(G.state), onRes = !!rows && G.state === 'results' && (rows.length > 1 || !!(this.race && !this.race.tr));
+    b.hidden = !show; res.hidden = !onRes;
+    if (!show && !onRes) return;
+    const key = G.state + rows.map(r => r.peer + r.nick + r.car + (r.fin ?? '') + r.out + r.left + (r.prog * 50 | 0)).join('|'); if (key === this.boardKey) return; this.boardKey = key;
+    b.textContent = '';
+    rows.forEach((r, i) => { const d = document.createElement('div'); if (r.me) d.className = 'me'; d.textContent = `${i + 1}. ${r.nick}${r.fin != null ? '  ' + this.fmtFin(r.fin) : r.left ? '  left' : r.out ? '  out' : this.race && this.race.tr ? '  ' + TRAFFIC.fmtKm(Math.max(0, r.prog) * this.stageLen()) : ''}`; b.appendChild(d); });
+    if (!onRes) return;
+    const tr = this.race && this.race.tr, box = el('div', 'rstand'); let prev = null;
+    rows.forEach((r, i) => {
+      const fin = r.fin != null, row = el('div', 'r' + (r.me ? ' me' : '') + (r.left && !fin ? ' left' : '')), d = el('i', 'd'), f = clamp(+r.prog || 0, 0, 1);
+      d.style.background = this.colorOf(r.peer);
+      const nm = el('span', 'nm', r.nick); nm.appendChild(el('small', null, this.real(CARS, r.car) ? CARS[r.car].name : ''));
+      row.append(el('span', 'p', fin ? String(i + 1) : ''), d, nm);
+      if (fin) row.append(el('span', 't', this.fmtFin(r.fin)), el('span', 'g', i === 0 ? 'leader' : prev != null && !tr ? '+' + (r.fin - prev).toFixed(2) : ''));
+      else if (r.left) row.append(el('span', 't', 'left'), el('span', 'g', ''));
+      else { const bar = el('span', 'bar'), fi = el('i'); fi.style.width = (f * 100).toFixed(0) + '%'; bar.appendChild(fi); row.append(bar, el('span', 'g', Math.round(f * 100) + ' %')); }
+      if (fin) prev = r.fin; box.appendChild(row);
+    });
+    res.textContent = ''; res.appendChild(box);
+    const me = rows.findIndex(r => r.me), sfx = (n) => ['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th';
+    if (me >= 0 && rows[me].fin != null && this.race) $('resTitle').textContent = `${me + 1}${sfx(me + 1)} of ${rows.length}`;
+    this.fitAt = 0;
   },
 };
 const _mpv = new THREE.Vector3();
