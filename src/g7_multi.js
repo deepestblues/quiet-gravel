@@ -753,13 +753,12 @@ const MP = {
 .mpbox input{font:inherit;font-family:var(--f-mono);font-size:13px;color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--hair);padding:3px 0;flex:1;min-width:0}
 .mpbox input:disabled{color:var(--ink-2);border-color:transparent}
 .mpjoin{padding:7px 14px;font-size:11px}
-.mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.5;display:flex;flex-direction:column;gap:4px}
-.mpcount{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
-.mpp{display:grid;grid-template-columns:12px auto 1fr;gap:0 8px;align-items:baseline}.mpp b{font-weight:400;color:var(--ink)}.mpp.me b{color:var(--accent)}
-.mpp .mpc{width:9px;height:9px;border-radius:50%;align-self:center}.mpp .mpcar{color:var(--ink-3);font-size:11.5px;text-align:right}.mpp .mpdo{grid-column:2/4;font-size:11.5px;color:var(--ink-2)}
+.mppeers{font-size:12.5px;color:var(--ink-2);line-height:1.5;display:flex;flex-direction:column;gap:3px}
+.mpp{display:flex;align-items:baseline;gap:8px;white-space:nowrap}.mpp b{font-weight:400;color:var(--ink);flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}.mpp.me b{color:var(--accent)}
+.mpp .mpc{width:9px;height:9px;border-radius:50%;align-self:center;flex:none}.mpp .mpcar{color:var(--ink-3);font-size:11.5px;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}.mpp .mpdo{font-size:11.5px;color:var(--ink-3);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mprace{border-top:1px solid var(--hair);padding-top:12px;display:flex;flex-direction:column;gap:10px}
 .mprace .choices{display:flex;gap:4px 14px;align-items:baseline}
-.mpnote{font-size:12px;color:var(--accent);min-height:1em}
+.mpnote{font-size:12px;color:var(--accent);min-height:1em}#mpBox.in .mpnote:empty{display:none}
 .mptag{position:absolute;left:0;top:0;font-family:var(--f-mono);font-size:11px;color:var(--ink);background:var(--paper);padding:1px 6px;white-space:nowrap;pointer-events:none;z-index:3}
 #mpDots{position:absolute;left:0;right:0;top:0;height:0}
 #mpDots i{position:absolute;top:-5px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--paper);transition:left .25s linear}
@@ -769,7 +768,7 @@ const MP = {
 #mpBoard .me{color:var(--accent)}
 .res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}
 .mpbox.tight{gap:7px;padding:10px 14px}.mpctx{font-size:12px;color:var(--ink-2);margin-top:-3px}
-#pubBox{border-color:var(--accent)}#pubBox .pnow{font-size:12.5px;color:var(--ink-2);line-height:1.45}#pubBox .pnow b{font-weight:400;color:var(--ink)}
+#pubBox{border-color:var(--accent)}#pubBox.fold{border-color:var(--hair);padding-top:9px;padding-bottom:9px}#pubBox .mpsub{flex:1;min-width:0;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pubGo{flex:none}#pubBox .pnow{font-size:12.5px;color:var(--ink-2);line-height:1.45}#pubBox .pnow b{font-weight:400;color:var(--ink)}
 #pubBox .pdots{display:flex;gap:5px}#pubBox .pdots i{width:9px;height:9px;border-radius:50%}#pubBox .pdots i.e{box-shadow:inset 0 0 0 1px var(--ink-3)}
 .mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
 #pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
@@ -807,20 +806,22 @@ const MP = {
     const box = document.createElement('div'); box.className = 'mpbox'; box.id = 'mpBox';
     // the lobby: its own card at the top of the Multiplayer tab's left column; the race box beside the stage details
     box.className = 'mpbox tight';
-    box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Private room</span><span class="mpstat" id="mpStat"></span></div>
+    box.innerHTML = `<div class="mphead"><span class="mpdot" id="mpDot"></span><span class="kicker">Private room<span id="mpN"></span></span><span class="mpstat" id="mpStat"></span></div>
 <div class="mpctx" id="mpCtx">Only for friends: they type the room name or open your invite link.</div>
 <div class="mpfield"><span class="hint">Your name</span><input id="mpNick" maxlength="18" autocomplete="off" aria-label="Your name in online races"><button class="linkbtn" id="mpName" title="Your username is set in Settings">Settings</button></div>
 <div class="mpfield"><span class="hint">Room</span><input id="mpCode" maxlength="40" autocomplete="off" aria-label="Room name"><button class="linkbtn" id="mpNew" title="A fresh room name">New</button></div>
+<div class="mppeers" id="mpPeers"></div>
 <div class="mprow"><button class="primary mpjoin" id="mpJoin"></button><button class="linkbtn" id="mpInvite" title="Copy a link that opens this game straight into the room">Copy invite link</button></div>
-<div class="mppeers" id="mpPeers"></div><div class="mprow"><button class="linkbtn" id="mpFix" hidden></button></div><div class="mpnote" id="mpNote"></div>`;
+<div class="mprow" hidden><button class="linkbtn" id="mpFix"></button></div><div class="mpnote" id="mpNote"></div>`;
     const tl = document.querySelector('.tlist'); tl.insertBefore(box, $('stageList'));
     // the public room's card, above the private one (the website only)
     const pb = document.createElement('div'); pb.className = 'mpbox'; pb.id = 'pubBox'; pb.style.display = 'none';
-    pb.innerHTML = `<div class="mphead"><span class="mpdot" id="pubDot"></span><span class="kicker">Public room</span><span class="mpstat" id="pubStat"></span></div>
+    pb.innerHTML = `<div class="mphead"><span class="mpdot" id="pubDot"></span><span class="kicker">Public room</span><span class="mpsub" id="pubSub" hidden></span><span class="mpstat" id="pubStat"></span><button class="linkbtn" id="pubGo" hidden>Join</button></div>
 <div class="pdots" id="pubDots"></div><div class="pnow" id="pubNow"></div><div class="mppeers" id="pubPeers"></div>
 <div class="mprow"><button class="primary mpjoin" id="pubJoin">Join public room</button><span class="hint" id="pubHint"></span><button class="linkbtn" id="pubInvite" title="Copy a link that opens this game straight into the public room" hidden>Copy invite link</button></div>`;
     tl.insertBefore(pb, box);
     $('pubJoin').onclick = () => { if (!this.lobby) return; if (this.pub) this.leave(); else this.join(MP_PUB, true); };
+    $('pubGo').onclick = () => { if (this.lobby) this.join(MP_PUB, true); }; // the card folded (in a private room): joining leaves it
     $('pubInvite').onclick = async () => { const url = location.origin + location.pathname + '?room=' + MP_PUB; try { await navigator.clipboard.writeText(url); this.note('Invite link copied.'); } catch (e) { this.note(url); } };
     // the vote (voteUI moves it beside the results card or into the menu) and, in the menu, what the public room is doing
     const pv = document.createElement('div'); pv.id = 'pvVote'; pv.hidden = true;
@@ -852,7 +853,10 @@ const MP = {
     };
     $('mpFix').onclick = () => this.fixPermission();
   },
-  note(t, ms = 5000) { this.noteT = t; if ($('mpNote')) $('mpNote').textContent = t; clearTimeout(this.noteTm); this.noteTm = setTimeout(() => { if ($('mpNote')) $('mpNote').textContent = ''; }, ms); },
+  note(t, ms = 5000) { // in a room the empty note takes no room, so the stage grid is fitted again as it comes and goes
+    const show = (v) => { if (!$('mpNote')) return; $('mpNote').textContent = v; if (typeof SCARD !== 'undefined') SCARD.fit(); };
+    this.noteT = t; show(t); clearTimeout(this.noteTm); this.noteTm = setTimeout(() => show(''), ms);
+  },
   renderUI() {
     if (!$('mpBox')) return;
     const tab = G.sel.tab === 'multi' || G.sel.tab === 'traffic', blocked = this.status === 'blocked' || this.status === 'checking', inRoom = !!this.r;
@@ -862,35 +866,39 @@ const MP = {
     if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
     // alone in a room, "Practice alone" is only a trap (pressed by accident, you then miss your friends' race): the race button starts it, and Enter presses that (soloOff)
     $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
-    for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked;
-    $('mpJoin').parentNode.hidden = blocked; $('mpFix').hidden = true;
+    const priv = inRoom && !this.pub; // in a private room its card folds: no name or room field (the header has the room, Settings the name), a line per player, Leave and the invite link at its foot
+    $('mpBox').classList.toggle('in', priv); for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked || priv;
+    $('mpJoin').parentNode.hidden = blocked; $('mpFix').parentNode.hidden = true; $('mpN').textContent = '';
     const dot = $('mpDot'), stat = $('mpStat'), pe = $('mpPeers');
     if (blocked) {
       const why = { checking: 'Checking whether online races work here…', prompt: 'Online races need your permission on this page.', denied: 'Online races are switched off for this page in your permissions.', unavailable: 'Online races aren’t available in this view.' };
       dot.className = 'mpdot'; stat.textContent = ''; $('mpCtx').hidden = true; pe.hidden = false;
       pe.textContent = why[this.status === 'checking' ? 'checking' : this.permState] || why.unavailable;
-      if (this.status === 'blocked' && (this.permState === 'prompt' || this.permState === 'denied')) { $('mpFix').hidden = false; $('mpFix').textContent = this.permState === 'prompt' ? 'Enable online races' : 'Open permissions'; }
+      if (this.status === 'blocked' && (this.permState === 'prompt' || this.permState === 'denied')) { $('mpFix').parentNode.hidden = false; $('mpFix').textContent = this.permState === 'prompt' ? 'Enable online races' : 'Open permissions'; }
       return;
     }
     const joining = this.status === 'joining' && !this.joinPub, live = inRoom && this.connected !== false;
     dot.className = 'mpdot' + (live ? ' on' : inRoom || joining ? ' wait' : '');
     stat.textContent = inRoom && !this.pub ? (this.connected === false ? 'reconnecting…' : this.code) : joining ? 'joining…' : 'not in a room';
-    $('mpJoin').textContent = inRoom && !this.pub ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = this.status === 'joining';
+    $('mpJoin').textContent = priv ? 'Leave room' : joining ? 'Joining…' : 'Join room'; $('mpJoin').disabled = this.status === 'joining';
+    $('mpJoin').className = priv ? 'linkbtn' : 'primary mpjoin';
     $('mpNick').disabled = ACCT.on; $('mpName').hidden = !ACCT.on; // the website: the username, set in Settings → Account (the artifact has no accounts)
-    $('mpCode').disabled = inRoom && !this.pub; $('mpNew').hidden = inRoom && !this.pub;
+    $('mpCode').disabled = priv; $('mpNew').hidden = priv;
     $('mpColOn').setAttribute('aria-pressed', String(this.colPref())); $('mpColOff').setAttribute('aria-pressed', String(!this.colPref()));
-    const priv = inRoom && !this.pub; $('mpCtx').hidden = priv; pe.hidden = !priv; pe.textContent = '';
-    this.renderPub(); this.pubNextUI(); if (typeof SCARD !== 'undefined') SCARD.fit();
-    if (!priv) return;
-    const n = this.peerList(pe);
-    const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers;
-    $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
-    $('mpStart').disabled = !!full;
+    $('mpCtx').hidden = priv; pe.hidden = !priv; pe.textContent = '';
+    this.renderPub(); this.pubNextUI();
+    if (priv) {
+      const n = this.peerList(pe); $('mpN').textContent = ` · ${n} in it`;
+      const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers;
+      $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
+      $('mpStart').disabled = !!full;
+    }
+    if (typeof SCARD !== 'undefined') SCARD.fit(); // last: the stage grid takes the room the cards above it leave (measured before the players were listed, its last row was cut)
   },
   // everyone in my room: colour, name, car and paint, what they are doing. Returns how many
   peerList(box) {
     const peers = this.r.peers().slice().sort((a, b) => (b.sameTab - a.sameTab) || String(a.peer).localeCompare(String(b.peer)));
-    box.textContent = ''; box.appendChild(el('div', 'mpcount', `${peers.length} in the room`));
+    box.textContent = ''; // how many: in the card's header
     for (const p of peers) {
       const me = p.sameTab, ps = me ? { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
       const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
@@ -908,9 +916,16 @@ const MP = {
     const I = this.pubInfo, inP = this.pub, n = inP ? this.r.peers().length : I ? I.n : 0, full = !inP && n >= MP_ROOM_MAX, joining = this.status === 'joining' && this.joinPub;
     $('pubDot').className = 'mpdot' + (inP ? (this.connected === false ? ' wait' : ' on') : joining ? ' wait' : n ? ' on' : '');
     $('pubStat').textContent = n ? `${n} / ${MP_ROOM_MAX}` : 'open to everyone';
-    const dots = $('pubDots'); dots.hidden = inP || !n;
+    // in a private room this card folds to one line: how many, what they are doing, and Join (which leaves the private room)
+    const fold = !!this.r && !inP, sub = $('pubSub'), go = $('pubGo');
+    $('pubBox').classList.toggle('fold', fold); $('pubStat').hidden = fold; sub.hidden = !fold; go.hidden = !fold; $('pubJoin').parentNode.hidden = fold;
+    if (fold) {
+      const what = !n ? '' : I && I.vote ? ' · voting' : I && I.stage && STAGE_BY_ID[I.stage] ? ' · racing ' + STAGE_BY_ID[I.stage].name : ' · in the menu';
+      sub.textContent = (n ? `${n} / ${MP_ROOM_MAX}` : 'open to everyone') + what; go.textContent = full ? 'Full' : 'Join'; go.disabled = full;
+    }
+    const dots = $('pubDots'); dots.hidden = inP || !n || fold;
     if (!dots.hidden && dots.childElementCount !== MP_ROOM_MAX + n) { dots.textContent = ''; for (let i = 0; i < MP_ROOM_MAX; i++) { const d = el('i', i < n ? null : 'e'); if (i < n) d.style.background = MP_COLORS[i % MP_COLORS.length]; dots.appendChild(d); } dots.dataset.n = n; }
-    const now = $('pubNow'); now.hidden = inP; now.textContent = '';
+    const now = $('pubNow'); now.hidden = inP || fold; now.textContent = '';
     if (!inP) {
       const today = I && I.today ? ` ${I.today} driver${I.today > 1 ? 's' : ''} raced here today.` : '';
       if (!n) now.textContent = 'Nobody’s in right now. Join and the races start with you: whoever comes in next races with you.' + today;
