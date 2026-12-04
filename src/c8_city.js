@@ -4,16 +4,17 @@
    with stone surrounds, sandstone Gründerzeit, a 1950s block, ribbon windows, a glass curtain wall; ground floors (shops,
    a café, a rusticated plinth with its door, a glass lobby); a blank wall and planks; roofs (clay tiles, gravel, copper,
    a green roof), and the Zürich city map's own (an anthracite grid, rust slats, red brick, concrete panels and bands, a
-   tower's balconies, solar panels, a sedum roof with panels). The cells are painted near white where a building's own colour goes: the vertex colour tints them.
+   tower's balconies, solar panels, a sedum roof with panels, the ETH main building's slate and its courtyards' glass
+   roofs). The cells are painted near white where a building's own colour goes: the vertex colour tints them.
    CityMesh collects every building into a few meshes of one material (cityMaterial: a fragment shader picks each
    face's cell and repeats it, textureGrad keeps the mipmaps right at the cell's edges). cityBuilding() takes a
    building's roof faces (3D rings, from Stadt Zürich's model or a footprint's hip or flat roof) and builds its walls
    down to the ground from the roof's outer edges, floors fitted under each wall's eaves, shop fronts facing the road.
    ============================================================ */
 const CITY = { M: 6.4, cell: 256, pad: 16, cols: 8, rows: 4, GF: 4.0, floor: 3.2,
-  // the last eight are the Zürich city map's (c9_zurich2: the buildings round the GLC and the Gloriarank)
+  // the last ten are the Zürich city map's (c9_zurich2: the buildings round the GLC and the Gloriarank, the ETH's roofs)
   cells: ['old_a', 'old_b', 'sand', 'post', 'ribbon', 'glass', 'shop', 'cafe', 'plinth', 'lobby', 'blank', 'plank', 'tile', 'flat', 'copper', 'green',
-    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol'],
+    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol', 'slate', 'glassroof'],
   // building colours: plaster, sandstone, modern; roofs
   plaster: ['#f3ead8', '#efe0c4', '#ead6bb', '#f2ecdf', '#e9e4da', '#f0d9cc', '#e2e6dc', '#f1e5c6', '#e8dccb', '#f4efe6', '#e6d2b4', '#dfe3e4'],
   sandstone: ['#efe7d8', '#e8dcc6', '#f2ead9', '#e4d8c0'], modern: ['#f2f1ee', '#e6e6e3', '#ecebe6', '#dcdcd8', '#e9e3d9'],
@@ -108,6 +109,18 @@ function cityAtlas() {
     // the GLC's roof: strips of sedum in ochre and green between gravel paths, a row of panels
     sedsol() { rect('#bdb8aa', 0, 0, 6.4, 6.4); noise(1500, 0.1, 2); for (let r = 0; r < 3; r++) { const y0 = r * 2.13 + 0.25; rect('#8f8a58', 0.15, y0, 6.1, 1.6); for (let k = 0; k < 140; k++) { x.fillStyle = ['rgba(120,140,70,0.5)', 'rgba(170,130,70,0.45)', 'rgba(150,110,60,0.4)', 'rgba(100,125,60,0.5)'][Math.floor(R() * 4)]; x.beginPath(); x.arc(X(0.15 + R() * 6.1), Y(y0 + R() * 1.6), 2 + R() * 4, 0, TAU); x.fill(); } }
       rect('#26344c', 4.5, 4.55, 1.8, 1.3); rect('rgba(180,200,230,0.2)', 4.5, 5.5, 1.8, 0.35); },
+    // slate (the ETH main building's roofs and dome): rectangular slates in courses, the joints staggered, some lighter or
+    // darker, the light catching each course's lower edge; painted light (the tint makes it dark)
+    slate() { rect('#eceef0', 0, 0, 6.4, 6.4);
+      for (let r = 0; r < 20; r++) { const y0 = r * 0.32;
+        for (let k = -1; k < 17; k++) { const m = k * 0.4 + (r % 2) * 0.2; rect(`rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + R() * 0.09})`, m, y0, 0.4, 0.32); rect('rgba(20,25,30,0.25)', m, y0, 0.025, 0.32); }
+        rect('rgba(20,25,30,0.38)', 0, y0, 6.4, 0.035); rect('rgba(255,255,255,0.2)', 0, y0 + 0.035, 6.4, 0.03); }
+      noise(900, 0.05); },
+    // a glazed roof (the ETH's courtyards, its main hall): blue-green panes in a light steel grid, the sky in them; its own colours
+    glassroof() { const g = x.createLinearGradient(0, 0, Pp, Pp); g.addColorStop(0, '#86a3a7'); g.addColorStop(0.5, '#5f7d85'); g.addColorStop(1, '#8aa7aa'); x.fillStyle = g; x.fillRect(0, 0, Pp, Pp);
+      for (let m = 0; m < 6.4; m += 1.6) { rect('rgba(255,255,255,0.10)', 0, m + 0.08, 6.4, 0.55); rect('#b4bcbd', 0, m - 0.05, 6.4, 0.1); }
+      for (let m = 0; m < 6.4; m += 0.8) rect('#cdd3d3', m - 0.035, 0, 0.07, 6.4);
+      noise(400, 0.04); },
   };
   CITY.cells.forEach((name, i) => {
     x.clearRect(0, 0, Pp, Pp); cells[name]();
