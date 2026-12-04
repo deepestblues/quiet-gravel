@@ -313,6 +313,7 @@ const ZH2_LOOKS = [
   [/UZH-HA[HL]/, { wall: 'post', gf: 'post', tint: '#cec7ba', roof: 'green', roofTint: '#ffffff' }],
   [/Careum Hochhaus/, { wall: 'tower', gf: 'lobby', tint: '#ffffff', roof: 'flat', roofTint: '#a9a69e', fh: 3.0 }],
   [/Careum|UZH-C\dR|Pestalozzistrasse [357]\b/, { wall: 'brick', gf: 'brick', tint: '#ffffff', roof: 'green', roofTint: '#ffffff' }],
+  [/USZ RAE84/, { wall: 'old_b', gf: 'plinth', tint: '#eea392', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#7a5a4e' }], // the pink house at the University junction (photo 06)
   [/USZ/, { wall: 'band', gf: 'band', tint: '#f4f2ec', roof: 'flat', roofTint: '#a08676', fh: 3.6 }],
   [/UZH-GLM|ZZM|UZH-ZUI|UZH-GLT/, { wall: 'band', gf: 'band', tint: '#dcd6ca', roof: 'flat', roofTint: '#a29e95' }],
   [/UZH-PLM/, { wall: 'old_b', gf: 'plinth', tint: '#ecca98', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#6f6a68' }],
@@ -347,6 +348,15 @@ const ZH2C = {
   court: { s: 60, d: 24, side: 1 }, // the GLC's forecourt: unmapped ground within d m of the route's first s m, on its side (1: the right, the GLC's), is asphalt
   art: '#e4e2dc', // sculptures: white concrete
   tree: { h: 9, k: 7, min: 1.1, max: 2.0 },
+  // parks planted as a wood (zh2Woods): those holding a point of `at`, the ones the reference photos show as one (the
+  // Universitätsspital's park, photos 04-06: OSM maps a dozen of its trees); big trees on a jittered grid of step m within
+  // reach m of the route, scale s, clear m off any path, road m beyond the route's road; and a row along the route's kerb, a tree
+  // every row m in the first bare strip at least 2 edge wide beyond its pavement, scale rs
+  wood: { at: [[456, -324]], reach: 55, step: 7, jit: 2.6, p: 0.85, s: [1.4, 2.2], clear: 1.6, road: 4, row: 8, edge: 1.1, rs: [1.5, 2.0] },
+  // car parks' cars (zh2Lots): bays bay m wide and deep m deep, nose in along both sides of every aisle; one behind the other
+  // every para m in a car park too narrow for that; a few empty; the bays marked in line (yellow, the photos); the cars'
+  // colours (the greys, whites and blacks of a Swiss car park)
+  lot: { bay: 2.5, deep: 5, para: 5.8, narrow: 4.6, two: 10.5, empty: 0.15, line: '#dcc04c', cols: ['#2a2928', '#9aa3a8', '#f1ede4', '#c9ccce', '#3a4250', '#5b6066', '#2f4a6f', '#8c2f2a', '#e8e6e0', '#1d2430', '#7d8288'] },
   site: { step: 11, reach: 70, huts: ['#2f6fb0', '#3d8a62', '#e3b23c', '#e9e9e4', '#4aa0b8'], earth: ['#8f7656', '#856c4e', '#9a805e'], digger: '#e8b21c' }, // building sites' dressing (zh2Site) // a tree's scale from its height in OSM (h when not given): h / k, clamped
 };
 // a layer from its kind's default and the surface OpenStreetMap gives (a asphalt, c concrete, p paving, g gravel): [layer, raster code]
@@ -419,6 +429,80 @@ function zh2Site(c, T, outer, holes, f) {
       const [sx, sz] = T.at(px, pz, yaw, 0, 2.5); T.add(P.box, sx, g, sz, yaw, 1.8, 1.4, 3.6, '#d6a21e'); c.addBox(px, pz, 2.4, 2.4, yaw, 'wall'); c.occAdd(px, pz, 3.5);
     }
   }
+}
+// car parks (ZH2C.lot): cars nose in along both sides of every aisle OSM maps in one, a bay apart, the bays marked; a car
+// park without aisles (a parking lane, cars along a street) takes a row along its length (two back to back where it is deep
+// enough), side by side, or one behind the other where it is too narrow for that. Every car stands wholly inside its car
+// park, off every other street and path (a parking lane: every path), the route's road, buildings, walls and trees; a few
+// bays stay empty. Its own random numbers, so the rest of the map is the same with it or without
+function zh2Lots(c, T, lots, ways, f) {
+  const C = ZH2C.lot, R = mulberry32(4711), lc = col(C.line), PI2 = Math.PI / 2;
+  const segs = []; for (const [k, p, w] of ways) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], r = w / 2 + 0.15;
+    segs.push({ k, a, b, w, r, x0: Math.min(a[0], b[0]) - r, x1: Math.max(a[0], b[0]) + r, z0: Math.min(a[1], b[1]) - r, z1: Math.max(a[1], b[1]) + r }); }
+  const dseg = (x, z, s) => { const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - s.a[0]) * dx + (z - s.a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(x - s.a[0] - t * dx, z - s.a[1] - t * dz); };
+  const onWay = (x, z, skip, all) => segs.some(s => s !== skip && (all || !'rsa'.includes(s.k)) && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && dseg(x, z, s) < s.r);
+  const inL = (x, z, L) => zhIn(x, z, L.outer) && !L.holes.some(h => zhIn(x, z, h));
+  // a bay: its middle, the car's heading (yaw), half its length along that (hl) and half its width (hw)
+  const pts = (B) => { const o = []; for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) o.push(T.at(B.x, B.z, B.yaw, u * (B.hl - 0.1), v * (B.hw - 0.1))); return o; };
+  const reach = (A, B, yaw) => { const ux = Math.sin(yaw), uz = Math.cos(yaw), r = (Q) => Q.hl * Math.abs(Math.cos(Q.yaw - yaw)) + Q.hw * Math.abs(Math.sin(Q.yaw - yaw)); return Math.abs((A.x - B.x) * ux + (A.z - B.z) * uz) < r(A) + r(B) - 0.05; };
+  const overlap = (A, B) => [A.yaw, A.yaw + PI2, B.yaw, B.yaw + PI2].every(yaw => reach(A, B, yaw));
+  const placed = [];
+  const take = (B, L, skip, all) => {
+    if (!pts(B).every(([x, z]) => inL(x, z, L) && f.ok(x, z) && !f.corridor(x, z, 1.2) && !onWay(x, z, skip, all))) return false;
+    if (![-1, 0, 1].every(u => { const [x, z] = T.at(B.x, B.z, B.yaw, u * (B.hl - 0.9), 0); return c.occFree(x, z, 0.5); })) return false;
+    if (placed.some(A => Math.abs(A.x - B.x) < 7 && Math.abs(A.z - B.z) < 7 && overlap(A, B))) return false;
+    placed.push(B); return true;
+  };
+  const park = (B, along) => { if (R() < C.empty) return; T.car(B.x, B.z, B.yaw + (along ? 0 : PI2) + (R() < 0.5 ? Math.PI : 0), C.cols[Math.floor(R() * C.cols.length)]); };
+  // along the aisles: a bay every C.bay m of each piece, on both sides, its lines from the aisle's edge to the bay's back
+  for (const sg of segs) {
+    if (sg.k !== 'a') continue;
+    const mx = (sg.a[0] + sg.b[0]) / 2, mz = (sg.a[1] + sg.b[1]) / 2, L = lots.find(Q => inL(mx, mz, Q)); if (!L) continue; L.aisle = true;
+    const Ls = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]), yaw = Math.atan2(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]), n = Math.floor(Ls / C.bay), u0 = (Ls - n * C.bay) / 2;
+    for (const sd of [1, -1]) {
+      const got = []; for (let j = 0; j < n; j++) { const u = u0 + C.bay * (j + 0.5), [x, z] = T.at(sg.a[0], sg.a[1], yaw, u, sd * (sg.w / 2 + C.deep / 2)); const B = { x, z, yaw: yaw + PI2, hl: C.deep / 2, hw: C.bay / 2 }; got.push(take(B, L, sg, true) ? B : null); }
+      got.forEach((B, j) => { if (!B) return; park(B, true);
+        for (const e of j + 1 < n && got[j + 1] ? [-1] : [-1, 1]) { const u = u0 + C.bay * (j + 0.5 + e / 2); f.strip('mark', T.at(sg.a[0], sg.a[1], yaw, u, sd * (sg.w / 2 + 0.15)), T.at(sg.a[0], sg.a[1], yaw, u, sd * (sg.w / 2 + C.deep)), 0.12, lc); } });
+    }
+  }
+  // car parks without aisles: rows along their length
+  for (const L of lots) {
+    if (L.aisle) continue;
+    const ob = zhOBB(L.outer); if (ob.wid < 1.9 || ob.len < 4.6) continue;
+    const side = ob.wid >= C.narrow, step = side ? C.bay : C.para, n = Math.floor(ob.len / step), u0 = -n * step / 2;
+    for (const v of ob.wid >= C.two ? [C.deep / 2 - ob.wid / 2, ob.wid / 2 - C.deep / 2] : [0]) for (let j = 0; j < n; j++) {
+      const [x, z] = T.at(ob.x, ob.z, ob.yaw, u0 + step * (j + 0.5), v), B = side ? { x, z, yaw: ob.yaw + PI2, hl: C.deep / 2, hw: C.bay / 2 } : { x, z, yaw: ob.yaw, hl: 2.4, hw: 1.0 };
+      if (take(B, L, null, false)) park(B, true);
+    }
+  }
+  ZH2.lotCars = placed.length;
+}
+// parks planted as a wood (ZH2C.wood): a row of big trees along the route's kerb where it runs past one, then more on a jittered
+// grid within reach m of the route, off the park's paths (the ground clear m round each trunk unpaved), its buildings, walls
+// and the trees OSM has, and road m beyond the route's road.
+// Its own random numbers for the places (the trees' own looks draw on the stage's)
+function zh2Woods(c, woods, f) {
+  const W = ZH2C.wood, R = mulberry32(2718), rg = (a, b) => a + (b - a) * R();
+  const bare = (x, z) => { if (f.surfAt(x, z)) return false; for (let k = 0; k < 8; k++) if (f.surfAt(x + Math.cos(k * TAU / 8) * W.clear, z + Math.sin(k * TAU / 8) * W.clear)) return false; return true; };
+  const inW = (x, z) => woods.some(({ outer, holes }) => zhIn(x, z, outer) && !holes.some(h => zhIn(x, z, h)));
+  let n = 0;
+  // the row along the route's kerb first (the photos: big trees right behind the pavement)
+  for (let i = 0; i < c.N; i += Math.round(W.row / DS)) for (const sd of [1, -1]) {
+    let a = null, b = null; for (let l = c.half + 1; l < c.half + 14 && b == null; l += 0.5) { const [x, z] = c.st.posAt(i, sd, l), bare = !f.surfAt(x, z) && inW(x, z); if (bare && a == null) a = l; else if (!bare && a != null) { if (l - a >= 2 * W.edge) b = l; else a = null; } }
+    if (a == null) continue; const l = b == null ? a + W.edge + 0.5 : (a + b) / 2, [x, z] = c.st.posAt(i, sd, l), s = rg(W.rs[0], W.rs[1]);
+    if (b == null && c.half + 14 - a < 2 * W.edge) continue;
+    if (!f.ok(x, z) || !c.occFree(x, z, 0.6 * s)) continue; c.addTree(x, z, s, 'tree'); n++;
+  }
+  for (const { outer, holes } of woods) {
+    const xs = outer.map(q => q[0]), zs = outer.map(q => q[1]);
+    for (let x = Math.min(...xs) + W.step / 2; x < Math.max(...xs); x += W.step) for (let z = Math.min(...zs) + W.step / 2; z < Math.max(...zs); z += W.step) {
+      const tx = x + rg(-W.jit, W.jit), tz = z + rg(-W.jit, W.jit), s = rg(W.s[0], W.s[1]), keep = R() < W.p;
+      if (!keep || !zhIn(tx, tz, outer) || holes.some(h => zhIn(tx, tz, h)) || !f.ok(tx, tz)) continue;
+      const d = f.rd(tx, tz); if (d > W.reach || d < c.half + W.road || !bare(tx, tz) || !c.occFree(tx, tz, 0.8 * s)) continue;
+      c.addTree(tx, tz, s, 'tree'); n++;
+    }
+  }
+  ZH2.woodTrees = n;
 }
 /* ---- The ETH main building (Semper, 1858-64; Gull's east front, rotunda and dome, 1915-25; docs/zurich-refs 07-09).
    OpenStreetMap maps it as one ring at four levels (its two courtyards are glazed over, so they count as inside) and the
@@ -680,12 +764,15 @@ function zh2City(c, M) {
       if (!ok(x0, z0) || !ok(x1, z1) || corridor(mx, mz, 0.8)) continue; fn(mx, mz, Math.atan2(x1 - x0, z1 - z0), Ls / n, Math.min(gy(x0, z0), gy(x1, z1)), Math.max(gy(x0, z0), gy(x1, z1))); } } };
 
   /* ---- areas first (streets are drawn over them) ---- */
+  const lots = [], woods = [], ways = []; // car parks and the parks planted as woods, dressed last (zh2Lots, zh2Woods); every street and path
   const AREA = { parking: ['asphalt', 1], plaza: ['paving', 2], platform: ['plat', 0], park: ['grass', 0], grass: ['grass', 0], flowers: ['grass', 0], pitch: ['grass', 0], site: ['dirt', 3] };
   for (const [kind0, o, ...h] of O.areas) {
     const [kind, sf] = kind0.split(':');
     const outer = pl(o), holes = h.map(pl);
     if (kind === 'bay') { for (let i = 0; i < outer.length; i++) strip('mark', outer[i], outer[(i + 1) % outer.length], 0.12, col(ZH2C.bay)); continue; }
     const [k, code] = zh2Surf(AREA[kind], sf); area(k, outer, holes, code);
+    if (kind === 'parking') lots.push({ outer, holes });
+    if (kind === 'park' && ZH2C.wood.at.some(([x, z]) => zhIn(x, z, outer))) woods.push({ outer, holes });
     if (kind === 'platform') pieces(outer.concat([outer[0]]), 3, (x, z, yaw, len, g0, g1) => T.add(P.box, x, g0 - 0.2, z, yaw, 0.22, g1 - g0 + 0.2 + L.plat, len, ZH2C.kerb));
     if (kind === 'flowers') for (let n = 0; n < 40; n++) { const xs = outer.map(q => q[0]), zs = outer.map(q => q[1]), x = R.range(Math.min(...xs), Math.max(...xs)), z = R.range(Math.min(...zs), Math.max(...zs)); if (zhIn(x, z, outer) && ok(x, z) && !corridor(x, z, 1.5) && c.occFree(x, z, 0.9)) { (n % 3 ? Z.shrub : Z.flowers)(x, z); c.occAdd(x, z, 1.1); } }
     if (kind === 'site') { let pc = 0; pieces(outer.concat([outer[0]]), 2.5, (x, z, yaw, len, g0) => { T.add(P.box, x, g0 - 0.3, z, yaw, 0.08, 2.5, len * 1.01, ZH2C.hoard, 0.04); if (rd(x, z) < 60) c.addBox(x, z, 0.1, len / 2, yaw, 'wall');
@@ -699,6 +786,7 @@ function zh2City(c, M) {
     const [kind, sf] = kind0.split(':'); if (kind !== kd) continue;
     const p = pl(a), w = w10 / 10, [k, code] = zh2Surf(KIND[kind], sf || (kind === 'f' ? 'a' : '')); ribbon(k, p, w, code); // a pavement OSM gives no surface for: asphalt, as most in Zürich
     if (kind === 'r' || kind === 's') cars.push([p, w]);
+    ways.push([kind, p, w]);
     if (kind === 't') for (let i = 0; i + 1 < p.length; i++) { const Ls = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); for (let s = 0.35; s < Ls; s += 0.7) { const u = s / Ls, x = p[i][0] + (p[i + 1][0] - p[i][0]) * u, z = p[i][1] + (p[i + 1][1] - p[i][1]) * u; strip('mark', [x, z], [x + (p[i + 1][0] - p[i][0]) / Ls * 0.06, z + (p[i + 1][1] - p[i][1]) / Ls * 0.06], w * 0.95, col('#a39d90')); } } // the steps' nosings
     if (kind === 'P') for (const s of [-1, 1]) pieces(p, 3, (x, z, yaw, len, g0, g1) => { const ox = Math.cos(yaw) * s * w / 2, oz = -Math.sin(yaw) * s * w / 2; T.add(P.box, x + ox, g0 - 0.2, z + oz, yaw, 0.22, g1 - g0 + 0.2 + L.plat, len, ZH2C.kerb); });
   }
@@ -736,11 +824,6 @@ function zh2City(c, M) {
   // marked crossings: yellow bars across the street, half a metre wide and apart, on the asphalt only
   { const zc = col(ZH2C.zebra); for (const a of O.cross) { const [p0, p1] = pl(a), Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
     for (let s = 0.25; s < Ls; s += 1.0) { const x = p0[0] + ux * s, z = p0[1] + uz * s; if (surfAt(x, z) !== 1) continue; strip('mark', [x - uz * 1.6, z + ux * 1.6], [x + uz * 1.6, z - ux * 1.6], 0.5, zc); } } }
-  // the layers' meshes (one per layer and chunk), each with its own polygon offset
-  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'court' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'mark' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
-    for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
-      if (A.k === 'mark') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat(A.k)); m.receiveShadow = true; W.group.add(m); } }
   // the paved ground drives as tarmac, gravel as gravel; no progress of its own (main), so the route still counts
   st.sideRoadAt = (x, z) => { const s = surfAt(x, z); return s ? { surf: s === 3 ? 1 : 0, gap: false, main: null, street: true } : null; };
 
@@ -814,4 +897,12 @@ function zh2City(c, M) {
       for (const v of [-2.05, 2.05]) { const [px, pz] = T.at(x, z, yaw, 0, v); T.add(P.box, px, y, pz, yaw, 1.5, 2.3, 0.05, '#a9c3cf'); T.add(P.cyl8, px, y, pz, 0, 0.06, 2.45, 0.06, '#5f6466'); }
       c.addBox(bx, bz, 2.1, 0.1, yaw + Math.PI / 2, 'wall'); c.occAdd(x, z, 2.6); }
   }
+  /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
+  zh2Lots(c, T, lots, ways, { ok, corridor, strip });
+  zh2Woods(c, woods, { ok, rd, surfAt });
+  // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
+  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'court' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'mark' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
+    for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
+      if (A.k === 'mark') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat(A.k)); m.receiveShadow = true; W.group.add(m); } }
 }
