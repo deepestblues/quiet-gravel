@@ -3,7 +3,7 @@
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id, epoch } and the cookie
-   POST /api/account/logout, /rename { name }, /password { salt, key, old } (old: the current password's key)
+   POST /api/account/logout, /rename { name }, /password { salt, key }
    POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
    GET/POST /api/account/ghost             one of your own ghosts
    The session is an HttpOnly cookie for a year (__Host-qg_session on https, below). The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
@@ -126,7 +126,7 @@ export async function account(req, url, env) {
     if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
     if (await full(env)) return json({ error: 'full' }, 507);
-    if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429); // a class signing up together fits, a script doesn't
+    if (await limited(env, [['c:' + ip, 1000, 60]])) return json({ error: 'slow down' }, 429); // most players sign up behind ETH's few addresses: only a flood stops
     const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name, epoch').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
@@ -152,11 +152,8 @@ export async function account(req, url, env) {
     await env.DB.batch([...(nkOf(name) === a.nk ? [] : [adopt(env, 'acc = ?1', a.id, null, a.id, a.nk)]), ghostNames(env, name, 't.acc = ?2', a.id)]);
     return json({ name, id: a.id });
   }
-  if (op === 'password') { // a new one, given the old one's key (old) as at sign-in; the other devices sign in again
-    if (!isHex(HEX32, b.salt) || !isHex(HEX64, b.key) || !isHex(HEX64, b.old)) return json({ error: 'bad' }, 400);
-    if (await loginLimited(env, a.nk, ip)) return json({ error: 'slow down' }, 429); // the same tries as signing in
-    const cur = await env.DB.prepare('SELECT salt, hash FROM accounts WHERE id = ?').bind(a.id).first();
-    if (await sha(cur.salt + b.old) !== cur.hash) return json({ error: 'wrong' }, 403);
+  if (op === 'password') { // a new one, signed in (Hanno: no current password asked); the other devices sign in again
+    if (!isHex(HEX32, b.salt) || !isHex(HEX64, b.key)) return json({ error: 'bad' }, 400);
     await env.DB.batch([env.DB.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE id = ?').bind(b.salt, await sha(b.salt + b.key), a.id), env.DB.prepare('DELETE FROM sessions WHERE acc = ? AND token <> ?').bind(a.id, await sha(tokenOf(req)))]);
     return json({ ok: true });
   }
