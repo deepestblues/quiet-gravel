@@ -25,7 +25,7 @@ const ACCT = {
   // on the hosted website, before anything else asks for a name
   async init() {
     this.on = true;
-    const set = store.set; store.set = (k, v) => { set.call(store, k, v); if (!this.applying && this.SHARED.test(k)) this.soon(); };
+    const set = store.set; store.set = (k, v) => { const ok = set.call(store, k, v); if (!this.applying && this.SHARED.test(k)) this.soon(); return ok; };
     document.addEventListener('visibilitychange', () => { if (this.user) { if (document.hidden) { if (this.t) this.sync(true); } else this.soon(); } });
     $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
     const o = this.own;
