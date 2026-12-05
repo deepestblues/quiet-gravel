@@ -532,8 +532,9 @@ function safeSpot(idx, t) {
    Two jets fly over the grid side by side, overhead startPass s before GO. Within near m of the carrier a pair passes
    over the car every `every` s: lead s after it is planned, over the road lag m behind where the car will be then (the
    camera looks down from behind, so that is where a low pass shows), along the road or across it, passH m up (passHigh within clear m of a building or a container stack, higher still near the carrier's
-   island). Scenery only (they never touch anything). A roar plays as a launch, a landing or a pass goes by within
-   hear m of the car. */
+   island). Scenery only (they never touch anything). Each jet's engine is heard by jetVoices (every frame, from the
+   loop); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult is
+   launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
 const AIR = { startPass: -0.6, startH: 18, startV: 75, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320 }, _airQ = [];
 function airStep() {
   const A = G.W && G.W.air; if (!A) return;
@@ -543,14 +544,14 @@ function airStep() {
   A.lastT = t;
   for (const m of A.jets) m.visible = false;
   if (!rp && !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return;
-  const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.jet) AU.jet(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
+  const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.catapult) AU.catapult(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
+  ownJetStep(t);
   const put = (m, x, y, z, ry, rx) => { m.visible = true; m.position.set(x, y, z); m.rotation.set(rx, ry, 0); };
   // over the grid: along the road's first heading, side by side, then a climb
   const i0 = st.startIdx, u0 = t - AIR.startPass;
   if (u0 > -3 && u0 < 3.5) {
     const h = st.H[i0];
     [7, -7].forEach((lat, n) => { const [x, z] = st.posAt(i0, 1, lat), d = AIR.startV * u0 - n * 4; put(A.jets[n], x + Math.sin(h) * d, st.Y[i0] + AIR.startH + Math.max(0, d) * 0.12, z + Math.cos(h) * d, h, d > 0 ? -0.12 : 0); });
-    if (u0 > -1.4) roar('start', pos.x, pos.z);
   }
   // near the carrier: a pass over the car, planned at the start of each `every` s
   const k = Math.floor(t / AIR.every);
@@ -572,14 +573,66 @@ function airStep() {
       const d = AIR.passV * u - n * 16, side = n * 12;
       put(A.jets[2 + n], e.x + fx * d + fz * side, e.y + Math.max(0, d) * 0.15, e.z + fz * d - fx * side, e.ry, d > 0 ? -0.15 : 0);
     }
-    if (u > -1.3) roar('pass' + e.k, e.x, e.z);
   }
-  // the deck: a roar for each launch and each landing
+  // the deck: the catapult's thud for each launch
   for (const m of G.W.movers || []) if (m.line) {
-    const L = m.line, P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
+    const L = m.line;
+    if (L.own) { const r = L.own.at(t); if (r && t - r.t0 < 1.5) roar('own:' + r.t0.toFixed(2), L.own.xs, L.z); continue; }
+    const P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
     if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - 50, L.z);
-    if (L.lands && ph > CR_AIR.tDown - 1.6 && ph < CR_AIR.tDown) roar('land' + L.z + ':' + cyc, CR.x1, L.z);
   }
+}
+/* Your jet (the carrier's port line, SETPIECES.carrier): parked on its catapult as you come aboard. Once you are
+   CR_AIR.own.on m past the stern lip it launches when, at the catapult's acceleration, it would pass the bow own.lag s
+   after you; then every frame its speed is steered (its acceleration between own.lo and own.hi times the catapult's)
+   so it still does as your speed changes, and it lifts off beside you as you fly off the bow. Each frame of its run
+   joins line.own.runs, which the replay reads. A car still aboard once the next jet is up (put back on the deck
+   after a crash) gets a run of its own */
+function ownJetStep(t) {
+  const W = G.W, m = W && W.movers && W.movers.find(q => q.line && q.line.own); if (!m || G.state !== 'run' || RV.on) return;
+  const L = m.line.own, K = CR_AIR, O = K.own, CR = W.air.CR, st = G.st, c = G.car, p = c.prog;
+  const last = L.runs[L.runs.length - 1]; if (last && t < last.s[last.s.length - 1][0] - 0.5) L.runs = []; // a new run
+  // when you reach the bow: on at your speed and how fast it has been growing (you speed up across the deck)
+  const i0 = sIdx(st, CR.s0 + O.on), i1 = sIdx(st, CR.s1); let eta = null;
+  if (p && p.i >= i0 && p.i < i1 && (c.grounded || p.i >= i0 + 4)) {
+    const v = Math.max(c.speed(), 6), d = (i1 - p.i) * DS, sv = L.sv;
+    if (!sv || t < sv.t || t > sv.t + 0.5) { L.sv = { t, v }; L.acc = 0; } // (sampled every 0.1 s: a frame is too short to tell)
+    else if (t >= sv.t + 0.1) { L.acc = damp(L.acc, clamp((v - sv.v) / (t - sv.t), -3, 8), 3, t - sv.t); L.sv = { t, v }; }
+    eta = L.acc > 0.05 ? (Math.sqrt(v * v + 2 * L.acc * d) - v) / L.acc : d / v;
+  }
+  const r = ownRun(L, t), D0 = L.xs - L.x0;
+  if (!r || t - r.t0 >= K.tLift + 3) { // parked: go once a run at the catapult's acceleration would pass the bow on time
+    if (eta != null && eta + O.lag <= Math.sqrt(2 * D0 / K.acc)) L.runs.push({ t0: t, s: [[t, L.xs, 0]] });
+    return;
+  }
+  const S = r.s, [t1, x1, v1] = S[S.length - 1], u = t - t1; if (x1 <= L.x0 || u <= 0) return; // past the bow it flies on by itself
+  let v = v1 + K.acc * u;
+  if (eta != null) { const T = eta + O.lag, D = x1 - L.x0; v = clamp(T > 0.05 ? D / T - 0.5 * K.acc * T : 1e9, v1 + O.lo * K.acc * u, v1 + O.hi * K.acc * u); }
+  S.push([t, x1 - (v1 + v) / 2 * u, v]);
+}
+/* The jets' engines (AU.jets), every frame: each jet in sight is a voice, loud and bright by how near it is to what the
+   camera follows, its pitch shifted by how fast it comes or goes (Doppler), panned to its side of the screen; its
+   thrust from its speed (parked it idles, a launch or a pass is full power). The JET_SND.voices loudest play */
+const JET_SND = { r0: 14, far: 420, c: 343, idle: 0.35, full: 55, voices: 3 }, _jv = [];
+function jetVoices() {
+  const W = G.W, A = W && W.air, out = _jv; out.length = 0;
+  if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return out;
+  const K = JET_SND, Lp = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw), now = G.time;
+  const meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh));
+  for (const m of meshes) {
+    const p = m.position, u = m.userData, q = u.jp;
+    if (!m.visible) { u.jp = null; continue; }
+    let vx = 0, vy = 0, vz = 0;
+    if (q && now > q.t + 1e-4) { const k = 1 / (now - q.t); vx = (p.x - q.x) * k; vy = (p.y - q.y) * k; vz = (p.z - q.z) * k; if (vx * vx + vy * vy + vz * vz > 400 * 400) vx = vy = vz = 0; } // a jump in place: not a speed
+    else if (q) { vx = q.vx; vy = q.vy; vz = q.vz; }
+    u.jp = { x: p.x, y: p.y, z: p.z, t: now, vx, vy, vz };
+    const dx = Lp.x - p.x, dy = Lp.y - p.y, dz = Lp.z - p.z, d = Math.hypot(dx, dy, dz); if (d > K.far) continue;
+    const vr = (vx * dx + vy * dy + vz * dz) / Math.max(d, 1), sp = Math.hypot(vx, vy, vz), thr = clamp(K.idle + (1 - K.idle) * sp / K.full, K.idle, 1);
+    const near = K.r0 / Math.max(d, K.r0), k = thr * Math.pow(near, 1.1) * (1 - smoothstep(K.far * 0.7, K.far, d));
+    out.push({ k, thr, near, dop: clamp(K.c / (K.c - vr), 0.7, 1.45), pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) });
+  }
+  out.sort((a, b) => b.k - a.k); if (out.length > K.voices) out.length = K.voices;
+  return out;
 }
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car

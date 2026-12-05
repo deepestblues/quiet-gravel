@@ -186,7 +186,7 @@ const LB = {
     const back = this.shown === at ? $('lbScroll').scrollTop : 0; this.shown = at; // another board starts at its top
     out.textContent = ''; you$.textContent = '';
     const list = rows, me = this.name();
-    if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = b.far ? 'No distances with these settings yet. Drive to be the first.' : 'No times yet. Finish this stage to be the first.'; out.appendChild(d); this.fit(); $('lbMine').textContent = ''; return; }
+    if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = b.far ? 'No distances with these settings yet. Drive to be the first.' : mapChanged(def.id) ? 'Map changed · times reset. Finish this stage to be the first on the new layout.' : 'No times yet. Finish this stage to be the first.'; out.appendChild(d); this.fit(); $('lbMine').textContent = ''; return; }
     const cell = (txt, cls, out = $('lbRows')) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
     list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
@@ -202,6 +202,6 @@ const LB = {
       const sep = document.createElement('div'); sep.className = 'sep'; you$.appendChild(sep);
       cell(String(you.rank), 'n me', you$); cell(String(you.name), 'me', you$); const last = list[this.TOP - 1].time; // a tie doesn't get in
       cell(b.far ? `${Math.max(1, Math.ceil(last - you.time))} m to top ${this.TOP}` : `${Math.max(0.01, you.time - last).toFixed(2)} s to top ${this.TOP}`, 'c', you$); cell(b.fmt(+you.time), 't', you$); $('lbMine').textContent = '';
-    } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${b.fmt(+you.time)}` : b.far ? `Drive with these settings to get on the board as ${me}.` : `Finish this stage to get on the board as ${me}.`;
+    } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${b.fmt(+you.time)}` : b.far ? `Drive with these settings to get on the board as ${me}.` : mapChanged(def.id) ? `Map changed · times reset. Finish this stage to get on the board as ${me}.` : `Finish this stage to get on the board as ${me}.`;
   },
 };
