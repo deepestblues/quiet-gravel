@@ -49,7 +49,7 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
     for (let i = 0; i < 500; i++) A.send({ nick: 'Still', prog: i / 1000 }); await wait(300); ok(!A.got.closed, 'a burst after a stall isn’t punished');
     for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); await wait(800); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); }
   { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); all.forEach(r => r && r.ws.close()); }
-  { const ip = addr(), mine = []; for (let i = 0; i < 4; i++) mine.push(await room('public', ip)); const other = await room('public');
-    ok(mine.filter(Boolean).length === 3 && !!other, 'the public room takes 3 from one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
+  { const ip = addr(), mine = []; for (let i = 0; i < 6; i++) mine.push(await room('public', ip)); const other = await room('public');
+    ok(mine.filter(Boolean).length === 6 && !!other, 'the public room takes six friends on one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

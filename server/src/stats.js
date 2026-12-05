@@ -12,18 +12,18 @@ export const dayOf = (t = new Date()) => DAY_FMT.format(t); // YYYY-MM-DD in Zü
 const shift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); // n days on (noon: no DST edge)
 
 // a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing).
-// A device never seen before also counts against its address's NEW_MAX a day (table newdevs, migrations/0012): a whole
-// university's wifi stays under it, a script making up device ids doesn't. Past it, this isolate remembers the address and
-// asks the database nothing more for it that day (a refused call writes and reads nothing)
-const NEW_MAX = 300, done = new Set(), over = new Set(); let swept = '';
+// A device seen before always counts. One never seen before also counts against its address's NEW_MAX a day (table newdevs,
+// migrations/0012): far more than ETH's wifi brings in a day, but a script making up device ids can't use up the database's
+// daily writes with it. Past it, this isolate remembers the address and asks nothing more about new devices from it that day
+const NEW_MAX = 5000, done = new Set(), over = new Set(); let swept = '';
 export async function seen(env, dev, ip) {
   const day = dayOf(), k = day + dev;
   if (done.has(k)) return;
   if (done.size > 20000) done.clear();
-  const a = day + ' ' + (await keyed(env, 'addr', ip)).slice(0, 32);
-  if (over.has(a)) return;
   if (await env.DB.prepare('SELECT 1 AS y FROM devices WHERE dev = ?').bind(dev).first()) await env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev).run();
   else {
+    const a = day + ' ' + (await keyed(env, 'addr', ip)).slice(0, 32);
+    if (over.has(a)) return;
     if (swept !== day) { swept = day; await env.DB.prepare('DELETE FROM newdevs WHERE k < ?').bind(day).run(); }
     const r = await env.DB.prepare('INSERT INTO newdevs (k, n) VALUES (?, 1) ON CONFLICT (k) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(a, NEW_MAX).first();
     if (!r) { if (over.size > 5000) over.clear(); over.add(a); return; }

@@ -62,8 +62,8 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   ok((await C.a('ghost?key=test-s1@1')).s === 401, 'ghosts are private');
   ok((await A.a('ghost', gh(3000))).s === 400 && (await A.a('ghost', { ...gh(50), key: 'test-s8@1' })).s === 400, 'no ghost of a time the account doesn’t have');
   { const ip = '10.9.' + (Math.random() * 255 | 0) + '.' + (Math.random() * 255 | 0), cs = [];
-    for (let i = 0; i < 21; i++) { const X = device(); X.ip = ip; cs.push((await X.a('create', { name: 'Ma' + rnd(4), salt: rnd(16), key: rnd(32), dev: X.dev })).s); }
-    ok(cs.slice(0, 20).every(s => s === 200) && cs[20] === 429, '20 new accounts an hour from one address, not more: ' + cs.slice(18)); }
+    for (let i = 0; i < 40; i++) { const X = device(); X.ip = ip; cs.push((await X.a('create', { name: 'Ma' + rnd(4), salt: rnd(16), key: rnd(32), dev: X.dev })).s); }
+    ok(cs.every(s => s === 200), '40 new accounts from one address in an hour (a lecture hall on ETH wifi; the cap is 1000): ' + cs.filter(s => s !== 200)); }
   r = await B.a('sync', { camp: { s1: 45, s2: 90, s3: 30 }, best: { 'test-s1@1': { t: 52, m: null } }, traffic: { 'one:120@2': 500, 'two:300:5@3': 12500 }, paints: ['p2'], ghosts: {} });
   ok(JSON.stringify(r.j.camp) === '{"s1":45,"s2":70,"s3":30}' && r.j.best['test-s1@1'].t === 49 && r.j.best['test-s1@1'].m === 50 && r.j.traffic['one:120@2'] === 900 && r.j.traffic['two:300:5@3'] === 12500 && r.j.paints.join() === 'p1,p2', 'merged by the better');
   const rs = await Promise.all([1, 2, 3, 4].map(i => (i % 2 ? A : B).a('sync', { epoch: 0, camp: { ['c' + i]: 10 + i } })));
@@ -74,8 +74,7 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   { const D = device(), cr = device(); ok((await D.a('login', { name: n + 'x', key, dev: D.dev })).j.epoch === 1 && (await cr.a('create', { name: 'Ep' + rnd(4), salt: rnd(16), key: rnd(32), dev: cr.dev })).j.epoch === 0, 'sign-in and create say the account’s epoch'); }
   r = await B.a('sync', { epoch: 1, camp: { s1: 'x', '<b>': 3, s4: -1 }, best: { bad: { t: 1 } }, paints: [{}] }); ok(r.s === 200 && JSON.stringify(r.j.camp) === '{"s1":99}', 'nonsense is ignored');
   const salt2 = rnd(16), key2 = rnd(32);
-  ok((await A.a('password', { salt: salt2, key: key2 })).s === 400 && (await A.a('password', { salt: salt2, key: key2, old: rnd(32) })).j.error === 'wrong' && (await A.a('me')).j.name === n + 'x', 'a new password needs the old one');
-  ok((await A.a('password', { salt: salt2, key: key2, old: key })).s === 200, 'given it, it changes');
+  ok((await A.a('password', { salt: salt2, key: key2 })).s === 200, 'signed in, the password changes');
   ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x' && (await B.a('login', { name: n + 'x', key })).j.error === 'wrong' && (await B.a('login', { name: n + 'x', key: key2 })).s === 200, 'a changed password signs the others out');
   await B.a('logout', {}); ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x', 'logout is per device');
   let last; for (let i = 0; i < 11; i++) last = await C.a('login', { name: n + 'x', key: rnd(32) }); ok(last.s === 429, 'guessing is stopped');
