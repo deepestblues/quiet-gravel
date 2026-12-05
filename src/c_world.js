@@ -1317,7 +1317,7 @@ const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
 const HP_COPSE = { gap: 5, minGap: 1.5, legW: 40, legS: 16, legMax: 14, ends: 10, step: [1.7, 2.4], row2: [1.6, 2.8], deep: 6 };
 function hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy }) {
   const spots = []; spots.R = null;
-  if (st.loop || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots;
+  if (st.loop || (st.P && st.P.copses === false) || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots; // a stage can opt out (gen.copses: false, the Zürich city map)
   const HR = spots.R = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), C = HP_COPSE;
   const treeShare = B.key === 'desert' ? 0.3 : B.key === 'industrial' ? 0.5 : 0.68;
   const edgeAt = (u) => st.edge ? st.edge(clamp(Math.round(u), 0, N - 1)) : half;
