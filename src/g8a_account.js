@@ -75,7 +75,7 @@ const ACCT = {
   why: {
     account: 'That username already exists. Sign in or choose a different username.', board: 'That username already exists. Choose a different one. If it’s yours, create a password in Settings on your other device, then sign in here.',
     bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re signed out. Sign in again in Settings.', full: 'The server can’t take new accounts right now. Try again later.',
-    unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', pw: 'Use a password of at least 5 characters.',
+    unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', oldpw: 'Type your current password.', oldwrong: 'Wrong current password.', pw:'Use a password of at least 5 characters.',
   },
   err(e) { return e.quiet ? '' : this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
   // signing in, or making an account of a name: the one way in for the prompt and the settings. Throws why not
@@ -85,10 +85,14 @@ const ACCT = {
     this.enter(await this.req('login', { name: n, key: await this.stretch(pw, salt), dev: LB.dev() }));
   },
   salt: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''),
-  async create(n, pw) {
+  // a new account for name n, or (signed in) a new password, given the current one (old)
+  async create(n, pw, old) {
+    if (this.user && !old) throw { code: 'oldpw' };
     if (pw.length < this.MIN) throw { code: 'pw' };
     const salt = this.salt(), key = await this.stretch(pw, salt);
-    if (this.user) await this.req('password', { salt, key }); else this.enter(await this.req('create', { name: n, salt, key, dev: LB.dev() }));
+    if (!this.user) { this.enter(await this.req('create', { name: n, salt, key, dev: LB.dev() })); return; }
+    const cur = await this.req('salt?name=' + encodeURIComponent(this.user.name));
+    try { await this.req('password', { salt, key, old: await this.stretch(old, cur.salt) }); } catch (e) { throw e.code === 'wrong' ? { code: 'oldwrong' } : e; }
   },
   async submit() {
     if (this.sending) return;
@@ -141,9 +145,10 @@ const ACCT = {
     const g2 = grp(u ? 'Change password' : 'Play on every device');
     if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
     if (u) g2.appendChild(el('div', 'pnote', 'Changing your password signs you out on all your other devices.'));
+    const oi = u ? field(g2, 'oldPw', { placeholder: 'Current password', type: 'password', maxLength: 72, autocomplete: 'current-password' }) : null;
     const pi = field(g2, 'pw', { placeholder: u ? 'New password' : 'Password', type: 'password', maxLength: 72, autocomplete: 'new-password', min: 5 });
     g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. Make it simple, as you can’t reset it.`));
-    go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value); d.pw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, [pi]);
+    go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value, oi && oi.value); d.pw = d.oldPw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, oi ? [oi, pi] : [pi]);
     if (u) {
       const g3 = grp('Sign out'); g3.appendChild(el('div', 'pnote', 'Your progress stays in your account and is cleared from this device.'));
       let at = 0; const b = go(g3, 'Sign out', async () => { if (at < performance.now()) { at = performance.now() + 3000; b.textContent = 'Click again to sign out'; setTimeout(() => { b.textContent = 'Sign out'; }, 3000); return Promise.reject({ quiet: true }); } await this.logout(); });
