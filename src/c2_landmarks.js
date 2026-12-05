@@ -1300,10 +1300,9 @@ SETPIECES.hangar.reserve = (c) => {
 };
 // the hangar the road runs through on the run home (gen.at.hall: { a, b, w, h, door, jets }): a big arched hangar from
 // door a [x, z] to door b, w m wide, its walls h m to the arch, doors door [half-width, height] at both ends where the road
-// goes in and out. Inside, the road is a wide taxiway (gen.at.wide) bending round two fighters parked across it
-// (jets [[z, tip, dir], ...]: the jet's nose tip at x = tip, pointing dir (-1 west, the car's left; 1 east), the first
-// on the right pointing left, the second on the left pointing right), each standing over the straight line, so no
-// straight line gets through. The floor slopes with the road (it rose 5 % to the north before the hangar was built and
+// goes in and out. Inside, the road is a wide taxiway (gen.at.wide) between jets parked at an angle along the walls
+// (props [[x, z, heading, type]]); jets [[z, tip, dir], ...] would park one across it (the jet's nose tip at x = tip,
+// pointing dir: -1 west, the car's left; 1 east). Carrier Run had two, a switchback, until version 8. The floor slopes with the road (it rose 5 % to the north before the hangar was built and
 // still does); the roof and the headers over the doors fade as you drive under them (W.decks, a hall), and inside the
 // engine echoes and the light dims as in Col du Ciel's gallery (W.hall, setpieceStep). Walls, jets and props have colliders
 // the hall's fighters by type (JET_TYPES), for where they stand and their colliders: the nose tip nose m ahead of the jet's
