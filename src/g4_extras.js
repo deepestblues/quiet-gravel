@@ -285,11 +285,11 @@ function setpieceStep(dt) {
     AU.setEcho && AU.setEcho(G.tunK);
   } else {
     GFX.dark = 1;
-    // a hall the road runs through (Carrier Run's, W.hall): the gallery's echo, no gloom (its roof fades as a deck's)
+    // a hangar the road runs through (Carrier Run's, W.hall): the gallery's echo and gloom (its roof fades as a deck's)
     const Hl = W.hall, fp = RV.on ? RV.fpos : G.carMesh && G.carMesh.root.position;
     const i = !Hl ? -1 : G.state === 'replay' && G.rp ? (st.project(fp.x, fp.z, RV.on ? RV.fhint : undefined) || { i: -1 }).i : c.hint;
-    const inside = Hl && i > Hl.a && i < Hl.b && (G.state === 'replay' || Math.abs(c.lat) < st.half + 3) ? 1 : 0;
-    if (inside || G.tunK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.tunK); }
+    const inside = Hl && i > Hl.a && i < Hl.b && (G.state === 'replay' || Math.abs(c.lat) < (st.edge ? st.edge(i) : st.half) + 3) ? 1 : 0;
+    if (inside || G.tunK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.tunK); GFX.dark = 1 - 0.32 * G.tunK; }
   }
   worksStep(); // Iron Works: the yard's freight trains
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
@@ -541,12 +541,13 @@ function safeSpot(idx, t) {
    will be then (the camera looks down from behind), in one of AIR.pats (an angle to the road: from behind, head on,
    across either way, diagonals; picked by the pass's number, so a replay sees the same), passH m up (passHigh within
    clear m of a building or a container stack, higher still near the carrier's island); none whose road point is within
-   bowSkip m of the bow's lip (the jump off it, where your own jet takes off beside you). Level flight, the wingman 16 m
+   bowSkip m of the bow's lip (the jump off it, where your own jet takes off beside you), and none over the car park
+   (you or the pass within its radius + parkSkip m). Level flight, the wingman 16 m
    back and 12 m out. Scenery only (they never touch anything). Each pass, launch and landing is one sound (A.snd,
    played by jetSounds); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult
    is launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
 // a pattern `bank: ±1` is a turn instead: the pair flies a curve of radius bankR (left +1, right -1) rolled bankRoll
-const AIR = { startAt: JET_MIX.peak, startH: 16, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
+const AIR = { startAt: JET_MIX.peak, startH: 16, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], parkSkip: 30, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
   pats: [0, Math.PI, Math.PI / 2, { a: 0.5, bank: 1 }, -Math.PI / 2, Math.PI - 0.7, 0.7, { a: Math.PI - 0.5, bank: -1 }] }, _airQ = [];
 // a pass: where the car will be lead s from now (lag m short of it), at angle `ang` to the road, h m up (or higher)
 function airPlan(A, pos, rp, ang, h, guard) {
@@ -569,7 +570,7 @@ function airStep() {
   for (const m of A.jets) m.visible = false;
   if (!rp && !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return;
   const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.catapult) AU.catapult(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
-  ownJetStep(t);
+  ownJetStep(t); landStep(t);
   const put = (m, x, y, z, ry, roll = 0) => { m.visible = true; m.position.set(x, y, z); m.rotation.set(0, ry, roll); };
   const fly = (e, t0, a, b) => { // the pair, overhead at t0: straight and level, or (e.bank) a banked turn through that point
     const u = t - t0; if (u <= -AIR.lead || u >= 4) return;
@@ -591,8 +592,9 @@ function airStep() {
     const n = AIR.pats.length, pt = AIR.pats[((k * 3) % n + n) % n], // (k is negative in the countdown)
       pa = typeof pt === 'number' ? pt : pt.a;
     if (t > AIR.startAt + 4 && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) {
-      const e = airPlan(A, pos, rp, pa, AIR.passH, true), ds = e.j * DS - CR.s1;
-      if (ds < AIR.bowSkip[0] || ds > AIR.bowSkip[1]) A.ev = Object.assign({ k, bank: pt.bank || 0 }, e); // none as you fly off the bow (your own jet takes off beside you there)
+      const e = airPlan(A, pos, rp, pa, AIR.passH, true), ds = e.j * DS - CR.s1, CP = st.P.at.carpark;
+      const park = CP && Math.min(Math.hypot(e.x - CP.x, e.z - CP.z), Math.hypot(pos.x - CP.x, pos.z - CP.z)) < CP.r + AIR.parkSkip;
+      if ((ds < AIR.bowSkip[0] || ds > AIR.bowSkip[1]) && !park) A.ev = Object.assign({ k, bank: pt.bank || 0 }, e); // none as you fly off the bow (your own jet takes off beside you there), none over the car park (Hanno: too much)
     }
   }
   if (!A.ev.none) { fly(A.ev, A.ev.k * AIR.every + AIR.lead, 2, 3); want('P' + A.ev.k, A.ev.k * AIR.every + AIR.lead, A.jets[2], A.ev.y - A.ev.yr > AIR.passH + 2 ? 0.75 : 1); }
@@ -604,11 +606,27 @@ function airStep() {
       if (r && t - r.t0 < CR_AIR.tGone) want('O' + r.t0.toFixed(2), r.t0 + Math.sqrt(2 * (L.own.xs - L.own.x0) / CR_AIR.acc), m.mesh, 0);
       continue;
     }
-    const K = CR_AIR, P = K.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
+    const K = CR_AIR, P = K.per, t0 = L.t0(t), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
     if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - K.stop, L.z);
     want('L' + cyc, t0 + cyc * P + K.sndLaunch, m.mesh, 0); // a launch: loudest as it nears the bow
     if (ph > K.tDown - K.tApp) want('D' + cyc, t0 + cyc * P + K.tDown, m.mesh, 0); // a landing: as it hits the wires
   }
+}
+/* The landing on the starboard line, timed to you (CR_AIR.land): while you come up the jetty its touchdown is set to
+   `after` s after you will leave the lip, at your speed now, nearest the timetable it keeps (its t0 moved by whole
+   periods), and kept in line.sync for the replay; it stops changing once the jet would show (its glide path's start)
+   or you are past `to` m short of the lip. Once a run */
+function landStep(t) {
+  const W = G.W, m = W && W.movers && W.movers.find(q => q.line && q.line.lands); if (!m || G.state !== 'run' || RV.on) return;
+  const L = m.line, K = CR_AIR, LD = K.land, st = G.st, c = G.car, p = c.prog, CR = W.air.CR, i0 = sIdx(st, CR.s0);
+  const last = L.sync[L.sync.length - 1]; if (last && t < last.at - 0.5) L.sync = []; // a new run: the clock went back
+  if (L.done && L.done !== L.sync) L.done = null;
+  if (!p || L.done || p.i < i0 - LD.from / DS || p.i > i0) return;
+  const cur = L.t0(t), ph = (((t - cur) % K.per) + K.per) % K.per, near = p.i > i0 - LD.to / DS;
+  if (L.sync.length && (near || (ph >= K.tDown - K.tApp - 0.3 && ph < K.tDown + 6))) { L.done = L.sync; return; } // it shows now: keep it
+  const want = t + (i0 - p.i) * DS / Math.max(c.speed(), 8) + LD.after - K.tDown; // its t0 for that touchdown
+  const t0 = want + Math.round((cur - want) / K.per) * K.per;
+  if (last && last.mine) last.t0 = t0; else L.sync.push({ at: t, t0, mine: true });
 }
 /* Your jet (the carrier's port line, SETPIECES.carrier): parked on its catapult as you come aboard. Once you are
    CR_AIR.own.on m past the stern lip it launches when, at the catapult's acceleration, it would pass the bow own.lag s
@@ -704,6 +722,7 @@ function jetSounds() {
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car
 const DECK_FADE_MIN = 6; // samples: a shorter deck never fades
+const HALL_SEE = 0.06; // a hall's roof while you are inside: nearly gone (its roof is wide, and at 0.2 it hid the car in the gloom)
 function layersStep(dt) {
   const W = G.W, st = G.st; if (!W || !W.decks || !W.decks.length) return;
   const c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? flCarPos() : c;
@@ -712,7 +731,7 @@ function layersStep(dt) {
     if (!d.hall && d.b - d.a < DECK_FADE_MIN) continue; // a jump's lip or landing over the road: too short to hide the car, and fading it as you passed under the gap flickered
     if (d.ymin == null) { d.ymin = 1e9; for (let k = d.a; k <= d.b; k++) d.ymin = Math.min(d.ymin, st.Y[k]); }
     const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5;
-    d.k = damp(d.k, under ? 0.2 : 1, under ? 6 : 3, dt);
+    d.k = damp(d.k, under ? (d.hall ? HALL_SEE : 0.2) : 1, under ? 6 : 3, dt);
     for (const m of d.mats) { m.opacity = d.k; m.depthWrite = d.k > 0.97; }
   }
 }
