@@ -103,7 +103,8 @@ export async function account(req, url, env) {
     if (!okName(name) || !isHex(HEX32, b.salt) || !isHex(HEX64, b.key)) return json({ error: 'bad' }, 400);
     if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
-    if (await limited(env, [['c:' + ip, 300, 60]])) return json({ error: 'slow down' }, 429);
+    if (await full(env)) return json({ error: 'full' }, 507);
+    if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429); // a class signing up together fits, a script doesn't
     const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
@@ -140,6 +141,12 @@ export async function account(req, url, env) {
     if (!KEY.test(key) || !stageOk(key, env) || !(time > 0 && time < 3600) || !g || typeof g !== 'object' || typeof g.d !== 'string' || (b.splits != null && !Array.isArray(b.splits))) return json({ error: 'rejected' }, 400);
     if (b.camp && Number(b.epoch) !== a.epoch) return json({ ok: false }); // from before a campaign reset
     if ((await fixesOf(env, a.id)).some(f => f.stage === key && Math.abs(time - f.from_t) < FIXED)) return json({ ok: false }); // a run given a penalty (table fixes)
+    // only a ghost of a time the account has: never faster than its best on the stage (the game syncs that first), and not
+    // far slower than its best, its medal best or its campaign time (a ghost since a campaign reset can be slower than the
+    // plain best), so the size allowed below follows a real run, not a made-up time
+    const sv = await env.DB.prepare('SELECT data FROM saves WHERE acc = ?').bind(a.id).first(), sd = sv ? JSON.parse(sv.data) : {}, ob = (sd.best || {})[key] || {};
+    const refs = [ob.t, ob.m, (sd.camp || {})[campOf(key)]].filter(v => typeof v === 'number' && v > 0);
+    if (!refs.length || time < Math.min(...refs) - 0.01 || time > Math.max(...refs) * 1.5 + 10) return json({ error: 'rejected' }, 400);
     const data = JSON.stringify({ time, g, splits: b.splits || null }); if (data.length > Math.min(200000, time * 400 + 8000)) return json({ error: 'too big' }, 413); // 320 characters a second (12 bytes a pose at 20 Hz)
     if (await full(env)) return json({ error: 'full' }, 507);
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM save_ghosts WHERE acc = ? AND k <> ?').bind(a.id, key).first();
@@ -191,6 +198,7 @@ async function sync(env, a, b) {
     d.epoch = reset ? epoch + 1 : epoch;
     merge(d, b, !stale); fix(d, fixes);
     const s = JSON.stringify(d); if (s.length > 60000) return json({ error: 'too big' }, 413);
+    if ((!row || s !== row.data) && await full(env)) return json({ error: 'full' }, 507); // a nearly full database: nothing new is saved
     const w = row && s === row.data ? { meta: { changes: 1 } } : row ? await env.DB.prepare('UPDATE saves SET data = ?, rev = rev + 1 WHERE acc = ? AND rev = ?').bind(s, a.id, row.rev).run()
       : await env.DB.prepare('INSERT INTO saves (acc, data, rev) VALUES (?, ?, 1) ON CONFLICT(acc) DO NOTHING').bind(a.id, s).run();
     if (!w.meta.changes) continue; // another device wrote in between: again on its save
