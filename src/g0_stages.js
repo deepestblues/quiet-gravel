@@ -163,28 +163,26 @@ const STAGES = [
         walks: [{ s0: ZH.br0, s1: ZH.br1, w: 2.9 }], // the bridge's pavements, out to its railings: solid, not the river
         water: { y: ZH.water.y, bed: ZH.water.bed, polys: [ZH.water.poly], open: [[ZH.br0 - 2, ZH.br1 + 2]], color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
-    blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
+    blurb: 'Over and under itself through the works, through the container canyon, up two hairpins and a drop over the boulders, a jump onto an aircraft carrier, and off its bow beside a jet taking off, back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
     // bed under the carrier); the decks, ramps and jumps come from gen.at
     gen: { landmarks: 'industrial', setpieces: ['bridges', 'containerYard', 'craneLift', 'carrier', 'carPark', 'longHall', 'harbourEdge', 'sideDress'], half: 4.4, clearRoad: true, rivalLipStraight: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1,
-      path: [[-175, 0, 2], [-140, 0, 3], [-100, 0, 7], [-75, 0, 8.5], [-45, 0, 8.5], [-10, 0, 8], [45, 0, 9], [82, -15, 11], [95, -50, 13], [82, -85, 15], [45, -100, 16], [8, -85, 17], [-5, -50, 18], [-5, -20, 18], [-5, 20, 13], [-5, 60, 6], [10, 100, 5], [45, 122, 5], [100, 125, 6], [150, 125, 9], [200, 125, 7], [270, 125, 7], [300, 125, 5], [340, 122, 5], [400, 118, 5], [470, 110, 6], [555, 102, 6], [615, 52, 7], [600, -5, 9], [630, -45, 11], [660, -70, 12], [668, -95, 13], [650, -112, 14], [610, -118, 15], [560, -115, 16], [525, -128, 17], [520, -152, 18], [545, -170, 19], [600, -178, 20], [650, -190, 21], [690, -220, 22], [700, -262, 23], [680, -305, 24], [640, -335, 25], [590, -345, 22], [540, -335, 24], [490, -352, 25], [440, -365, 25], [390, -350, 23], [340, -345, 25], [290, -352, 25], [258, -346, 25], [229, -331, 25], [221, -310, 25], [221, -286, 25], [221, -256, 16], [220, -222, 10], [220, -195, 10], [220, -100, 16], [220, 0, 16], [220, 125, 16], [222, 200, 9], [240, 255, 3], [290, 285, 2], [380, 288, 2], [460, 285, 2], [505, 305, 2], [520, 350, 5], [495, 392, 2], [455, 395, 2], [430, 395, -7], [385, 395, -7], [335, 390, -7], [285, 400, -7], [238, 395, -7], [175, 395, -7], [130, 395, 2], [60, 395, 2], [20, 388, 2], [-5, 372, 2], [-30, 360, 3], [-51.2, 351.2, 4.2], [-60, 330, 5.5], [-51.2, 308.8, 6.8], [-30, 300, 8], [-8.8, 308.8, 9.2], [0, 330, 10.5], [-8.8, 351.2, 11.8], [-30, 360, 13], [-51.2, 351.2, 14.2], [-60, 330, 15.5], [-60, 290, 13], [-80, 255, 11], [-125, 242, 9], [-175, 240, 7], [-230, 240, 7], [-262, 218, 6], [-268, 170, 5], [-258, 122, 4], [-268, 92, 3], [-245, 62, 3], [-200, 48, 2], [-140, 50, 1], [-92, 42, 0], [-65, 18, -1.5], [-60, -15, -1.5], [-62, -55, 0], [-88, -92, 1], [-140, -108, 2], [-180, -106, 3], [-216, -114, 3], [-224, -142, 3], [-196, -160, 3]],
+      path: [[-175, 0, 2], [-140, 0, 3], [-100, 0, 7], [-75, 0, 8.5], [-45, 0, 8.5], [-10, 0, 8], [45, 0, 9], [82, -15, 11], [95, -50, 13], [82, -85, 15], [45, -100, 16], [8, -85, 17], [-5, -50, 18], [-5, -20, 18], [-5, 20, 13], [-5, 60, 6], [10, 100, 5], [45, 122, 5], [100, 125, 6], [150, 125, 9], [200, 125, 7], [270, 125, 7], [300, 125, 5], [340, 122, 5], [380, 110, 6], [410, 85, 7], [428, 45, 9], [432, 0, 11], [430, -40, 13], [420, -68, 14.5], [400, -82, 15.5], [378, -75, 16], [370, -50, 16.5], [368, -30, 17], [358, -8, 17.5], [338, -2, 18], [320, -14, 18.5], [315, -40, 19], [316, -80, 21], [308, -115, 23], [288, -140, 24], [258, -150, 25], [236, -140, 25], [224, -118, 25], [221, -95, 25], [221, -75, 25], [221, -45, 16], [220, -15, 11], [220, 20, 12], [220, 70, 15], [220, 125, 16], [222, 200, 9], [240, 255, 3], [290, 285, 2], [380, 288, 2], [460, 285, 2], [505, 305, 2], [520, 350, 5], [495, 392, 2], [455, 395, 2], [430, 395, -7], [385, 395, -7], [335, 390, -7], [285, 400, -7], [238, 395, -7], [175, 395, -7], [130, 395, 2], [60, 395, 2], [20, 388, 2], [-5, 372, 2], [-30, 360, 3], [-51.2, 351.2, 4.2], [-60, 330, 5.5], [-51.2, 308.8, 6.8], [-30, 300, 8], [-8.8, 308.8, 9.2], [0, 330, 10.5], [-8.8, 351.2, 11.8], [-30, 360, 13], [-51.2, 351.2, 14.2], [-60, 330, 15.5], [-60, 290, 13], [-61, 230, 10], [-61, 170, 7], [-60, 110, 4], [-60, 60, 1], [-62, 20, -1.5], [-60, -15, -1.5], [-63, -50, 0], [-74, -82, 1]],
       at: {
         layers: true,
-        surf: [[0, 'tarmac'], [1064, 'gravel'], [2414, 'tarmac']],
-        themes: [[0, 'works'], [1014, 'scrap'], [1384, 'hill'], [2424, 'tanks'], [2934, 'docks'], [3850, 'works']],
-        level: [{ s0: 3190, s1: 3372, y: 15, rin: 182 }, { s0: 3392, s1: 3650, y: 12 }, { s0: 3676, s1: 3798, y: 11, rout: 122 }],
+        surf: [[0, 'tarmac'], [1000, 'gravel'], [1622, 'tarmac']],
+        themes: [[0, 'works'], [1000, 'hill'], [1622, 'tanks'], [1930, 'docks'], [2846, 'works']],
+        level: [{ s0: 2186, s1: 2368, y: 15, rin: 182 }, { s0: 2388, s1: 2646, y: 12 }, { s0: 2672, s1: 2794, y: 11, rout: 122 }],
         lift: [{ s0: 122, s1: 164, h: 1.2, rout: 42 }, { s0: 888, s1: 954, h: 1.4, rout: 66 },
-          { s0: 2364, s1: 2404, h: 2, rin: 40, rout: 0 }, { s0: 3084, s1: 3118, h: 1.3, rin: 17, rout: 17 }, { s0: 3374, s1: 3444, h: 3.5, rout: 70 },
-          { s0: 4693, s1: 4728, h: 1.2, rin: 17, rout: 17 }],
-        kick: [{ s: 4372, h: 0.6, L: 10 }, { s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 2088, h: 1.2, L: 16 }, { s: 3372, h: 2.4, L: 20 }, { s: 3650, h: 2, L: 30 }],
-        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 2404, len: 10 }, { s: 3372, len: 20 }, { s: 3650, len: 26 }],
+          { s0: 1572, s1: 1612, h: 2, rin: 40, rout: 0 }, { s0: 2080, s1: 2114, h: 1.3, rin: 17, rout: 17 }, { s0: 2370, s1: 2440, h: 3.5, rout: 70 }],
+        kick: [{ s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 1404, h: 1.2, L: 16 }, { s: 2368, h: 2.4, L: 20 }, { s: 2646, h: 2, L: 30 }],
+        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 1612, len: 10 }, { s: 2368, len: 20 }, { s: 2646, len: 26 }],
         pads: [{ x: 303.5, z: 395, yaw: -1.5708, w: 20, len: 272, y: 12 }],
-        racks: [2464, 2704],
+        racks: [1652, 1790],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
-        canyon: [678, 860], crane: 868, carrier: { s0: 3372, s1: 3650, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
+        canyon: [678, 860], crane: 868, carrier: { s0: 2368, s1: 2646, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
         walls: [[404, 496, [40, 9]]], // striped parapets where the ground falls away beside the J2 take-off ramp; they begin in the loop's bend, so their start flares out (40 m, from 9 m outside the edge): a car running wide meets the flare, not the space behind the wall
-        carpark: { x: -30, z: 330, r: 30 }, hall: [4252, 4340], drop: 2404,
-        runoff: [[1320, 1380, 1, 10]], // the fast exit out of the scrapyard onto the hill
+        carpark: { x: -30, z: 330, r: 30 }, hall: [3236, 3324], drop: 1612,
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },
   { id: 'alpine-lift', name: 'Alpine Lift', mode: 'rally', biome: 'taiga', seed: 7311, tod: 0, weather: 'clear', maxPlayers: 5,
@@ -243,7 +241,7 @@ const MEDALS = {
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [83, 92, 110], // autodrive Cuneo 109.1 s (2.5 km, version 3)
-  'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
+  'carrier-run': [108, 120, 144], // autodrive Cuneo 143.7 s (3.5 km, version 3), scaled like the others
   'alpine-lift': [120, 133, 160], // gold 2:00 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
