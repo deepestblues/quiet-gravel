@@ -13,8 +13,8 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
   rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
   hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
-// the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: its roar hits)
-const JET_MIX = { vol: 1.2, peak: 2.5 };
+// the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
+const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 const AU = {

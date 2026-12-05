@@ -1008,7 +1008,7 @@ function jetFlame() {
 // taxis taxi s to the catapult (ownReady: parked again). parked: the two jets on the starboard sponson, x m from the
 // stern (where the road's S swings nearest that side, so they are in view), z m out from the deck's edge (turned yaw
 // nose in, a parked jet reaches about 4.1 m inboard: clear of the starboard line's wingtips), the sponson w m wide
-const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 15, landOff: 4, stop: 122, sndLaunch: 3.2,
+const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 15, landOff: 4, stop: 122, sndLaunch: 3.8,
   own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85, lift: 62, taxi: 6 }, parked: { x: [146, 168], z: 3.8, yaw: 0.61, w: 10 } };
 const ownReady = () => CR_AIR.tLift + 3 + CR_AIR.own.taxi;
 // your jet's runs (line.own.runs: { t0, s: [[t, x, v], ...] }, one a launch, ownJetStep): the one under way at t, and
@@ -1066,64 +1066,75 @@ SETPIECES.carPark.reserve = (c) => { const CP = c.st.P.at.carpark; if (CP) c.occ
 // the hangar on the run home (gen.at.hangar: { s, side, gap }): an arched hangar beside the road, its doors open
 // towards it, gap m from the road's edge, and a big four-engined jet transport inside (a C-17 type, hcLifter) with its
 // nose out of the doors. Its floor is level ground (gen.at.flats); walls, roof and the plane are scenery with colliders.
-// HG: the hangar's size, how far the nose reaches out of the doors (the nose, the cockpit and the wing roots show), and
-// the plane's scale (it is drawn at a C-17's own size, 53 m long, 52 m span; s keeps its wings under the door header)
-const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 17, lifter: { s: 0.82, col: '#69727a', under: '#5d656c', dark: '#353b40', glass: '#1b232a', metal: '#9aa1a6', tyre: '#1f2124', light: '#9fae74' } };
-/* the transport (HG.lifter): built in its own frame (metres at full size, x across, y up from the hangar floor, z
-   forward, the nose's tip at z 0) into batch B through matrix S. A fuselage lofted from rings (dkTube in c7_desert:
-   [z, r, y, x, x-scale]): a rounded nose, the cockpit's wrap-round glazing, a straight barrel and the tail swept up
-   to the ramp; a high wing (swept 27°, drooping 3°, a fairing over the fuselage, winglets), four engines on pylons
-   ahead of and below it, the main gear's long fairings on the lower sides, the nose and main gear, and a T-tail */
+// HG: the hangar's size, how far the nose reaches out of the doors (the nose, the wings' inner halves and all four
+// engines show), and the plane's scale (drawn at a C-17's size, 52 m span, its front fuselage `short` m shorter; s keeps
+// its wings under the door header)
+const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 21, lifter: { s: 0.82, short: 4, col: '#69727a', under: '#5d656c', dark: '#353b40', glass: '#9fcbe4', metal: '#9aa1a6', tyre: '#1f2124', light: '#9fae74' } };
+/* the transport (HG.lifter): built in its own frame (metres, x across, y up from the hangar floor, z forward, the nose's
+   tip at z 0) into batch B through matrix S. The nose section (to z -8.5) is drawn through S; everything behind it
+   (from the barrel on, numbered at a C-17's own size) through S moved forward by `short` m, so the front fuselage is
+   that much shorter than the real one's. A fuselage lofted from rings (dkTube in c7_desert: [z, r, y, x, x-scale]): a
+   rounded nose whose cockpit windows are panels of the skin itself (flush, light blue), a straight barrel and the
+   tail swept up to the ramp; a high wing (swept 27°, drooping 3°, a fairing over the fuselage, winglets), four engines
+   on pylons ahead of and below it, the main gear's long fairings on the lower sides, the nose and main gear, a T-tail */
 function hcLifter(B, S) {
-  const C = HG.lifter, piece = (geo, cl) => B.add(geo, S, col(cl)), L = new THREE.Matrix4(), M = new THREE.Matrix4(), PI = Math.PI;
-  const put = (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); M.multiplyMatrices(S, L); B.add(proto, M, col(cl)); };
-  const yc = 4.5, R = 3.4; // the fuselage's middle over the floor, its radius
-  // the fuselage: the nose, the barrel, the tail swept up (the top runs straight on, the belly rises to the ramp)
-  const body = [[0, 0.06, -0.62], [-0.5, 1.05, -0.55], [-1.4, 1.85, -0.4], [-2.7, 2.5, -0.24], [-4.3, 2.95, -0.1], [-6.2, 3.25, -0.02], [-8.5, R, 0],
-    [-37, R, 0], [-40.5, 3.15, 0.3], [-44, 2.6, 0.95], [-47.5, 1.85, 1.7], [-50.5, 1.05, 2.3], [-52.6, 0.35, 2.75]].map(([z, r, y]) => [z, r, yc + y, 0, 0.97]);
-  piece(dkTube(body, -0.62 * PI, 0.62 * PI, 18), C.col); // the upper sides and top
-  piece(dkTube(body, 0.62 * PI, 1.38 * PI, 8), C.under); // the belly
-  piece(dkTube([[-52.6, 0.35, yc + 2.75, 0, 0.97], [-52.75, 0.02, yc + 2.75, 0, 0.97]], 0, 2 * PI, 10), C.dark); // the tail cone's tip
-  // the cockpit: its wrap-round glazing a little proud of the skin, a frame line under it, and the brow above
-  const gl = (z, r, y) => [z, r + 0.05, yc + y, 0, 0.97];
-  piece(dkTube([gl(-2.55, 2.53, -0.22), gl(-3.1, 2.73, -0.17), gl(-3.75, 2.87, -0.12)], -0.36 * PI, 0.36 * PI, 10), C.glass);
-  piece(dkTube([gl(-3.75, 2.89, -0.12), gl(-3.95, 2.93, -0.11)], -0.36 * PI, 0.36 * PI, 10), C.dark);
-  for (const a of [-0.2, 0, 0.2]) put(P.boxC, Math.sin(a * PI) * 2.85, yc - 0.17 + Math.cos(a * PI) * 2.85, -3.15, 0.09, 0.09, 1.3, C.dark, 0, 0, -a * PI); // the window posts
-  for (const sd of [-1, 1]) { const a = sd * 0.43 * PI; put(P.boxC, Math.sin(a) * 2.95, yc - 0.1 + Math.cos(a) * 2.95, -4.6, 0.06, 0.55, 0.7, C.glass, 0, 0, -a + sd * PI / 2); } // the side windows
-  // the crew door (left, aft of the cockpit), the troop doors ahead of the ramp, formation lights along the sides
-  const onSide = (sd, z, h, w, len, cl) => put(P.boxC, sd * (Math.sqrt(R * R - h * h) * 0.97 + 0.02), yc + h, z, 0.06, w, len, cl);
-  onSide(-1, -7.6, -1.0, 2.0, 0.95, C.dark); onSide(1, -36.5, -1.0, 2.0, 0.95, C.dark); onSide(-1, -36.5, -1.0, 2.0, 0.95, C.dark);
-  for (const sd of [-1, 1]) for (const z of [-11, -27, -41]) onSide(sd, z, 0.9, 0.16, 2.4, C.light);
+  const C = HG.lifter, PI = Math.PI, L = new THREE.Matrix4(), M = new THREE.Matrix4();
+  const S2 = S.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, C.short));
+  const tools = (SS) => ({ piece: (geo, cl) => B.add(geo, SS, col(cl)), put: (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); M.multiplyMatrices(SS, L); B.add(proto, M, col(cl)); } });
+  const yc = 4.5, R = 3.4, XS = 0.97; // the fuselage's middle over the floor, its radius, its width to its height
+  const tube = (T, rings, a0, a1, cl) => T.piece(dkTube(rings, a0 * PI, a1 * PI, Math.max(1, Math.round((a1 - a0) * 14))), cl); // (angles in turns of PI)
+  // the nose: its profile [z, r, y], sampled where the windows begin and end so they are cut out of the skin exactly
+  const N = tools(S), prof = [[0, 0.06, -0.62], [-0.5, 1.05, -0.55], [-1.4, 1.85, -0.4], [-2.7, 2.5, -0.24], [-4.3, 2.95, -0.1], [-6.2, 3.25, -0.02], [-8.5, R, 0]];
+  const at = (z) => { let k = 0; while (k < prof.length - 2 && prof[k + 1][0] > z) k++; const [z0, r0, y0] = prof[k], [z1, r1, y1] = prof[k + 1], f = (z - z0) / (z1 - z0); return [z, r0 + (r1 - r0) * f, yc + y0 + (y1 - y0) * f, 0, XS]; };
+  const zs = [0, -0.5, -1.4, -2.1, -2.7, -3.35, -3.6, -4.3, -4.9, -6.2, -8.5];
+  // bands of the upper skin [z0, z1, glass panes [a0, a1] (turns of PI from the top)]: the windscreen's four panes, the
+  // side windows behind them; skin everywhere else, between the panes too
+  const bands = [[-2.1, -3.35, [[-0.38, -0.2], [-0.18, -0.01], [0.01, 0.18], [0.2, 0.38]]], [-3.6, -4.9, [[-0.52, -0.42], [-0.4, -0.3], [0.3, 0.4], [0.42, 0.52]]]];
+  for (let q = 0; q < zs.length - 1; q++) {
+    const rings = [at(zs[q]), at(zs[q + 1])], bd = bands.find(b => zs[q] <= b[0] + 1e-6 && zs[q + 1] >= b[1] - 1e-6);
+    let a = -0.62;
+    for (const [g0, g1] of bd ? bd[2] : []) { tube(N, rings, a, g0, C.col); tube(N, rings, g0, g1, C.glass); a = g1; }
+    tube(N, rings, a, 0.62, C.col);
+  }
+  tube(N, zs.map(at), 0.62, 1.38, C.under); // its belly
+  const onSide = (T, sd, z, h, w, len, cl) => T.put(P.boxC, sd * (Math.sqrt(R * R - h * h) * XS + 0.02), yc + h, z, 0.06, w, len, cl);
+  onSide(N, -1, -7.4, -1.0, 2.0, 0.95, C.dark); // the crew door
+  N.put(P.boxC, 0, 1.2, -5.6, 0.3, 1.6, 0.3, C.dark); // the nose gear: its leg, two wheels
+  for (const x of [0.58, -0.26]) N.put(P.cyl8, x, 0.55, -5.6, 0.55, 0.32, 0.55, C.tyre, 0, 0, PI / 2); // (a wheel runs from x to x - 0.32)
+  // behind the nose, through S2: the barrel and the tail swept up (the top runs straight on, the belly rises to the ramp)
+  const A = tools(S2), body = [[-8.5 - C.short, R, 0], [-37, R, 0], [-40.5, 3.15, 0.3], [-44, 2.6, 0.95], [-47.5, 1.85, 1.7], [-50.5, 1.05, 2.3], [-52.6, 0.35, 2.75]].map(([z, r, y]) => [z, r, yc + y, 0, XS]);
+  tube(A, body, -0.62, 0.62, C.col); tube(A, body, 0.62, 1.38, C.under);
+  A.piece(dkTube([[-52.6, 0.35, yc + 2.75, 0, XS], [-52.75, 0.02, yc + 2.75, 0, XS]], 0, 2 * PI, 10), C.dark); // the tail cone's tip
+  onSide(A, 1, -36.5, -1.0, 2.0, 0.95, C.dark); onSide(A, -1, -36.5, -1.0, 2.0, 0.95, C.dark); // the troop doors
+  for (const sd of [-1, 1]) for (const z of [-15, -27, -41]) onSide(A, sd, z, 0.9, 0.16, 2.4, C.light); // formation lights
   // the main gear's fairings: long pods low on both sides
-  for (const sd of [-1, 1]) piece(dkTube([[-18.5, 0.2], [-20.2, 1.15], [-22, 1.45], [-31, 1.45], [-33, 1.1], [-34.6, 0.25]].map(([z, r]) => [z, r, yc - 1.75, sd * (R - 0.55), 0.85]), 0, 2 * PI, 12), C.under);
+  for (const sd of [-1, 1]) A.piece(dkTube([[-18.5, 0.2], [-20.2, 1.15], [-22, 1.45], [-31, 1.45], [-33, 1.1], [-34.6, 0.25]].map(([z, r]) => [z, r, yc - 1.75, sd * (R - 0.55), 0.85]), 0, 2 * PI, 12), C.under);
   // the wing: high on the fuselage, under a fairing; LE swept 27°, drooping 3°, tapering to the tips; winglets
   const wy = yc + R - 0.05, tipX = 24.2, droop = -1.3, le = (x) => -19.5 - 0.51 * x, wY = (x) => wy + droop * x / tipX;
-  piece(dkTube([[-16, 0.05, wy - 0.25], [-18, 1.6, wy - 1.0], [-21, 2.1, wy - 1.35], [-30, 2.1, wy - 1.35], [-33.5, 1.4, wy - 0.9], [-36, 0.05, wy - 0.25]].map(q => [q[0], q[1], q[2], 0, 1.45]), -0.5 * PI, 0.5 * PI, 10), C.col);
+  A.piece(dkTube([[-16, 0.05, wy - 0.25], [-18, 1.6, wy - 1.0], [-21, 2.1, wy - 1.35], [-30, 2.1, wy - 1.35], [-33.5, 1.4, wy - 0.9], [-36, 0.05, wy - 0.25]].map(q => [q[0], q[1], q[2], 0, 1.45]), -0.5 * PI, 0.5 * PI, 10), C.col);
   for (const sd of [-1, 1]) {
-    piece(dkWing([le(0), -30.6], [le(tipX), le(tipX) - 3.0], 0, sd * tipX, wy, wY(tipX), 1.25, 0.32), C.col);
-    piece(dkWing([le(tipX) + 0.1, le(tipX) - 2.9], [le(tipX) - 2.2, le(tipX) - 3.4], wY(tipX) - 0.1, wY(tipX) + 2.6, sd * tipX, sd * (tipX + 0.55), 0.25, 0.12, 'y'), C.col); // the winglet
+    A.piece(dkWing([le(0), -30.6], [le(tipX), le(tipX) - 3.0], 0, sd * tipX, wy, wY(tipX), 1.25, 0.32), C.col);
+    A.piece(dkWing([le(tipX) + 0.1, le(tipX) - 2.9], [le(tipX) - 2.2, le(tipX) - 3.4], wY(tipX) - 0.1, wY(tipX) + 2.6, sd * tipX, sd * (tipX + 0.55), 0.25, 0.12, 'y'), C.col); // the winglet
     // the engines: on pylons ahead of and below the wing, an intake lip, the fan, a long cowling, the nozzle and its cone
     for (const ex of [8.4, 15.4]) {
       const x = sd * ex, y = wY(ex) - 2.05, zf = le(ex) + 3.6, ring = (z, r) => [z, r, y, x];
-      piece(dkTube([ring(zf, 0.98), ring(zf - 0.3, 1.16), ring(zf - 1.6, 1.22), ring(zf - 3.9, 1.1), ring(zf - 5.3, 0.82)], 0, 2 * PI, 14), C.col);
-      piece(dkTube([ring(zf + 0.02, 0.98), ring(zf + 0.08, 1.02), ring(zf - 0.12, 0.88)], 0, 2 * PI, 14), C.metal); // the lip
-      piece(dkTube([ring(zf - 0.3, 0.92), ring(zf - 0.05, 0.2), ring(zf + 0.02, 0.02)], 0, 2 * PI, 14), C.dark); // the fan and its spinner, filling the intake (a cone pointing forward: one pointing in faced away and showed the sky through it)
-      piece(dkTube([ring(zf - 5.3, 0.82), ring(zf - 5.6, 0.7), ring(zf - 6.6, 0.05)], 0, 2 * PI, 12), C.dark); // the nozzle and its cone
-      piece(dkSlab([[x - 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 5.6], [x - 0.22, y + 0.7, zf - 5.6],
+      A.piece(dkTube([ring(zf, 0.98), ring(zf - 0.3, 1.16), ring(zf - 1.6, 1.22), ring(zf - 3.9, 1.1), ring(zf - 5.3, 0.82)], 0, 2 * PI, 14), C.col);
+      A.piece(dkTube([ring(zf + 0.02, 0.98), ring(zf + 0.08, 1.02), ring(zf - 0.12, 0.88)], 0, 2 * PI, 14), C.metal); // the lip
+      A.piece(dkTube([ring(zf - 0.3, 0.92), ring(zf - 0.05, 0.2), ring(zf + 0.02, 0.02)], 0, 2 * PI, 14), C.dark); // the fan and its spinner, filling the intake (a cone pointing forward: one pointing in faced away and showed the sky through it)
+      A.piece(dkTube([ring(zf - 5.3, 0.82), ring(zf - 5.6, 0.7), ring(zf - 6.6, 0.05)], 0, 2 * PI, 12), C.dark); // the nozzle and its cone
+      A.piece(dkSlab([[x - 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 5.6], [x - 0.22, y + 0.7, zf - 5.6],
         [x - 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) - 6], [x - 0.25, wY(ex) - 0.3, le(ex) - 6]]), C.col); // the pylon
     }
   }
   // the T-tail: a swept fin on the upswept tail, the tailplane across its top with a fairing where they meet
   const ft = yc + R + 0.25, fh = 16.2;
-  piece(dkWing([-40.2, -50.6], [-45.8, -51.6], ft - 0.4, fh, 0, 0, 1.0, 0.5, 'y'), C.col);
-  piece(dkTube([[-45.2, 0.05, fh], [-46.2, 0.55, fh], [-51.2, 0.55, fh], [-52.6, 0.08, fh]].map(q => [q[0], q[1], q[2], 0, 1]), 0, 2 * PI, 10), C.col);
-  for (const sd of [-1, 1]) piece(dkWing([-45.6, -51.4], [-50.4, -53.2], 0, sd * 9.9, fh, fh + 0.25, 0.5, 0.18), C.col);
-  // the gear: the nose leg with two wheels, three pairs of main wheels under each fairing
-  put(P.boxC, 0, 1.2, -5.6, 0.3, 1.6, 0.3, C.dark);
-  for (const x of [0.58, -0.26]) put(P.cyl8, x, 0.55, -5.6, 0.55, 0.32, 0.55, C.tyre, 0, 0, PI / 2); // (a wheel runs from x to x - 0.32)
+  A.piece(dkWing([-40.2, -50.6], [-45.8, -51.6], ft - 0.4, fh, 0, 0, 1.0, 0.5, 'y'), C.col);
+  A.piece(dkTube([[-45.2, 0.05, fh], [-46.2, 0.55, fh], [-51.2, 0.55, fh], [-52.6, 0.08, fh]].map(q => [q[0], q[1], q[2], 0, 1]), 0, 2 * PI, 10), C.col);
+  for (const sd of [-1, 1]) A.piece(dkWing([-45.6, -51.4], [-50.4, -53.2], 0, sd * 9.9, fh, fh + 0.25, 0.5, 0.18), C.col);
+  // the main gear: three pairs of wheels under each fairing
   for (const sd of [-1, 1]) for (const z of [-23, -26.5, -30]) {
-    put(P.boxC, sd * (R - 0.4), 1.5, z, 0.3, 1.6, 0.3, C.dark);
-    for (const w of [0.4, -0.05]) put(P.cyl8, sd * (R - 0.4) + w, 0.62, z, 0.62, 0.35, 0.62, C.tyre, 0, 0, PI / 2);
+    A.put(P.boxC, sd * (R - 0.4), 1.5, z, 0.3, 1.6, 0.3, C.dark);
+    for (const w of [0.4, -0.05]) A.put(P.cyl8, sd * (R - 0.4) + w, 0.62, z, 0.62, 0.35, 0.62, C.tyre, 0, 0, PI / 2);
   }
 }
 SETPIECES.hangar = (c) => {
@@ -1133,7 +1144,7 @@ SETPIECES.hangar = (c) => {
   const loc = (lx, lz) => [fx + lx * cs + lz * sn, fz - lx * sn + lz * cs]; // lx across the doors, lz into the hangar
   const B = c.getB(...loc(0, HG.d / 2)), add = (proto, lx, y, lz, ry, sx, sy, sz, cl, rx = 0, rz = 0) => { const [x, z] = loc(lx, lz); B.add(proto, mkMat(x, y, z, hy + ry, sx, sy, sz, rx, rz), col(cl)); };
   const W = HG.w, D = HG.d, wall = '#8e959a', roof = '#7b8287', dark = '#3a3f44';
-  add(P.box, 0, y0 - 0.3, D / 2 - 4, 0, W + 2, 0.32, D + 8, '#9a978f'); // the floor and its apron
+  add(P.box, 0, y0 - 0.3, (D - HG.nose) / 2, 0, W + 2, 0.32, D + HG.nose, '#9a978f'); // the floor and its apron, out under the nose
   for (const sx of [-1, 1]) { add(P.box, sx * W / 2, y0, D / 2, 0, 0.8, HG.wall, D, wall); const [x, z] = loc(sx * W / 2, D / 2); c.addBox(x, z, 0.5, D / 2, hy, 'house'); }
   add(P.box, 0, y0, D, 0, W, HG.wall, 0.8, wall); { const [x, z] = loc(0, D); c.addBox(x, z, W / 2, 0.5, hy, 'house'); }
   // the arched roof, panel by panel across, and the arch's face over the doors and at the back
@@ -1147,8 +1158,8 @@ SETPIECES.hangar = (c) => {
   for (const sx of [-1, 1]) add(P.box, sx * (W / 2 + 3), y0, -0.5, 0, 6, HG.wall + 0.5, 1, '#6d7479'); // the doors, slid aside
   // the transport, its nose out of the doors towards the road (its frame's +z is the hangar's -lz)
   { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose); hcLifter(B, mkMat(x, y0, z, hy + Math.PI, sc, sc, sc).clone()); }
-  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose + 26 * sc); c.addBox(x, z, 3.4 * sc, 26 * sc, hy, 'house'); } // the fuselage
-  for (const sx of [-1, 1]) { const sc = HG.lifter.s, [x, z] = loc(sx * 13 * sc, -HG.nose + 29 * sc); c.addBox(x, z, 11 * sc, 4 * sc, hy - sx * 0.47, 'house', [y0 + 3.5 * sc, y0 + 9 * sc]); } // the wings, at their height
+  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose + 24.4 * sc); c.addBox(x, z, 3.4 * sc, 24.4 * sc, hy, 'house'); } // the fuselage
+  for (const sx of [-1, 1]) { const sc = HG.lifter.s, [x, z] = loc(sx * 13 * sc, -HG.nose + 25 * sc); c.addBox(x, z, 11 * sc, 4 * sc, hy - sx * 0.47, 'house', [y0 + 3.5 * sc, y0 + 9 * sc]); } // the wings, at their height
 };
 SETPIECES.hangar.reserve = (c) => {
   const { st, half, occAdd } = c, HA = st.P.at.hangar; if (!HA) return;
