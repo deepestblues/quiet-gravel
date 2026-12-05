@@ -21,8 +21,22 @@ function randomSeed() { return 10000 + Math.floor(Math.random() * 89999); }
 /* ---------- preferences & best times (per viewer, optional) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, // false: not saved (storage full)
 };
+// saves of stages that never come back filled localStorage until every save failed: at boot the daily stages' older than
+// two days go (as ACCT.stageOk counts them), and of the random stages ("<biome>:<seed>") only the RANDOM_KEEP with the
+// newest ghosts stay (a ghost's `at`; none: oldest). Campaign, catalogue stages, paints, settings and accounts aren't touched
+const RANDOM_KEEP = 30;
+try {
+  const old = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, ''), rnd = {};
+  for (const k of Object.keys(localStorage)) {
+    const m = /^qg:(?:lab:)?(best|last|ghost):(daily-(\d{8})|[a-z0-9_]+:\d+)(?::(?:splits|medal|off))?$/.exec(k); if (!m) continue;
+    if (m[3]) { if (m[3] < old) localStorage.removeItem(k); continue; }
+    const r = rnd[m[2]] || (rnd[m[2]] = { keys: [], at: 0 }); r.keys.push(k);
+    if (m[1] === 'ghost' && !/:(splits|medal|off)$/.test(k)) { const g = store.get(k, null); r.at = Math.max(r.at, (g && +g.at) || 0); }
+  }
+  Object.values(rnd).sort((a, b) => b.at - a.at).slice(RANDOM_KEEP).forEach(r => r.keys.forEach(k => localStorage.removeItem(k)));
+} catch (e) { }
 // the campaign started everyone from scratch: every saved best time, last time, split and ghost goes, once
 if (store.get('qg:campaign', 0) < 1) {
   try { for (const k of Object.keys(localStorage)) if (/^qg:(best|last|ghost):/.test(k)) localStorage.removeItem(k); } catch (e) { }
