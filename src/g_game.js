@@ -935,6 +935,7 @@ function physicsStep() {
         if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
         if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
       }
+      if (G.goal && G.cut && G.cut.off) cutStep(st.finishIdx, true, p); // the line counts out to +8 m, a cut closes at +3: one still open at the line is judged here
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
       skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
