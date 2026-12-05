@@ -208,13 +208,16 @@ async function ghostPut(req, env) {
    Each player's presence also carries `j`, when they joined (set here, never by the player): the public room has no host,
    and whoever has been in it longest runs its votes and starts (g7_multi). The public room (PUBLIC) also counts the
    devices that joined it today (its own storage, Zürich days) and answers /status for the card on the title screen. */
-const PUBLIC = 'public', ROOM_MAX = 12; // (the entry file exports only handlers and classes)
+const PUBLIC = 'public', ROOM_MAX = 12, PUB_PER_ADDR = 3; // (the entry file exports only handlers and classes)
 export class Room extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.rate = new Map(); this.nicks = new Map(); } // nothing durable: presence lives on the sockets
   async fetch(req) {
     const sockets = this.ctx.getWebSockets(), ip = ipOf(req), url = new URL(req.url), pub = req.headers.get('x-qg-room') === PUBLIC;
     if (url.pathname === '/status') return json(await this.status(sockets));
     if (sockets.length >= ROOM_MAX) return json({ error: 'room full' }, 429);
+    // the public room takes at most PUB_PER_ADDR players from one address (the socket's tag), so one client can't fill it or
+    // outvote everyone; friends on one network who want more race in a private room, which takes all 12 from anywhere
+    if (pub && this.ctx.getWebSockets(ip).length >= PUB_PER_ADDR) return json({ error: 'too many from one network' }, 429);
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12), j = Date.now();
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out
