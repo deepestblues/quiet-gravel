@@ -1,0 +1,108 @@
+{
+  "about": "The stretches tools/zh2_survey.py builds from measured open data (src/c9_zurich2_sv.js). s0, s1: metres along the route; half: metres either side of it (the follow camera sees about 35); extra: more ground for the stretch (polygons, x z), e.g. what the camera sees past a corner. keep: areas already dressed by hand (finished work: ZH2P.box, the junction by the ASVZ), never touched. year: SWISSIMAGE for the paint (2025: spring, no leaves); greenYear: for the bushes (2022: summer). paintFix: what the picture shows on a carriageway that isn't paint, by hand. check: the scale check's buildings (OpenStreetMap's names).",
+  "sections": [
+    {
+      "id": "A",
+      "name": "Rämistrasse from Gloriastrasse past the UZH",
+      "s0": 580,
+      "s1": 720,
+      "half": 40,
+      "extra": [
+        [
+          [
+            330,
+            -216
+          ],
+          [
+            440,
+            -216
+          ],
+          [
+            440,
+            -150
+          ],
+          [
+            330,
+            -150
+          ]
+        ]
+      ],
+      "extraWhy": "the UZH's forecourt and Rämistrasse's west lanes south of the Gloriastrasse junction: the camera sees them through the turn"
+    }
+  ],
+  "keep": [
+    {
+      "name": "Gloriastrasse past Careum and the Platte (ZH2P.box)",
+      "box": [
+        425,
+        -312,
+        700,
+        -170
+      ]
+    },
+    {
+      "name": "the junction by the ASVZ (ZH2SF zebras and walks: the crossings of Rämistrasse and Gloriastrasse and the pavement south along the sports field)",
+      "box": [
+        395,
+        -205,
+        440,
+        -150
+      ]
+    }
+  ],
+  "year": 2025,
+  "greenYear": 2022,
+  "paintFix": [
+    {
+      "why": "a tram's white roof on the carriageway (SWISSIMAGE 2025)",
+      "colors": "w",
+      "poly": [
+        [
+          352.5,
+          -338
+        ],
+        [
+          362,
+          -338
+        ],
+        [
+          362,
+          -317.5
+        ],
+        [
+          352.5,
+          -317.5
+        ]
+      ]
+    },
+    {
+      "why": "sunlit asphalt between a bare tree's branch shadows at the Künstlergasse mouth, no paint there",
+      "colors": "w",
+      "poly": [
+        [
+          337.5,
+          -313.5
+        ],
+        [
+          362.5,
+          -313.5
+        ],
+        [
+          362.5,
+          -291.5
+        ],
+        [
+          337.5,
+          -291.5
+        ]
+      ]
+    }
+  ],
+  "check": {
+    "buildings": [
+      "ETH Hauptgebäude (HG)",
+      "ETH CLA",
+      "ETH GLC"
+    ]
+  }
+}

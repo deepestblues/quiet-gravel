@@ -1,0 +1,6 @@
+Sie haben folgende Bestellung aufgegeben: 
+Name des Geodatensatzes: Bauminventar 
+Name des Ausschnittes: bbox
+Ausschnitt (falls definiert): 2682841.785243555, 1247346.7445775794, 2684367.8425340746,1248344.989642521 
+Zeitpunkt der Bearbeitung: 05.12.2026 - 21:14 
+
