@@ -67,8 +67,8 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
   buildings and trees: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
 - Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh),
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), via
-  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma and crowd cheering
-  by voicebosch, via Pixabay (Pixabay Content License).
+  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma, crowd cheering
+  by voicebosch and a jet overhead by freesound_community, via Pixabay (Pixabay Content License).
 - Music: the Piano style plays "Emotional cinematic piano music" by leberch and "Piano - gentle and reflective piano
   music" by AtlasAudio, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 - Fonts: Jost and DM Mono, via Google Fonts.
