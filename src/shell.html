@@ -435,6 +435,8 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 #photoUi .hidden-hint{position:absolute;bottom:max(20px,env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3);opacity:0;transition:opacity .3s}
 #photoUi.bare .ppanel{opacity:0;pointer-events:none}
 #photoUi.bare .hidden-hint{opacity:.8}
+#fcam{display:none;position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:max(16px,env(safe-area-inset-top,0px));padding:10px 14px;border-radius:10px;background:rgba(16,20,30,.62);color:#ece6da;font:12px/1.65 var(--f-mono);pointer-events:none;white-space:nowrap} #fcam b{color:#e0a36f;font-weight:600;letter-spacing:.12em;text-transform:uppercase} #fcam .fkeys{display:block;margin-top:6px;font-size:10.5px;opacity:.6} #fcam.bare{display:none!important} /* the drone's readout (g9f_freecam) */
+#photoUi.free #fcam{display:block} #photoUi.free .ppanel,#photoUi.free .hidden-hint{display:none}
 #shot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,12,16,.55);pointer-events:auto}
 #shot figure{margin:0;background:var(--paper-solid);padding:14px 14px 12px;max-width:min(860px,92vw);display:flex;flex-direction:column;gap:10px}
 #shot img{width:100%;display:block}
@@ -1051,6 +1053,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <div class="pbtns"><button class="primary" id="pfSave">Save PNG</button><button class="linkbtn" id="pfHide">Hide UI<span class="konly"> · H</span></button><button class="linkbtn" id="pfExit">Exit<span class="konly"> · P</span></button></div>
       <div class="phint konly">Drag to orbit · scroll to zoom · W A S D to move · Q and E for height</div><div class="phint tonly">Drag to orbit · pinch to zoom · two fingers to move</div>
     </div>
+    <div id="fcam" class="mono"></div>
     <div class="hidden-hint"><span class="konly">H to show controls</span><span class="tonly">Tap to show controls</span></div>
   </section>
 

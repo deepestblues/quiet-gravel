@@ -55,7 +55,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 7, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 8, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker; 8: a straight run through the hangar, its jets parked along the walls); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   const was = store.get('qg:ver:' + id, 1); if (was >= v) continue;
   // you had a time on the layout that went: the best-time card and the leaderboard say the map changed (mapChanged)
@@ -752,7 +752,7 @@ function enterPhoto() {
   GFX.post.strength = 1.6; GFX.post.width = 0.1; G.photo.post2 = GFX.post;
   $('pfBlur').value = GFX.post.strength; $('pfFocus').value = 0.5; $('pfWidth').value = GFX.post.width; $('pfTod').value = G.todCur;
   GFX.post.focus = 0.5; $('pfBlurV').textContent = GFX.post.strength.toFixed(2);
-  renderGrades();
+  renderGrades(); $('photoUi').classList.remove('free'); // the drone's readout (g9f_freecam)
   setState('photo');
 }
 function exitPhoto() {
@@ -792,6 +792,7 @@ async function savePNG() {
 }
 function popupPhoto(t) { const el = document.createElement('div'); el.className = 'popup'; el.style.position = 'absolute'; el.style.right = '28px'; el.style.bottom = '28px'; el.textContent = t; $('photoUi').appendChild(el); setTimeout(() => el.remove(), 1700); }
 function updatePhotoCam(dt) {
+  if (G.photo.free) { FREECAM.cam(dt); return; } // the drone (g9f_freecam)
   const p = G.photo, k = p.keys, sp = 12 * dt;
   const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
   if (k.KeyW || k.ArrowUp) { p.target.x += fx * sp; p.target.z += fz * sp; }
@@ -1281,6 +1282,7 @@ window.addEventListener('keydown', (e) => {
   if (inField) { if (e.code === 'Enter' && e.target.id === 'seedIn') { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) newStage(v); } else $('seedIn').value = String(G.opts.seed); e.target.blur(); } return; }
   const s = G.state;
   if (RV.on) { RV.key(e); return; } // the full replay's keys (g9r_replay)
+  if (FREECAM.key(e)) return; // F: the drone, a free camera on the test site (g9f_freecam)
   if (s === 'photo') {
     G.photo.keys[e.code] = true;
     if (e.code === 'KeyP' || e.code === 'Escape') exitPhoto();
@@ -1305,7 +1307,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
   else if (e.code === 'Enter') { if (s === 'title') titleStart(); else if (s === 'results') { if (TUT.active()) { $(document.activeElement === $('tdRv') ? 'tdRv' : 'tdMenu').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
 });
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
+window.addEventListener('keyup', (e) => { FREECAM.keyup(e); if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
 window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
 window.addEventListener('focus', soundSync);
 document.addEventListener('visibilitychange', () => {
@@ -1330,7 +1332,8 @@ document.addEventListener('visibilitychange', () => {
     const q = pts.get(e.pointerId); if (!q || !G.photo) return;
     const p = G.photo, dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
-    if (pts.size === 1) { p.yaw -= dx * 0.006; p.pitch = clamp(p.pitch + dy * 0.004, 0.03, 1.45); }
+    if (pts.size === 1 && p.free) FREECAM.look(dx, dy); // the drone looks round (g9f_freecam)
+    else if (pts.size === 1) { p.yaw -= dx * 0.006; p.pitch = clamp(p.pitch + dy * 0.004, 0.03, 1.45); }
     else if (pts.size === 2 && pinch) {
       const n = two(); p.dist = clamp(p.dist * pinch.d / Math.max(20, n.d), 3, 90);
       const k = p.dist * 0.0022, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), mx = n.mx - pinch.mx, my = n.my - pinch.my;
@@ -1344,7 +1347,7 @@ document.addEventListener('visibilitychange', () => {
     if (pts.size === 0) tap = null;
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', (e) => { if (!G.photo) return; e.preventDefault(); G.photo.dist = clamp(G.photo.dist * Math.exp(e.deltaY * 0.0012), 3, 90); }, { passive: false });
+  cv.addEventListener('wheel', (e) => { if (!G.photo) return; e.preventDefault(); if (G.photo.free) { FREECAM.wheel(e.deltaY); return; } G.photo.dist = clamp(G.photo.dist * Math.exp(e.deltaY * 0.0012), 3, 90); }, { passive: false });
 }
 /* ---------- touch controls ----------
    Left thumb: a floating steering pad (where the thumb lands is centre; sideways drag is analogue steer).
