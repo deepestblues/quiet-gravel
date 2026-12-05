@@ -12,7 +12,7 @@ const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replac
 // the merged list: local, then the shared copy; the newest edit of each id wins
 function presetList() {
   const out = {};
-  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, where }); };
+  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, where, name: typeof p.name === 'string' && p.name ? p.name : String(id) }); }; // a shared preset with no name, or not a text one, shows its id
   for (const id in SET.local) take(id, SET.local[id], 'local');
   for (const id in SET.remote) take(id, SET.remote[id], 'shared');
   for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) delete out[id];

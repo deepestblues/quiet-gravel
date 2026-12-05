@@ -82,7 +82,8 @@ Account → D1 → Edit. In GitHub the secrets live in two **environments** (Set
 secrets: a repository secret can be read by a workflow on any branch, so anyone who can push a branch could deploy the
 live site with it. Each environment only lets `main` in:
 
-- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`.
+- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`, once that
+  commit's tests (`test.yml`, called first) pass; it installs wrangler in a step without the key.
 - `staging` (branch `main` too): the test site `rally-staging` (https://rally-staging.fstudents.workers.dev). Anyone
   may push to the `staging` branch, but never force-push (ruleset `staging: no force-push`): merge into it, so what others
   put there stays; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
