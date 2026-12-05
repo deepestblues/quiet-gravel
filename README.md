@@ -22,7 +22,8 @@ friends and leaderboards.
 - **Multiplayer:** jump into the public room (up to 12 drivers, the next stage, weather and hour voted on after each race), or race friends in a room of your own: send them the invite link. Every car is open there.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
-  way or both ways, alone or with a room, and see how far you get. Flash your lights and the cars ahead move over;
+  way or both ways, in five levels of traffic, alone or with a room, and see how far you get: every setting has its
+  own leaderboard. Flash your lights and the cars ahead move over;
   catch a car transporter with its ramp down and you can jump the traffic.
 
 Your best run on each stage comes back as a ghost to race, and the fastest player's ghost can join you in gold.
@@ -66,8 +67,8 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
   buildings and trees: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
 - Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh),
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), via
-  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma and crowd cheering
-  by voicebosch, via Pixabay (Pixabay Content License).
+  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma, crowd cheering
+  by voicebosch and a jet overhead by freesound_community, via Pixabay (Pixabay Content License).
 - Music: the Piano style plays "Emotional cinematic piano music" by leberch and "Piano - gentle and reflective piano
   music" by AtlasAudio, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 - Fonts: Jost and DM Mono, via Google Fonts.
