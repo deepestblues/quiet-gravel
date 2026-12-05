@@ -16,3 +16,8 @@ Converted to mono 44.1 kHz MP3 with ffmpeg; `build.sh` builds them into the page
   file 636516 (https://pixabay.com/music/modern-classical-piano-636516/). Silence trimmed at both ends, downmixed to mono,
   loudness-normalised to -20 LUFS, a 0.4 s fade in and a 2.5 s fade out, 64 kbps. Both are registered with Content ID
   on Pixabay, so a video with them in it can get a claim; the uploader clears it through Pixabay.
+- `jet.mp3` (Carrier Run's jets, `AU.jets`; `build.sh` builds it in as `window.SFX.jet`): "Jet overhead" by
+  freesound_community, Pixabay (Pixabay Content License), file 72101. The roar just after the jet passes overhead
+  (9.4-15.0 s of the original), its fade evened out (ffmpeg `dynaudnorm`), the last 0.8 s crossfaded into the first so
+  it loops without a seam, mono, 96 kbps, 4.8 s. The game loops it inside 0.05 s of each end and pitches it by each
+  jet's thrust and Doppler shift.
