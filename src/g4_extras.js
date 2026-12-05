@@ -40,8 +40,8 @@ function ghostTimeOf(g, bk) { return !g ? null : g.time != null ? +g.time : stor
 function ghostOk(g, bk) { const t = ghostTimeOf(g, bk), m = medalBest(bk); return t != null && m != null && t >= m - 0.005; }
 function myGhost() { const g = store.get(ghostKey(), null); return ghostOk(g, bestKey()) ? g : null; }
 function ghostTime() { return ghostTimeOf(myGhost(), bestKey()); }
-// save this run as the ghost; false when there is nothing to save or it couldn't be stored (`at`: when, for the boot's pruning in g_game)
-function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; g.at = Date.now(); return store.set(ghostKey(), g) !== false; }
+// save this run as the ghost; false when there is nothing to save
+function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; store.set(ghostKey(), g); return true; }
 // Reset campaign: no ghost (or its splits) on any campaign stage until you drive it again
 function ghostsResetCampaign() {
   try { for (const id of CAMPAIGN) { localStorage.removeItem('qg:ghost:' + id); localStorage.removeItem('qg:best:' + id + ':splits'); } } catch (e) { }
@@ -179,20 +179,9 @@ function rockfallStep(dt) {
 }
 function rockfallClear() { if (G.rocks) for (const r of G.rocks) GFX.scene.remove(r.m); G.rocks = []; G.rockT = 3; }
 
-// the water under (x, z), if any: a drawn map's sea or lake ({ y }), or a river ({ y } at that spot); null over dry ground
-function wetUnder(x, z) {
-  const st = G.st, S = st.sea || st.water;
-  if (S && underWater(S, st.terrainAt(x, z), 0.3, x, z)) return S;
-  for (const rv of st.rivers || []) { const t = st.riverT(rv, x, z); if (t > rv.tlo && t < rv.thi && Math.abs(st.riverAlong(rv, x, z)) < rv.w / 2) return { y: st.riverY(rv, t) }; }
-  return null;
-}
-// a fall that ends in water sinks with a splash when it reaches the surface (worksCheck does a drawn map's own water)
-function fallInto(c, Wt) { if (c.y > Wt.y + 0.3) return; c.lastHit = null; crash(Math.max(14, c.speed() + 8), { sink: Wt.y }); showMsg('Into the water', 2.5); }
-
 /* ---------- cliffs: going over the edge is a crash ---------- */
 function cliffCheck() {
   const c = G.car, st = G.st; if (!st.P || !st.P.cliff || !c.prog || c.onRoad) return;
-  { const Wt = wetUnder(c.x, c.z); if (Wt) { if (Wt !== (st.sea || st.water)) fallInto(c, Wt); return; } } // over the sea: in when it gets there
   if (c.y < c.prog.y - 3.2 && Math.abs(c.prog.lat) > st.half + 1) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
@@ -202,9 +191,7 @@ const inGap = (st, i) => st.gaps && st.gaps.find(g => i >= g.a && i < g.b);
 const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.fly && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight
 function canyonCheck() {
   const c = G.car, st = G.st; if (!st.gaps || !st.gaps.length || !c.prog || G.state !== 'run') return;
-  if (!inGap(st, c.prog.i)) return;
-  const Wt = wetUnder(c.x, c.z); if (Wt) { if (Wt !== (st.sea || st.water)) fallInto(c, Wt); return; } // a river or the sea below: down into it, not a crash halfway
-  if (c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
+  if (inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
 /* ---------- medals ---------- */
@@ -295,7 +282,7 @@ function setpieceStep(dt) {
   alpineStep(dt); // a helicopter drop start, the helicopter transport, music near a spot, a ski jump's distance (c4_alpine)
   // the trains, one due at each crossing (its barriers, lamps and bell; the horn as its own train nears it)
   if (W.train) {
-    const t = (G.state === 'replay' && G.rp) || live ? worksTime() : -999;
+    const t = G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : -999;
     const ps = trainPose(t); if (!ps) return;
     // each crossing's barriers come down for any train near it (a slow driver can meet the second train at the first)
     W.train.trains.forEach((tr, n) => {
@@ -316,7 +303,7 @@ function trainCheck() {
   const T = G.W && G.W.train; if (!T || G.state !== 'run') return;
   const c = G.car, dx = c.x - T.ox, dz = c.z - T.oz, along = dx * T.Dx + dz * T.Dz, perp = dx * Math.cos(T.ang) - dz * Math.sin(T.ang);
   if (Math.abs(perp) >= 2.7) return;
-  const t = worldNow(); for (const tr of T.trains) { const p = trainSpan(T, tr, t); if (along < p.front + 1.2 && along > p.back - 1.2) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); return; } }
+  for (const tr of T.trains) { const p = trainSpan(T, tr, G.runTime); if (along < p.front + 1.2 && along > p.back - 1.2) { c.lastHit = null; crash(Math.max(18, c.speed() + TRAIN_V * 0.5), { kind: 'train' }); showMsg('Hit by the train', 2.5); return; } }
 }
 
 /* ---------- Iron Works: the yard's freight trains, the pipeline, the harbour ---------- */
@@ -332,20 +319,10 @@ function yardFront(tr, t) {
   const ph = (((t - tr.t0) % tr.period) + tr.period) % tr.period;
   return ph * tr.v < (Yd.x1 - Yd.x0) + 60 + tr.len ? entry + tr.dir * tr.v * ph : null;
 }
-/* The clocks. worksTime(): the one the set pieces run on (trains, trams, jets, the crossing gator, every mover). Alone it
-   is your run's own time, which stands still through a crash and its replay: the world waits for you. In an online race
-   it is the race's clock, seconds since the shared GO (raceTime), the same moment on every screen: nobody's crash holds
-   anybody's trains, so everyone meets the same train at the same moment. (Before, each screen's world stood still
-   through its own crashes, and after one the trains, trams and jets ran seconds apart from everyone else's.)
-   ownTime(): your run's own time, for what follows only your own car: the helicopter carrying you, the thin ice breaking
-   behind you and its cracks. Alone the two are one. A replay poses each as it was (G.rpEndTime and G.rpOwnEnd: their
-   values at the replay's last frame). */
-function raceTime() { return typeof MP !== 'undefined' && MP.race && MP.goLocal != null && G.st && G.st.def && G.st.def.id === MP.race.stage ? Math.max(0, (MP.clk() - MP.goLocal) / 1000) : null; }
-// the set pieces' clock now, live (out of any replay): where a car is put back, the crane, the checks in the physics step
-function worldNow() { const r = raceTime(); return r != null ? r : G.runTime + (G.state === 'crash' && G.car.tumble ? G.car.tumble.t : 0); }
-const clockLive = () => ['run', 'countdown', 'finish', 'crash'].includes(G.state);
-function worksTime() { return G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : clockLive() ? worldNow() : 0; }
-function ownTime() { const c = G.car; return G.state === 'replay' && G.rp ? G.rpOwnEnd - (G.rp.n - 1 - G.rp.f) / 60 : clockLive() ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : 0; }
+function worksTime() {
+  const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state), c = G.car;
+  return G.state === 'replay' && G.rp ? G.rpEndTime - (G.rp.n - 1 - G.rp.f) / 60 : live ? G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0) : 0;
+}
 function worksStep() {
   const W = G.W, Yd = W && W.yard; if (!Yd) return;
   const t = worksTime(), c = G.car;
@@ -361,9 +338,8 @@ function worksStep() {
 // in the physics step: touching a train or the pipeline, or going into the harbour, is a crash
 function worksCheck() {
   const W = G.W, c = G.car, st = G.st; if (!W || G.state !== 'run') return;
-  const t = worldNow();
   if (W.yard) for (const tr of W.yard.trains) {
-    const f = yardFront(tr, t); if (f == null) continue;
+    const f = yardFront(tr, G.runTime); if (f == null) continue;
     const b = f - tr.dir * tr.len;
     if (c.x > Math.min(f, b) - 1.2 && c.x < Math.max(f, b) + 1.2 && Math.abs(c.z - tr.tz) < 2.6 && c.y < W.yard.y + 4.3) { c.lastHit = null; crash(Math.max(18, c.speed() + tr.v * 0.5), { kind: 'train' }); showMsg('Hit by a train', 2.5); return; }
   }
@@ -377,14 +353,12 @@ function worksCheck() {
   }
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
-  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { const Sw = wetUnder(c.x, c.z); c.lastHit = null; crash(Math.max(16, c.speed() + 10), Sw ? { sink: Sw.y } : { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; } // over water it goes in
-  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, t); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
+  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10), { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; }
+  if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, G.runTime); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
-  // (not a car landing over a road gap: its wheels are on the far side while its middle is still over the cut, and the
-  // landing dips it below 0.5 m over the water; before, a clean landing over the Everglades cut counted as a fall in)
-  const g0 = p && inGap(st, p.i), landing = S && g0 && c.grounded && c.y > S.y - 0.3;
-  if (S && !landing && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
+  if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
+    splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
     c.lastHit = null; crash(Math.max(14, c.speed() + 8), { sink: S.y }); showMsg(S.msg || 'Into the harbour', 2.5); // the car goes down, it doesn't bounce
   }
 }
@@ -420,7 +394,7 @@ const CRANE = {
     let idx;
     if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
-    const sp = safeSpot(idx, worldNow() + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
+    const sp = safeSpot(idx, G.runTime + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
     // the crane stands 8 m to one side of the lift's path (the side ahead, where the camera sees it); for a car
     // that is stuck on the road itself, beside the road
     const Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
@@ -532,9 +506,8 @@ function safeSpot(idx, t) {
    Two jets fly over the grid side by side, overhead startPass s before GO. Within near m of the carrier a pair passes
    over the car every `every` s: lead s after it is planned, over the road lag m behind where the car will be then (the
    camera looks down from behind, so that is where a low pass shows), along the road or across it, passH m up (passHigh within clear m of a building or a container stack, higher still near the carrier's
-   island). Scenery only (they never touch anything). Each jet's engine is heard by jetVoices (every frame, from the
-   loop); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult is
-   launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
+   island). Scenery only (they never touch anything). A roar plays as a launch, a landing or a pass goes by within
+   hear m of the car. */
 const AIR = { startPass: -0.6, startH: 18, startV: 75, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320 }, _airQ = [];
 function airStep() {
   const A = G.W && G.W.air; if (!A) return;
@@ -544,14 +517,14 @@ function airStep() {
   A.lastT = t;
   for (const m of A.jets) m.visible = false;
   if (!rp && !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return;
-  const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.catapult) AU.catapult(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
-  ownJetStep(t);
+  const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.jet) AU.jet(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
   const put = (m, x, y, z, ry, rx) => { m.visible = true; m.position.set(x, y, z); m.rotation.set(rx, ry, 0); };
   // over the grid: along the road's first heading, side by side, then a climb
   const i0 = st.startIdx, u0 = t - AIR.startPass;
   if (u0 > -3 && u0 < 3.5) {
     const h = st.H[i0];
     [7, -7].forEach((lat, n) => { const [x, z] = st.posAt(i0, 1, lat), d = AIR.startV * u0 - n * 4; put(A.jets[n], x + Math.sin(h) * d, st.Y[i0] + AIR.startH + Math.max(0, d) * 0.12, z + Math.cos(h) * d, h, d > 0 ? -0.12 : 0); });
+    if (u0 > -1.4) roar('start', pos.x, pos.z);
   }
   // near the carrier: a pass over the car, planned at the start of each `every` s
   const k = Math.floor(t / AIR.every);
@@ -573,66 +546,14 @@ function airStep() {
       const d = AIR.passV * u - n * 16, side = n * 12;
       put(A.jets[2 + n], e.x + fx * d + fz * side, e.y + Math.max(0, d) * 0.15, e.z + fz * d - fx * side, e.ry, d > 0 ? -0.15 : 0);
     }
+    if (u > -1.3) roar('pass' + e.k, e.x, e.z);
   }
-  // the deck: the catapult's thud for each launch
+  // the deck: a roar for each launch and each landing
   for (const m of G.W.movers || []) if (m.line) {
-    const L = m.line;
-    if (L.own) { const r = L.own.at(t); if (r && t - r.t0 < 1.5) roar('own:' + r.t0.toFixed(2), L.own.xs, L.z); continue; }
-    const P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
+    const L = m.line, P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
     if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - 50, L.z);
+    if (L.lands && ph > CR_AIR.tDown - 1.6 && ph < CR_AIR.tDown) roar('land' + L.z + ':' + cyc, CR.x1, L.z);
   }
-}
-/* Your jet (the carrier's port line, SETPIECES.carrier): parked on its catapult as you come aboard. Once you are
-   CR_AIR.own.on m past the stern lip it launches when, at the catapult's acceleration, it would pass the bow own.lag s
-   after you; then every frame its speed is steered (its acceleration between own.lo and own.hi times the catapult's)
-   so it still does as your speed changes, and it lifts off beside you as you fly off the bow. Each frame of its run
-   joins line.own.runs, which the replay reads. A car still aboard once the next jet is up (put back on the deck
-   after a crash) gets a run of its own */
-function ownJetStep(t) {
-  const W = G.W, m = W && W.movers && W.movers.find(q => q.line && q.line.own); if (!m || G.state !== 'run' || RV.on) return;
-  const L = m.line.own, K = CR_AIR, O = K.own, CR = W.air.CR, st = G.st, c = G.car, p = c.prog;
-  const last = L.runs[L.runs.length - 1]; if (last && t < last.s[last.s.length - 1][0] - 0.5) L.runs = []; // a new run
-  // when you reach the bow: on at your speed and how fast it has been growing (you speed up across the deck)
-  const i0 = sIdx(st, CR.s0 + O.on), i1 = sIdx(st, CR.s1); let eta = null;
-  if (p && p.i >= i0 && p.i < i1 && (c.grounded || p.i >= i0 + 4)) {
-    const v = Math.max(c.speed(), 6), d = (i1 - p.i) * DS, sv = L.sv;
-    if (!sv || t < sv.t || t > sv.t + 0.5) { L.sv = { t, v }; L.acc = 0; } // (sampled every 0.1 s: a frame is too short to tell)
-    else if (t >= sv.t + 0.1) { L.acc = damp(L.acc, clamp((v - sv.v) / (t - sv.t), -3, 8), 3, t - sv.t); L.sv = { t, v }; }
-    eta = L.acc > 0.05 ? (Math.sqrt(v * v + 2 * L.acc * d) - v) / L.acc : d / v;
-  }
-  const r = ownRun(L, t), D0 = L.xs - L.x0;
-  if (!r || t - r.t0 >= K.tLift + 3) { // parked: go once a run at the catapult's acceleration would pass the bow on time
-    if (eta != null && eta + O.lag <= Math.sqrt(2 * D0 / K.acc)) L.runs.push({ t0: t, s: [[t, L.xs, 0]] });
-    return;
-  }
-  const S = r.s, [t1, x1, v1] = S[S.length - 1], u = t - t1; if (x1 <= L.x0 || u <= 0) return; // past the bow it flies on by itself
-  let v = v1 + K.acc * u;
-  if (eta != null) { const T = eta + O.lag, D = x1 - L.x0; v = clamp(T > 0.05 ? D / T - 0.5 * K.acc * T : 1e9, v1 + O.lo * K.acc * u, v1 + O.hi * K.acc * u); }
-  S.push([t, x1 - (v1 + v) / 2 * u, v]);
-}
-/* The jets' engines (AU.jets), every frame: each jet in sight is a voice, loud and bright by how near it is to what the
-   camera follows, its pitch shifted by how fast it comes or goes (Doppler), panned to its side of the screen; its
-   thrust from its speed (parked it idles, a launch or a pass is full power). The JET_SND.voices loudest play */
-const JET_SND = { r0: 14, far: 420, c: 343, idle: 0.35, full: 55, voices: 3 }, _jv = [];
-function jetVoices() {
-  const W = G.W, A = W && W.air, out = _jv; out.length = 0;
-  if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return out;
-  const K = JET_SND, Lp = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw), now = G.time;
-  const meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh));
-  for (const m of meshes) {
-    const p = m.position, u = m.userData, q = u.jp;
-    if (!m.visible) { u.jp = null; continue; }
-    let vx = 0, vy = 0, vz = 0;
-    if (q && now > q.t + 1e-4) { const k = 1 / (now - q.t); vx = (p.x - q.x) * k; vy = (p.y - q.y) * k; vz = (p.z - q.z) * k; if (vx * vx + vy * vy + vz * vz > 400 * 400) vx = vy = vz = 0; } // a jump in place: not a speed
-    else if (q) { vx = q.vx; vy = q.vy; vz = q.vz; }
-    u.jp = { x: p.x, y: p.y, z: p.z, t: now, vx, vy, vz };
-    const dx = Lp.x - p.x, dy = Lp.y - p.y, dz = Lp.z - p.z, d = Math.hypot(dx, dy, dz); if (d > K.far) continue;
-    const vr = (vx * dx + vy * dy + vz * dz) / Math.max(d, 1), sp = Math.hypot(vx, vy, vz), thr = clamp(K.idle + (1 - K.idle) * sp / K.full, K.idle, 1);
-    const near = K.r0 / Math.max(d, K.r0), k = thr * Math.pow(near, 1.1) * (1 - smoothstep(K.far * 0.7, K.far, d));
-    out.push({ k, thr, near, dop: clamp(K.c / (K.c - vr), 0.7, 1.45), pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) });
-  }
-  out.sort((a, b) => b.k - a.k); if (out.length > K.voices) out.length = K.voices;
-  return out;
 }
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car

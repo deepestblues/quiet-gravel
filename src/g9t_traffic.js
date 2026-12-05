@@ -24,10 +24,8 @@
    Touching a vehicle bumps you; hitting one at more than TR.CRASH m/s closing speed is a crash (the usual replay, then
    back on the road TR.BACK m further back, in a clear lane, rolling; no time off, so everyone online keeps the
    same clock). A car above a vehicle (on a ramp, or flying) passes over it. The clock is the traffic's: alone it
-   stops in replays, online it runs from the shared GO. Nothing here counts for the campaign. The traffic comes in five
-   levels (LEVELS, a fifth of TR.RHO each), and every setting (direction, time, level) has its own leaderboard
-   (`board`, g8_board: highway-<one|two>-<time>-<level>@1, the further the better) and your own best distance in
-   qg:traffic:best:<way>:<time>:<level>.
+   stops in replays, online it runs from the shared GO. Nothing here counts for the campaign or the leaderboards;
+   your best distance per setting is kept in qg:traffic:best:<way>:<time>.
    Hooks: renderTitle (the tab's card), newStage (sync: the road's length follows the time), startCountdown
    (prepare), physicsStep (step), the frame loop (frame), endReplay and the crane (respawn), showResults (results),
    updateHud (hud), updateTitleBest (renderBest), the F key and the Flash pad (flash), and g7_multi for rooms.
@@ -68,28 +66,19 @@ const TR = {
   PAINTS: ['#e63946', '#ff7b2e', '#ffbe0b', '#f2e14c', '#8ac926', '#2bc48a', '#1fb5c9', '#3a86ff', '#4361ee', '#8338ec', '#c03fd1', '#ff4d9d', '#f4f1ea', '#ff5d5d'], // bright
 };
 const TRAFFIC = {
-  TIMES: [120, 300], LEVELS: 5, // traffic from 1 (a fifth of TR.RHO) to 5 (all of it)
+  TIMES: [120, 300],
   own: null, sim: null, t: 0, demoT: 0, fin: null,
   // my own settings (saved); in an online race the race's (race.tr)
-  // lvl: the traffic level, 1-5; dens: what the simulation and an online race use, lvl / LEVELS (a race from an older
-  // game may carry another; then its lvl is null and it has no board)
-  ownCfg() {
-    if (!this.own) { const o = store.get('qg:traffic', {}) || {}, lvl = +o.lvl >= 1 ? Math.round(clamp(+o.lvl, 1, this.LEVELS)) : clamp(Math.round((+o.dens >= 0 ? +o.dens : 0.5) * this.LEVELS), 1, this.LEVELS); this.own = { lvl, dens: lvl / this.LEVELS, two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } // (saves from before the levels kept dens, 0-1)
-    return this.own;
-  },
-  cfg() {
-    const r = typeof MP !== 'undefined' && MP.race && MP.race.tr; if (!r) return this.ownCfg();
-    const dens = clamp(+r.dens || 0, 0, 1), l = Math.round(dens * this.LEVELS);
-    return { dens, lvl: l >= 1 && Math.abs(dens * this.LEVELS - l) < 1e-6 ? l : null, two: !!r.two, time: this.TIMES.includes(+r.time) ? +r.time : 120, seed: r.seed | 0 };
-  },
-  setOwn(k, v) { const o = this.ownCfg(); o[k] = v; if (k === 'lvl') o.dens = v / this.LEVELS; store.set('qg:traffic', { lvl: o.lvl, two: o.two, time: o.time }); },
+  ownCfg() { if (!this.own) { const o = store.get('qg:traffic', {}) || {}; this.own = { dens: Math.round(clamp(+o.dens >= 0 ? +o.dens : 0.5, 0, 1) * 10) / 10, two: !!o.two, time: this.TIMES.includes(+o.time) ? +o.time : 120 }; } return this.own; },
+  cfg() { const r = typeof MP !== 'undefined' && MP.race && MP.race.tr; return r ? { dens: clamp(+r.dens || 0, 0, 1), two: !!r.two, time: this.TIMES.includes(+r.time) ? +r.time : 120, seed: r.seed | 0 } : this.ownCfg(); },
+  setOwn(k, v) { const o = this.ownCfg(); o[k] = v; store.set('qg:traffic', { dens: o.dens, two: o.two, time: o.time }); },
   active() { return !!(G.st && G.st.def && G.st.def.traffic); },
   tab() { return G.sel && G.sel.tab === 'traffic'; },
   len(time) { return time * TR.RATE + TR.RUNOUT; },
   // the highway: one stage, its length set by the time limit (sync, before newStage builds it)
   def() {
     if (STAGE_BY_ID.highway) return STAGE_BY_ID.highway;
-    const def = { id: 'highway', name: 'Highway', mode: 'rally', biome: 'vale', seed: 8080, tod: 0, weather: 'clear', traffic: true, board: true,
+    const def = { id: 'highway', name: 'Highway', mode: 'rally', biome: 'vale', seed: 8080, tod: 0, weather: 'clear', traffic: true, noBoard: true,
       blurb: 'Six lanes, concrete barriers, lorries, car transporters with their ramps down, and traffic to weave through (F flashes your lights). You have the clock; the score is how far you get.',
       gen: { half: TR.HALF, pad: 66, clearRoad: true, surfaces: [['tarmac', 1]], jumps: 0, crests: 0, canyons: 0, villages: 0, rivers: 0, logs: 0, relief: 1, runout: 90, setpieces: ['highway'], path: [] } };
     STAGE_BY_ID.highway = def; this.sync(def); return def;
@@ -475,7 +464,7 @@ const TRAFFIC = {
   renderList(box) {
     const c = this.ownCfg(), card = el('div', 'trCard');
     card.innerHTML = `<div class="kicker">Highway</div><h3>How far in <span id="trT"></span>?</h3>
-<label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="1" max="${this.LEVELS}" step="1" aria-label="Traffic level"><span class="mono" id="trDensV"></span></label>
+<label class="trRow"><span class="hint">Traffic</span><input type="range" id="trDens" min="0" max="1" step="0.1" aria-label="Traffic density"><span class="mono" id="trDensV"></span></label>
 <div class="trRow choices" role="group" aria-label="Traffic direction"><span class="hint">Lanes</span><button class="choice" id="trOne">One way</button><button class="choice" id="trTwo">Both ways</button></div>
 <div class="trRow choices" role="group" aria-label="Time limit"><span class="hint">Time</span>${this.TIMES.map(s => `<button class="choice" data-time="${s}">${s / 60} min</button>`).join('')}</div>
 <p class="trBests" id="trBests"></p>`;
@@ -483,30 +472,26 @@ const TRAFFIC = {
     const times = card.querySelectorAll('[data-time]');
     const show = () => {
       const o = this.ownCfg(), ft = (s) => `${s / 60} min`;
-      $('trT').textContent = ft(o.time); $('trDens').value = o.lvl; $('trDensV').textContent = `${o.lvl} / ${this.LEVELS}`;
+      $('trT').textContent = ft(o.time); $('trDens').value = o.dens; $('trDensV').textContent = o.dens ? Math.round(o.dens * 100) + '%' : 'none';
       for (const b of times) b.setAttribute('aria-pressed', String(+b.dataset.time === o.time));
       $('trOne').setAttribute('aria-pressed', String(!o.two)); $('trTwo').setAttribute('aria-pressed', String(o.two));
-      const b = [false, true].map(two => { const d = store.get(this.bestKey(two, o.time, o.lvl), null); return d ? `${two ? 'Both ways' : 'One way'} ${this.fmtKm(d)}` : null; }).filter(Boolean);
-      $('trBests').textContent = b.length ? `Your best in ${ft(o.time)}, traffic ${o.lvl}: ${b.join(' · ')}` : 'No distance set with these settings yet.';
+      const b = [false, true].map(two => { const d = store.get(this.bestKey(two, o.time), null); return d ? `${two ? 'Both ways' : 'One way'} ${this.fmtKm(d)}` : null; }).filter(Boolean);
+      $('trBests').textContent = b.length ? `Your best in ${ft(o.time)}: ${b.join(' · ')}` : 'No distance set in this time yet.';
     };
     const demo = () => { if (G.state === 'title' && this.active()) this.prepare((Math.random() * 1e9) >>> 0); };
-    const board = () => { if (typeof LB !== 'undefined' && LB.on) LB.render(); }; // each setting has its own board (g8_board)
-    $('trDens').oninput = () => { this.setOwn('lvl', +$('trDens').value); show(); };
-    $('trDens').onchange = () => { demo(); updateTitleBest(); board(); };
-    $('trOne').onclick = () => { this.setOwn('two', false); show(); demo(); updateTitleBest(); board(); };
-    $('trTwo').onclick = () => { this.setOwn('two', true); show(); demo(); updateTitleBest(); board(); };
+    $('trDens').oninput = () => { this.setOwn('dens', +$('trDens').value); show(); };
+    $('trDens').onchange = demo;
+    $('trOne').onclick = () => { this.setOwn('two', false); show(); demo(); updateTitleBest(); };
+    $('trTwo').onclick = () => { this.setOwn('two', true); show(); demo(); updateTitleBest(); };
     for (const b of times) b.onclick = () => { const v = +b.dataset.time; if (v === this.ownCfg().time) return; this.setOwn('time', v); show(); withLoader(() => { newStage(); renderTitle(); }, 'Traffic'); }; // a longer road for a longer run
     show();
   },
-  bestKey(two, time, lvl) { return `qg:traffic:best:${two ? 'two' : 'one'}:${time}:${lvl}`; },
-  // the leaderboard for a setting (g8_board, server/src/stages.js): null for a race from an older game whose traffic isn't one of the levels
-  boardKey(c = this.cfg()) { return c.lvl ? `highway-${c.two ? 'two' : 'one'}-${c.time}-${c.lvl}@1` : null; },
-  boardName(c = this.cfg()) { return `${c.two ? 'Both ways' : 'One way'} · ${c.time / 60} min · traffic ${c.lvl}`; },
+  bestKey(two, time) { return `qg:traffic:best:${two ? 'two' : 'one'}:${time}`; },
   fmtKm(m) { return (m / 1000).toFixed(2) + ' km'; },
   renderBest() {
-    const c = this.ownCfg(), el2 = $('titleBest'), b = store.get(this.bestKey(c.two, c.time, c.lvl), null), l = store.get('qg:traffic:last', null);
+    const c = this.ownCfg(), el2 = $('titleBest'), b = store.get(this.bestKey(c.two, c.time), null), l = store.get('qg:traffic:last', null);
     el2.className = 'best' + (b == null ? ' none' : '');
-    el2.innerHTML = b == null ? `<span class="kicker">Your best</span><span class="bt">No distance yet</span>` : `<span class="kicker">Your best · ${c.two ? 'both ways' : 'one way'} · traffic ${c.lvl}</span><span class="bt mono">${this.fmtKm(b)}</span><span class="bl">${l != null ? 'last ' + this.fmtKm(l) : ''}</span>`;
+    el2.innerHTML = b == null ? `<span class="kicker">Your best</span><span class="bt">No distance yet</span>` : `<span class="kicker">Your best · ${c.two ? 'both ways' : 'one way'}</span><span class="bt mono">${this.fmtKm(b)}</span><span class="bl">${l != null ? 'last ' + this.fmtKm(l) : ''}</span>`;
   },
   hud() {
     const left = Math.max(0, this.left()), n = G.pen.rec;
@@ -516,7 +501,7 @@ const TRAFFIC = {
   },
   // the results card: the distance is the score
   results() {
-    const c = this.cfg(), d = this.finalDist(), key = c.lvl && this.bestKey(c.two, c.time, c.lvl), prev = key ? store.get(key, null) : null, off = medalWatch(), isBest = !!key && !off && (prev == null || d > prev), last = store.get('qg:traffic:last', null);
+    const c = this.cfg(), d = this.finalDist(), key = this.bestKey(c.two, c.time), prev = store.get(key, null), off = medalWatch(), isBest = !off && (prev == null || d > prev), last = store.get('qg:traffic:last', null);
     if (isBest) store.set(key, d); store.set('qg:traffic:last', d);
     // cars overtaken: your way, ahead of you at GO, behind you now
     const t = Math.min(this.clock(), c.time), s1 = G.st.startIdx * DS + d; let passed = 0;
@@ -529,7 +514,7 @@ const TRAFFIC = {
     $('resMedals').innerHTML = ''; $('resMedals').hidden = true; $('resRace').hidden = true;
     const drove = Math.max(1, c.time);
     $('resTitle').textContent = d >= (G.st.finishIdx - G.st.startIdx) * DS - 1 ? 'End of the road' : G.pen.rec ? 'Time’s up' : 'Clean run';
-    $('resKicker').textContent = `Highway · ${c.two ? 'both ways' : 'one way'} · ${c.lvl ? 'traffic ' + c.lvl : Math.round(c.dens * 100) + '% traffic'} · ${CARS[G.carKey].name}`;
+    $('resKicker').textContent = `Highway · ${c.two ? 'both ways' : 'one way'} · ${Math.round(c.dens * 100)}% traffic · ${CARS[G.carKey].name}`;
     $('resRows').innerHTML = `<span>Time</span><span class="mono">${fmtTime(c.time)}</span><span>Average speed</span><span class="mono">${Math.round(d / drove * 3.6)} km/h</span>`
       + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes</span><span class="mono">${G.pen.rec}${G.pen.rec ? ` · ${TR.BACK} m back each` : ''}</span>`;
     $('resTotal').textContent = this.fmtKm(d);

@@ -443,22 +443,19 @@ SETPIECES.railYard = (c) => {
       const y = gy(fx, fz); box(fx, y - 0.2, fz, H[k], 0.1, 2.2, 0.1, '#5d6266'); box(fx, y + 0.2, fz, H[k], 0.04, 1.8, DS * 1.02, '#8e9294');
     }
   }
-  // the flyover: a deck wider than the road elsewhere (gen.at.wide), edged by thin steel rails (posts and two rails, a
-  // collider only as thick as them) so the bend over the tracks has room; over the tracks a deck slab on steel girders
+  // the flyover: walls and a striped parapet along the whole deck; over the tracks a deck slab on steel girders
   if (yd.bridge) {
     const i0 = sIdx(st, yd.bridge[0]), i1 = sIdx(st, yd.bridge[1]), span = (x, z, e) => Math.abs(z - zm) < zh + 1.8 + e;
-    const hw = (k) => (st.edge ? st.edge(k) : half);
     for (let k = i0; k <= i1; k++) {
-      const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(st.N - 1, k + 1)]) / 2, g = gy(x, z) - 0.3, w = 2 * hw(k) + 0.8;
-      if (span(x, z, 5.5)) box(x, y - 1.4, z, H[k], w, 0.8, DS * 1.05, IW.concrete2);
-      else if (y - 0.6 - g > 0.2) box(x, g, z, H[k], w, y - 0.6 - g, DS * 1.05, IW.concrete2, 0.02);
+      const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(st.N - 1, k + 1)]) / 2, g = gy(x, z) - 0.3;
+      if (span(x, z, 5.5)) box(x, y - 1.4, z, H[k], 2 * half + 0.4, 0.8, DS * 1.05, IW.concrete2);
+      else if (y - 0.6 - g > 0.2) box(x, g, z, H[k], 2 * half + 0.4, y - 0.6 - g, DS * 1.05, IW.concrete2, 0.02);
     }
+    iwSideWalls(c, i0, i1, { parapet: 0.9, skip: (x, z) => span(x, z, 1.2) });
     for (let k = i0; k <= i1; k++) for (const sv of [1, -1]) {
-      const [x, z] = st.posAt(k, sv, hw(k) + 0.3), y = Y[k];
-      if (span(x, z, 1.2)) { const [gx, gz] = st.posAt(k, sv, hw(k) - 0.1); box(gx, y - 2.4, gz, H[k], 0.8, 2.3, DS * 1.06, IW.rust, 0.03); } // girders under the slab's edges
-      if (k % 2 === 0) box(x, y - 0.1, z, H[k], 0.14, 1.05, 0.14, IW.dark); // a post every 4 m
-      box(x, y + 0.55, z, H[k], 0.1, 0.32, DS * 1.04, '#a9aeb1'); box(x, y + 0.88, z, H[k], 0.12, 0.08, DS * 1.04, (k >> 1) % 2 ? IW.yellow : IW.dark);
-      solid(x, z, H[k], 0.3, DS * 1.06, 'wall');
+      const [x, z] = st.posAt(k, sv, half + 0.9); if (!span(x, z, 1.2)) continue;
+      box(x, Y[k] - 1.6, z, H[k], 1.0, 2.5, DS * 1.06, IW.rust, 0.03); solid(x, z, H[k], 1.8, DS * 1.06, 'wall');
+      if (k % 2 === 0) box(x, Y[k] + 0.9, z, H[k], 1.04, 0.07, DS, (k >> 1) % 2 ? IW.yellow : IW.dark);
     }
   }
   // the trains: each one mesh, slid along its line by g4_extras
@@ -476,7 +473,7 @@ SETPIECES.railYard = (c) => {
 SETPIECES.railYard.reserve = (c) => {
   const { st, half, occAdd } = c, yd = st.P.at.yard; if (!yd) return;
   for (const tz of yd.tracks) for (let x = yd.x0 - 10; x <= yd.x1 + 10; x += 5) occAdd(x, tz, 4.5);
-  if (yd.bridge) for (let k = sIdx(st, yd.bridge[0]) - 4; k <= sIdx(st, yd.bridge[1]) + 4; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, (st.edge ? st.edge(Math.max(0, Math.min(st.N - 1, k))) : half) + 3); occAdd(x, z, 3.5); }
+  if (yd.bridge) for (let k = sIdx(st, yd.bridge[0]) - 4; k <= sIdx(st, yd.bridge[1]) + 4; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, half + 3); occAdd(x, z, 3.5); }
 };
 
 /* ---------- the harbour: a quay with no barrier, a pier with a hairpin round a crane's foot, a ship alongside ---------- */
@@ -761,50 +758,38 @@ SETPIECES.carrier = (c) => {
     box(x, dY - 0.05, z, H[k], 1.8, Y[k] - 0.02 - dY + 0.05, DS * 1.06, '#5d6266', 0.02);
   }
   const land = st.gaps.find(g => g.a === bow); if (land) iwSideWalls(c, land.b, land.b + 60, {});
-  // flight ops: the starboard catapult line launches a jet every CR_AIR.per seconds and its next jet lands on the
-  // arrestor wires at the stern and rolls to a stop at the catapult (a silver-pace driver sees a landing beside the
-  // jetty and a launch on the deck); the port line launches with you (below), its next jet up from the hangar on a
-  // deck-edge lift (movers: touching one is a crash)
+  // flight ops, never-ending: each catapult line launches a jet every CR_AIR.per seconds. The port line (beside the
+  // island) gets its next jet up from the hangar on a deck-edge lift; the starboard line's next jet lands on the
+  // arrestor wires at the stern and rolls to a stop at the catapult. A silver-pace driver sees a landing beside the
+  // jetty, a launch as they come aboard and the second one past them on the deck (movers: touching one is a crash)
   W.movers = W.movers || [];
   const A = CR_AIR, xs = CR.x1 - 50, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
   const lift = new Batch(); lift.add(P.box, mkMat(0, -0.25, 0, 0, 12, 0.26, 15.8), col('#5a5f63'));
   for (const sz of [-7.7, 7.7]) lift.add(P.box, mkMat(0, 0.02, sz, 0, 12, 0.02, 0.4), col(IW.yellow));
   const liftMesh = new THREE.Mesh(lift.geometry(), MAT.vc); W.group.add(liftMesh);
   for (const dx of [6, 12, 18]) box(xt - dx, dY - 0.03, CR.jets[1], PI2, 12, 0.05, 0.12, '#2a2928'); // the arrestor wires
-  // the port line (on your right as you come aboard) is yours: its jet stands parked on the catapult as you land and
-  // runs down the deck so that it lifts off past the bow just after you jump off it (ownJetStep in g4_extras steers its
-  // run by your speed and keeps where it was, frame by frame, in line.own.runs, so a replay sees the same); the lift
-  // then brings the next one up
-  const run = (ph, jz) => { // the catapult run: off the bow, then a climb
-    const x = xs - 0.5 * A.acc * ph * ph, over = Math.max(0, CR.x0 - x);
-    if (over > 600) return null;
-    return { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) };
-  };
   CR.jets.forEach((jz, n) => {
     const lands = n === 1, line = { z: jz, lands, t0: () => paceTime(CR.s0 + 25) + (lands ? A.landOff : 0) };
-    const xo = CR.x1 - A.own.back; // (clear of the island, which hid it from the camera behind you)
-    if (!lands) line.own = { runs: [], xs: xo, x0: CR.x0, at: (t) => ownRun(line.own, t) };
-    // seconds into the port line's launch at t, or -1 while its jet stands parked
-    const ownPh = (t) => { const r = line.own.at(t); return !r || t - r.t0 >= A.tLift + 3 ? -1 : t - r.t0; };
     const pose = (t) => {
-      if (!lands) {
-        const ph = ownPh(t);
-        if (ph < 0) return { x: xo, y: dY, z: jz, ry: -PI2 }; // parked, ready on the catapult
-        if (ph < A.tGone) { const x = ownX(line.own, t), over = Math.max(0, CR.x0 - x); return over > 600 ? null : { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) }; }
-        if (ph < A.tLift) return null;
-        return { x: xo, y: dY - 6 * (1 - smoothstep(A.tLift, A.tLift + 3, ph)), z: jz, ry: -PI2 }; // the next one up on the lift
-      }
       const ph = (((t - line.t0()) % A.per) + A.per) % A.per;
-      if (ph < A.tGone) return run(ph, jz);
+      if (ph < A.tGone) { // the catapult run: off the bow, then a climb
+        const x = xs - 0.5 * A.acc * ph * ph, over = Math.max(0, CR.x0 - x);
+        if (over > 600) return null;
+        return { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) };
+      }
+      if (!lands) { // up on the lift, then ready on the catapult
+        if (ph < A.tLift) return null;
+        return { x: xs, y: dY - 6 * (1 - smoothstep(A.tLift, A.tLift + 3, ph)), z: jz, ry: -PI2 };
+      }
       if (ph < A.tDown - A.tApp) return null;
       if (ph < A.tDown) { const d = A.vLand * (A.tDown - ph); return { x: xt + d, y: dY + d * A.glide, z: jz, ry: -PI2, rx: -0.1 }; } // on the glide path
       if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2 }; } // trapped by the wires
       return { x: xs, y: dY, z: jz, ry: -PI2 };
     };
-    W.movers.push({ mesh: airJet(c), box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet', pose, line, jet: true });
+    W.movers.push({ mesh: airJet(c), box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet', pose, line });
     if (!lands) W.movers.push({ mesh: liftMesh, pose: (t) => { // the lift: down empty after a launch, up again with the next jet
-      const ph = ownPh(t), down = ph < 0 ? 0 : ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
-      return { x: xo, y: dY - 6 * down, z: jz - 1, ry: -PI2 };
+      const ph = (((t - line.t0()) % A.per) + A.per) % A.per, down = ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
+      return { x: xs, y: dY - 6 * down, z: jz - 1, ry: -PI2 };
     } });
   });
   // more jets that the runtime flies (airStep in g4_extras): two over the grid at the start, two over the car near the carrier
@@ -822,18 +807,8 @@ function airJet(c) {
 }
 // carrier flight ops timing (seconds; speeds m/s): a launch per line every per s, the catapult's acceleration, gone tGone
 // s into a launch, the port lift brings the next jet up from tLift; the starboard jet is on the glide path (slope glide)
-// for tApp s before it touches down at tDown, landOff s after the silver-pace driver's launch time. own: your jet on
-// the port line, parked back m from the stern, passes the bow lag s after you, steered from once you are `on` m past
-// the stern lip, its acceleration kept between lo and hi times the catapult's
-const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 16, landOff: 3, own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85 } };
-// your jet's runs (line.own.runs: { t0, s: [[t, x, v], ...] }, one a launch, ownJetStep): the one under way at t, and
-// where its jet is then: from the last sample at or before t on at the catapult's own acceleration
-function ownRun(L, t) { let r = null; for (const q of L.runs) if (q.t0 <= t) r = q; return r; }
-function ownX(L, t) {
-  const r = ownRun(L, t); if (!r) return L.xs; const S = r.s; let lo = 0, hi = S.length - 1;
-  if (t >= S[hi][0]) lo = hi; else while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m][0] <= t) lo = m; else hi = m; }
-  const [t1, x, v] = S[lo], u = Math.max(0, t - t1); return x - v * u - 0.5 * CR_AIR.acc * u * u;
-}
+// for tApp s before it touches down at tDown, landOff s after the port line's cycle
+const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 16, landOff: 3 };
 SETPIECES.carrier.reserve = (c) => {
   const { st, half, occAdd } = c, CR = st.P.at.carrier; if (!CR) return;
   for (let x = CR.x0 - 30; x <= CR.x1 + 30; x += 8) for (let z = CR.z - 30; z <= CR.z + 30; z += 8) occAdd(x, z, 6);
@@ -909,24 +884,13 @@ SETPIECES.harbourEdge = (c) => {
   }
 };
 
-// the drop's lip: low walls on its run-up, and the boulders under its edge that you jump over. Every rock stays under
-// the flight of the slowest car that clears the gap (DROP.v m/s off the lip, on the lip's own slope), DROP.clear m
-// below it, so no car flies through one. Before, 14 rocks were scattered on and beside the line at any height up to
-// a metre over the lip, and cars passed through them
-const DROP = { v: 15, clear: 0.9 };
+// the drop's lip: low walls on its run-up and rock under its edge
 SETPIECES.sideDress = (c) => {
-  const { st, half, R, gy } = c, at = st.P.at, Y = st.Y;
+  const { st, half, R } = c, at = st.P.at;
   if (at.drop) {
-    const k = sIdx(st, at.drop), g = st.gaps.find(q => Math.abs(q.a - k) <= 1) || { a: k, b: k + 5 };
+    const k = sIdx(st, at.drop);
     iwSideWalls(c, k - 20, k, { color: '#a49f94' });
-    const sl = (Y[g.a] - Y[g.a - 2]) / (2 * DS), L = (g.b - g.a) * DS, cols = ['#a49f94', '#96918a', '#8c877c', '#b3ad9e'];
-    const fly = (d) => Y[g.a] + sl * d - GRAV * d * d / (2 * DROP.v * DROP.v) - DROP.clear; // falls all the way: its lowest over a rock is at the rock's far end
-    for (let d = 1.2; d < L - 0.6; d += 1.7) for (let lat = -(half + 5); lat <= half + 5; lat += 2.1) {
-      const r = R.range(1.1, 1.7), dd = Math.min(L - 0.4 - r, d + R.range(-0.3, 0.3)), [x, z] = st.posAt(g.a + dd / DS, 1, lat + R.range(-0.4, 0.4));
-      const top = fly(dd + r * 1.1) - R.range(0, 0.5), gr = gy(x, z); if (top - gr < 0.3) continue;
-      const sy = (top - gr) / 2 + 0.6; // the rock's foot sinks into the slope
-      c.getB(x, z).add(P.dodec, mkMat(x, top - sy, z, R.f() * 6, r, sy, r * R.range(0.8, 1.1)), col(R.pick(cols)), 0.05, R.f);
-    }
+    for (let n = 0; n < 14; n++) { const [x, z] = st.posAt(k + R.range(0, 4), R.chance(0.5) ? 1 : -1, R.range(0, half + 6)), y = st.Y[k] - R.range(1.5, 4.5); c.getB(x, z).add(P.dodec, mkMat(x, y, z, R.f() * 6, R.range(1.5, 3), R.range(1.2, 2.4), R.range(1.5, 3)), col(R.pick(['#a49f94', '#96918a'])), 0.05, R.f); }
   }
 };
 // run-off the stage keeps clear of trees and props on the outside of a fast exit (gen.at.runoff: [[s0, s1, side, d]],

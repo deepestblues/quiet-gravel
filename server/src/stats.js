@@ -52,7 +52,7 @@ function page(d, key, days) {
   const k = encodeURIComponent(key), n = (v) => Number(v).toLocaleString('en-US');
   const at = (day) => (d.days.find(x => x.day === day) || { players: 0 }).players;
   const tiles = [['Today', at(d.today), 'so far'], ['Yesterday', at(shift(d.today, -1)), ''], ['Last 7 days', d.last7, 'different players'], ['Last 30 days', d.last30, 'different players'], ['All time', d.allTime, d.since ? 'since ' + d.since : '']];
-  const ranges = [7, 30, 60, 180, 365].map(r => `<a href="?key=${k}&days=${r}"${r === days ? ' aria-current="page"' : ''}>${r} days</a>`).join('');
+  const ranges = [30, 60, 180, 365].map(r => `<a href="?key=${k}&days=${r}"${r === days ? ' aria-current="page"' : ''}>${r} days</a>`).join('');
   const rowsHtml = d.days.slice().reverse().map(r => `<tr><td>${r.day}</td><td>${r.players}</td><td>${r.fresh}</td><td>${r.players - r.fresh}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Players · Quiet Gravel</title>

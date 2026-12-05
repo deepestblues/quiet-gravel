@@ -112,10 +112,11 @@ const WMAP = {
       else if (L.k === 'florida') { if (r < 0.45) palm(x, z, R.range(0.7, 1)); else if (r < 0.55) house(x, z, 3.5, 3.5, R.pick(['#f0a98c', '#8fd3c6', '#f3d36b']), '#f4f1ea'); }
     }
     into = b;
-    // a landmark at a few stops: the racetrack, the works chimney, a ship
+    // a landmark at a few stops: the racetrack, the works chimney, a lighthouse, a ship
     const at = (id) => nodes.find(n => n.id === id);
     { const n = at('quiet-park'); if (n) for (let a = 0; a < TAU; a += TAU / 40) { const x = n.x + Math.cos(a) * 13, z = n.z + 16 + Math.sin(a) * 7; add(P.box, x, hAt(x, z) + 0.05, z, -a, 1.4, 0.12, 2.4, '#55575a'); } }
     { const n = at('iron-works'); if (n) { const x = n.x + 9, z = n.z - 14, y = hAt(x, z); add(P.cyl8, x, y, z, 0, 1.1, 14, 1.1, '#8c5a44'); add(P.box, x - 5, y, z + 2, 0.2, 7, 4, 9, '#b9ae98'); } }
+    { const n = at('florida-keys'); if (n) { const x = n.x + 14, z = n.z + 12, y = hAt(x, z); add(P.cyl8, x, y, z, 0, 1.1, 9, 1.1, '#ffffff'); add(P.cyl8, x, y + 9, z, 0, 0.8, 1.2, 0.8, '#2a2928'); } }
     { const n = at('everglades'); if (n) for (let k = 0; k < 3; k++) { const x = n.x - 12 + k * 4, z = n.z + 22; add(P.box, x, -0.35, z, 1.2 + k, 0.8, 0.35, 3, '#4a5233'); } }
     for (const n of nodes.filter(q => q.season === 'florida')) { const x = n.x, z = n.z - 40; add(P.box, x, -1.4, z, Math.PI / 2, 4, 3.2, 26, '#8e979c'); add(P.box, x, 1.8, z, Math.PI / 2, 2.6, 3, 6, '#8e979c'); }
     const props = new THREE.Mesh(b.geometry(), MAT.vc); props.castShadow = true; props.receiveShadow = true; g.add(props);
