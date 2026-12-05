@@ -57,6 +57,7 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 /* Settings: a small boxed button in the screen's top-right corner */
 /* the title's top right corner: full screen (where the browser allows it, FS in g_game) and settings */
 #tcorner{position:fixed;top:max(18px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));z-index:4;display:flex;gap:8px}
+#pFull svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;vertical-align:-.2em}
 #fsBtn{display:flex;align-items:center;justify-content:center;padding:0 10px}#fsBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}#fsBtn[hidden]{display:none}
 #setBtn,#fsBtn{background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #setBtn:hover,#fsBtn:hover{border-color:var(--ink)}
@@ -1095,7 +1096,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pFull" hidden>Full screen</button><button class="linkbtn" id="pMenu">Main menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pFull" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="pMenu">Main menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>
