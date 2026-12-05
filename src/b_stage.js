@@ -375,7 +375,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
     const Rm = 1 / kmax, sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
     notes.push({ kind: 'corner', s: i * DS, len: (j - i) * DS, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin: false, loop: false, ang, R: Rm, mods: [] });
   }
-  const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
+  const startIdx = P.startIdx || 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);
   const DIST = [30, 40, 50, 60, 70, 80, 100, 120, 150, 200];
