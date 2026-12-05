@@ -74,7 +74,7 @@ const ACCT = {
   },
   why: {
     account: 'That username already exists. Sign in or choose a different username.', board: 'That username already exists. Choose a different one. If it’s yours, create a password in Settings on your other device, then sign in here.',
-    bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re signed out. Sign in again in Settings.',
+    bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re signed out. Sign in again in Settings.', full: 'The server can’t take new accounts right now. Try again later.',
     unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', pw: 'Use a password of at least 5 characters.',
   },
   err(e) { return e.quiet ? '' : this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
@@ -155,7 +155,8 @@ const ACCT = {
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
-    this.user = u; this.put({ id: u.id, name: u.name }); 
+    this.user = { id: u.id, name: u.name }; this.put({ id: u.id, name: u.name });
+    if (typeof u.epoch === 'number' && (this.own || {}).epoch == null) this.put({ epoch: u.epoch }); // so a first sync that fails never leaves this device with no epoch to send
     if (store.get('qg:tut', null)) store.set('qg:tut', 'done'); // a player from another device
     this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0); NOTE.check();
   },
