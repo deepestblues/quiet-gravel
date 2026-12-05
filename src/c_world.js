@@ -879,8 +879,9 @@ function buildWorld(st, weather) {
   };
   if (st.loop) gate(st.startIdx, 'START · FINISH');
   else { gate(st.startIdx, 'START'); gate(st.finishIdx, 'FINISH'); }
-  crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
-  crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10);
+  { const SC = (st.P && st.P.startCrowd) || [1, -1]; // the start's two crowds; a map can keep one side (zurich2: the street is on its left)
+    if (SC.includes(1)) crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
+    if (SC.includes(-1)) crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10); }
   crowd(st.finishIdx + 6, 1, half + 4, half + 9, 7, 12);
   crowd(st.finishIdx + 6, -1, half + 4, half + 9, 6, 12);
 
