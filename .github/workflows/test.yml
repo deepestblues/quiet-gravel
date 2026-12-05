@@ -1,5 +1,5 @@
-# Builds the game and runs the headless tests on every pull request and on main, and before every test-site deploy
-# (staging-build.yml calls it).
+# Builds the game and runs the headless tests on every pull request and on main, and before every deploy: deploy.yml
+# (the live site) and staging-build.yml (the test site) call it and go on only if it passes.
 name: test
 on:
   pull_request:
@@ -18,10 +18,8 @@ jobs:
           node-version: 20
       - name: Build
         run: sh build.sh
-      - name: Script parses
-        run: |
-          awk '/^<script>$/{f=1;next}/^<\/script>$/{f=0}f' quiet-gravel.html > bundle.js
-          node --check bundle.js
+      - name: Script parses (every inline script of the built page)
+        run: node tools/check_scripts.js quiet-gravel.html
       - name: Cuneo drives exactly as in version 29
         run: node tools/cuneo_identity.js
       - name: Handling baseline (countersteer out of a 35° drift in 0.68 s)
@@ -30,5 +28,5 @@ jobs:
           grep -q "from ~35 deg: 0.68 s" physics.txt
       - name: Car bench runs
         run: node tools/car_lab.js cuneo
-      - name: The lab leaves the game as it is (every car, every surface, lab loaded but locked)
+      - name: The lab leaves the game as it is (every car, every surface, clear and rain, lab loaded but locked)
         run: node tools/lab_guard.js
