@@ -111,6 +111,36 @@ const RV = {
     const R = this.rec; R.done = !G.st.loop || !!R.wall || R.done; // a circuit's recording goes on if you drive on
     for (const e of $('results').querySelectorAll('.pre')) { e.classList.remove('pre'); e.classList.add('rise'); } // the results' show, if it was still going
     if (!$('resUnl').hidden) $('resUnl').classList.add('show');
+    this.lead = null; this.begin();
+  },
+  /* the leaderboard's leader, watched from the title (LB.watch in g8_board): their ghost (g4_extras: a pose at GHOST_HZ,
+     on their run's own clock) made into a recording of one car. What a ghost doesn't keep is worked out from it: the
+     speed, the wheels' turn, the steering from the turn rate, the brake from slowing, the revs from the speed. The set
+     pieces run on that clock as in your own replay; what was timed to the leader's own run (a train, a landing jet)
+     runs as it does when nobody comes for it. Back goes to the title */
+  watch(j, name) {
+    if (this.on || !G.st) return false;
+    const d = ghostDecode(j), n = d.n, f = d.f, st = G.st; if (n < 10) return false;
+    resetRun();
+    const R = this.rec = { n, cap: n, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
+    const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
+    const dt = 1 / GHOST_HZ, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
+    for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
+    for (let i = 0; i < n; i++) {
+      const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F;
+      R.S[o] = R.S[o + 1] = R.S[o + 3] = R.S[o + 4] = t;
+      const q = st.project(f[a], f[a + 2], hint); if (q) hint = q.i;
+      const on = q && Math.abs(q.lat) < (st.edge ? st.edge(q.i) : st.half) + 1.5, sf = on ? SURF_IDX[st.surf[q.i]] : 'off';
+      const yr = wrapA(f[k + 3] - f[h + 3]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt), sp = v[i], acc = i ? (v[i] - v[i - 1]) / dt : 0;
+      if (i) wheel += sp * dt / 0.33;
+      b[p] = f[a]; b[p + 1] = f[a + 1]; b[p + 2] = f[a + 2]; b[p + 3] = f[a + 3]; b[p + 4] = f[a + 4]; b[p + 5] = f[a + 5];
+      b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
+      b[p + 11] = sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13); b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+    }
+    this.lead = T; this.begin(); return true;
+  },
+  begin() {
+    const R = this.rec;
     this.from = G.state; this.on = true; this.playing = true; this.speed = 0; this.focus = 0; this.snap = true; this.tv = new Map(); this.log = G.W.knockLog; this.ends = new Map();
     for (const k of G.W.knock) if (k.state) this.ends.set(k, { x: k.x, y: k.y, z: k.z, q: k.q.clone() });
     this.list = [...R.cars.values()];
@@ -126,7 +156,7 @@ const RV = {
     RVL.on(); // its own light (g9r_light)
     const any = document.activeElement; if (any && any.blur) any.blur();
     breakSkid(); setState('replay');
-    $('rvCar').hidden = this.list.length < 2; $('rvSlide').max = String(this.t1() - this.t0());
+    $('rvCar').hidden = this.list.length < 2 && !this.lead; $('rvSlide').max = String(this.t1() - this.t0()); // (rvCar: the leader's name, watching them)
     this.seek(this.t0()); this.ui();
   },
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
@@ -143,6 +173,7 @@ const RV = {
     if (G.W) { G.W.resetDynamic(); G.W.knockLog = this.log; if (this.rec) this.rec.logN = this.log.length; }
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = true;
     G.rp = null; GFX.bars = 0; G.camDist = null; G.camT.set(G.car.x, G.car.y, G.car.z); G.camYaw = G.car.yaw; resetFx();
+    if (this.lead) { this.lead = null; this.rec = null; G.carMesh.root.visible = true; if (back) { toTitle(); renderTitle(); } return; } // back to the title it came from
     if (back) { setState(this.from); setTimeout(() => { const b = $(this.from === 'results' ? 'resReplay' : 'pReplay'); if (b && !b.hidden) b.focus({ preventScroll: true }); }, 50); }
   },
 
@@ -185,7 +216,7 @@ const RV = {
     if (Math.hypot(f.x - this.lastX, f.z - this.lastZ) > 25) this.snap = true;
     this.lastX = f.x; this.lastZ = f.z;
     this.ui();
-    const me = this.list.find(T => T.id === 'me').s; return me;
+    return (this.list.find(T => T.id === 'me') || this.list[this.focus]).s; // (watching the leader: theirs, and G.carMesh is hidden in others)
   },
   put(T, p) {
     const cm = T.mesh; cm.root.position.set(p.x, p.y, p.z); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); cm.root.rotation.copy(_e);
@@ -194,6 +225,7 @@ const RV = {
   },
   // everyone but me (poseCar draws mine), and the cranes; after the game has posed its own
   others(dt) {
+    if (this.lead) G.carMesh.root.visible = false; // poseCar put your car on the leader's line
     for (const T of this.list) {
       if (T.id !== 'me') { T.mesh.root.visible = !!T.here; if (T.here) this.put(T, T.s); }
       let L = null; for (const q of this.rec.lifts) if (q.id === T.id && this.t >= q.t && this.t < q.t + CRANE_T) L = q;
@@ -240,7 +272,7 @@ const RV = {
     const ti = G.st.thinIce; iceStep.lastT = clk; if (!(ti && ti.S) && !G.W.iceCracks) return;
     iceReplayStart(ti); if (!ti || !ti.S) return;
     ti.tEnter = null; ti.tCaught = null;
-    const R = this.rec, T = this.list.find(q => q.id === 'me'), [i0] = this.at(this.t), sAt = (i) => T.b[i * RV_F + 14] * DS;
+    const R = this.rec, T = this.list.find(q => q.id === 'me') || this.list[this.focus], [i0] = this.at(this.t), sAt = (i) => T.b[i * RV_F + 14] * DS;
     if (!(sAt(i0) > ti.s0 + 1) || sAt(i0) > ti.s1 + 60) return;
     let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 4] <= R.S[i * RV_S + 4] + 0.02) i--;
     const back = sAt(i) > ti.s0 + 12; // put back on the ice, not driven onto it
