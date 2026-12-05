@@ -413,6 +413,26 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   no contact (`autoDrive({ l0: 5, l1: 0.35 })`).
 - **Not yet:** the Platte junction itself (250-350 m), photos 04-06 compared stop by stop.
 
+**The start and the first curve, matched to two Google Earth views (2026-12-05)** (`ZH2S`, `zh2StreetFill`, `zh2StartDress`
+in `c9_zurich2`). The views were only judged by eye; every line still comes from OSM, swisstopo or the 3D model.
+- **The street from kerb to kerb:** OSM draws Gloriastrasse round the hairpin 9.6 m wide, but its pavements are 13 m
+  apart, so grass showed between the road and its pavements. Rays from the centreline find the kerbs (pavements, paths,
+  lawns, buildings), the asphalt fills the street out to them, and a strip the photos show paved but OSM doesn't map is
+  laid as pavement. Sternwartstrasse's mouth stays open. The hairpin copse every other stage gets is off here
+  (`gen.copses: false`, `hairpinCopses` in `c_world`): its autumn trees and boulders weren't there.
+- **Pavements** round the start are pale concrete slabs, raised, with a granite kerb; the GLC forecourt is pale concrete.
+- **Markings as in the photos:** solid white edge lines along both kerbs, a dashed white line between the tram tracks
+  and another between the tram's lane and the cars', the yellow dashed bike lane along the inner kerb (OSM's
+  `cycleway:right`), the detector loop with its short dashes in the lane up past the GLC, give-way teeth across
+  Sternwartstrasse and the yellow zebra on the south leg (OSM: unmarked; the photos: yellow).
+- **The ETZ's front:** the island with its low white kerb wall, gravel and shrubs, Thalmann's sculpture (white slabs,
+  10.5 m: OSM), the garage's green vent box, the 32 steps up to the entrance widening towards the street with white
+  cheek walls (the terrain under them, and under the island and along the annex's front, is lowered: the 2 m grid rounded
+  the terrace into them, `STAIR` and `ISLE` in `ZH2`), and the terrace on the annex's roof (3D model) in brown slabs with
+  planters of ochre grass and shrubs along its two outer edges and a tactile strip at the top of the stairs.
+- **Inside the hairpin:** a green bank by the ASVZ with one big lime and shrubs.
+- **Checks:** no page errors; the scripted driver still reaches Central in 81.33 s with no crash.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.

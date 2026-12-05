@@ -23,7 +23,6 @@ const SHAPE = {
     set: obj({ tod: opt, weather: opt }, []), tr: obj({ dens: num(1), two: bool, time: num(3600), seed: num(1e10) }, ['dens', 'time', 'seed']),
   }, ['id', 'stage']),
   out: one, prog: num(1000), lap: num(1000), fin: num(1e6), crashed: bool, jd: num(2000),
-  rw: nums(2, 1e5), // Alpine Lift's railway: [when the sender took the train, its due], seconds on the race's clock
   fl: (v) => Array.isArray(v) ? v.slice(-4).map(flash).filter(Boolean) : undefined,
   hst: id, ld: id, rdy: id, busy: one, t: num(1e14), go: num(1e14), wt: num(100),
   ck: dict(/^[0-9a-f]{12}$/, 12, nums(2, 1e14)),

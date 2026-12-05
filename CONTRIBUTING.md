@@ -35,9 +35,8 @@ The browser tools (`tools/autodrive.js`, `jump_trial.js`, `bench.js` and others)
 
 `main` is protected. Make a branch named `<your-name>/<topic>`, commit there, push it and open a pull request
 (`gh pr create`) with the template filled in: one feature per pull request, built with `sh build.sh` and played in the
-browser. A pull request can be merged once its tests pass (changes to the workflows, tools, `build.sh`, the physics,
-`server/package.json`, its lockfile, `server/stages.js` or `server/wrangler.jsonc` also need Hanno's approval,
-`.github/CODEOWNERS`); the merge deploys the
+browser. A pull request can be merged once its tests pass (changes to the workflows, tools, `build.sh` or the physics
+also need Hanno's approval, `.github/CODEOWNERS`); the merge deploys the
 site, which is live with players on it. `CLAUDE.md` holds the source map and the rules learned
 the hard way.
 
