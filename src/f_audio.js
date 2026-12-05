@@ -20,7 +20,7 @@ const AU = {
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
-    const c = this.ctx = offline || new AC();
+    let c; try { c = this.ctx = offline || new AC(); } catch (e) { return; } // no context (too many open, blocked): no sound, but the key and click handlers behind firstGesture still run
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
