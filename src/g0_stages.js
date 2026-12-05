@@ -163,28 +163,54 @@ const STAGES = [
         walks: [{ s0: ZH.br0, s1: ZH.br1, w: 2.9 }], // the bridge's pavements, out to its railings: solid, not the river
         water: { y: ZH.water.y, bed: ZH.water.bed, polys: [ZH.water.poly], open: [[ZH.br0 - 2, ZH.br1 + 2]], color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' } } } },
   { id: 'carrier-run', name: 'Carrier Run', mode: 'rally', biome: 'industrial', seed: 5150, tod: 0, weather: 'clear',
-    blurb: 'Over and under itself through the works, out across the hill, a drop into the slope, a jump onto an aircraft carrier while the jets launch, and off its bow back to the quay.',
+    blurb: 'Over and under itself through the works, through the container canyon, up two hairpins and a drop over the boulders, a jump onto an aircraft carrier, and off its bow beside a jet taking off, back to the quay.',
     // a drawn map (x east, z south) that passes over and under itself (layers). The harbour heights are ground (the sea
     // bed under the carrier); the decks, ramps and jumps come from gen.at
-    gen: { landmarks: 'industrial', setpieces: ['bridges', 'containerYard', 'craneLift', 'carrier', 'carPark', 'longHall', 'harbourEdge', 'sideDress'], half: 4.4, clearRoad: true, rivalLipStraight: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1,
-      path: [[-175, 0, 2], [-140, 0, 3], [-100, 0, 7], [-75, 0, 8.5], [-45, 0, 8.5], [-10, 0, 8], [45, 0, 9], [82, -15, 11], [95, -50, 13], [82, -85, 15], [45, -100, 16], [8, -85, 17], [-5, -50, 18], [-5, -20, 18], [-5, 20, 13], [-5, 60, 6], [10, 100, 5], [45, 122, 5], [100, 125, 6], [150, 125, 9], [200, 125, 7], [270, 125, 7], [300, 125, 5], [340, 122, 5], [400, 118, 5], [470, 110, 6], [555, 102, 6], [615, 52, 7], [600, -5, 9], [630, -45, 11], [660, -70, 12], [668, -95, 13], [650, -112, 14], [610, -118, 15], [560, -115, 16], [525, -128, 17], [520, -152, 18], [545, -170, 19], [600, -178, 20], [650, -190, 21], [690, -220, 22], [700, -262, 23], [680, -305, 24], [640, -335, 25], [590, -345, 22], [540, -335, 24], [490, -352, 25], [440, -365, 25], [390, -350, 23], [340, -345, 25], [290, -352, 25], [258, -346, 25], [229, -331, 25], [221, -310, 25], [221, -286, 25], [221, -256, 16], [220, -222, 10], [220, -195, 10], [220, -100, 16], [220, 0, 16], [220, 125, 16], [222, 200, 9], [240, 255, 3], [290, 285, 2], [380, 288, 2], [460, 285, 2], [505, 305, 2], [520, 350, 5], [495, 392, 2], [455, 395, 2], [430, 395, -7], [385, 395, -7], [335, 390, -7], [285, 400, -7], [238, 395, -7], [175, 395, -7], [130, 395, 2], [60, 395, 2], [20, 388, 2], [-5, 372, 2], [-30, 360, 3], [-51.2, 351.2, 4.2], [-60, 330, 5.5], [-51.2, 308.8, 6.8], [-30, 300, 8], [-8.8, 308.8, 9.2], [0, 330, 10.5], [-8.8, 351.2, 11.8], [-30, 360, 13], [-51.2, 351.2, 14.2], [-60, 330, 15.5], [-60, 290, 13], [-80, 255, 11], [-125, 242, 9], [-175, 240, 7], [-230, 240, 7], [-262, 218, 6], [-268, 170, 5], [-258, 122, 4], [-268, 92, 3], [-245, 62, 3], [-200, 48, 2], [-140, 50, 1], [-92, 42, 0], [-65, 18, -1.5], [-60, -15, -1.5], [-62, -55, 0], [-88, -92, 1], [-140, -108, 2], [-180, -106, 3], [-216, -114, 3], [-224, -142, 3], [-196, -160, 3]],
+    gen: { landmarks: 'industrial', setpieces: ['bridges', 'containerYard', 'craneLift', 'carrier', 'carPark', 'hangar', 'hangarHall', 'harbourEdge', 'sideDress'], half: 4.4, clearRoad: true, rivalLipStraight: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1,
+      path: [[-175, 0, 2], [-140, 0, 3], [-100, 0, 7], [-75, 0, 8.5], [-45, 0, 8.5], [-10, 0, 8], [45, 0, 9], [82, -15, 11], [95, -50, 13], [82, -85, 15], [45, -100, 16], [8, -85, 17], [-5, -50, 18], [-5, -20, 18], [-5, 20, 13], [-5, 60, 6], [10, 100, 5], [45, 122, 5], [100, 125, 6], [150, 125, 9], [200, 125, 7], [270, 125, 7], [300, 125, 5], [340, 122, 5], [380, 110, 6], [410, 85, 7], [428, 45, 9], [432, 0, 11], [430, -40, 13], [420, -68, 14.5], [400, -82, 15.5], [378, -75, 16], [370, -50, 16.5], [368, -30, 17], [358, -8, 17.5], [338, -2, 18], [320, -14, 18.5], [315, -40, 19], [316, -80, 21], [308, -115, 23], [288, -140, 24], [258, -150, 25], [236, -140, 25], [224, -118, 25], [221, -95, 24.6], [221, -75, 22], [221, -45, 18.4], [220, -15, 16], [220, 20, 15], [220, 70, 15], [220, 125, 16], [222, 200, 9], [240, 255, 3], [290, 285, 2], [380, 288, 2], [460, 285, 2], [505, 305, 2], [520, 350, 5], [495, 392, 2], [455, 395, 2], [430, 395, -7], [385, 395, -7], [335, 390, -7], [285, 400, -7], [238, 395, -7], [175, 395, -7], [130, 395, 2], [60, 395, 2], [20, 388, 2], [-5, 372, 2], [-30, 360, 3], [-51.2, 351.2, 4.2], [-60, 330, 5.5], [-51.2, 308.8, 6.8], [-30, 300, 8], [-8.8, 308.8, 9.2], [0, 330, 10.5], [-8.8, 351.2, 11.8], [-30, 360, 13], [-51.2, 351.2, 14.2], [-60, 330, 15.5], [-60, 290, 13], [-61, 230, 10], [-61, 210, 9], [-70, 150, 6], [-50, 129, 4.95], [-60, 110, 4], [-60, 60, 1], [-62, 20, -1.5], [-60, -15, -1.5], [-63, -50, 0], [-74, -82, 1]],
       at: {
         layers: true,
-        surf: [[0, 'tarmac'], [1064, 'gravel'], [2414, 'tarmac']],
-        themes: [[0, 'works'], [1014, 'scrap'], [1384, 'hill'], [2424, 'tanks'], [2934, 'docks'], [3850, 'works']],
-        level: [{ s0: 3190, s1: 3372, y: 15, rin: 182 }, { s0: 3392, s1: 3650, y: 12 }, { s0: 3676, s1: 3798, y: 11, rout: 122 }],
+        surf: [[0, 'tarmac'], [1000, 'gravel'], [1622, 'tarmac']],
+        themes: [[0, 'works'], [1000, 'hill'], [1622, 'tanks'], [1930, 'docks'], [2846, 'works']],
+        level: [{ s0: 2186, s1: 2368, y: 15, rin: 182 }, { s0: 2388, s1: 2646, y: 12 }, { s0: 2672, s1: 2794, y: 11, rout: 122 }],
         lift: [{ s0: 122, s1: 164, h: 1.2, rout: 42 }, { s0: 888, s1: 954, h: 1.4, rout: 66 },
-          { s0: 2364, s1: 2404, h: 2, rin: 40, rout: 0 }, { s0: 3084, s1: 3118, h: 1.3, rin: 17, rout: 17 }, { s0: 3374, s1: 3444, h: 3.5, rout: 70 },
-          { s0: 4693, s1: 4728, h: 1.2, rin: 17, rout: 17 }],
-        kick: [{ s: 4372, h: 0.6, L: 10 }, { s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 2088, h: 1.2, L: 16 }, { s: 3372, h: 2.4, L: 20 }, { s: 3650, h: 2, L: 30 }],
-        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 2404, len: 10 }, { s: 3372, len: 20 }, { s: 3650, len: 26 }],
+          // the jump over the boulders (a pit, the gap's trench): the road points down the hill (-0.12, the path's
+          // heights), a 0.6 m kicker at the lip, and the far side a step of 1.6 m lower on the same slope for 30 m, so a car
+          // of any speed lands at about the same small sink rate: jump_trial gives 6.7-7.6 from 50 to 140 km/h, 0.8 s in the
+          // air, landing 11-33 m out. Before, a raised flat lip over a slope
+          // that flattened into a valley dropped fast cars 10 m onto level ground
+          { s0: 1622, s1: 1700, h: -1.6, rin: 0, rout: 50 },
+          // a hump on the gravel climb before the hairpins (it was a hidden kicker, then one with a gap: you couldn't see it,
+          // and the car leapt off nothing): a smooth crest, 1.2 m over 44 m, light at speed, called "crest"
+          { s0: 1382, s1: 1426, h: 1.2, rin: 22, rout: 22 },
+          { s0: 2080, s1: 2114, h: 1.3, rin: 17, rout: 17 }, { s0: 2370, s1: 2440, h: 3.5, rout: 70 }],
+        kick: [{ s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 1612, h: 0.6, L: 12 }, { s: 2368, h: 2.4, L: 20 }, { s: 2646, h: 2, L: 30 }],
+        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 1612, len: 10, trench: 4 }, { s: 2368, len: 20 }, { s: 2646, len: 26 }],
         pads: [{ x: 303.5, z: 395, yaw: -1.5708, w: 20, len: 272, y: 12 }],
-        racks: [2464, 2704],
+        // decks that never fade (layersStep): the bridge over the container canyon (you are under it a moment; Hanno: no
+        // need to see through it). The car park's spiral still fades: you drive 84 m under it
+        solidDecks: [1798],
+        racks: [1652, 1790],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
-        canyon: [678, 860], crane: 868, carrier: { s0: 3372, s1: 3650, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
-        walls: [[404, 496, [40, 9]]], // striped parapets where the ground falls away beside the J2 take-off ramp; they begin in the loop's bend, so their start flares out (40 m, from 9 m outside the edge): a car running wide meets the flare, not the space behind the wall
-        carpark: { x: -30, z: 330, r: 30 }, hall: [4252, 4340], drop: 2404,
-        runoff: [[1320, 1380, 1, 10]], // the fast exit out of the scrapyard onto the hill
+        canyon: [678, 860], crane: 868, carrier: { s0: 2368, s1: 2646, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
+        hangar: { s: 3185, side: 1, gap: 32 }, // after the spiral, on the left: a hangar with a bomber's nose out of its doors
+        flats: [{ x: -114.6, z: 239.5, yaw: -3.128, hx: 36, hz: 37, y: 10.38, ease: 10 }, { x: -60.5, z: 160, yaw: 3.1316, hx: 21, hz: 50.5, y: 6.44, slope: -0.0493, ease: 6 }, { x: -61, z: 218, yaw: 3.1316, hx: 14, hz: 8, y: 9.3, slope: -0.0493, ease: 4 }], // its floor (the hangar's middle; hx across the road, hz along it)
+        // and the drive-through hangar's: its floor's plane, 0.2 m under it, so no ground shows through, and its apron's
+        crests: [1404, 2096], // the hump on the gravel climb (lift 1382-1426) and the one on the quay by the basin (lift 2080-2114): called "crest"
+        calls: [[3450, 3516]], // the last bend before the finish, too gentle for the geometry to call: called all the same
+        // railings, not striped parapets: a 1.2 m shoulder either side of every deck out to a steel railing (bridges), and
+        // solid walks over the concrete beside every raised stretch, so a car on what looks solid doesn't fall through it:
+        // the J2 walls, the crane pit, the drop, the jetty and the carrier's stern ramps, the bow ramp and the quay landing,
+        // and the car park's ramp from where it leaves the ground to its deck (railed from there: SETPIECES.carPark)
+        deckWalk: 1.2,
+        walks: [{ s0: 404, s1: 496, w: 1.2 }, { s0: 846, s1: 954, w: 1.8 }, { s0: 1572, s1: 1612, w: 1.8 }, { s0: 2186, s1: 2448, w: 1.8 }, { s0: 2614, s1: 2792, w: 1.8 }, { s0: 3004, s1: 3028, w: 1.2 }, { s0: 3196, s1: 3212, w: 8.6 }],
+        walls: [[476, 496]], // railings (deckWalk) where the ground falls away beside the J2 take-off ramp (before 476 it is level with the road: railings there stood in the yard)
+        carpark: { x: -30, z: 330, r: 30 }, drop: 1612,
+        // the hangar you drive through on the run home (SETPIECES.hangarHall): door a to door b, two fighters parked across
+        // the taxiway [z, nose tip x, -1 pointing west (left) / 1 east], the road an S between them (its path) and wide inside
+        hall: { a: [-61, 210], b: [-60, 110], w: 40, h: 12, door: [11, 9], apron: 16, jets: [[150, -64.5, -1, 'raptor'], [129, -57.5, 1, 'delta']], props: [[-48.5, 196, -Math.PI / 2 - 0.6, 'raptor'], [-48.5, 181, -Math.PI / 2 - 0.6, 'delta']] }, // (2026-12-05, Hanno's sketch: 100 m, not 122; two jets parked at an angle on the right by the way in, out of the way, then two noses across the line near the end, 21 m apart from either side: a switchback)
+        wide: [{ s0: 3222, s1: 3318, half: 7, rin: 10, rout: 10 }],
+        bare: [[3196, 3324]], // no road drawn in the hangar or on its apron: their grey floor
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },
   { id: 'alpine-lift', name: 'Alpine Lift', mode: 'rally', biome: 'taiga', seed: 7311, tod: 0, weather: 'clear', maxPlayers: 5,
@@ -243,7 +269,7 @@ const MEDALS = {
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [83, 92, 110], // autodrive Cuneo 109.1 s (2.5 km, version 3)
-  'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
+  'carrier-run': [120, 133, 160], // gold 2:00 (set by hand, Hanno, 2026-12-05), silver gold / 0.9, bronze silver × 1.2; autodrive 146.8 s (3.6 km, version 7: the hangar's switchback)
   'alpine-lift': [120, 133, 160], // gold 2:00 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));

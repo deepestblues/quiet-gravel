@@ -257,12 +257,84 @@ const IW = {
   pipe: '#a7b4bc', win: '#3f4a52',
 };
 const sIdx = (st, s) => clamp(Math.round(s / DS), 0, st.N - 1);
-// concrete walls under both edges of a raised stretch of road (samples i0..i1): flush with the road, or a parapet above it
+// a steel railing (Carrier Run's decks and walls, in place of the striped concrete parapets): posts every other sample,
+// a top rail and a knee rail, `w` metres of shoulder between the road's edge and the rail (a walk you can drive on:
+// gen.at.walks / deckWalk). add(x, y, z, yaw, sx, sy, sz, colour) puts a box with its foot at y
+const PIER = { rise: 3, every: 5 };
+const BRIDGE_PIER = { gap: 2.2 }; // a fading deck's piers: this far outside the edge of the road it crosses (their inner face 1.6 m out) // raised road (not a deck) gets piers where it is rise m or more over the ground, every `every` samples
+const IW_RAIL = { w: 1.2, h: 1.05, post: 0.14, rail: 0.12, knee: 0.55, col: '#7d8589', dark: '#596064', shoulder: '#7c7a74' };
+function iwRailing(add, x0, z0, x1, z1, y0, y1, k, foot) {
+  const R = IW_RAIL, x = (x0 + x1) / 2, z = (z0 + z1) / 2, L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), y = (y0 + y1) / 2;
+  if (k % 2 === 0) add(x0, foot == null ? y0 : foot, z0, yaw, R.post, (foot == null ? 0 : y0 - foot) + R.h, R.post, R.dark);
+  const rx = -Math.atan2(y1 - y0, L), len = Math.hypot(L, y1 - y0) * 1.02; // (the rails follow the road's slope)
+  add(x, y + R.h - R.rail, z, yaw, R.rail, R.rail, len, R.col, rx);
+  add(x, y + R.knee, z, yaw, R.rail * 0.7, R.rail * 0.7, len, R.col, rx);
+}
+// a strip along one edge of the road (side, lat0..lat1 m out), samples i0..i1, as one continuous mesh into batch b: its
+// top at top(k), its outer face down to bot(k, x, z), end caps. Boxes per sample made a saw-tooth edge on every bend
+function iwStrip(b, st, i0, i1, side, lat0, lat1, top, bot, color) {
+  if (i1 <= i0) return; const P_ = b.p, C_ = b.c, cl = col(color);
+  const tri = (A, B, C, ux, uy, uz) => { // wound so it faces (ux, uy, uz)
+    const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const [p0, p1, p2] = n[0] * ux + n[1] * uy + n[2] * uz >= 0 ? [A, B, C] : [A, C, B];
+    P_.push(...p0, ...p1, ...p2); for (let q = 0; q < 3; q++) C_.push(cl.r, cl.g, cl.b);
+  };
+  const quad = (A, B, C, D, u) => { tri(A, B, C, ...u); tri(A, C, D, ...u); };
+  const at = (k) => { const [ix, iz] = st.posAt(k, side, lat0), [ox, oz] = st.posAt(k, side, lat1), y = top(k); return { I: [ix, y, iz], O: [ox, y, oz], Ob: [ox, bot(k, ox, oz), oz], Ib: [ix, bot(k, ix, iz), iz] }; };
+  let a = at(i0);
+  const cap = (q, s) => { const h = st.H[Math.min(Math.max(q === a ? i0 : i1, 0), st.N - 1)]; quad(q.I, q.O, q.Ob, q.Ib, [Math.sin(h) * s, 0, Math.cos(h) * s]); };
+  cap(a, -1);
+  for (let k = i0; k < i1; k++) {
+    const n = at(k + 1), ox = (a.O[0] + n.O[0]) / 2 - (a.I[0] + n.I[0]) / 2, oz = (a.O[2] + n.O[2]) / 2 - (a.I[2] + n.I[2]) / 2;
+    quad(a.I, a.O, n.O, n.I, [0, 1, 0]); quad(a.O, n.O, n.Ob, a.Ob, [ox, 0, oz]); a = n;
+  }
+  cap(a, 1);
+}
+// flush concrete beside both edges of samples i0..i1, lat0..lat1 m out, down to the ground: continuous strips (iwStrip),
+// one per run of samples where it stands 0.15 m or more over the ground (and isn't skipped). Draws c.R.f() once per
+// sample and side where the old box per sample did (vary), so the scenery after it stays where it was
+function iwEdges(c, i0, i1, lat0, lat1, color, skip) {
+  const { st, gy } = c, Y = st.Y, mid = (lat0 + lat1) / 2, top = (k) => Y[k] - 0.02;
+  for (const side of [1, -1]) {
+    let r0 = -1;
+    const flush = (k1) => { if (r0 < 0) return; const [mx, mz] = st.posAt((r0 + k1) >> 1, side, mid); iwStrip(c.getB(mx, mz), st, r0, k1, side, lat0, lat1, top, (k, x, z) => Math.min(gy(x, z) - 0.3, top(k) - 0.15), color); r0 = -1; };
+    for (let k = i0; k <= i1; k++) {
+      const [x, z] = st.posAt(k, side, mid), on = !(skip && skip(x, z)) && top(k) - (gy(x, z) - 0.3) >= 0.15;
+      if (on) { c.R.f(); if (r0 < 0) r0 = k; } else flush(k - 1);
+    }
+    flush(i1);
+  }
+}
+// concrete walls under both edges of a raised stretch of road (samples i0..i1): flush with the road, or a parapet above it,
+// or (o.rail) flush and o.rail metres wide with a railing on its outer edge
 function iwSideWalls(c, i0, i1, o = {}) {
   const { st, half, gy } = c, { box, solid } = lmTools(c), Y = st.Y, H = st.H;
   // o.flare [len, out]: before i0 the wall runs in from `out` metres outside its line to it over `len` metres, like a
   // crash barrier's flared end, so a car that runs wide meets its face and is steered back in instead of slipping
   // behind it (a wall that begins in a bend)
+  const railAdd = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => c.getB(x, z).add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl));
+  if (o.flare && o.rail) { // the flare as a railing on posts from the ground, its collider just outside it
+    const n = Math.max(2, Math.round(o.flare[0] / DS)), a = Math.max(1, i0 - n), off = (k) => half + o.rail + 0.05 + o.flare[1] * Math.pow(1 - (k - a) / (i0 - a), 1.6);
+    for (let k = a; k < i0; k++) for (const side of [1, -1]) {
+      const [x0, z0] = st.posAt(k, side, off(k)), [x1, z1] = st.posAt(k + 1, side, off(k + 1)), g0 = gy(x0, z0), g1 = gy(x1, z1);
+      const t0 = Math.max(Y[k], g0 + 0.2), t1 = Math.max(Y[k + 1], g1 + 0.2);
+      iwRailing(railAdd, x0, z0, x1, z1, t0, t1, k, g0 - 0.2);
+      const [cx, cz] = st.posAt(k + 0.5, side, (off(k) + off(k + 1)) / 2 + 0.3), L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0);
+      if (st.over) { c.addBox(cx, cz, 0.35, L * 0.53, yaw, 'wall', [Math.min(g0, g1) - 0.3, Math.max(t0, t1) + 1.6]); c.occAdd(cx, cz, L * 0.53); } else solid(cx, cz, yaw, 0.7, L * 1.06, 'wall');
+    }
+  }
+  if (o.rail) { // flush concrete out to the railing, the railing on its edge, its collider just outside it
+    iwEdges(c, i0, i1, half, half + o.rail + 0.05, o.color || IW.concrete, o.skip);
+    for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
+      if (o.skip && o.skip(...st.posAt(k, side, half + o.rail))) continue;
+      const [x, z] = st.posAt(k, side, half + o.rail / 2), g = gy(x, z) - 0.3;
+      if (k < i1) { const [x0, z0] = st.posAt(k, side, half + o.rail + 0.05), [x1, z1] = st.posAt(k + 1, side, half + o.rail + 0.05); iwRailing(railAdd, x0, z0, x1, z1, Y[k], Y[k + 1], k); }
+      const [cx, cz] = st.posAt(k, side, half + o.rail + 0.4);
+      if (st.over) { c.addBox(cx, cz, 0.35, DS * 0.53, H[k], 'wall', [g, Y[k] + 1.6]); c.occAdd(cx, cz, DS * 0.53); } else solid(cx, cz, H[k], 0.7, DS * 1.06, 'wall');
+    }
+    return;
+  }
   if (o.flare) {
     const n = Math.max(2, Math.round(o.flare[0] / DS)), a = Math.max(1, i0 - n), off = (k) => half + 0.9 + o.flare[1] * Math.pow(1 - (k - a) / (i0 - a), 1.6);
     for (let k = a; k < i0; k++) for (const side of [1, -1]) {
@@ -273,6 +345,7 @@ function iwSideWalls(c, i0, i1, o = {}) {
       if (k % 2 === 0) box(x, top, z, yaw, 1.84, 0.07, L, (k >> 1) % 2 ? IW.yellow : IW.dark);
     }
   }
+  if (!o.parapet) { iwEdges(c, i0, i1, half, half + 1.8, o.color || IW.concrete, o.skip); return; }
   for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
     const [x, z] = st.posAt(k, side, half + 0.9), g = gy(x, z) - 0.3, top = Y[k] + (o.parapet || -0.02);
     if (o.skip && o.skip(x, z)) continue;
@@ -592,12 +665,23 @@ LANDMARKS.industrial = (c) => {
     else { const w = R.range(14, 26), dd = R.range(12, 22), [bx, bz] = st.posAt(i, side, half + 8 + dd / 2 + R.range(4, 26)); if (free(bx, bz, Math.hypot(w, dd) / 2 + 1)) shed(bx, bz, H[i], w, dd, R.range(6, 11)); }
   }
   for (let i = 6, sd = 1; i < N - 4; i += 16, sd = -sd) { const [x, z] = st.posAt(i, sd, half + 3); if (Math.abs(st.Y[i] - st.YB[i]) < 0.5 && free(x, z, 0.5)) lamp(x, z); }
-  // pipe racks along the tank farm
-  const RK = at.racks || [720, 1000];
-  for (let i = sIdx(st, RK[0]); i < sIdx(st, RK[1]); i += 4) for (const side of [1, -1]) {
-    const [x, z] = st.posAt(i, side, half + 9); if (!free(x, z, 1.2)) continue;
-    const y = gy(x, z); box(x, y - 0.2, z, H[i], 0.3, 4.6, 0.3, IW.dark); box(x, y + 4.2, z, H[i], 3.4, 0.3, 0.3, IW.dark);
-    for (const o of [-1.1, 0, 1.1]) { const [px, pz] = st.posAt(i + 0.01, side, half + 9 + o); c.getB(px, pz).add(P.cyl8, mkMat(px, y + 4.75, pz, H[i], 0.28, DS * 4.05, 0.28, Math.PI / 2), col(o ? IW.pipe : '#b9a48a')); }
+  // pipe racks along the tank farm: a bent every 4 samples, and the pipes run straight from bent to bent (along the
+  // road's curve and slope, each joint meeting the next), half a bay past the last bent of a run. Before, each bent
+  // carried its own straight piece at its own height and heading, and they stepped at every bent on a bend or a slope
+  const RK = at.racks || [720, 1000], pipe = (a, b, o) => { // from bent a to bent b ({ i, side, y }), o m out from the rack's middle
+    const [ax, az] = st.posAt(a.i, a.side, half + 9 + o), [bx, bz] = st.posAt(b.i, b.side, half + 9 + o), ay = a.y + 4.75, by = b.y + 4.75;
+    const dx = bx - ax, dy = by - ay, dz = bz - az, h = Math.hypot(dx, dz), L = Math.hypot(h, dy), ux = dx / L, uy = dy / L, uz = dz / L;
+    c.getB(ax, az).add(P.cyl8, mkMat(ax - ux * 0.15, ay - uy * 0.15, az - uz * 0.15, Math.atan2(dx, dz), 0.28, L + 0.3, 0.28, Math.atan2(h, dy)), col(o ? IW.pipe : '#b9a48a'));
+  };
+  for (const side of [1, -1]) {
+    let prev = null; const end = (q, dir) => { const e = { i: q.i + dir * 2, side, y: q.y }; for (const o of [-1.1, 0, 1.1]) dir > 0 ? pipe(q, e, o) : pipe(e, q, o); };
+    for (let i = sIdx(st, RK[0]); i < sIdx(st, RK[1]); i += 4) {
+      const [x, z] = st.posAt(i, side, half + 9); if (!free(x, z, 1.2)) { if (prev) end(prev, 1); prev = null; continue; }
+      const y = gy(x, z), q = { i, side, y }; box(x, y - 0.2, z, H[i], 0.3, 4.6, 0.3, IW.dark); box(x, y + 4.2, z, H[i], 3.4, 0.3, 0.3, IW.dark);
+      if (prev) for (const o of [-1.1, 0, 1.1]) pipe(prev, q, o); else end(q, -1);
+      prev = q;
+    }
+    if (prev) end(prev, 1);
   }
   for (let n = 0; n < N * 0.9; n++) {
     const i = R.range(4, N - 4), side = R.chance(0.5) ? 1 : -1, d = half + R.range(5, 40), [x, z] = st.posAt(i, side, d);
@@ -658,11 +742,18 @@ LANDMARKS.industrial = (c) => {
 // every deck: a striped parapet each side, its colliders only at the deck's own height (the road below runs on under
 // it), in the deck's group so it fades with the deck
 SETPIECES.bridges = (c) => {
-  const { st, half, W } = c, Y = st.Y, H = st.H;
+  const { st, half, W } = c, Y = st.Y, H = st.H, dw = st.P.at.deckWalk;
   for (const d of W.decks || []) {
     if (d.hall) continue;
     const b = new Batch(), conc = col(IW.concrete), yel = col(IW.yellow), drk = col(IW.dark);
-    for (let k = d.a; k < d.b; k++) for (const sv of [1, -1]) {
+    if (dw) { // a shoulder dw wide each side (a walk: gen.at.deckWalk), a steel railing on its edge, the collider just outside
+      const add = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => b.add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl));
+      for (const sv of [1, -1]) iwStrip(b, st, d.a, d.b, sv, half - 0.1, half + dw + 0.1, (k) => Y[k] - 0.03, (k) => Y[k] - 1.3, IW_RAIL.shoulder);
+      for (let k = d.a; k <= d.b; k++) for (const sv of [1, -1]) {
+        if (k < d.b) { const [x0, z0] = st.posAt(k, sv, half + dw + 0.05), [x1, z1] = st.posAt(k + 1, sv, half + dw + 0.05); iwRailing(add, x0, z0, x1, z1, Y[k], Y[k + 1], k); }
+        const [cx, cz] = st.posAt(k, sv, half + dw + 0.4); c.addBox(cx, cz, 0.35, DS * 0.55, H[k], 'wall', [Y[k] - 0.6, Y[k] + 1.6]);
+      }
+    } else for (let k = d.a; k < d.b; k++) for (const sv of [1, -1]) {
       const [x, z] = st.posAt(k + 0.5, sv, half + 0.45), y = (Y[k] + Y[k + 1]) / 2;
       b.add(P.box, mkMat(x, y - 1.3, z, H[k], 0.5, 2.2, DS * 1.08), conc);
       b.add(P.box, mkMat(x, y + 0.9, z, H[k], 0.54, 0.08, DS), (k >> 1) % 2 ? yel : drk);
@@ -671,8 +762,53 @@ SETPIECES.bridges = (c) => {
     const mat = MAT.vc.clone(); mat.transparent = true;
     const m = new THREE.Mesh(b.geometry(), mat); m.castShadow = true; d.group.add(m); d.mats.push(mat);
   }
+  // raised road that isn't a deck (a ramp up to a jump over the road): a pair of piers with a cap beam every
+  // PIER.every samples down to the ground, none on another stretch of the road; before, it
+  // floated over the yard on its two thin side strips
+  if (dw) {
+    const { box } = lmTools(c), conc = IW.concrete2, isDeck = (k) => st.over && st.over[k] >= 0;
+    const clear = (x, z, k) => { for (let j = 0; j < st.N; j += 2) if (Math.abs(j - k) > 30 && Math.hypot(st.X[j] - x, st.Z[j] - z) < half + 1.6 && Y[j] < Y[k] - 2) return false; return true; };
+    const inGap = (k) => st.gaps.some(g => k >= g.a - 1 && k <= g.b), raised = (k) => !inGap(k) && !isDeck(k) && Y[k] - c.gy(...st.posAt(k, 1, 0)) > PIER.rise;
+    // a short deck (a jump's lip or landing over the road, which never fades) gets piers under both edges at each sample
+    for (const d of W.decks || []) if (!d.hall && d.b - d.a < DECK_FADE_MIN) for (let k = d.a; k <= d.b; k++) for (const sv of [1, -1]) {
+      const [px, pz] = st.posAt(k, sv, half - 0.2); if (!clear(px, pz, k)) continue;
+      const g = c.gy(px, pz) - 0.3; if (Y[k] - 1.3 - g < 1) continue;
+      box(px, g, pz, H[k], 1.1, Y[k] - 1.3 - g, 1.1, conc); c.addBox(px, pz, 0.55, 0.55, H[k], 'pole', [g, Y[k] - 1.3]);
+    }
+    // a longer deck (it fades as you pass under it) stands on piers right beside the road it crosses: one under each
+    // of its edges either side of that road, BRIDGE_PIER.gap m from its centre, a cap beam along the road between each
+    // pair. Before, it spanned 28 m from the piers of its raised approach, nothing beside the road under it
+    const CP = st.P.at.carpark, nearCarPark = (d) => CP && Math.hypot(st.X[d.a] - CP.x, st.Z[d.a] - CP.z) < CP.r + 15; // (its spiral has columns of its own)
+    for (const d of W.decks || []) if (!d.hall && d.b - d.a >= DECK_FADE_MIN && !nearCarPark(d)) {
+      const lo = Math.max(0, d.u0 - 15), hi = Math.min(st.N - 1, d.u1 + 15), lat = (x, z) => { // across the road below, at its nearest sample
+        let j = lo, bd = 1e9; for (let q = lo; q <= hi; q++) { const e = (st.X[q] - x) ** 2 + (st.Z[q] - z) ** 2; if (e < bd) { bd = e; j = q; } }
+        const [ax, az] = st.posAt(j, 1, 0), [bx, bz] = st.posAt(j, 1, 1); return (x - ax) * (bx - ax) + (z - az) * (bz - az);
+      };
+      const gap = half + BRIDGE_PIER.gap;
+      for (const sl of [1, -1]) {
+        const ps = [];
+        for (const sv of [1, -1]) {
+          let prev = null;
+          for (let k = d.a - 3; k <= d.b + 3; k += 0.1) {
+            const [x, z] = st.posAt(k, sv, half - 0.6), l = lat(x, z) - sl * gap;
+            if (prev && Math.sign(l) !== Math.sign(prev.l)) { const f = prev.l / (prev.l - l), kk = prev.k + 0.1 * f, i = Math.floor(kk), yy = Y[i] + (Y[Math.min(i + 1, st.N - 1)] - Y[i]) * (kk - i); ps.push({ x: prev.x + (x - prev.x) * f, z: prev.z + (z - prev.z) * f, top: yy - 1.3, h: H[i] }); break; }
+            prev = { k, l, x, z };
+          }
+        }
+        for (const p of ps) { const g = c.gy(p.x, p.z) - 0.3; if (p.top - g < 1) continue; box(p.x, g, p.z, p.h, 1.2, p.top - g, 1.2, conc); c.addBox(p.x, p.z, 0.6, 0.6, p.h, 'pole', [g, p.top]); }
+        if (ps.length === 2) { const [p, q] = ps, L = Math.hypot(q.x - p.x, q.z - p.z), top = Math.min(p.top, q.top); box((p.x + q.x) / 2, top - 1, (p.z + q.z) / 2, Math.atan2(q.x - p.x, q.z - p.z), 1.3, 1, L + 1.2, conc); }
+      }
+    }
+    for (let k = 0; k < st.N - 1; k++) if (raised(k)) {
+      const [x, z] = st.posAt(k, 1, 0);
+      if (k % PIER.every) continue;
+      const ps = [-1, 1].map(sv => st.posAt(k, sv, half - 1)); if (!ps.every(([px, pz]) => clear(px, pz, k))) continue;
+      for (const [px, pz] of ps) { const g = c.gy(px, pz) - 0.3; box(px, g, pz, H[k], 1.3, Y[k] - 1.3 - g, 1.3, conc); c.addBox(px, pz, 0.65, 0.65, H[k], 'pole', [g, Y[k] - 1.3]); }
+      box(x, Y[k] - 2.2, z, H[k], 2 * half + 1, 0.9, 1.6, conc); // the cap beam
+    }
+  }
   // stretches the stage asks to wall in (gen.at.walls: [[s0, s1], ...]): concrete with a striped parapet
-  for (const [s0, s1, flare] of st.P.at.walls || []) iwSideWalls(c, sIdx(st, s0), sIdx(st, s1), { parapet: 0.9, flare });
+  for (const [s0, s1, flare] of st.P.at.walls || []) iwSideWalls(c, sIdx(st, s0), sIdx(st, s1), dw ? { rail: dw, flare } : { parapet: 0.9, flare });
   // a jump over another stretch of the road: concrete abutments under its take-off and landing edges
   const { box } = lmTools(c);
   for (const g of st.gaps) {
@@ -756,69 +892,275 @@ SETPIECES.carrier = (c) => {
   const lip = sIdx(st, CR.s0), bow = sIdx(st, CR.s1);
   iwSideWalls(c, sIdx(st, at.level[0].s0), lip, {});
   for (let k = sIdx(st, at.level[0].s0); k <= lip; k += 8) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 2.6); box(x, wy - 4, z, 0, 1.2, st.Y[k] - (wy - 4), 1.2, IW.concrete2); }
-  for (const [k0, k1] of [[lip + 10, lip + 40], [bow - 16, bow]]) for (let k = k0; k <= k1; k++) for (const sv of [1, -1]) {
-    const [x, z] = st.posAt(k, sv, half + 0.9); if (Y[k] - dY < 0.15) continue;
-    box(x, dY - 0.05, z, H[k], 1.8, Y[k] - 0.02 - dY + 0.05, DS * 1.06, '#5d6266', 0.02);
+  for (const [k0, k1] of [[lip + 10, lip + 40], [bow - 16, bow]]) for (const sv of [1, -1]) { // its sides, one strip each (as iwEdges)
+    let r0 = -1; const run = (k) => { if (r0 >= 0 && k > r0) iwStrip(c.getB(...st.posAt((r0 + k) >> 1, sv, half + 0.9)), st, r0, k, sv, half, half + 1.8, (q) => Y[q] - 0.02, () => dY - 0.05, '#5d6266'); r0 = -1; };
+    for (let k = k0; k <= k1; k++) { if (Y[k] - dY < 0.15) { run(k - 1); continue; } R.f(); if (r0 < 0) r0 = k; }
+    run(k1);
   }
   const land = st.gaps.find(g => g.a === bow); if (land) iwSideWalls(c, land.b, land.b + 60, {});
-  // flight ops, never-ending: each catapult line launches a jet every CR_AIR.per seconds. The port line (beside the
-  // island) gets its next jet up from the hangar on a deck-edge lift; the starboard line's next jet lands on the
-  // arrestor wires at the stern and rolls to a stop at the catapult. A silver-pace driver sees a landing beside the
-  // jetty, a launch as they come aboard and the second one past them on the deck (movers: touching one is a crash)
+  // flight ops: the starboard catapult line launches a jet every CR_AIR.per seconds and its next jet lands on the
+  // arrestor wires at the stern and rolls to a stop at the catapult (a silver-pace driver sees a landing beside the
+  // jetty and a launch on the deck); the port line launches with you (below), its next jet up from the hangar on a
+  // deck-edge lift (movers: touching one is a crash)
   W.movers = W.movers || [];
-  const A = CR_AIR, xs = CR.x1 - 50, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
-  const lift = new Batch(); lift.add(P.box, mkMat(0, -0.25, 0, 0, 12, 0.26, 15.8), col('#5a5f63'));
+  const A = CR_AIR, xs = CR.x1 - A.stop, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
+  const lift = new Batch(); lift.add(P.box, mkMat(0, -0.25, 0, 0, 12, 0.26, 15.8), col(deck)); // the deck-edge lift, outboard on the port side
   for (const sz of [-7.7, 7.7]) lift.add(P.box, mkMat(0, 0.02, sz, 0, 12, 0.02, 0.4), col(IW.yellow));
+  const LX = CR.x1 - A.own.lift, LZ = zc - wd - 5.9; // (a little proud of the hull, aft of the island)
   const liftMesh = new THREE.Mesh(lift.geometry(), MAT.vc); W.group.add(liftMesh);
   for (const dx of [6, 12, 18]) box(xt - dx, dY - 0.03, CR.jets[1], PI2, 12, 0.05, 0.12, '#2a2928'); // the arrestor wires
+  // the port line (on your right as you come aboard) is yours: its jet stands parked on the catapult as you land and
+  // runs down the deck so that it lifts off past the bow just after you jump off it (ownJetStep in g4_extras steers its
+  // run by your speed and keeps where it was, frame by frame, in line.own.runs, so a replay sees the same); the lift
+  // then brings the next one up
+  const run = (ph, jz) => { // the catapult run: off the bow, then a climb
+    const x = xs - 0.5 * A.acc * ph * ph, over = Math.max(0, CR.x0 - x);
+    if (over > 600) return null;
+    return { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) };
+  };
   CR.jets.forEach((jz, n) => {
-    const lands = n === 1, line = { z: jz, lands, t0: () => paceTime(CR.s0 + 25) + (lands ? A.landOff : 0) };
+    const lands = n === 1, base = paceTime(CR.s0 + 25) + (lands ? A.landOff : 0);
+    // the starboard line's timetable starts at base (a silver-pace driver sees a landing as they leave the jetty) until
+    // landStep (g4_extras) times it to your own run: line.sync [{ at, t0 }], each from clock `at` on (a replay reads it)
+    const line = { z: jz, lands, sync: [], t0: (t) => { let v = base; for (const q of line.sync) if (q.at <= t) v = q.t0; return v; } };
+    const xo = CR.x1 - A.own.back; // (clear of the island, which hid it from the camera behind you)
+    if (!lands) line.own = { runs: [], xs: xo, x0: CR.x0, at: (t) => ownRun(line.own, t) };
+    // seconds into the port line's launch at t, or -1 while its jet stands parked
+    const ownPh = (t) => { const r = line.own.at(t); return !r || t - r.t0 >= ownReady() ? -1 : t - r.t0; };
+    // the next jet: up on the deck-edge lift, then it taxis to the catapult along a smooth S (heading along it), facing
+    // the bow again as it gets there
+    const taxi = (u) => {
+      const e = smoothstep(0, 1, u), q = 1 - e, P0 = [LX, LZ], C1 = [LX - 6, LZ], C2 = [xo + 24, jz], P1 = [xo, jz];
+      const at = (i) => q * q * q * P0[i] + 3 * q * q * e * C1[i] + 3 * q * e * e * C2[i] + e * e * e * P1[i];
+      const d = (i) => 3 * q * q * (C1[i] - P0[i]) + 6 * q * e * (C2[i] - C1[i]) + 3 * e * e * (P1[i] - C2[i]);
+      return { x: at(0), y: dY, z: at(1), ry: Math.atan2(d(0), d(1)) };
+    };
     const pose = (t) => {
-      const ph = (((t - line.t0()) % A.per) + A.per) % A.per;
-      if (ph < A.tGone) { // the catapult run: off the bow, then a climb
-        const x = xs - 0.5 * A.acc * ph * ph, over = Math.max(0, CR.x0 - x);
-        if (over > 600) return null;
-        return { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) };
-      }
-      if (!lands) { // up on the lift, then ready on the catapult
+      if (!lands) {
+        const ph = ownPh(t);
+        if (ph < 0) return { x: xo, y: dY, z: jz, ry: -PI2 }; // parked, ready on the catapult
+        if (ph < A.tGone) { const x = ownX(line.own, t), over = Math.max(0, CR.x0 - x); return over > 600 ? null : { x, y: dY + over * 0.22, z: jz, ry: -PI2, rx: -0.22 * Math.min(1, over / 25) }; }
         if (ph < A.tLift) return null;
-        return { x: xs, y: dY - 6 * (1 - smoothstep(A.tLift, A.tLift + 3, ph)), z: jz, ry: -PI2 };
+        if (ph < A.tLift + 3) return { x: LX, y: dY - 6 * (1 - smoothstep(A.tLift, A.tLift + 3, ph)), z: LZ, ry: -PI2 }; // the next one up on the lift
+        return taxi((ph - A.tLift - 3) / A.own.taxi);
       }
+      const ph = (((t - line.t0(t)) % A.per) + A.per) % A.per;
+      if (ph < A.tGone) return run(ph, jz);
       if (ph < A.tDown - A.tApp) return null;
       if (ph < A.tDown) { const d = A.vLand * (A.tDown - ph); return { x: xt + d, y: dY + d * A.glide, z: jz, ry: -PI2, rx: -0.1 }; } // on the glide path
-      if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2 }; } // trapped by the wires
-      return { x: xs, y: dY, z: jz, ry: -PI2 };
+      if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2, rx: 0 }; } // trapped by the wires (level again after the glide path's pitch)
+      return { x: xs, y: dY, z: jz, ry: -PI2, rx: 0 };
     };
-    W.movers.push({ mesh: airJet(c), box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet', pose, line });
+    W.movers.push({ mesh: airJet(c, 'hornet'), box: { hx: 5.1, hy: 1.6, hz: 7.7 }, boxes: JET_BOX.hornet, msg: 'Hit by a jet', pose, line, jet: true }); // (box: its span and length; boxes: its shape, what a car touches, moverAt)
     if (!lands) W.movers.push({ mesh: liftMesh, pose: (t) => { // the lift: down empty after a launch, up again with the next jet
-      const ph = (((t - line.t0()) % A.per) + A.per) % A.per, down = ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
-      return { x: xs, y: dY - 6 * down, z: jz - 1, ry: -PI2 };
+      const ph = ownPh(t), down = ph < 0 ? 0 : ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
+      return { x: LX, y: dY - 6 * down, z: LZ, ry: -PI2 };
     } });
   });
-  // more jets that the runtime flies (airStep in g4_extras): two over the grid at the start, two over the car near the carrier
-  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: [0, 1, 2, 3].map(() => { const m = airJet(c); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
+  // two more jets parked on the starboard side, nose in at an angle as on every carrier, on a sponson (the deck carried
+  // out beyond the starboard catapult line, so the jets landing and launching on it pass clear of them); scenery with
+  // a collider at deck height
+  const SP = A.parked, sz0 = zc + wd, spx = (SP.x[0] + SP.x[1]) / 2;
+  box(CR.x1 - spx, dY - 0.3, sz0 + SP.w / 2 - 0.5, PI2, SP.w + 1, 0.28, SP.x[1] - SP.x[0] + 24, deck);
+  box(CR.x1 - spx, dY - 3.2, sz0 + SP.w / 2 - 1.5, PI2, SP.w - 1, 2.9, SP.x[1] - SP.x[0] + 22, hull, 0.02);
+  for (let x = SP.x[0] - 10; x <= SP.x[1] + 10; x += 10) box(CR.x1 - x, dY - 0.03, sz0 + SP.w - 1.2, PI2, 0.3, 0.04, 6, IW.white); // its edge line
+  for (const dx of SP.x) {
+    const m = airJet(c, 'delta'), x = CR.x1 - dx, z = sz0 + SP.z, ry = -PI2 - SP.yaw; m.position.set(x, dY, z); m.rotation.set(0, ry, 0);
+    m.matrixAutoUpdate = false; m.updateMatrix(); jetBoxes(c, 'delta', x, z, ry, dY); // (its shape: off the starboard line)
+  }
+  // more jets that the runtime flies (airStep in g4_extras), gear up: two raptors over the grid at the start, two deltas over the
+  // car near the carrier
+  { // the afterburner's two materials, drawn once (tiny, never culled) so they compile under the loading sheet, not at the first launch
+    const F = jetFlame(), pw = new THREE.Group(); for (const m of [new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)]) { m.frustumCulled = false; pw.add(m); }
+    pw.position.set(CR.x1 - 30, dY - 2, zc); pw.scale.setScalar(1e-3); W.group.add(pw);
+  }
+  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: ['raptor', 'raptor', 'delta', 'delta'].map((ty) => { const m = airJet(c, ty, { gear: false }); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
 };
-// a carrier jet (grey, its nose along +z), with its own mesh so it can move
-function airJet(c) {
-  const b = new Batch(), g2 = col('#7d868c'), d2 = col('#4a4e52');
-  b.add(P.box, mkMat(0, 0.7, 0, 0, 1.5, 1.4, 14), g2); b.add(P.box, mkMat(0, 1.6, 4, 0, 1.1, 0.7, 3), col('#2f3a44'));
-  b.add(P.box, mkMat(0, 0.9, -1.5, 0, 9, 0.22, 4.5), g2); b.add(P.box, mkMat(0, 1.0, -6, 0, 4.2, 0.2, 2), g2);
-  for (const sx of [-0.8, 0.8]) b.add(P.box, mkMat(sx, 1.6, -5.7, 0, 0.16, 2.4, 2.2), d2);
-  b.add(P.box, mkMat(0, 0.9, -7.2, 0, 1.1, 0.8, 0.5), col('#f2a03a'));
-  for (const [sx, sz] of [[0, 4.5], [-1.6, -1], [1.6, -1]]) b.add(P.box, mkMat(sx, 0, sz, 0, 0.3, 0.7, 0.3), d2);
-  const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; c.W.group.add(mesh); return mesh;
+// the carrier's fighters (Hanno picked three of the mockups, 2026-12-05): lofted like the hangar's transport (dkTube,
+// dkWing, dkSlab in c7_desert), each built into a Batch in its own frame (x across, y up from the deck, its wheels at 0,
+// z forward: the nose at about +7.7, the nozzles at about -7.4). Each returns where its afterburners sit (flames
+// [[x, y, z], ...]) and their radius (r). o.gear false: no landing gear (a jet in the air)
+//   hornet  twin engines, twin fins canted out, LEX strakes, a trapezoid wing, wingtip missiles (a Hornet type): the
+//           carrier's own, on the catapults and landing
+//   raptor  a slim chined nose, a broad flat body with two engine humps, a diamond wing, big canted fins, flat nozzles
+//           (an F-22 type): the passes over you and the hangar
+//   delta   a slim body, canards, a big delta, one tall fin (a Rafale type): parked on the sponson and in the hangar
+const JET_TYPES = (() => {
+  const PI = Math.PI, I = new THREE.Matrix4();
+  const kit = (b) => {
+    const L = new THREE.Matrix4();
+    return {
+      tube: (rings, cl, a0 = 0, a1 = 2 * PI, n = 12) => b.add(dkTube(rings, a0, a1, n), I, col(cl)),
+      slab: (c, cl) => b.add(dkSlab(c), I, col(cl)),
+      wing: (root, tip, x0, x1, y0, y1, th0, th1, cl, axis) => b.add(dkWing(root, tip, x0, x1, y0, y1, th0, th1, axis), I, col(cl)),
+      put: (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); b.add(proto, L, col(cl)); },
+    };
+  };
+  // a fin canted out by its tip's lateral offset: root chord at height h0 on x0, tip chord at h1 on x1 (both sides)
+  const fins = (K, root, tip, h0, h1, x0, x1, th, cl) => { for (const sd of [-1, 1]) K.wing(root, tip, h0, h1, sd * x0, sd * x1, th, th * 0.45, cl, 'y'); };
+  const wings = (K, root, tip, x0, x1, y0, y1, th0, th1, cl) => { for (const sd of [-1, 1]) K.wing(root, tip, sd * x0, sd * x1, y0, y1, th0, th1, cl); };
+  // gear: a nose leg with two wheels, two main legs with a wheel each
+  const gear = (K, zn, xm, zm, yb, cl, tyre) => {
+    K.put(P.boxC, 0, yb / 2 + 0.2, zn, 0.14, yb - 0.2, 0.14, cl); for (const x of [0.2, -0.32]) K.put(P.cyl8, x, 0.28, zn, 0.28, 0.12, 0.28, tyre, 0, 0, PI / 2);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * xm, yb / 2 + 0.25, zm, 0.16, yb - 0.3, 0.16, cl); K.put(P.cyl8, sd * xm + (sd > 0 ? 0.11 : -0.11) + 0.12 * sd, 0.4, zm, 0.4, 0.24, 0.4, tyre, 0, 0, PI / 2); }
+  };
+  // a missile on a wingtip rail (white, a dark nose), along z from z0
+  const missile = (K, x, y, z0, cl) => { K.put(P.cyl8, x, y, z0, 0.09, 2.6, 0.09, cl, 0, PI / 2); K.put(P.cone7c, x, y, z0 + 2.6, 0.09, 0.3, 0.09, '#2a2b2c', 0, PI / 2); };
+  const nozzle = (K, x, y, z, r, len, cl) => { K.tube([[z, r, y, x], [z - len * 0.4, r * 1.04, y, x], [z - len, r * 0.92, y, x]], cl, 0, 2 * PI, 12); K.tube([[z - len + 0.02, r * 0.88, y, x], [z - len + 0.15, 0.02, y, x]], '#1a1b1c', 0, 2 * PI, 12); };
+
+  /* A: twin-engine, twin canted fins, LEX strakes, trapezoid wing (a Hornet type). Two-tone grey, black fin tips with
+     a pale band (no orange: it read as a glowing nozzle on a parked jet) */
+  function hornet(b, o = {}) {
+    const K = kit(b), y = 1.55, top = '#7d868c', bel = '#a3abb0', dk = '#3a3f44', gl = '#2f3a44';
+    K.tube([[7.6, 0.04, y - 0.05], [7.0, 0.3, y - 0.02], [6.0, 0.52, y], [4.8, 0.66, y + 0.02], [3.0, 0.74, y, 0, 1.25], [1.0, 0.8, y, 0, 1.65]], top, -0.5 * PI, 0.5 * PI, 10); // the forebody, top
+    K.tube([[7.6, 0.04, y - 0.05], [7.0, 0.3, y - 0.02], [6.0, 0.52, y], [4.8, 0.66, y + 0.02], [3.0, 0.74, y, 0, 1.25], [1.0, 0.8, y, 0, 1.65]], bel, 0.5 * PI, 1.5 * PI, 10);
+    // the centre body and the two engines behind it
+    K.tube([[1.0, 0.8, y, 0, 1.65], [-2.0, 0.78, y, 0, 1.75], [-5.0, 0.62, y + 0.05, 0, 1.6], [-6.6, 0.3, y + 0.15, 0, 1.4]], top, -0.5 * PI, 0.5 * PI, 10);
+    K.tube([[1.0, 0.8, y, 0, 1.65], [-2.0, 0.78, y, 0, 1.75], [-5.0, 0.62, y + 0.05, 0, 1.6], [-6.6, 0.3, y + 0.15, 0, 1.4]], bel, 0.5 * PI, 1.5 * PI, 10);
+    for (const sd of [-1, 1]) { K.tube([[-1.0, 0.56, y - 0.1, sd * 0.62], [-6.9, 0.48, y - 0.02, sd * 0.6]], top, 0, 2 * PI, 10); nozzle(K, sd * 0.6, y - 0.02, -6.9, 0.46, 0.55, dk); }
+    // intakes under the LEX
+    for (const sd of [-1, 1]) {
+      K.slab([[sd * 0.75, y - 0.85, 1.6], [sd * 1.35, y - 0.85, 1.6], [sd * 1.25, y - 0.8, -1.4], [sd * 0.75, y - 0.8, -1.4], [sd * 0.75, y - 0.2, 1.6], [sd * 1.35, y - 0.2, 1.6], [sd * 1.25, y - 0.15, -1.4], [sd * 0.75, y - 0.15, -1.4]], bel);
+      K.put(P.boxC, sd * 1.05, y - 0.52, 1.62, 0.5, 0.5, 0.04, '#1a1b1c');
+    }
+    // LEX strakes and the wing
+    for (const sd of [-1, 1]) K.wing([4.4, -0.8], [0.6, -0.9], sd * 0.6, sd * 1.75, y + 0.05, y + 0.05, 0.12, 0.08, top);
+    wings(K, [0.7, -3.5], [-2.15, -3.3], 1.4, 5.0, y + 0.05, y - 0.08, 0.3, 0.09, top);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * 5.02, y - 0.08, -2.6, 0.08, 0.1, 1.6, dk); if (o.stores !== false) missile(K, sd * 5.02, y - 0.2, -3.8, '#e8e6df'); }
+    // the stabs, the twin fins canted out with black tips and an orange flash
+    wings(K, [-4.9, -7.2], [-6.5, -7.5], 0.9, 3.25, y - 0.05, y - 0.18, 0.2, 0.06, top);
+    fins(K, [-2.9, -5.9], [-4.9, -6.5], y + 0.55, y + 2.6, 0.85, 1.55, 0.16, top);
+    fins(K, [-4.9, -6.5], [-5.15, -6.6], y + 2.6, y + 3.0, 1.55, 1.68, 0.08, '#2a2b2c');
+    fins(K, [-4.0, -5.0], [-4.35, -5.3], y + 1.9, y + 2.3, 1.4, 1.5, 0.17, '#c9ced1');
+    // canopy bubble, its frame, the spine behind it
+    K.tube([[5.2, 0.05, y + 0.45], [4.6, 0.4, y + 0.5], [3.2, 0.5, y + 0.52], [2.0, 0.44, y + 0.48], [1.4, 0.2, y + 0.45]], gl, -0.55 * PI, 0.55 * PI, 10);
+    K.tube([[4.25, 0.47, y + 0.5], [4.15, 0.47, y + 0.5]], dk, -0.56 * PI, 0.56 * PI, 10); // the canopy's bow
+    K.tube([[2.0, 0.36, y + 0.42], [0, 0.42, y + 0.38], [-3.5, 0.34, y + 0.3], [-6.0, 0.12, y + 0.25]], top, -0.55 * PI, 0.55 * PI, 8);
+    K.tube([[6.3, 0.462, y - 0.006], [6.0, 0.53, y], [5.2, 0.624, y + 0.013]], '#3a3f44', -0.22 * PI, 0.22 * PI, 4); // the anti-glare panel
+    if (o.gear !== false) gear(K, 5.4, 1.5, -1.8, y - 0.6, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.62, -6.6, 0.08, 0.08, 1.6, dk, 0, 0.25); // the tailhook
+    return { flames: [[-0.6, y - 0.02, -7.5], [0.6, y - 0.02, -7.5]], r: 0.42 };
+  }
+
+  /* B: stealth (an F-22 type): a slim chined nose with the canopy far forward, then a broad, flat body (two engine humps
+     on top, trapezoid intakes on its sides), a diamond wing (leading edge 42°, trailing edge swept forward, clipped tip),
+     diamond tailplanes right behind it, two big fins canted out 28°, flat nozzles; light grey, a gold-tinted canopy */
+  function raptor(b, o = {}) {
+    const K = kit(b), y = 1.5, gr = '#686f75', bel = '#5b6267', dk = '#3a3f44', gl = '#5c4e33';
+    const body = (rings, n = 14) => { K.tube(rings, gr, -PI / 2, PI / 2, n); K.tube(rings, bel, PI / 2, 3 * PI / 2, 3); }; // round top to the chines, faceted belly
+    body([[7.6, 0.03, y - 0.05, 0, 1.3], [6.8, 0.22, y - 0.03, 0, 1.4], [5.8, 0.34, y, 0, 1.4], [4.6, 0.42, y, 0, 1.45], [3.4, 0.44, y, 0, 1.75], [2.6, 0.42, y, 0, 3.0],
+      [2.0, 0.37, y, 0, 4.4], [-1.0, 0.33, y, 0, 5.1], [-4.0, 0.32, y, 0, 4.7], [-6.0, 0.28, y, 0, 3.6], [-6.7, 0.24, y, 0, 3.1]]);
+    for (const sd of [-1, 1]) {
+      K.tube([[1.8, 0.04, y + 0.2, sd * 0.8, 4], [0.4, 0.15, y + 0.2, sd * 0.8, 4.2], [-4.5, 0.15, y + 0.18, sd * 0.72, 4.2], [-6.5, 0.08, y + 0.12, sd * 0.6, 4]], gr, -PI / 2, PI / 2, 10); // the engine humps
+      // the intake: a trapezoid duct on the body's side, its mouth raked back at the outside (a caret), a dark face
+      K.slab([[sd * 0.62, y - 0.5, 3.3], [sd * 1.58, y - 0.4, 2.5], [sd * 1.62, y - 0.3, -1.0], [sd * 0.62, y - 0.42, -1.0],
+        [sd * 0.62, y + 0.3, 3.3], [sd * 1.55, y + 0.2, 2.5], [sd * 1.6, y + 0.18, -1.0], [sd * 0.62, y + 0.3, -1.0]], gr);
+      K.slab([[sd * 0.66, y - 0.46, 3.32], [sd * 1.53, y - 0.36, 2.54], [sd * 1.53, y - 0.36, 2.5], [sd * 0.66, y - 0.46, 3.28],
+        [sd * 0.66, y + 0.25, 3.32], [sd * 1.5, y + 0.15, 2.54], [sd * 1.5, y + 0.15, 2.5], [sd * 0.66, y + 0.25, 3.28]], '#1a1b1c');
+      K.put(P.boxC, sd * 0.55, y, -7.0, 0.82, 0.42, 0.7, dk); K.put(P.boxC, sd * 0.55, y, -7.36, 0.66, 0.28, 0.04, '#1a1b1c'); // the flat nozzle
+    }
+    wings(K, [1.9, -4.5], [-2.45, -3.25], 1.5, 5.8, y + 0.02, y - 0.05, 0.22, 0.06, gr);
+    wings(K, [-4.6, -7.3], [-6.5, -7.0], 1.3, 3.9, y, y - 0.04, 0.14, 0.05, gr);
+    fins(K, [-2.3, -5.5], [-4.4, -5.35], y + 0.25, y + 2.85, 1.45, 2.83, 0.14, gr);
+    // the canopy: one piece, no bow, far forward on the slim nose; the spine between the humps behind it
+    K.tube([[5.6, 0.05, y + 0.32, 0, 1.0], [4.9, 0.33, y + 0.36, 0, 1.05], [3.8, 0.38, y + 0.4, 0, 1.05], [2.6, 0.3, y + 0.38, 0, 1.0], [2.0, 0.08, y + 0.36]], gl, -0.55 * PI, 0.55 * PI, 10);
+    if (o.gear !== false) gear(K, 5.2, 1.8, -2.0, y - 0.55, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.6, -6.2, 0.08, 0.08, 1.4, dk, 0, 0.25);
+    return { flames: [[-0.55, y, -7.4], [0.55, y, -7.4]], r: 0.3 };
+  }
+
+  /* C: delta-canard (a Rafale type): slim twin-engine body, canards, a big delta, one tall fin; light grey, a dark
+     radome and anti-glare, navy markings */
+  function delta(b, o = {}) {
+    const K = kit(b), y = 1.6, gr = '#8d969b', bel = '#a8b0b4', dk = '#3a3f44', gl = '#2f3a44', navy = '#2a3a55';
+    const fwd = [[7.7, 0.04, y - 0.04], [6.6, 0.38, y], [5.2, 0.56, y + 0.02], [3.6, 0.66, y, 0, 1.15], [1.6, 0.7, y, 0, 1.4]];
+    K.tube(fwd, gr, -0.5 * PI, 0.5 * PI, 10); K.tube(fwd, bel, 0.5 * PI, 1.5 * PI, 10);
+    K.tube([[7.76, 0.045, y - 0.04], [7.0, 0.292, y - 0.02], [6.6, 0.392, y]], '#4b5257'); // the radome
+    const aft = [[1.6, 0.7, y, 0, 1.4], [-2.0, 0.7, y, 0, 1.55], [-5.5, 0.58, y + 0.04, 0, 1.45], [-6.6, 0.42, y + 0.06, 0, 1.3]];
+    K.tube(aft, gr, -0.5 * PI, 0.5 * PI, 10); K.tube(aft, bel, 0.5 * PI, 1.5 * PI, 10);
+    for (const sd of [-1, 1]) nozzle(K, sd * 0.42, y - 0.05, -6.55, 0.4, 0.55, dk);
+    // the kidney intakes low on the sides under the canards
+    for (const sd of [-1, 1]) {
+      K.tube([[2.6, 0.38, y - 0.55, sd * 0.78, 0.8], [0.6, 0.42, y - 0.5, sd * 0.72, 0.8], [-1.6, 0.3, y - 0.4, sd * 0.6, 0.8]], bel, 0, 2 * PI, 8);
+      K.tube([[2.62, 0.34, y - 0.55, sd * 0.78, 0.78], [2.5, 0.02, y - 0.55, sd * 0.78]], '#1a1b1c', 0, 2 * PI, 8);
+    }
+    // canards, the delta, the fin
+    wings(K, [3.0, 1.9], [2.25, 1.85], 0.72, 1.95, y + 0.28, y + 0.36, 0.1, 0.04, gr);
+    wings(K, [1.8, -6.6], [-3.6, -5.9], 0.9, 4.85, y - 0.1, y - 0.2, 0.34, 0.08, gr);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * 4.88, y - 0.22, -4.7, 0.08, 0.1, 1.6, dk); if (o.stores !== false) missile(K, sd * 4.88, y - 0.34, -5.9, '#e8e6df'); }
+    K.wing([-2.4, -6.9], [-5.6, -6.75], y + 0.5, y + 3.5, 0, 0, 0.18, 0.08, gr, 'y');
+    K.wing([-5.6, -6.75], [-5.85, -6.75], y + 3.5, y + 3.7, 0, 0, 0.08, 0.05, navy, 'y');
+    K.wing([-3.6, -4.5], [-4.25, -5.05], y + 1.7, y + 2.3, 0, 0, 0.19, 0.17, navy, 'y'); // a navy anchor-ish flash
+    // the canopy, far forward with a long bubble; the anti-glare panel
+    K.tube([[5.6, 0.05, y + 0.46], [5.0, 0.38, y + 0.5], [3.6, 0.46, y + 0.54], [2.4, 0.36, y + 0.5], [1.9, 0.1, y + 0.47]], gl, -0.55 * PI, 0.55 * PI, 10);
+    K.tube([[4.65, 0.43, y + 0.52], [4.55, 0.43, y + 0.52]], dk, -0.56 * PI, 0.56 * PI, 10); // the canopy's bow
+    K.tube([[2.4, 0.32, y + 0.45], [0, 0.4, y + 0.4], [-3.0, 0.32, y + 0.35], [-5.5, 0.08, y + 0.3]], gr, -0.55 * PI, 0.55 * PI, 8);
+    K.tube([[6.4, 0.416, y + 0.003], [6.1, 0.455, y + 0.007], [5.4, 0.545, y + 0.017]], dk, -0.22 * PI, 0.22 * PI, 4); // the anti-glare panel
+    for (const sd of [-1, 1]) K.put(P.boxC, sd * 0.64, y + 0.25, 0.4, 0.03, 0.18, 0.9, navy, 0, 0, -sd * 0.6); // roundel-ish bars on the sides
+    if (o.gear !== false) gear(K, 5.4, 1.35, -2.4, y - 0.6, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.66, -6.2, 0.08, 0.08, 1.4, dk, 0, 0.25);
+    return { flames: [[-0.42, y - 0.05, -7.15], [0.42, y - 0.05, -7.15]], r: 0.38 };
+  }
+  return { hornet, raptor, delta };
+})();
+// a jet of that type (JET_TYPES; its nose along +z) with its own mesh so it can move, and its afterburners: a flame out
+// of each nozzle, two additive cones each (lit by jetFlames in g4_extras from the jet's acceleration or speed; off until
+// then; userData.flames)
+function airJet(c, type = 'hornet', o = {}) {
+  const b = new Batch(), info = JET_TYPES[type](b, o);
+  const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; c.W.group.add(mesh);
+  const F = jetFlame(), k = info.r / JET_FLAME.r; mesh.userData.flames = [];
+  for (const [x, y, z] of info.flames) {
+    const fl = new THREE.Group(); fl.position.set(x, y, z); fl.visible = false; fl.userData.k = k;
+    fl.add(new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)); mesh.add(fl); mesh.userData.flames.push(fl);
+  }
+  return mesh;
 }
-// carrier flight ops timing (seconds; speeds m/s): a launch per line every per s, the catapult's acceleration, gone tGone
+// the afterburner's shared pieces: cones along -z from the nozzle (length 1 m, scaled by JET_FLAME.len)
+const JET_FLAME = { len: 4.2, core: 0.55, r: 0.55, rc: 0.3 };
+let _jetFlame = null;
+function jetFlame() {
+  if (_jetFlame) return _jetFlame;
+  const cone = (r) => { const g = new THREE.ConeGeometry(r, 1, 10, 1, true); g.rotateX(-Math.PI / 2); g.translate(0, 0, -0.5); return g; };
+  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  return (_jetFlame = { outer: cone(JET_FLAME.r), core: cone(JET_FLAME.rc), mo: mat('#ff7a2a', 0.75), mc: mat('#ffe2a0', 0.95) });
+}
+// carrier flight ops timing (seconds; speeds m/s). land: the landing is timed to you (landStep in g4_extras): while you
+// come up the jetty, from `from` to `to` m short of its lip, its touchdown is set `after` s after you leave the lip (on
+// the left as you land on the deck), until the jet would show; before, it kept to a silver-pace driver and anyone
+// faster missed it. per: a launch per line every per s; the catapult's acceleration, gone tGone
 // s into a launch, the port lift brings the next jet up from tLift; the starboard jet is on the glide path (slope glide)
-// for tApp s before it touches down at tDown, landOff s after the port line's cycle
-const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 16, landOff: 3 };
+// for tApp s before it touches down at tDown (landOff s after the silver-pace driver's launch time; the same moment as
+// before tDown came a second earlier for the longer roll-out) and rolls stop m up the deck from the stern (it was 48 m:
+// it stopped too hard), where it stands until it launches; sndLaunch: s into a launch its sound is loudest (near the
+// bow, jetSounds in g4_extras). own: your jet on
+// the port line, parked back m from the stern, passes the bow lag s after you, steered from once you are `on` m past
+// the stern lip, its acceleration kept between lo and hi times the catapult's
+// lift (m from the stern) is the port side's deck-edge lift, outboard beside the deck; the next jet comes up on it and
+// taxis taxi s to the catapult (ownReady: parked again). parked: the two jets on the starboard sponson, x m from the
+// stern (where the road's S swings nearest that side, so they are in view), z m out from the deck's edge (turned yaw
+// nose in, a parked delta's nose reaches about 3.5 m inboard: 0.8 m clear of the starboard line's hornets' wingtips), the sponson w m wide
+const CR_AIR = { land: { from: 300, to: 60, after: 0.3 }, per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 15, landOff: 4, stop: 122, sndLaunch: 3.8,
+  own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85, lift: 62, taxi: 6 }, parked: { x: [146, 168], z: 4.4, yaw: 0.61, w: 10.6 } };
+const ownReady = () => CR_AIR.tLift + 3 + CR_AIR.own.taxi;
+// your jet's runs (line.own.runs: { t0, s: [[t, x, v], ...] }, one a launch, ownJetStep): the one under way at t, and
+// where its jet is then: from the last sample at or before t on at the catapult's own acceleration
+function ownRun(L, t) { let r = null; for (const q of L.runs) if (q.t0 <= t) r = q; return r; }
+function ownX(L, t) {
+  const r = ownRun(L, t); if (!r) return L.xs; const S = r.s; let lo = 0, hi = S.length - 1;
+  if (t >= S[hi][0]) lo = hi; else while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m][0] <= t) lo = m; else hi = m; }
+  const [t1, x, v] = S[lo], u = Math.max(0, t - t1); return x - v * u - 0.5 * CR_AIR.acc * u * u;
+}
 SETPIECES.carrier.reserve = (c) => {
   const { st, half, occAdd } = c, CR = st.P.at.carrier; if (!CR) return;
   for (let x = CR.x0 - 30; x <= CR.x1 + 30; x += 8) for (let z = CR.z - 30; z <= CR.z + 30; z += 8) occAdd(x, z, 6);
 };
 
-// the multi-storey car park: the spiral ramp's columns from the ground to the top level (the decks between the levels
-// come from the road itself), and a lift tower
+// the multi-storey car park: the spiral ramp's columns (the decks between the levels come from the road itself), and a
+// lift tower. A column stands only beside a deck (the ramp in the air over the road below, st.over) CP_COL.rise m or
+// more over the ground there, up to the highest such deck, with a crossbeam in under its edge: before, all 16 rose to
+// the top level, also beside the ramp where it still runs on the ground, holding nothing up
+const CP_COL = { rise: 2.5, near: 3 }, CP_RAIL = { lift: 0.5, from: {} };
 SETPIECES.carPark = (c) => {
   const { st, half, gy } = c, { box, solid } = lmTools(c), CP = st.P.at.carpark; if (!CP) return;
   let ymax = 0; for (let i = 0; i < st.N; i++) if (Math.hypot(st.X[i] - CP.x, st.Z[i] - CP.z) < CP.r + 2) ymax = Math.max(ymax, st.Y[i]);
@@ -826,37 +1168,222 @@ SETPIECES.carPark = (c) => {
     const ang = a * Math.PI / 4 + Math.PI / 8;
     for (const rr of [CP.r - half - 2.4, CP.r + half + 2.4]) {
       const x = CP.x + Math.sin(ang) * rr, z = CP.z + Math.cos(ang) * rr; if (st.roadDist(x, z) < half + 1.6) continue;
-      const g = gy(x, z) - 0.3; box(x, g, z, 0, 1.2, ymax + 1.2 - g, 1.2, IW.concrete2); solid(x, z, 0, 1.2, 1.2, 'pole');
+      const g = gy(x, z) - 0.3; let j = -1;
+      for (let i = 0; i < st.N; i++) if (st.over && st.over[i] >= 0 && Math.hypot(st.X[i] - x, st.Z[i] - z) < half + CP_COL.near + 2.4 && st.Y[i] - g > CP_COL.rise && (j < 0 || st.Y[i] > st.Y[j])) j = i;
+      if (j < 0) continue; // no bridge beside it (the ramp up to one stands on its own embankment)
+      const top = st.Y[j] - 0.5, dx = st.X[j] - x, dz = st.Z[j] - z, d = Math.hypot(dx, dz), reach = d - half + 1.2;
+      box(x, g, z, 0, 1.2, top - g, 1.2, IW.concrete2); solid(x, z, 0, 1.2, 1.2, 'pole');
+      box(x + dx / d * reach / 2, top - 0.8, z + dz / d * reach / 2, Math.atan2(dx, dz), 0.9, 0.8, reach, IW.concrete2); // the crossbeam
     }
+  }
+  // the ramp's railings from where it leaves the ground (CP_RAIL.lift m over it beside the road) up to the deck, whose
+  // own railing (SETPIECES.bridges) carries on from there: before, the ramp climbed bare and the railing began at the deck
+  const dw = st.P.at.deckWalk, d = (c.W.decks || []).find(q => !q.hall && Math.hypot(st.X[q.a] - CP.x, st.Z[q.a] - CP.z) < CP.r + 15);
+  if (dw && d) for (const sv of [1, -1]) {
+    let i0 = d.a; while (i0 > 1 && st.Y[i0 - 1] - gy(...st.posAt(i0 - 1, sv, half + dw + 0.6)) > CP_RAIL.lift) i0--;
+    if (i0 >= d.a) continue;
+    const add = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => c.getB(x, z).add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl));
+    iwStrip(c.getB(...st.posAt((i0 + d.a) >> 1, sv, half)), st, i0, d.a, sv, half - 0.1, half + dw + 0.1, (k) => st.Y[k] - 0.03, (k, x, z) => Math.min(gy(x, z) - 0.3, st.Y[k] - 1.3), IW_RAIL.shoulder);
+    for (let k = i0; k <= d.a; k++) {
+      if (k < d.a) { const [x0, z0] = st.posAt(k, sv, half + dw + 0.05), [x1, z1] = st.posAt(k + 1, sv, half + dw + 0.05); iwRailing(add, x0, z0, x1, z1, st.Y[k], st.Y[k + 1], k, gy(x0, z0) - 0.2); }
+      const [cx, cz] = st.posAt(k, sv, half + dw + 0.4); c.addBox(cx, cz, 0.35, DS * 0.55, st.H[k], 'wall', [gy(cx, cz) - 0.6, st.Y[k] + 1.6]);
+    }
+    CP_RAIL.from[sv] = i0; // (for the record: where each side's railing starts)
   }
   const g = gy(CP.x, CP.z) - 0.3; box(CP.x, g, CP.z, 0.4, 6, ymax + 5 - g, 6, IW.wall[2], 0.02); box(CP.x, ymax + 5, CP.z, 0.4, 6.4, 0.6, 6.4, IW.roof); solid(CP.x, CP.z, 0.4, 6, 6, 'house');
   box(CP.x, ymax + 1, CP.z, 0.4, 6.1, 1.4, 6.1, IW.win);
 };
 
 SETPIECES.carPark.reserve = (c) => { const CP = c.st.P.at.carpark; if (CP) c.occAdd(CP.x, CP.z, CP.r + c.half + 5); };
-// the long hall the road runs through: walls either side, a roof of its own that fades while you're inside (it joins
-// W.decks as a hall, so layersStep fades it like a bridge)
-SETPIECES.longHall = (c) => {
-  const { st, half, gy, W } = c, { box, solid } = lmTools(c), HL = st.P.at.hall; if (!HL) return;
-  const a = sIdx(st, HL[0]), b = sIdx(st, HL[1]), H = st.H, Y = st.Y;
-  let ytop = -1e9; for (let k = a; k <= b; k++) ytop = Math.max(ytop, Y[k]);
-  const roofY = ytop + 7;
-  for (let k = a; k <= b; k += 2) for (const sv of [1, -1]) {
-    const [x, z] = st.posAt(k + 1, sv, half + 2.6), g = gy(x, z) - 0.3;
-    box(x, g, z, H[k], 0.6, roofY - g, DS * 2.1, IW.wall[2], 0.02); solid(x, z, H[k], 0.6, DS * 2.1, 'wall');
-    if (k % 6 === 0) { const [rx, rz] = st.posAt(k + 1, sv, half + 2.95); box(rx, g, rz, H[k], 0.12, roofY - g, 0.4, IW.rib); }
-    const [wx, wz] = st.posAt(k + 1, sv, half + 2.98); box(wx, roofY - 2.4, wz, H[k], 0.08, 1.2, DS * 2.1, IW.win);
+// the hangar on the run home (gen.at.hangar: { s, side, gap }): an arched hangar beside the road, its doors open
+// towards it, gap m from the road's edge, and a big four-engined jet transport inside (a C-17 type, hcLifter) with its
+// nose out of the doors. Its floor is level ground (gen.at.flats); walls, roof and the plane are scenery with colliders.
+// HG: the hangar's size, how far the nose reaches out of the doors (the nose, the wings' inner halves and all four
+// engines show), and the plane's scale (drawn at a C-17's size, 52 m span, its front fuselage `short` m shorter; s keeps
+// its wings under the door header)
+const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 21, lifter: { s: 0.82, short: 4, col: '#69727a', under: '#5d656c', dark: '#353b40', glass: '#9fcbe4', metal: '#9aa1a6', tyre: '#1f2124', light: '#9fae74' } };
+/* the transport (HG.lifter): built in its own frame (metres, x across, y up from the hangar floor, z forward, the nose's
+   tip at z 0) into batch B through matrix S. The nose section (to z -8.5) is drawn through S; everything behind it
+   (from the barrel on, numbered at a C-17's own size) through S moved forward by `short` m, so the front fuselage is
+   that much shorter than the real one's. A fuselage lofted from rings (dkTube in c7_desert: [z, r, y, x, x-scale]): a
+   rounded nose whose cockpit windows are panels of the skin itself (flush, light blue), a straight barrel and the
+   tail swept up to the ramp; a high wing (swept 27°, drooping 3°, a fairing over the fuselage, winglets), four engines
+   on pylons ahead of and below it, the main gear's long fairings on the lower sides, the nose and main gear, a T-tail */
+function hcLifter(B, S) {
+  const C = HG.lifter, PI = Math.PI, L = new THREE.Matrix4(), M = new THREE.Matrix4();
+  const S2 = S.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, C.short));
+  const tools = (SS) => ({ piece: (geo, cl) => B.add(geo, SS, col(cl)), put: (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); M.multiplyMatrices(SS, L); B.add(proto, M, col(cl)); } });
+  const yc = 4.5, R = 3.4, XS = 0.97; // the fuselage's middle over the floor, its radius, its width to its height
+  const tube = (T, rings, a0, a1, cl) => T.piece(dkTube(rings, a0 * PI, a1 * PI, Math.max(1, Math.round((a1 - a0) * 14))), cl); // (angles in turns of PI)
+  // the nose: its profile [z, r, y], sampled where the windows begin and end so they are cut out of the skin exactly
+  const N = tools(S), prof = [[0, 0.06, -0.62], [-0.5, 1.05, -0.55], [-1.4, 1.85, -0.4], [-2.7, 2.5, -0.24], [-4.3, 2.95, -0.1], [-6.2, 3.25, -0.02], [-8.5, R, 0]];
+  const at = (z) => { let k = 0; while (k < prof.length - 2 && prof[k + 1][0] > z) k++; const [z0, r0, y0] = prof[k], [z1, r1, y1] = prof[k + 1], f = (z - z0) / (z1 - z0); return [z, r0 + (r1 - r0) * f, yc + y0 + (y1 - y0) * f, 0, XS]; };
+  const zs = [0, -0.5, -1.4, -2.1, -2.7, -3.35, -3.6, -4.3, -4.9, -6.2, -8.5];
+  // bands of the upper skin [z0, z1, glass panes [a0, a1] (turns of PI from the top)]: the windscreen's four panes, the
+  // side windows behind them; skin everywhere else, between the panes too
+  const bands = [[-2.1, -3.35, [[-0.38, -0.2], [-0.18, -0.01], [0.01, 0.18], [0.2, 0.38]]], [-3.6, -4.9, [[-0.52, -0.42], [-0.4, -0.3], [0.3, 0.4], [0.42, 0.52]]]];
+  for (let q = 0; q < zs.length - 1; q++) {
+    const rings = [at(zs[q]), at(zs[q + 1])], bd = bands.find(b => zs[q] <= b[0] + 1e-6 && zs[q + 1] >= b[1] - 1e-6);
+    let a = -0.62;
+    for (const [g0, g1] of bd ? bd[2] : []) { tube(N, rings, a, g0, C.col); tube(N, rings, g0, g1, C.glass); a = g1; }
+    tube(N, rings, a, 0.62, C.col);
   }
-  const rb = new Batch();
-  for (let k = a; k <= b; k += 2) { const [x, z] = st.posAt(k + 1, 1, 0); rb.add(P.box, mkMat(x, roofY, z, H[k], 2 * half + 7, 0.8, DS * 2.12), col(IW.roof)); if (k % 4 === 0) rb.add(P.box, mkMat(x, roofY + 0.8, z, H[k], 2.2, 0.06, DS * 1.6), col(IW.glass)); }
-  for (const k of [a, b]) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.6); rb.add(P.box, mkMat(x, Y[k] + 5.2, z, H[k], 2.6, roofY - Y[k] - 5.2, 0.6), col(IW.wall[2])); }
-  const mat = MAT.vc.clone(); mat.transparent = true;
-  const group = new THREE.Group(), m = new THREE.Mesh(rb.geometry(), mat); m.castShadow = true; group.add(m); W.group.add(group);
-  W.decks.push({ hall: true, group, mats: [mat], a, b, u0: a, u1: b, ymin: roofY, k: 1 });
+  tube(N, zs.map(at), 0.62, 1.38, C.under); // its belly
+  const onSide = (T, sd, z, h, w, len, cl) => T.put(P.boxC, sd * (Math.sqrt(R * R - h * h) * XS + 0.02), yc + h, z, 0.06, w, len, cl);
+  onSide(N, -1, -7.4, -1.0, 2.0, 0.95, C.dark); // the crew door
+  N.put(P.boxC, 0, 1.2, -5.6, 0.3, 1.6, 0.3, C.dark); // the nose gear: its leg, two wheels
+  for (const x of [0.58, -0.26]) N.put(P.cyl8, x, 0.55, -5.6, 0.55, 0.32, 0.55, C.tyre, 0, 0, PI / 2); // (a wheel runs from x to x - 0.32)
+  // behind the nose, through S2: the barrel and the tail swept up (the top runs straight on, the belly rises to the ramp)
+  const A = tools(S2), body = [[-8.5 - C.short, R, 0], [-37, R, 0], [-40.5, 3.15, 0.3], [-44, 2.6, 0.95], [-47.5, 1.85, 1.7], [-50.5, 1.05, 2.3], [-52.6, 0.35, 2.75]].map(([z, r, y]) => [z, r, yc + y, 0, XS]);
+  tube(A, body, -0.62, 0.62, C.col); tube(A, body, 0.62, 1.38, C.under);
+  A.piece(dkTube([[-52.6, 0.35, yc + 2.75, 0, XS], [-52.75, 0.02, yc + 2.75, 0, XS]], 0, 2 * PI, 10), C.dark); // the tail cone's tip
+  onSide(A, 1, -36.5, -1.0, 2.0, 0.95, C.dark); onSide(A, -1, -36.5, -1.0, 2.0, 0.95, C.dark); // the troop doors
+  for (const sd of [-1, 1]) for (const z of [-15, -27, -41]) onSide(A, sd, z, 0.9, 0.16, 2.4, C.light); // formation lights
+  // the main gear's fairings: long pods low on both sides
+  for (const sd of [-1, 1]) A.piece(dkTube([[-18.5, 0.2], [-20.2, 1.15], [-22, 1.45], [-31, 1.45], [-33, 1.1], [-34.6, 0.25]].map(([z, r]) => [z, r, yc - 1.75, sd * (R - 0.55), 0.85]), 0, 2 * PI, 12), C.under);
+  // the wing: high on the fuselage, under a fairing; LE swept 27°, drooping 3°, tapering to the tips; winglets
+  const wy = yc + R - 0.05, tipX = 24.2, droop = -1.3, le = (x) => -19.5 - 0.51 * x, wY = (x) => wy + droop * x / tipX;
+  A.piece(dkTube([[-16, 0.05, wy - 0.25], [-18, 1.6, wy - 1.0], [-21, 2.1, wy - 1.35], [-30, 2.1, wy - 1.35], [-33.5, 1.4, wy - 0.9], [-36, 0.05, wy - 0.25]].map(q => [q[0], q[1], q[2], 0, 1.45]), -0.5 * PI, 0.5 * PI, 10), C.col);
+  for (const sd of [-1, 1]) {
+    A.piece(dkWing([le(0), -30.6], [le(tipX), le(tipX) - 3.0], 0, sd * tipX, wy, wY(tipX), 1.25, 0.32), C.col);
+    A.piece(dkWing([le(tipX) + 0.1, le(tipX) - 2.9], [le(tipX) - 2.2, le(tipX) - 3.4], wY(tipX) - 0.1, wY(tipX) + 2.6, sd * tipX, sd * (tipX + 0.55), 0.25, 0.12, 'y'), C.col); // the winglet
+    // the engines: on pylons ahead of and below the wing, an intake lip, the fan, a long cowling, the nozzle and its cone
+    for (const ex of [8.4, 15.4]) {
+      const x = sd * ex, y = wY(ex) - 2.05, zf = le(ex) + 3.6, ring = (z, r) => [z, r, y, x];
+      A.piece(dkTube([ring(zf, 0.98), ring(zf - 0.3, 1.16), ring(zf - 1.6, 1.22), ring(zf - 3.9, 1.1), ring(zf - 5.3, 0.82)], 0, 2 * PI, 14), C.col);
+      A.piece(dkTube([ring(zf + 0.02, 0.98), ring(zf + 0.08, 1.02), ring(zf - 0.12, 0.88)], 0, 2 * PI, 14), C.metal); // the lip
+      A.piece(dkTube([ring(zf - 0.3, 0.92), ring(zf - 0.05, 0.2), ring(zf + 0.02, 0.02)], 0, 2 * PI, 14), C.dark); // the fan and its spinner, filling the intake (a cone pointing forward: one pointing in faced away and showed the sky through it)
+      A.piece(dkTube([ring(zf - 5.3, 0.82), ring(zf - 5.6, 0.7), ring(zf - 6.6, 0.05)], 0, 2 * PI, 12), C.dark); // the nozzle and its cone
+      A.piece(dkSlab([[x - 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 5.6], [x - 0.22, y + 0.7, zf - 5.6],
+        [x - 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) - 6], [x - 0.25, wY(ex) - 0.3, le(ex) - 6]]), C.col); // the pylon
+    }
+  }
+  // the T-tail: a swept fin on the upswept tail, the tailplane across its top with a fairing where they meet
+  const ft = yc + R + 0.25, fh = 16.2;
+  A.piece(dkWing([-40.2, -50.6], [-45.8, -51.6], ft - 0.4, fh, 0, 0, 1.0, 0.5, 'y'), C.col);
+  A.piece(dkTube([[-45.2, 0.05, fh], [-46.2, 0.55, fh], [-51.2, 0.55, fh], [-52.6, 0.08, fh]].map(q => [q[0], q[1], q[2], 0, 1]), 0, 2 * PI, 10), C.col);
+  for (const sd of [-1, 1]) A.piece(dkWing([-45.6, -51.4], [-50.4, -53.2], 0, sd * 9.9, fh, fh + 0.25, 0.5, 0.18), C.col);
+  // the main gear: three pairs of wheels under each fairing
+  for (const sd of [-1, 1]) for (const z of [-23, -26.5, -30]) {
+    A.put(P.boxC, sd * (R - 0.4), 1.5, z, 0.3, 1.6, 0.3, C.dark);
+    for (const w of [0.4, -0.05]) A.put(P.cyl8, sd * (R - 0.4) + w, 0.62, z, 0.62, 0.35, 0.62, C.tyre, 0, 0, PI / 2);
+  }
+}
+SETPIECES.hangar = (c) => {
+  const { st, half, R } = c, { box } = lmTools(c), HA = st.P.at.hangar; if (!HA) return;
+  const i = sIdx(st, HA.s), side = HA.side || 1, hy = st.H[i] + side * Math.PI / 2; // local +z: from the doors in, away from the road
+  const f0 = half + HA.gap, [fx, fz] = st.posAt(i, side, f0), cs = Math.cos(hy), sn = Math.sin(hy), y0 = st.Y[i];
+  const loc = (lx, lz) => [fx + lx * cs + lz * sn, fz - lx * sn + lz * cs]; // lx across the doors, lz into the hangar
+  const B = c.getB(...loc(0, HG.d / 2)), add = (proto, lx, y, lz, ry, sx, sy, sz, cl, rx = 0, rz = 0) => { const [x, z] = loc(lx, lz); B.add(proto, mkMat(x, y, z, hy + ry, sx, sy, sz, rx, rz), col(cl)); };
+  const W = HG.w, D = HG.d, wall = '#8e959a', roof = '#7b8287', dark = '#3a3f44';
+  add(P.box, 0, y0 - 0.3, (D - HG.nose) / 2, 0, W + 2, 0.32, D + HG.nose, '#9a978f'); // the floor and its apron, out under the nose
+  for (const sx of [-1, 1]) { add(P.box, sx * W / 2, y0, D / 2, 0, 0.8, HG.wall, D, wall); const [x, z] = loc(sx * W / 2, D / 2); c.addBox(x, z, 0.5, D / 2, hy, 'house'); }
+  add(P.box, 0, y0, D, 0, W, HG.wall, 0.8, wall); { const [x, z] = loc(0, D); c.addBox(x, z, W / 2, 0.5, hy, 'house'); }
+  // the arched roof, panel by panel across, and the arch's face over the doors and at the back
+  const N = 10, pt = (k) => { const a = Math.PI * k / N; return [-W / 2 * Math.cos(a), y0 + HG.wall + HG.arc * Math.sin(a)]; };
+  for (let k = 0; k < N; k++) {
+    const [u0, v0] = pt(k), [u1, v1] = pt(k + 1), L = Math.hypot(u1 - u0, v1 - v0), rz = Math.atan2(v1 - v0, u1 - u0);
+    add(P.box, (u0 + u1) / 2, (v0 + v1) / 2 - 0.25, D / 2, 0, L + 0.3, 0.5, D + 1, k % 2 ? roof : '#757c81', 0, rz);
+  }
+  for (let v = 0; v < HG.arc; v += 1) { const wv = W * Math.cos(Math.asin(Math.min(1, (v + 0.5) / HG.arc))); for (const lz of [0, D]) add(P.box, 0, y0 + HG.wall + v, lz, 0, wv, 1.02, 0.6, wall); }
+  add(P.box, 0, y0 + HG.wall - 1.2, -0.2, 0, W + 1, 1.2, 1, dark); // the door header
+  for (const sx of [-1, 1]) add(P.box, sx * (W / 2 + 3), y0, -0.5, 0, 6, HG.wall + 0.5, 1, '#6d7479'); // the doors, slid aside
+  // the transport, its nose out of the doors towards the road (its frame's +z is the hangar's -lz)
+  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose); hcLifter(B, mkMat(x, y0, z, hy + Math.PI, sc, sc, sc).clone()); }
+  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose + 24.4 * sc); c.addBox(x, z, 3.4 * sc, 24.4 * sc, hy, 'house'); } // the fuselage
+  for (const sx of [-1, 1]) { const sc = HG.lifter.s, [x, z] = loc(sx * 13 * sc, -HG.nose + 25 * sc); c.addBox(x, z, 11 * sc, 4 * sc, hy - sx * 0.47, 'house', [y0 + 3.5 * sc, y0 + 9 * sc]); } // the wings, at their height
 };
-SETPIECES.longHall.reserve = (c) => {
-  const { st, half, occAdd } = c, HL = st.P.at.hall; if (!HL) return;
-  for (let k = sIdx(st, HL[0]) - 2; k <= sIdx(st, HL[1]) + 2; k += 2) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 4); occAdd(x, z, 3.5); }
+SETPIECES.hangar.reserve = (c) => {
+  const { st, half, occAdd } = c, HA = st.P.at.hangar; if (!HA) return;
+  const i = sIdx(st, HA.s), side = HA.side || 1;
+  for (let a = -HG.w / 2 - 6; a <= HG.w / 2 + 6; a += 6) for (let l = half + HA.gap - HG.nose - 2; l <= half + HA.gap + HG.d + 4; l += 6) { const [x, z] = st.posAt(i + a / DS, side, l); occAdd(x, z, 5); }
+};
+// the hangar the road runs through on the run home (gen.at.hall: { a, b, w, h, door, jets }): a big arched hangar from
+// door a [x, z] to door b, w m wide, its walls h m to the arch, doors door [half-width, height] at both ends where the road
+// goes in and out. Inside, the road is a wide taxiway (gen.at.wide) bending round two fighters parked across it
+// (jets [[z, tip, dir], ...]: the jet's nose tip at x = tip, pointing dir (-1 west, the car's left; 1 east), the first
+// on the right pointing left, the second on the left pointing right), each standing over the straight line, so no
+// straight line gets through. The floor slopes with the road (it rose 5 % to the north before the hangar was built and
+// still does); the roof and the headers over the doors fade as you drive under them (W.decks, a hall), and inside the
+// engine echoes and the light dims as in Col du Ciel's gallery (W.hall, setpieceStep). Walls, jets and props have colliders
+// the hall's fighters by type (JET_TYPES), for where they stand and their colliders: the nose tip nose m ahead of the jet's
+// origin, the fuselage len m long round mid m behind it, body m its half-width; the wings' box wing [m behind, half-span,
+// half-chord]
+const HALL_JET = { raptor: { nose: 7.6 }, delta: { nose: 7.75 }, hornet: { nose: 7.6 } };
+// a jet's colliders, close to what you see (Hanno: the one box round each was bigger than the jet): boxes in its own
+// frame [x, z, half-width, half-length] (x across, z forward, mirrored for the other side when x > 0): its slim nose, its
+// body, the inner and outer wing (a swept wing is narrower towards its tip) and the tailplanes. The car's own radius is
+// added by the physics, so a box at the skin is contact at the skin
+const JET_BOX = {
+  raptor: [[0, 5.3, 0.5, 2.3], [0, -2.2, 1.6, 5.2], [2.55, -1.7, 1.05, 2.5], [4.7, -2.45, 1.1, 1.1], [2.75, -6, 1.15, 1]],
+  delta: [[0, 5, 0.55, 2.75], [0, -2.4, 1.1, 4.8], [2.05, -3.1, 0.95, 3.3], [3.9, -4.2, 0.95, 1.9]],
+  hornet: [[0, 5.2, 0.6, 2.4], [0, -2.2, 1.3, 5.2], [2.6, -1.3, 1.2, 1.6], [4.3, -2.4, 0.7, 1.1], [2.1, -6.1, 1.2, 1]],
+};
+function jetBoxes(c, type, x, z, ry, y) {
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  for (const [bx, bz, hx, hz] of JET_BOX[type]) for (const sx of bx ? [-bx, bx] : [0]) c.addBox(x + sx * cs + bz * sn, z - sx * sn + bz * cs, hx, hz, ry, 'jet', [y - 1, y + 3]);
+}
+const HALL = { arch: 7, panels: 10, wall: '#8a9196', roof: '#757c81', floor: '#8c8d8b', line: '#e3b23c', dark: '#3a3f44' };
+SETPIECES.hangarHall = (c) => {
+  const { st, half, W } = c, HL = st.P.at.hall; if (!HL || !HL.a) return;
+  const [ax, az] = HL.a, [bx, bz] = HL.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, nx = uz, nz = -ux; // u: through the hangar, n: across it
+  const pa = st.project(ax, az), pb = st.project(bx, bz), ia = pa ? pa.i : 0, ib = pb ? pb.i : st.N - 1, ya = st.Y[ia], yb = st.Y[ib];
+  const P3 = (u, v, h = 0) => [ax + ux * u + nx * v, ya + (yb - ya) * (u / L) + h, az + uz * u + nz * v]; // u along, v across, h over the floor
+  const hw = HL.w / 2, H0 = HL.h, [dw, dh] = HL.door, yaw = Math.atan2(ux, uz), B = c.getB(...P3(L / 2, 0).filter((_, k) => k !== 1));
+  const slab = (b, u0, u1, v0, v1, h0, h1, cl, h0b = h0, h1b = h1) => b.add(dkSlab([P3(u0, v0, h0), P3(u0, v1, h0b), P3(u1, v1, h0b), P3(u1, v0, h0), P3(u0, v0, h1), P3(u0, v1, h1b), P3(u1, v1, h1b), P3(u1, v0, h1)]), new THREE.Matrix4(), col(cl));
+  const solid = (u, v, hu, hv, kind = 'house') => { const [x, , z] = P3(u, v); c.addBox(x, z, hv, hu, yaw, kind); };
+  // the floor: plain grey concrete, door to door
+  slab(B, 0, L, -hw, hw, -0.4, 0.02, HALL.floor); // (no road is drawn in here, gen.at.bare: the floor is the road you see)
+  // the side walls, the end walls either side of the doors and the arch's faces over them (in the fading group: they hang over the road)
+  for (const sv of [-1, 1]) { slab(B, 0, L, sv * hw, sv * (hw + 0.8), -0.4, H0, HALL.wall); solid(L / 2, sv * (hw + 0.4), L / 2, 0.5); }
+  for (const [u, du] of [[0, -0.8], [L, 0.8]]) for (const sv of [-1, 1]) { slab(B, u, u + du, sv * dw, sv * hw, -0.4, H0, HALL.wall); solid(u + du / 2, sv * (dw + hw) / 2, 0.5, (hw - dw) / 2); }
+  // the doors, folded back inside against each end wall (outside, slid aside, they ran into the buildings beside the hangar)
+  for (const u of [0.6, L - 0.6]) for (const sv of [-1, 1]) { slab(B, u - 0.4, u + 0.4, sv * (dw + 0.3), sv * (hw - 0.3), -0.3, H0 - 0.2, '#6d7479'); solid(u, sv * (dw + hw) / 2, 0.5, (hw - dw) / 2); }
+  // an apron in front of the way in (HL.apron m out, the door's width and 2 m more each side), the hangar's own concrete,
+  // sloping on with the floor: the road came in between a bank and a dip. Drivable (gen.at.walks), level ground under it (gen.at.flats)
+  if (HL.apron) { slab(B, -HL.apron, -0.8, -(dw + 2), dw + 2, -0.4, 0.02, HALL.floor); for (const sv of [-1, 1]) slab(B, -HL.apron, -0.8, sv * (dw + 1.7), sv * (dw + 1.9), 0.02, 0.03, HALL.line); }
+  const rb = new Batch(), arc = (k) => { const a = Math.PI * k / HALL.panels; return [-hw * Math.cos(a), H0 + HALL.arch * Math.sin(a)]; };
+  for (let k = 0; k < HALL.panels; k++) { const [v0, h0] = arc(k), [v1, h1] = arc(k + 1); rb.add(dkSlab([P3(0, v0, h0), P3(0, v1, h1), P3(L, v1, h1), P3(L, v0, h0), P3(0, v0, h0 + 0.5), P3(0, v1, h1 + 0.5), P3(L, v1, h1 + 0.5), P3(L, v0, h0 + 0.5)]), new THREE.Matrix4(), col(k % 2 ? HALL.roof : '#6f767b')); }
+  for (let k = 1; k < HALL.panels; k += 3) { const [v, h] = arc(k + 0.5); rb.add(dkSlab([P3(4, v - 0.8, h + 0.5), P3(4, v + 0.8, h + 0.5), P3(L - 4, v + 0.8, h + 0.5), P3(L - 4, v - 0.8, h + 0.5), P3(4, v - 0.8, h + 0.58), P3(4, v + 0.8, h + 0.58), P3(L - 4, v + 0.8, h + 0.58), P3(L - 4, v - 0.8, h + 0.58)]), new THREE.Matrix4(), col(IW.glass)); } // skylights
+  for (const [u, du] of [[0, -0.8], [L, 0.8]]) {
+    slab(rb, u, u + du, -dw, dw, dh, H0, HALL.dark); // the header over the door
+    for (let k = 0; k < HALL.panels / 2; k++) { const [v0, h0] = arc(k), [v1, h1] = arc(k + 1), w0 = Math.abs(v0), w1 = Math.abs(v1); rb.add(dkSlab([P3(u, -w0, h0), P3(u, w0, h0), P3(u + du, w0, h0), P3(u + du, -w0, h0), P3(u, -w1, h1), P3(u, w1, h1), P3(u + du, w1, h1), P3(u + du, -w1, h1)]), new THREE.Matrix4(), col(HALL.wall)); } // the arch's face, band by band
+  }
+  const mat = MAT.vc.clone(); mat.transparent = true;
+  const group = new THREE.Group(), m = new THREE.Mesh(rb.geometry(), mat); group.add(m); W.group.add(group); // (no shadow: its gloom is the gallery's dimming, W.hall; the roof's shadow on top of it left the jets in the dark)
+  W.decks.push({ hall: true, group, mats: [mat], a: ia, b: ib, u0: ia, u1: ib, ymin: Math.min(ya, yb) + dh, k: 1 });
+  W.hall = { a: ia, b: ib }; // the engine echoes and the light dims inside, as in Col du Ciel's gallery (setpieceStep)
+  // the fighters, parked across the taxiway (airJet: its nose along its +z), level across, rolled with the floor's slope
+  const at = (x, z) => { const u = (x - ax) * ux + (z - az) * uz; return ya + (yb - ya) * (u / L); }, slope = (ya - yb) / L; // (rise per metre towards door a)
+  // a jet parked along the wall by the way in, out of the way (HL.props [[x, z, ry, type]]), and its collider
+  for (const [x, z, ry, type] of HL.props || []) {
+    const j = airJet(c, type), y = at(x, z); j.position.set(x, y, z); j.rotation.set(Math.atan(slope * (Math.sin(ry) * ux + Math.cos(ry) * uz)), ry, 0); j.matrixAutoUpdate = false; j.updateMatrix(); // (pitched with the floor: nose down where it points towards door b)
+    jetBoxes(c, type, x, z, ry, y);
+  }
+  for (const [z, tip, dir, type] of HL.jets) {
+    const J = HALL_JET[type], x = tip - dir * J.nose, ry = dir > 0 ? Math.PI / 2 : -Math.PI / 2, lx = Math.cos(ry), lz = -Math.sin(ry), roll = Math.atan(slope * -(lx * ux + lz * uz));
+    const j = airJet(c, type); j.position.set(x, at(x, z), z); j.rotation.set(0, ry, roll); j.matrixAutoUpdate = false; j.updateMatrix();
+    const y = at(x, z); jetBoxes(c, type, x, z, ry, y);
+    // a ladder at its cockpit, chocks, a tool cart and a drum by its tail
+    const bx_ = (px, pz, sx, sy, sz, cl, ry_ = 0) => B.add(P.box, mkMat(px, at(px, pz), pz, ry_, sx, sy, sz), col(cl));
+    bx_(x + dir * 4, z - 1.6, 0.6, 2.4, 1.2, IW.yellow, ry); c.addBox(x + dir * 4, z - 1.6, 0.6, 0.4, ry, 'pole', [y - 1, y + 2.5]); bx_(x - dir * 5.5, z + 3, 1.2, 0.9, 0.8, '#b33a2c'); bx_(x - dir * 6.8, z - 2.6, 0.7, 1, 0.7, '#2f5f8a');
+    c.addBox(x - dir * 5.5, z + 3, 0.6, 0.5, 0, 'house', [y - 1, y + 2]);
+  }
+  // along the walls, clear of the taxiway: tool chests, a tug, drums, a fire cart, stacked crates
+  for (let u = 8; u < L - 8; u += 13) for (const sv of [-1, 1]) {
+    const [x, , z] = P3(u, sv * (hw - 2.2)); if (st.roadDist(x, z) < half + 4 || (HL.props || []).some(q => Math.hypot(q[0] - x, q[1] - z) < 11) || HL.jets.some(([jz, tip, dir]) => Math.hypot(tip - dir * 7.6 - x, jz - z) < 11)) continue; // (clear of the jets)
+    const kind = Math.floor(u / 13 + (sv > 0 ? 1 : 0)) % 3, y = at(x, z);
+    if (kind === 0) { B.add(P.box, mkMat(x, y, z, yaw, 1.6, 1.1, 2.6), col(IW.yellow)); B.add(P.box, mkMat(x, y + 1.1, z, yaw, 1.4, 0.8, 1.2), col(HALL.dark)); } // a tug
+    else if (kind === 1) for (let q = 0; q < 3; q++) B.add(P.box, mkMat(x, y + q * 1.1, z + q * 0.1, yaw + q * 0.1, 2.2, 1.1, 1.6), col('#b08a5a')); // crates
+    else for (const d of [-0.7, 0, 0.7]) B.add(P.cyl8, mkMat(x + d * nx, y, z + d * nz, 0, 0.35, 1, 0.35), col(d ? IW.red : '#2f5f8a')); // drums
+    c.addBox(x, z, 1.4, 1.6, yaw, 'house', [y - 1, y + 3]);
+  }
+};
+SETPIECES.hangarHall.reserve = (c) => {
+  const { st, occAdd } = c, HL = st.P.at.hall; if (!HL || !HL.a) return;
+  const [ax, az] = HL.a, [bx, bz] = HL.b, L = Math.hypot(bx - ax, bz - az);
+  for (let u = -8 - (HL.apron || 0); u <= L + 8; u += 6) for (let v = -HL.w / 2 - 4; v <= HL.w / 2 + 4; v += 6) { // (from the apron's far end)
+    const f = u / L; occAdd(ax + (bx - ax) * f + (bz - az) / L * v, az + (bz - az) * f - (bx - ax) / L * v, 4.5); }
 };
 
 // the harbour's edges: a quay wall wherever the road runs along the water (no barrier: the wall is below the road),
@@ -865,16 +1392,20 @@ SETPIECES.harbourEdge = (c) => {
   const { st, half, gy, R } = c, { box } = lmTools(c), Wt = st.water; if (!Wt) return;
   const at = st.P.at, CR = at.carrier, bed = Wt.y - (Wt.bed || 5), H = st.H, Y = st.Y;
   const skip = (k) => (CR && k >= sIdx(st, CR.s0) - 1 && k <= sIdx(st, CR.s1) + 1) || st.gaps.some(g => k >= g.a - 1 && k <= g.b + 1);
+  // the wall: one continuous strip per run of samples along the water (a box per sample made a saw-tooth face round
+  // the bend by the jetty); a random number per sample and side as the boxes drew, so the scenery after stays put
+  const run0 = { 1: -1, '-1': -1 }, wallRun = (sv, k1) => { const k0 = run0[sv]; if (k0 >= 0 && k1 > k0) iwStrip(c.getB(...st.posAt((k0 + k1) >> 1, sv, half + 1.65)), st, k0, k1, sv, half + 1.3, half + 2.0, (q) => Y[q] + 0.1, () => bed, '#8f8a7e'); run0[sv] = -1; };
   for (let k = 0; k < st.N; k++) {
-    if (skip(k)) continue;
+    if (skip(k)) { wallRun(1, k - 1); wallRun(-1, k - 1); continue; }
     for (const sv of [1, -1]) {
-      const [tx, tz] = st.posAt(k, sv, half + 7); if (gy(tx, tz) > Wt.y - 0.5) continue;
-      const [x, z] = st.posAt(k, sv, half + 1.65); box(x, bed, z, H[k], 0.7, Y[k] + 0.1 - bed, DS * 1.5, '#8f8a7e', 0.03);
+      const [tx, tz] = st.posAt(k, sv, half + 7); if (gy(tx, tz) > Wt.y - 0.5) { wallRun(sv, k - 1); continue; }
+      R.f(); if (run0[sv] < 0) run0[sv] = k;
       // bollards on the wall's top where the quay is at road level (not on the raised jetty), clear of the road's edge
       if (k % 9 === 0 && Y[k] - st.YB[k] < 0.5) { const [bx, bz] = st.posAt(k, sv, half + 1.65); c.getB(bx, bz).add(P.cyl8, mkMat(bx, Y[k] + 0.05, bz, 0, 0.24, 0.6, 0.24), col('#2f3033')); }
       if (k % 6 === 3) { const [fx, fz] = st.posAt(k, sv, half + 2.1); box(fx, Wt.y + 0.2, fz, H[k], 0.4, 1.4, 1.1, '#2a2928'); }
     }
   }
+  wallRun(1, st.N - 1); wallRun(-1, st.N - 1);
   for (const pl of Wt.polys) for (let e = 0; e < pl.length; e++) {
     const [ax, az] = pl[e], [bx, bz] = pl[(e + 1) % pl.length], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
     const yaw = Math.atan2(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L;
@@ -887,13 +1418,24 @@ SETPIECES.harbourEdge = (c) => {
   }
 };
 
-// the drop's lip: low walls on its run-up and rock under its edge
+// the drop's lip: low walls on its run-up, and the boulders under its edge that you jump over. Every rock stays under
+// the flight of the slowest car that clears the gap (DROP.v m/s off the lip, on the lip's own slope), DROP.clear m
+// below it, so no car flies through one. Before, 14 rocks were scattered on and beside the line at any height up to
+// a metre over the lip, and cars passed through them
+const DROP = { v: 15, clear: 0.9 };
 SETPIECES.sideDress = (c) => {
-  const { st, half, R } = c, at = st.P.at;
+  const { st, half, R, gy } = c, at = st.P.at, Y = st.Y;
   if (at.drop) {
-    const k = sIdx(st, at.drop);
+    const k = sIdx(st, at.drop), g = st.gaps.find(q => Math.abs(q.a - k) <= 1) || { a: k, b: k + 5 };
     iwSideWalls(c, k - 20, k, { color: '#a49f94' });
-    for (let n = 0; n < 14; n++) { const [x, z] = st.posAt(k + R.range(0, 4), R.chance(0.5) ? 1 : -1, R.range(0, half + 6)), y = st.Y[k] - R.range(1.5, 4.5); c.getB(x, z).add(P.dodec, mkMat(x, y, z, R.f() * 6, R.range(1.5, 3), R.range(1.2, 2.4), R.range(1.5, 3)), col(R.pick(['#a49f94', '#96918a'])), 0.05, R.f); }
+    const sl = (Y[g.a] - Y[g.a - 2]) / (2 * DS), L = (g.b - g.a) * DS, cols = ['#a49f94', '#96918a', '#8c877c', '#b3ad9e'];
+    const fly = (d) => Y[g.a] + sl * d - GRAV * d * d / (2 * DROP.v * DROP.v) - DROP.clear; // falls all the way: its lowest over a rock is at the rock's far end
+    for (let d = 1.2; d < L - 0.6; d += 1.7) for (let lat = -(half + 5); lat <= half + 5; lat += 2.1) {
+      const r = R.range(1.1, 1.7), dd = Math.min(L - 0.4 - r, d + R.range(-0.3, 0.3)), [x, z] = st.posAt(g.a + dd / DS, 1, lat + R.range(-0.4, 0.4));
+      const top = fly(dd + r * 1.1) - R.range(0, 0.5), gr = gy(x, z); if (top - gr < 0.3) continue;
+      const sy = (top - gr) / 2 + 0.6; // the rock's foot sinks into the slope
+      c.getB(x, z).add(P.dodec, mkMat(x, top - sy, z, R.f() * 6, r, sy, r * R.range(0.8, 1.1)), col(R.pick(cols)), 0.05, R.f);
+    }
   }
 };
 // run-off the stage keeps clear of trees and props on the outside of a fast exit (gen.at.runoff: [[s0, s1, side, d]],
