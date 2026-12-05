@@ -1,0 +1,138 @@
+{
+ "lods": {
+  "tree": [
+   600,
+   240,
+   90
+  ],
+  "bush": [
+   160,
+   70,
+   30
+  ],
+  "rock": [
+   200,
+   90,
+   40
+  ],
+  "prop": [
+   300,
+   120,
+   50
+  ]
+ },
+ "models": {
+  "CommonTree_Autumn_1": {
+   "file": "quaternius/CommonTree_Autumn_1.glb",
+   "lod": "tree"
+  },
+  "CommonTree_Autumn_2": {
+   "file": "quaternius/CommonTree_Autumn_2.glb",
+   "lod": "tree"
+  },
+  "CommonTree_Autumn_3": {
+   "file": "quaternius/CommonTree_Autumn_3.glb",
+   "lod": "tree"
+  },
+  "CommonTree_Autumn_4": {
+   "file": "quaternius/CommonTree_Autumn_4.glb",
+   "lod": "tree"
+  },
+  "CommonTree_Autumn_5": {
+   "file": "quaternius/CommonTree_Autumn_5.glb",
+   "lod": "tree"
+  },
+  "BirchTree_Autumn_1": {
+   "file": "quaternius/BirchTree_Autumn_1.glb",
+   "lod": "tree"
+  },
+  "BirchTree_Autumn_2": {
+   "file": "quaternius/BirchTree_Autumn_2.glb",
+   "lod": "tree"
+  },
+  "BirchTree_Autumn_3": {
+   "file": "quaternius/BirchTree_Autumn_3.glb",
+   "lod": "tree"
+  },
+  "Willow_Autumn_1": {
+   "file": "quaternius/Willow_Autumn_1.glb",
+   "lod": "tree"
+  },
+  "Willow_Autumn_2": {
+   "file": "quaternius/Willow_Autumn_2.glb",
+   "lod": "tree"
+  },
+  "PineTree_1": {
+   "file": "quaternius/PineTree_1.glb",
+   "lod": "tree"
+  },
+  "PineTree_2": {
+   "file": "quaternius/PineTree_2.glb",
+   "lod": "tree"
+  },
+  "PineTree_3": {
+   "file": "quaternius/PineTree_3.glb",
+   "lod": "tree"
+  },
+  "PineTree_Autumn_1": {
+   "file": "quaternius/PineTree_Autumn_1.glb",
+   "lod": "tree"
+  },
+  "PineTree_Autumn_2": {
+   "file": "quaternius/PineTree_Autumn_2.glb",
+   "lod": "tree"
+  },
+  "Bush_1": {
+   "file": "quaternius/Bush_1.glb",
+   "lod": "bush"
+  },
+  "Bush_2": {
+   "file": "quaternius/Bush_2.glb",
+   "lod": "bush"
+  },
+  "BushBerries_1": {
+   "file": "quaternius/BushBerries_1.glb",
+   "lod": "bush"
+  },
+  "BushBerries_2": {
+   "file": "quaternius/BushBerries_2.glb",
+   "lod": "bush"
+  },
+  "Rock_Moss_1": {
+   "file": "quaternius/Rock_Moss_1.glb",
+   "lod": "rock"
+  },
+  "Rock_Moss_2": {
+   "file": "quaternius/Rock_Moss_2.glb",
+   "lod": "rock"
+  },
+  "Rock_Moss_4": {
+   "file": "quaternius/Rock_Moss_4.glb",
+   "lod": "rock"
+  },
+  "Rock_Moss_6": {
+   "file": "quaternius/Rock_Moss_6.glb",
+   "lod": "rock"
+  },
+  "Rock_1": {
+   "file": "quaternius/Rock_1.glb",
+   "lod": "rock"
+  },
+  "Rock_2": {
+   "file": "quaternius/Rock_2.glb",
+   "lod": "rock"
+  },
+  "Rock_5": {
+   "file": "quaternius/Rock_5.glb",
+   "lod": "rock"
+  },
+  "TreeStump_Moss": {
+   "file": "quaternius/TreeStump_Moss.glb",
+   "lod": "prop"
+  },
+  "WoodLog_Moss": {
+   "file": "quaternius/WoodLog_Moss.glb",
+   "lod": "prop"
+  }
+ }
+}

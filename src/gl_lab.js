@@ -22,6 +22,10 @@ const LAB = {
   list: [],
   state() { return this._s || (this._s = store.get('qg:lab:on', {})); },
   active() { return this.url && !!G.sel && G.sel.tab === 'lab'; },
+  // maps being built that show only in the Lab tab (LAB_STAGES, e.g. c9_zurich2): listed after the campaign's there;
+  // anywhere else such a stage is swapped for the campaign's first (setTab1 and the boot in g_game)
+  stages() { return typeof LAB_STAGES !== 'undefined' ? LAB_STAGES : []; },
+  isStage(id) { return this.stages().some(d => d.id === id); },
   add(x) { this.list.push(x); if (x.tune) this.tune(x.tune); },
   // an experiment's settings: a Lab tab in Settings (only once the lab is unlocked), their values saved like any other
   tune(defs) {
@@ -70,3 +74,4 @@ const LAB = {
     }
   },
 };
+if (typeof STAGE_BY_ID !== 'undefined') for (const d of LAB.stages()) STAGE_BY_ID[d.id] = d; // the Lab tab's maps can be built like any stage
