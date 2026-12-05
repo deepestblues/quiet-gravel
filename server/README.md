@@ -30,9 +30,18 @@ The same game file still works as the Claude artifact: there it uses the artifac
 Optional (`src/accounts.js`; the game's `src/g8a_account.js`; migration `0005_accounts.sql`): a username and password keep
 a player's progress across devices and make their devices one board row. The browser stretches the password (PBKDF2,
 200,000 rounds) and sends only the key; the server keeps its SHA-256 with a salt. Logged in by an HttpOnly cookie, a year
-from the last visit; sessions are kept hashed. Tries are limited per name and address (`attempts`). `saves` holds each
-account's merged progress, `save_ghosts` its ghosts. A new time carries `times.acc`; logging in sets it on the times the
-device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
+from the last visit; sessions are kept hashed. On https the cookie is `__Host-qg_session` (Secure, `Path=/`, no `Domain`),
+so the test site, a sibling under `workers.dev`, can't plant one; the old name `qg_session` is still read there only for
+sessions made before the change (`sessions.host` NULL, migration `0013`), which move to the new name on their next visit.
+Plain http (a local server) keeps `qg_session`. A name without an account gets a made-up salt keyed by a server secret
+(table `secrets`, made by the Worker on first use, migration `0011`). Tries are limited per name and address
+(`attempts`): 10 a quarter of an hour per name and address; once a name has had 300 in an hour, 3 an hour per address
+at it; the name's count never refuses by itself, so strangers can't lock its owner out. A new password needs the old
+one's key (`/password { salt, key, old }`), under the same limits. Sign-in and create return the account's `epoch`, which
+the game keeps. `saves` holds each account's merged progress, `save_ghosts` its ghosts: one is kept only if its time is
+the account's own (not faster than its best on the stage, not far slower than its best, medal best or campaign time).
+Creating an account and a sync that would change the save stop at the same nearly-full database as ghosts. A new time
+carries `times.acc`; logging in sets it on the times the device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
 `node ../tools/reset_password.js <name>` prints the SQL that sets a new one.
 
 ## What is kept
@@ -93,7 +102,7 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - Times are as honest as the players: the game runs in the browser, so the server only rejects nonsense
   (under 0.75 of a stage's gold, half for the F1; over an hour; stages and cars that don't exist: `stages.js` reads them from the game) and floods. Only runs with default Physics and
   Car settings are sent.
-- A room holds 12 players. Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
+- A room holds 12 players (the public room at most 3 from one address). Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
 - Free plan: 100,000 requests a day, which a bot can use up however we answer, because a request the Worker refuses still
   counts. Then the API stops until midnight UTC; the game itself still loads (static files are free). Stopping a bot before
   the Worker takes a domain of our own with a Cloudflare rate limiting rule.
@@ -103,7 +112,10 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - **Limits a minute** (`ratelimits` in `wrangler.jsonc`, `src/guard.js`): 150 API requests and 12 times per device (requests
   that name no device share one 150 per address; `/api/health` is free). Per address only a high ceiling, as everyone on a
   university's wifi can share one: 6000 requests, 1500 posts, 600 room joins, 15000 x 50 race messages, 6000 new board rows a
-  day, 300 new accounts an hour. An IPv6 /64 counts as one address. Ban devices, not addresses.
+  day, 20 new accounts an hour, 300 new devices a day counted as players (`/api/health`: a device never seen before counts
+  against its address in `newdevs`, migration `0012`, a keyed hash of the address per day; past it nothing more is written
+  or read for that address that day), 3 players in the public room (private rooms take 12 from one network). An IPv6 /64
+  counts as one address. Ban devices, not addresses.
 - **Rooms:** every presence goes through `src/presence.js` (known fields, types, ranges): a new field in `MP.send` must be
   added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
 - **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the
