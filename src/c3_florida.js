@@ -4,14 +4,9 @@
    bridge, a lift for the deck); these builders dress them densely, since the camera only ever sees about 40 m either
    side of the road, so every metre of that strip gets something. Runtime (sliding gators, airboats, the crossing gator,
    the sea battle) is floridaStep at the bottom, called from setpieceStep.
-   Florida Keys is shelved (2026-12-05, at Hanno's request): its stage entry left STAGES (it is in git history, in
-   g0_stages before that date), its builders here and its peek in g9u_unlock stay for when it comes back.
    ============================================================ */
 // where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
-// GL_JUMP on a whole 2 m sample: at an odd metre the ramp's last sample sloped down to the gap and threw the car down into the cut
-// GL_JUMP on a whole 2 m sample: at an odd metre (1255) the ramp's last sample sloped down into the gap and threw the car
-// down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank
-const GL_JUMP = 1256, GL_CAMP = 2130, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
+const GL_JUMP = 1255, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
 const FL = {
   white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
   navy: '#2f4a6f', thatch: '#b8975a', thatch2: '#a38449', gator: '#4a5233', gator2: '#3c4329', belly: '#8f8b62', asphalt: '#5a5a58',
@@ -173,32 +168,7 @@ function flFill(c, T, a, b, reach, step, pick) {
 }
 
 /* ============================================================ Everglades ============================================================ */
-const GL = { park: [0, 330], alley: [330, 1000], channel: [1000, GL_JUMP + 30], mangrove: [GL_JUMP + 30, GL_CAMP], camp: [GL_CAMP, 9e9], esses: [1410, 1540] }; // esses: the double hairpin after the jump
-// The airboats' runs, one per lane (lat metres left of the road): out of sight in a side canal on the left, in towards the road,
-// a corner into the channel (sIn), alongside the road, then a left at sOut into the cross canal under the jump and away.
-// Outer lanes come in later and leave earlier, so no run crosses another. R: the corners' size, E: the legs' length.
-const GL_BOAT = { lanes: [13, 17.5, 22], sIn: [1000, 1009, 1018], sOut: [GL_JUMP + 15, GL_JUMP + 1, GL_JUMP - 5], R: 24, E: 110, aLat: 26 };
-// a run as a polyline resampled every metre: X, Z, heading Hd, the corner speed cap; lIn/lOut where it joins and leaves the
-// lane, so the runtime can map the car's progress onto it (glBoatAt)
-function glBoatPath(st, lat, sIn, sOut) {
-  const { R, E } = GL_BOAT, q = (s) => st.posAt(s / DS, 1, lat), nrm = (s) => { const a = st.posAt(s / DS, 1, 0), b = st.posAt(s / DS, 1, 1); return [b[0] - a[0], b[1] - a[1]]; };
-  const pts = [], bez = (a, b, c) => { for (let k = 1; k <= 12; k++) { const t = k / 12, u = 1 - t; pts.push([u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]); } };
-  const ci = q(sIn), ni = nrm(sIn), co = q(sOut), no = nrm(sOut);
-  pts.push([ci[0] + ni[0] * (R + E), ci[1] + ni[1] * (R + E)], [ci[0] + ni[0] * R, ci[1] + ni[1] * R]);
-  bez(pts[1], ci, q(sIn + R)); const kIn = pts.length - 1;
-  for (let s = sIn + R + 2; s < sOut - R - 1; s += 2) pts.push(q(s));
-  pts.push(q(sOut - R)); const kOut = pts.length - 1;
-  bez(q(sOut - R), co, [co[0] + no[0] * R, co[1] + no[1] * R]); pts.push([co[0] + no[0] * (R + E), co[1] + no[1] * (R + E)]);
-  const L = [0]; for (let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-  const n = Math.floor(L[L.length - 1]), X = new Float32Array(n + 1), Z = new Float32Array(n + 1), Hd = new Float32Array(n + 1), cap = new Float32Array(n + 1);
-  for (let m = 0, k = 0; m <= n; m++) { while (k < pts.length - 2 && L[k + 1] < m) k++; const t = (m - L[k]) / Math.max(1e-6, L[k + 1] - L[k]); X[m] = lerp(pts[k][0], pts[k + 1][0], t); Z[m] = lerp(pts[k][1], pts[k + 1][1], t); }
-  for (let m = 0; m <= n; m++) { const a = Math.max(0, m - 1), b = Math.min(n, m + 1); Hd[m] = Math.atan2(X[b] - X[a], Z[b] - Z[a]); }
-  for (let m = 0; m <= n; m++) { const a = Math.max(0, m - 3), b = Math.min(n, m + 3), turn = Math.abs(wrapA(Hd[b] - Hd[a])) / Math.max(1, b - a); cap[m] = Math.min(60, Math.sqrt(GL_BOAT.aLat / Math.max(1e-4, turn))); }
-  return { X, Z, Hd, cap, n, lIn: L[kIn], lOut: L[kOut], sA: sIn + R, sB: sOut - R };
-}
-// where on its run a boat belongs when the car is at s (its place in the lane is s + lead): before the lane, the metres still to
-// go to it; along it, its share of the lane; after it, the metres beyond
-function glBoatAt(r, s) { return s <= r.sA ? r.lIn - (r.sA - s) : s <= r.sB ? r.lIn + (s - r.sA) * (r.lOut - r.lIn) / (r.sB - r.sA) : r.lOut + (s - r.sB); }
+const GL = { park: [0, 330], alley: [330, 1000], channel: [1000, GL_JUMP + 30], mangrove: [GL_JUMP + 30, 1960], camp: [1960, 9e9] };
 const glTheme = (s) => s < GL.park[1] ? 'park' : s < GL.alley[1] ? 'alley' : s < GL.channel[1] ? 'channel' : s < GL.mangrove[1] ? 'mangrove' : 'camp';
 LANDMARKS.glades = (c) => {
   const { st, R, N, H, half, gy } = c, T = flTools(c), W = c.W;
@@ -216,12 +186,6 @@ LANDMARKS.glades = (c) => {
     c.occAdd(x, z, 1.8 * s); return true;
   };
   const birds = (x, z, n) => { for (let k = 0; k < n; k++) { const bx = x + R.range(-4, 4), bz = z + R.range(-4, 4); if (!c.roadOK(bx, bz, 1.5)) continue; const w = T.wet(bx, bz); T.bird(bx, w ? T.wy - 0.25 : gy(bx, bz), bz, R.f() * TAU, R.chance(0.7) ? FL.white : '#7f8f9f', R.range(0.9, 1.3)); } };
-
-  // the airboats' runs (GL_BOAT), kept clear before anything is placed: the side canal they come in by, their lanes and the
-  // cross canal they leave by read as open water
-  const boatRuns = GL_BOAT.lanes.map((lat, k) => glBoatPath(st, lat, GL_BOAT.sIn[k], GL_BOAT.sOut[k]));
-  for (const r of boatRuns) for (let m = 0; m <= r.n; m += 2) c.occAdd(r.X[m], r.Z[m], m < r.lIn || m > r.lOut ? 5 : 3);
-  for (let s = GL_JUMP - 6; s <= GL_JUMP + 20; s += 4) for (let d = half + 6; d < 160; d += 5) { const [x, z] = st.posAt(s / DS, 1, d); c.occAdd(x, z, 3); }
 
   /* ---- the gator park: a gift shop, chickees, a parking lot full of cars, the airboat dock on the lagoon ---- */
   {
@@ -267,13 +231,12 @@ LANDMARKS.glades = (c) => {
     for (let k = 0; k < 16; k++) { const a = R.f() * TAU, r = Math.sqrt(R.f()) * 9, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (c.roadOK(tx, tz, 4) && c.occFree(tx, tz, 1)) c.addTree(tx, tz, R.range(0.9, 1.35) * (1.2 - r / 18), 'baldcypress'); }
   }
   { const k = a0 + 30, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 3.6, 1.6, 'DANGER\nALLIGATORS · NO SWIMMING', { bg: '#e3b23c', lift: 1.2 }); }
-  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there. Quick
-  // (GL_GATOR s bank to bank): you get by ahead of it or behind it
+  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there
   {
     const sX = 860, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
     const h = H[i];
     W.movers = (W.movers || []).concat([{ mesh: m, box: { hx: 0.55, hy: 0.4, hz: 2.4 }, msg: 'Hit a gator',
-      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
+      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + 6) / 13, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
 
@@ -283,12 +246,11 @@ LANDMARKS.glades = (c) => {
     const hullOf = (cl) => { const b = new Batch(); T.boat(0, 0, 0, 0, 6.4, '#f1ede4', 'airboat', b); b.add(P.box, mkMat(0, 0.02, 0, 0, 2.3, 0.18, 5.4), col(cl)); return b.geometry(); };
     const hullGeo = hullOf('#f1ede4');
     const pB = new Batch(); for (const r of [0, Math.PI / 2]) pB.add(P.box, mkMat(0, 0, 0, 0, 0.18, 2.1, 0.08, 0, r), col('#3a3a38')); const propGeo = pB.geometry();
-    const cols = ['#c8382c', '#2f6fb0', '#e3b23c', '#f1ede4', FL.teal], runs = boatRuns;
+    const cols = ['#c8382c', '#2f6fb0', '#e3b23c', '#f1ede4', FL.teal];
     for (let k = 0; k < 5; k++) {
       const g = new THREE.Group(); const hull = new THREE.Mesh(hullOf(cols[k]), MAT.vc); hull.castShadow = true; g.add(hull); // one colour per boat, baked in: no new material
       const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -6.4 * 0.42); g.add(prop); W.group.add(g);
-      g.rotation.order = 'YXZ'; g.visible = false;
-      W.flBoats.push({ g, prop, run: runs[k % 3], lead: [-14, 6, -4, 16, -24][k], p: 0, v: 0, vmax: 42 + k * 1.5, bob: k });
+      W.flBoats.push({ g, prop, lat: 13 + (k % 3) * 4.5, lead: [-14, 6, -4, 16, -24][k], s: c0 * DS - 40 + k * 7, v: 0, vmax: 42 + k * 1.5, s0: c0 * DS - 40, s1: c1 * DS - 18 - k * 4, bob: k });
     }
     // one more waits in the cross canal and runs under the jump as you fly over it
     const g = new THREE.Group(); g.add(new THREE.Mesh(hullGeo, MAT.vc)); const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -2.7); g.add(prop); W.group.add(g);
@@ -296,7 +258,7 @@ LANDMARKS.glades = (c) => {
   }
   for (let i = c0; i < c1; i += 2) {
     // channel markers on the canal's far bank, reed edges, a few moored boats; hammocks and birds on the marsh side
-    if (i % 20 === 0 && c.occFree(...st.posAt(i, 1, half + 30), 0.3)) { const [x, z] = st.posAt(i, 1, half + 30); T.add(P.cyl5, x, T.wy - 1, z, 0, 0.12, 3.6, 0.12, FL.wood2); T.add(P.box, x, T.wy + 2.2, z, H[i], 0.7, 0.7, 0.06, (i / 20) % 2 ? '#3d8a62' : FL.red); }
+    if (i % 20 === 0) { const [x, z] = st.posAt(i, 1, half + 30); T.add(P.cyl5, x, T.wy - 1, z, 0, 0.12, 3.6, 0.12, FL.wood2); T.add(P.box, x, T.wy + 2.2, z, H[i], 0.7, 0.7, 0.06, (i / 20) % 2 ? '#3d8a62' : FL.red); }
     if (R.chance(0.5)) bankGator(i, 1, half + R.range(2.6, 4), R.chance(0.3));
     if (R.chance(0.4)) bankGator(i, -1, half + R.range(2.6, 4), R.chance(0.3));
     if (i % 3 === 0) for (const d of [half + 9.5, half + 33]) { const [x, z] = st.posAt(i, 1, d + R.range(-1, 1)); if (c.occFree(x, z, 0.8)) T.sawgrass(x, z, R.range(0.8, 1.2)); }
@@ -319,9 +281,8 @@ LANDMARKS.glades = (c) => {
   for (let i = m0; i < m1; i += 1.5) for (const side of [1, -1]) {
     const [x, z] = st.posAt(i + R.range(-.3, .3), side, half + R.range(2.8, 5.5)); if (c.occFree(x, z, 1.4) && c.roadOK(x, z, 1.6)) c.addTree(x, z, R.range(0.9, 1.25), 'mangrove');
   }
-  const bw = Math.round(GL.esses[1] / DS) + 10; // the boardwalk and its crowd past the esses (inside the right hairpin it folded on itself)
-  for (let i = bw; i < bw + 120; i += 1) { const [x, z] = st.posAt(i, -1, half + 11); T.add(P.box, x, T.wy + 0.55, z, H[i], 2.0, 0.12, DS * 1.05, FL.plank); if (i % 3 === 0) for (const v of [-1, 1]) { const [px, pz] = st.posAt(i, -1, half + 11 + v); T.add(P.cyl5, px, T.wy - 1, pz, 0, 0.08, 2.6, 0.08, FL.wood2); } c.occAdd(x, z, 1.4); }
-  c.crowd(bw + 50, -1, half + 10, half + 12, 7, 30);
+  for (let i = m0 + 30; i < m0 + 150; i += 1) { const [x, z] = st.posAt(i, -1, half + 11); T.add(P.box, x, T.wy + 0.55, z, H[i], 2.0, 0.12, DS * 1.05, FL.plank); if (i % 3 === 0) for (const v of [-1, 1]) { const [px, pz] = st.posAt(i, -1, half + 11 + v); T.add(P.cyl5, px, T.wy - 1, pz, 0, 0.08, 2.6, 0.08, FL.wood2); } c.occAdd(x, z, 1.4); }
+  c.crowd(m0 + 80, -1, half + 10, half + 12, 7, 30);
   for (let i = m0; i < m1; i += 25) { const [x, z] = st.posAt(i, 1, half + R.range(14, 22)); if (T.wet(x, z) && c.occFree(x, z, 2)) { const yaw = H[i] + R.range(-.6, .6); T.add(P.box, x, T.wy - 0.1, z, yaw, 0.7, 0.35, 3.6, R.pick(['#e8556a', '#e3b23c', '#2fa5b0'])); T.add(P.ico, x, T.wy + 0.35, z, 0, 0.22, 0.25, 0.22, '#e0bfa0'); c.occAdd(x, z, 2.4); } }
 
   /* ---- the fish camp: stilt houses and docks over the bay on the right, the store and the finish crowd on the left ---- */
@@ -494,41 +455,32 @@ function floridaStep(dt) {
   const W = G.W, st = G.st; if (!W || !st) return;
   if (!W.flGators && !W.fleet) { if (FLX.shells.length || FLX.splashes.some(o => o.on)) fleetStep(dt, false, G.car, 0, G.car); return; }
   const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state) || G.state === 'replay', c = flCarPos(), car = G.car;
-  const hint = RV.on ? RV.fhint : car.hint, ci = G.state === 'replay' ? (st.project(c.x, c.z, hint) || { i: hint }).i : car.hint, cs = Math.max(0, ci) * DS;
-  const rewound = RV.on && W.flCs !== undefined && cs < W.flCs - 40; W.flCs = cs; // the full replay started again or was wound back
-  if (G.state === 'countdown' || G.runTime < 0.05 || rewound) { // a new run: everything back where it started
+  const ci = G.state === 'replay' ? (st.project(c.x, c.z, car.hint) || { i: car.hint }).i : car.hint, cs = Math.max(0, ci) * DS;
+  if (G.state === 'countdown' || G.runTime < 0.05) { // a new run: everything back where it started
     for (const g of W.flGators || []) { g.k = 0; g.m.visible = true; g.m.position.set(g.x, g.y, g.z); }
-    for (const b of W.flBoats || []) { b.p = 0; b.v = 0; b.h = undefined; b.roll = 0; b.g.visible = false; }
-    if (W.flCross) { W.flCross.lat = -70; W.flCross.v = 0; W.flCross.g.visible = true; }
+    for (const b of W.flBoats || []) { b.s = b.s0 + (b.lead > 0 ? b.lead : 0); b.v = 0; }
+    if (W.flCross) { W.flCross.lat = -70; W.flCross.v = 0; }
   }
   // gators near the road slide off the bank into the canal as you come
   for (const g of W.flGators || []) {
     if (!g.k && live && (g.x - c.x) ** 2 + (g.z - c.z) ** 2 < 26 * 26) g.k = 0.001;
     if (g.k > 0 && g.k < 1) { g.k = Math.min(1, g.k + dt / 1.4); const u = g.k, f = Math.sin(g.yaw), h = Math.cos(g.yaw); g.m.position.set(g.x + f * u * 3.2, g.y - u * u * 1.0, g.z + h * u * 3.2); if (u >= 1) g.m.visible = false; if (u > 0.5 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); } }
   }
-  // the airboats: out of sight in the side canal until their place round the car (s + lead) comes up, then in through the
-  // corner, alongside the car down the channel, and left into the cross canal and away; slower through the corners (cap)
-  const cv = car.speed ? car.speed() : 30;
+  // the airboats race you down the channel: each keeps its place round the car until the channel ends
   for (const b of W.flBoats || []) {
-    const r = b.run, pt = live ? glBoatAt(r, cs + b.lead) : -1e9;
-    if (b.p <= 0 && pt > 0) b.v = Math.max(b.v, Math.min(cv, b.vmax)); // set off already moving, out of sight
-    let want = b.p >= r.lOut ? b.vmax * 0.85 : b.p > 0 || pt > 0 ? clamp((pt - b.p) * 1.6 + cv, 0, b.vmax) : 0;
-    if (b.p > 0) want = Math.min(want, r.cap[Math.min(r.n, Math.round(b.p) + 10)]);
-    const h0 = b.h;
-    b.v = b.p >= r.n ? 0 : damp(b.v, want, 2.6, dt); b.p = Math.min(r.n, b.p + b.v * dt);
-    b.g.visible = b.p > 0.5 && b.p < r.n - 0.5; if (!b.g.visible) continue;
-    const m = Math.min(r.n - 1, Math.floor(b.p)), t = b.p - m, x = lerp(r.X[m], r.X[m + 1], t), z = lerp(r.Z[m], r.Z[m + 1], t), h = r.Hd[m] + wrapA(r.Hd[m + 1] - r.Hd[m]) * t;
-    const yr = h0 === undefined || dt <= 0 ? 0 : wrapA(h - h0) / dt; b.h = h; b.roll = damp(b.roll || 0, clamp(-yr * 0.08, -0.16, 0.16), 6, dt); // leans into its turns
-    b.g.position.set(x, (st.water ? st.water.y : 0) + 0.25 + Math.sin(G.time * 3 + b.bob) * 0.05, z); b.g.rotation.set(-0.04 * clamp(b.v / 30, 0, 1), h, b.roll);
+    const near = live && cs > b.s0 - 60 && cs < b.s1 + 20, target = near ? cs + b.lead : b.s;
+    const want = near ? clamp((target - b.s) * 1.6 + (car.speed ? car.speed() : 30), 0, b.vmax) : 0;
+    b.v = damp(b.v, b.s >= b.s1 ? 0 : want, 2.6, dt); b.s = Math.min(b.s1, b.s + b.v * dt);
+    const i = b.s / DS, [x, z] = st.posAt(i, 1, b.lat), h = st.H[clamp(Math.round(i), 0, st.N - 1)];
+    b.g.position.set(x, (st.water ? st.water.y : 0) + 0.25 + Math.sin(G.time * 3 + b.bob) * 0.05, z); b.g.rotation.set(-0.04 * clamp(b.v / 30, 0, 1), h, 0);
     b.prop.rotation.z += dt * (10 + b.v * 1.5);
     if (b.v > 6 && Math.random() < dt * 30) { const bx = x - Math.sin(h) * 3.2, bz = z - Math.cos(h) * 3.2; emitDust(bx, 0.3, bz, -Math.sin(h) * 3, 1.2, -Math.cos(h) * 3, 0.5, 2.2, 0.8, 0.5, _flFoam); }
   }
   // the one in the cross canal runs under the jump as the car gets there
   const X0 = W.flCross;
   if (X0) {
-    const ds = X0.i * DS - cs, cvX = Math.max(10, cv || 20);
-    if (X0.lat >= 170 || !live) X0.v = 0; else if (ds < 140 && ds > -40 && X0.lat < 0) X0.v = clamp(Math.abs(X0.lat) / Math.max(0.6, ds / cvX), 12, 45); else if (X0.lat > 0) X0.v = Math.max(X0.v, 30);
-    X0.g.visible = X0.lat < 165;
+    const ds = X0.i * DS - cs, cv = Math.max(10, car.speed ? car.speed() : 20);
+    if (X0.lat >= 60 || !live) X0.v = 0; else if (ds < 140 && ds > -40) X0.v = clamp(Math.abs(X0.lat) / Math.max(0.6, ds / cv), 12, 45);
     X0.lat += X0.v * dt; const [x, z] = st.posAt(X0.i, 1, X0.lat), h = st.H[X0.i] + Math.PI / 2;
     X0.g.position.set(x, 0.25, z); X0.g.rotation.y = h; X0.prop.rotation.z += dt * 30;
     if (X0.v > 6 && Math.random() < dt * 30) emitDust(x - Math.sin(h) * 3, 0.3, z - Math.cos(h) * 3, 0, 1.2, 0, 0.5, 2.2, 0.8, 0.5, _flFoam);

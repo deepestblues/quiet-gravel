@@ -59,7 +59,7 @@ SETPIECES.heliStart.reserve = (c) => {
 // climb away ahead, the outer ones fanning out
 function heliStartStep(dt) {
   const HSW = G.W && G.W.heliStart; if (!HSW) return;
-  const t = G.state === 'countdown' ? -G.cd : ownTime(), K = HELI_START; // your own start (a restart in an online race too)
+  const t = G.state === 'countdown' ? -G.cd : worksTime(), K = HELI_START;
   const alone = heliAlone(), V = heliStartOf(G.st).row;
   HSW.helis.forEach((h, k) => {
     const q = h.q, long = K.cable + (V && k < 2 ? HELI_UP : 0), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), lx = Math.cos(q.yaw), lz = -Math.sin(q.yaw);
@@ -146,7 +146,7 @@ function flightCarry(c, fly) {
   return false;
 }
 // is your car in the air under its helicopter (a replay's clock too)? Its engine is off
-function flightCarried() { const F = flightOf(G.st), t = F && G.flyT0 != null ? ownTime() - G.flyT0 : -1; return t >= 0 && t < (F.T || FLIGHT.T); }
+function flightCarried() { const F = flightOf(G.st), t = F && G.flyT0 != null ? worksTime() - G.flyT0 : -1; return t >= 0 && t < (F.T || FLIGHT.T); }
 // how loud the helicopters are: the nearest one to what the camera looks at (0..1); the start's, the pickup's, yours
 function heliLevel() {
   const W = G.W; if (!W || !(W.flight || W.heliStart) || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state)) return 0;
@@ -158,7 +158,7 @@ const HELI_HEAR = { near: 10, far: 130 }; // m
 // down it climbs away and is gone
 function flightStep(dt) {
   const W = G.W, st = G.st; if (!W || !W.flight) return;
-  const t = G.state === 'countdown' ? 0 : ownTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT, alone = heliAlone(), mid = ((F.lanes || K.lanes) - 1) / 2;
+  const t = G.state === 'countdown' ? 0 : worksTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT, alone = heliAlone(), mid = ((F.lanes || K.lanes) - 1) / 2;
   for (const p of W.flight.pairs) {
     const u = p.t0 == null || t < p.t0 ? -1 : t - p.t0;
     let q, cable = K.cable, gone = 0;
@@ -240,9 +240,7 @@ function folkStep() {
 /* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, hs }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
-// tilt: how fast a flying car turns to its landing (1/s); hill: how much of that is the hill's slope below it, the rest
-// its own flight path
-const SKIJUMP = { minAir: 0.4, tilt: 5, hill: 0.7 };
+const SKIJUMP = { minAir: 0.4 };
 SETPIECES.skiJump = (c) => {
   const { st, W, gy } = c, SJ = st.P.at.skiJump; if (!SJ || !SJ.board) return;
   const [x, z, yaw] = SJ.board, y = gy(x, z), { box } = lmTools(c);
@@ -269,18 +267,9 @@ function skiGate(c, st) {
   const SJ = st.P.at && st.P.at.skiJump, p = c.prog;
   return SJ && SJ.vmax && p && p.s > SJ.lip - (SJ.inrun || 0) && p.s <= SJ.lip ? SJ.vmax : 0;
 }
-// in the air off the lip a car turns nose-down with its flight and the hill below, so it meets the hill at the hill's
-// own angle (looks only: gPitch is the body's pitch, the physics never reads it). Every car that flies: yours, rivals
-function skiTilt(c, st) {
-  const SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p || c.grounded || c.tumble || p.s < SJ.lip - 1 || p.i >= st.N - 2) return;
-  const vh = Math.hypot(c.vx, c.vz); if (vh < 3) return;
-  const fly = c.vy / vh, hill = (st.Y[p.i + 1] - st.Y[Math.max(p.i - 1, Math.round(SJ.lip / DS) + 2)]) / (2 * DS);
-  c.gPitch = damp(c.gPitch, -Math.atan(lerp(fly, hill, SKIJUMP.hill)), SKIJUMP.tilt, DT);
-}
 // every physics step of a live run: off the lip, and where the car first touches down again
 function skiJumpMeasure(c) {
   const st = G.st, SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p) return;
-  skiTilt(c, st);
   if (!G.sj && p.s >= SJ.lip - 1 && p.s < SJ.lip + 12 && c.airT > 0.05) G.sj = { s: SJ.lip };
   else if (G.sj && c.airT === 0) { const d = p.s - G.sj.s; G.sj = null; if (d > 2) { G.jumpDist = d; popup(`${d.toFixed(1)} m jump`); } }
 }
@@ -549,8 +538,7 @@ SETPIECES.gondola = (c) => {
 };
 // the mountain railway (scenery only: it never touches a car): out of a tunnel's portal before the third jump's cut,
 // through the cut under the jumpers and away to the south. A steam train runs it and is always under you when you jump:
-// it waits in the tunnel and leaves it timed to your own approach (railStep), so the cut is at its middle as you fly over.
-// Online the race has one train, timed to the first car that comes for it (railFollow)
+// it waits in the tunnel and leaves it timed to your own approach (railStep), so the cut is at its middle as you fly over
 const RAIL_IN = [[-230, 150], [-180, 110], [-110, 85], [-50, 80]], RAIL_OUT = [[30, 335], [52, 420], [40, 520], [0, 600]]; // [x, z] before and after the cut
 // V: the train's speed (m/s); eta: how many seconds before you reach the cut it is timed (it is still in the tunnel);
 // drift: once out, how fast (s/s) its timing may still follow you; reach: from how far (m) it listens to you;
@@ -608,7 +596,7 @@ SETPIECES.railway = (c) => {
   // the train: a black steam engine, its tender and two red coaches. Each sits on its two bogies on the line, so it
   // follows the bends and the slopes and they stay coupled; a car in the tunnel is hidden
   W.movers = W.movers || [];
-  const K = RAIL, rail = W.rail = { sCut: cum[kb], sPortal: cum[kp], sEnd: cum[cum.length - 1], log: [], due: null, engine: null, mine: null, at };
+  const K = RAIL, rail = W.rail = { sCut: cum[kb], sPortal: cum[kp], log: [], due: null, engine: null, at };
   const geo = [railEngineGeo(), railTenderGeo(), railCoachGeo(), railCoachGeo()];
   let off = 0;
   K.cars.forEach(([len, bog], n) => {
@@ -625,47 +613,19 @@ SETPIECES.railway = (c) => {
 };
 // when the engine's front is at the cut, at time t of the run (from the log railStep keeps, so replays see the same)
 function railDue(rail, t) { const L = rail.log; if (!L.length || t < L[0][0]) return null; let lo = 0, hi = L.length - 1; if (t >= L[hi][0]) return L[hi][1]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m][0] <= t) lo = m; else hi = m; } return L[lo][1]; }
-// the whole train has left the line (its far end) at time t, for a due: the next car to come for it brings it again
-function railGone(rail, due, t) { return rail.sCut + RAIL.V * (t - due) > rail.sEnd + rail.len; }
-/* Online the race has one train, the same on every screen: timed to the first car that comes for it, this screen's or
-   another's (before, each screen timed its own train to its own car, so two players saw two different trains). The one
-   it is timed to sends its timing in presence (railOut: `rw`, [when it took the train, its due], on the race's clock);
-   everyone else follows that (railFollow). Two taking it at once: the earlier take wins, then the lower peer id, the
-   same way on every screen. Once the whole train has left the line, the next car to come for it takes it afresh. */
-function railOut() { const r = G.W && G.W.rail, m = r && r.mine; return m && raceTime() != null ? [m.t0, +m.due.toFixed(2)] : null; }
-// online, every frame: whose train it is now. True if it is this screen's to time (its own take, or nobody's yet);
-// false while it follows another's take
-function railFollow(rail, t) {
-  if (rail.mine && railGone(rail, rail.mine.due, t)) rail.mine = null;
-  let best = null;
-  for (const q of MP.r ? MP.r.peers() : []) {
-    const ps = q.presence || {}, w = ps.rw;
-    if (q.sameTab || !ps.race || ps.race.id !== MP.race.id || !Array.isArray(w) || w.length !== 2 || !w.every(v => typeof v === 'number' && isFinite(v)) || railGone(rail, w[1], t)) continue;
-    if (!best || w[0] < best.t0 || (w[0] === best.t0 && q.peer < best.peer)) best = { t0: w[0], due: w[1], peer: q.peer };
-  }
-  const m = rail.mine; if (!best || (m && (m.t0 < best.t0 || (m.t0 === best.t0 && String(MP.myId()) < best.peer)))) return true;
-  rail.mine = null;
-  const cur = rail.log.length ? rail.log[rail.log.length - 1][1] : null;
-  if (cur == null || Math.abs(best.due - cur) > 0.002) rail.log.push([t, best.due]);
-  return false;
-}
-// every frame of a run: time the train to your approach (online: unless it is someone else's), and the engine's steam
+// every frame of a run: time the train to your approach, and the engine's steam
 function railStep(dt) {
   const W = G.W, rail = W && W.rail, st = G.st; if (!rail) return;
-  const online = raceTime() != null, t = worldNow();
-  const free = !online || RV.on || railFollow(rail, t); // (followed through my crash's replay too: the race goes on)
-  if (G.state === 'run' && !RV.on && free) {
-    const c = G.car, p = c.prog, g = gapNear(st, 'train'), K = RAIL;
+  if (G.state === 'run' && !RV.on) {
+    const c = G.car, p = c.prog, g = gapNear(st, 'train'), t = G.runTime, K = RAIL;
     if (rail.log.length && t < rail.log[rail.log.length - 1][0] - 0.5) rail.log = []; // a new run
     if (p && g && p.i < (g.a + g.b) / 2 && !G.fly) {
       const d = ((g.a + g.b) / 2 - p.i) * DS, eta = d / Math.max(c.speed(), 6);
       if (d < K.reach && eta < K.eta) {
         const want = t + eta - rail.len / 2 / K.V, cur = rail.log.length ? rail.log[rail.log.length - 1][1] : null;
-        const fresh = cur == null || railGone(rail, cur, t); // (a train that has left the line waits in its tunnel again)
-        const out = !fresh && rail.sCut + K.V * (t - cur) > rail.sPortal; // the engine has left the tunnel: it can only ease its pace
-        const due = !out ? want : cur + clamp(want - cur, -K.drift * dt, K.drift * dt);
-        if (fresh || Math.abs(due - cur) > 0.002) rail.log.push([t, due]);
-        if (online) rail.mine = { t0: rail.mine && !fresh ? rail.mine.t0 : Math.round(t * 100) / 100, due }; // mine: the others follow it
+        const out = cur != null && rail.sCut + K.V * (t - cur) > rail.sPortal; // the engine has left the tunnel: it can only ease its pace
+        const due = cur == null || !out ? want : cur + clamp(want - cur, -K.drift * dt, K.drift * dt);
+        if (cur == null || Math.abs(due - cur) > 0.002) rail.log.push([t, due]);
       }
     }
   }

@@ -1,25 +1,15 @@
 # Deploys the website (game + race rooms + leaderboards) to Cloudflare whenever main changes.
 # Its two secrets, CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, live in the GitHub environment `production`, which only
 # main may use: a workflow on any other branch can't read them (see server/README.md).
-# Until they exist, the job says so and stops without failing. The packages are installed in a step of their own, without
-# the secrets in its environment (their install scripts never see the key); only `npm run deploy` gets them. What that
-# runs beside the key (server/stages.js, which reads src/ as data only, build.sh, wrangler and its config) is in
-# .github/CODEOWNERS.
-# It deploys only once that commit's own tests (test.yml, run here as the job `test`) have passed, on a push and on a
-# run by hand alike; the whole workflow is one concurrency group, so deploys never overlap or land out of order.
+# Until they exist, the job says so and stops without failing.
 name: deploy
 on:
   push:
     branches: [main]
   workflow_dispatch:
 concurrency: deploy
-permissions:
-  contents: read
 jobs:
-  test:
-    uses: ./.github/workflows/test.yml
   deploy:
-    needs: test
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -36,14 +26,12 @@ jobs:
         if: steps.secrets.outputs.ready == 'yes'
         with:
           node-version: 22
-      - name: Install wrangler (no secrets in this step)
-        if: steps.secrets.outputs.ready == 'yes'
-        working-directory: server
-        run: npm ci --no-fund --no-audit
       - name: Deploy
         if: steps.secrets.outputs.ready == 'yes'
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run deploy
+        run: |
+          npm ci --no-fund --no-audit
+          npm run deploy

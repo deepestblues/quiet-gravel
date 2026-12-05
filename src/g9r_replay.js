@@ -9,12 +9,11 @@
    time, since the others drive on. Beside the cars it keeps the clock the set pieces run on, crashes, crane lifts,
    knocked cones and knocked people.
 
-   Playing: the state is 'replay' with G.rp.full set, and G.rpEndTime and G.rpOwnEnd are kept so that worksTime() and
-   ownTime() give the recorded clocks (online the set pieces' is the race's, which ran on through anyone's crash; your
-   own stands still in yours): trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
+   Playing: the state is 'replay' with G.rp.full set, and G.rpEndTime is kept so that worksTime() gives the recorded
+   clock: trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
    G.car is never touched, so leaving it changes nothing about the run.
    ============================================================ */
-const RV_F = 15, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint; shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
+const RV_F = 15, RV_S = 4; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint; shared: t, the set pieces' clock, the traffic's, the run's time
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
 const RV = {
@@ -53,9 +52,8 @@ const RV = {
     if (R.n >= R.cap) { R.cap *= 2; const g = (a, f) => { const b = new Float32Array(R.cap * f); b.set(a); return b; }; R.S = g(R.S, RV_S); for (const T of R.cars.values()) { const n0 = T.b.length; T.b = g(T.b, RV_F); T.b.fill(NaN, n0); } }
     const n = R.n++, o = n * RV_S, t = this.now(), after = R.wall && MP.myFin != null && !live;
     R.S[o] = t;
-    const own = G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0), rt = R.wall ? raceTime() : null;
-    R.S[o + 1] = rt != null ? rt : after && n ? R.S[o - RV_S + 1] + (t - R.S[o - RV_S]) : own; // online the race's clock (g4_extras): the trams run on for those still driving
-    R.S[o + 2] = TRAFFIC.active() && TRAFFIC.sim ? TRAFFIC.clock() : 0; R.S[o + 3] = G.runTime; R.S[o + 4] = own;
+    R.S[o + 1] = after && n ? R.S[o - 3] + (t - R.S[o - 4]) : G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0); // online the trams run on for those still driving
+    R.S[o + 2] = TRAFFIC.active() && TRAFFIC.sim ? TRAFFIC.clock() : 0; R.S[o + 3] = G.runTime;
     const put = (id, meta, f) => { let T = R.cars.get(id); if (!T) { if (R.cars.size > 30) return; // (someone joining over and over)
       T = Object.assign({ id, b: new Float32Array(R.cap * RV_F).fill(NaN) }, meta()); R.cars.set(id, T); } f(T.b, n * RV_F, T); };
     const car = (q) => (b, p) => {
@@ -174,7 +172,7 @@ const RV = {
     if (t >= t1) { t = t1; this.playing = false; }
     this.t = t = Math.max(this.t0(), t);
     const [i, u] = this.at(t), S = R.S, o = i * RV_S, e = Math.min(i + 1, R.n - 1) * RV_S, cv = (k) => { const a = S[o + k], b = S[e + k]; return Math.abs(b - a) > 0.5 || b < a ? a : lerp(a, b, u); };
-    const clk = cv(4); G.rpEndTime = cv(1); G.rpOwnEnd = clk; G.rp.rate = this.rate; this.trk = cv(2); this.runT = cv(3); // clk: my own clock, which the ice runs on
+    const clk = cv(1); G.rpEndTime = clk; G.rp.rate = this.rate; this.trk = cv(2); this.runT = cv(3);
     const seek = jump || Math.abs(clk - (this.clk == null ? clk : this.clk)) > 1.2 || clk < (this.clk || 0) - 0.02; this.clk = clk;
     for (const T of this.list) { const had = T.here; T.here = this.pose(T, t, T.s); if (T.here && (!had || jump)) T.fresh = true; }
     const F = this.list[this.focus]; if (F && !F.here) { const k = this.list.findIndex(T => T.here); if (k >= 0) { this.focus = k; this.snap = true; } }
@@ -212,9 +210,8 @@ const RV = {
       // at the crash's own spot, then on to now: the parts fly the same way every time (the crash's seed)
       const age = this.t - c.t, live = !jump && age < 0.5, o = {};
       if (this.pose(T, c.t, o)) this.put(T, o);
-      const wet = c.mat === 'water'; // a car that went into the water sank whole (crash in g_game)
-      const go = () => { if (wet) return; DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
-      if (live) { go(); if (wet) splash(o.x, o.y, o.z, 0, 0, 30, 1.6); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) { if (wet) AU.splash && AU.splash(1); else AU.crash(c.imp || 15, c.info.sev, c.mat || null); } } else this.quiet(go);
+      const go = () => { DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
+      if (live) { go(); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) AU.crash(c.imp || 15, c.info.sev, c.mat || null); } else this.quiet(go);
     }
   },
   // cones, hay and people: on cue, or after a jump as they were by then
@@ -242,10 +239,10 @@ const RV = {
     ti.tEnter = null; ti.tCaught = null;
     const R = this.rec, T = this.list.find(q => q.id === 'me'), [i0] = this.at(this.t), sAt = (i) => T.b[i * RV_F + 14] * DS;
     if (!(sAt(i0) > ti.s0 + 1) || sAt(i0) > ti.s1 + 60) return;
-    let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 4] <= R.S[i * RV_S + 4] + 0.02) i--;
+    let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 1] <= R.S[i * RV_S + 1] + 0.02) i--;
     const back = sAt(i) > ti.s0 + 12; // put back on the ice, not driven onto it
-    ti.tEnter = R.S[i * RV_S + 4] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
-    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * this.HZ)); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 4], sAt(k));
+    ti.tEnter = R.S[i * RV_S + 1] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
+    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * this.HZ)); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 1], sAt(k));
     ti.lastS = sAt(i0);
   },
   dust(T, dt) {
