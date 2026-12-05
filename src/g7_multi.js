@@ -339,7 +339,7 @@ const MP = {
     let go = null, wt = 0;
     if (!R.by) { const L = this.lead; if (L && L.id === R.id) { go = L.go; wt = L.wt; } else go = this.waitT0; }
     else {
-      if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); wt = +hs.wt || 0; }
+      if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); if (go != null && !(go - now < MP_LEAD + MP_WAIT + 15000)) go = null; wt = +hs.wt || 0; } // (a GO further ahead than an honest lead ever sets is ignored: the fallback below starts the race)
       if (go == null && (now - this.waitT0 > MP_WAIT + 8000 || (this.pub && !h))) { if (R.goFix == null) R.goFix = now + 3000; go = R.goFix; } // the lead never said GO (or left the public room before it): go on without it
     }
     if (go == null) { this.hold(); const t = `Waiting for ${Math.max(1, wt)} player${wt > 1 ? 's' : ''}…`; if ($('msg').textContent !== t || G.msgT < 0.2) showMsg(t, 0.5); return; }
