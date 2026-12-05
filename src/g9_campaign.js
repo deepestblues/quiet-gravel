@@ -29,7 +29,12 @@ const CAMP = {
     this.paints(); // a gold just won: its paint is yours for good
     return { lines: items.map(u => u.text), items, counted: true };
   },
-  beaten(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
+  // beaten: a medal on this layout, or a time on an older one that beats this layout's bronze, or (a stage whose layout
+  // changed so much that no time from before can, Carrier Run's cut from 5.1 to 3.5 km) any time on an older layout
+  // once a stage after it is beaten: you got past it then. Before, such a stage counted as not beaten again, the map's
+  // next stop bounced on it, though the stages after it had medals
+  beaten(id) { return this.done(id) || (this.older(id) != null && CAMPAIGN.slice(CAMPAIGN.indexOf(id) + 1).some(s => this.done(s))); },
+  done(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
     const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]) || this.beaten(id); // a stage you have beaten stays open when the order changes
@@ -77,7 +82,7 @@ const CAMP = {
   afterRun(id, prevBest, total) {
     if (!MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return [];
     const m = MEDALS[id], was = medalFor(prevBest, m), now = medalFor(Math.min(total, prevBest == null ? 1e9 : prevBest), m), out = [];
-    if (!was && now && !medalFor(this.older(id), m)) { // beaten on an older layout: what it opened is open already
+    if (!was && now && !this.beaten(id)) { // beaten on an older layout: what it opened is open already
       const nx = this.next(id); if (nx) out.push(nx === 'random' ? { kind: 'random', key: 'random', text: 'Every stage beaten: the random stage is open' } : { kind: 'stage', key: nx, text: `Unlocked: ${STAGE_BY_ID[nx].name}` });
       const car = Object.keys(CAR_UNLOCKS).find(k => CAR_UNLOCKS[k] === id); if (car) out.push({ kind: 'car', key: car, text: `New car: the ${CARS[car].name}` });
     }
