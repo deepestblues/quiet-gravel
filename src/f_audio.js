@@ -455,33 +455,38 @@ const AU = {
      near, then only steered */
   jets(list) {
     if (!this.ready || (!list.length && !this.jv)) return; const c = this.ctx, t = c.currentTime, V = this.jv || (this.jv = []), K = JET_MIX;
-    if (!this.jetLoad && window.SFX && window.SFX.jet && c.decodeAudioData && typeof fetch === 'function') { this.jetLoad = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; }).catch(() => { }); }
+    if (!this.jetLoad && window.SFX && window.SFX.jet && c.decodeAudioData && typeof fetch === 'function') { this.jetLoad = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; for (const v of this.jv || []) if (v && !v.rec) v.stale = true; }).catch(() => { }); } // voices made before it decoded switch over to it
     for (let n = 0; n < Math.max(list.length, V.length); n++) {
-      const q = list[n]; let v = V[n]; if (!v) { if (!q) continue; v = V[n] = this.jetVoice(); }
+      const q = list[n]; let v = V[n];
+      if (v && v.stale) { for (const src of v.src) try { src.stop(); } catch (e) { } v.out.disconnect(); v = V[n] = null; }
+      if (!v) { if (!q) continue; v = V[n] = this.jetVoice(); }
       v.out.gain.setTargetAtTime(q ? q.k * K.vol : 0, t, 0.08); if (!q) continue;
       if (v.pan) v.pan.pan.setTargetAtTime(q.pan, t, 0.1);
       v.lp.frequency.setTargetAtTime(K.lp0 + K.lp1 * Math.pow(q.near, 0.6) * (0.45 + 0.55 * q.thr), t, 0.08);
       v.rum.gain.setTargetAtTime(K.rumble * (0.5 + 0.5 * q.thr), t, 0.1);
+      v.cg.gain.setTargetAtTime(K.crackle * (q.ab || 0) * (0.3 + 0.7 * q.near), t, 0.1); // the afterburner, as its flame burns
       if (v.rec) { v.rec.playbackRate.setTargetAtTime(q.dop * (K.rate0 + K.rate1 * q.thr), t, 0.1); continue; }
       const f = (K.whine0 + K.whine1 * q.thr) * q.dop; v.o1.frequency.setTargetAtTime(f, t, 0.1); v.o2.frequency.setTargetAtTime(f * 1.498, t, 0.1);
       v.wg.gain.setTargetAtTime(K.whine * (0.25 + q.near) * (0.4 + 0.6 * q.thr), t, 0.1);
-      v.cg.gain.setTargetAtTime(K.crackle * Math.pow(q.thr, 3) * (0.3 + 0.7 * q.near), t, 0.1);
     }
   },
   jetVoice() {
-    const c = this.ctx, out = c.createGain(), v = { out }; out.gain.value = 0;
+    const c = this.ctx, out = c.createGain(), v = { out, src: [] }; out.gain.value = 0;
     if (c.createStereoPanner) { v.pan = c.createStereoPanner(); out.connect(v.pan); v.pan.connect(this.sfx); } else out.connect(this.sfx);
     v.lp = c.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.Q.value = 0.6; v.lp.frequency.value = 1500; v.lp.connect(out);
-    const r = this.noise(), rl = c.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 110; v.rum = c.createGain(); v.rum.gain.value = 0; r.connect(rl); rl.connect(v.rum); v.rum.connect(out); r.start(0, Math.random() * 1.5);
-    if (this.jetBuf) { v.rec = c.createBufferSource(); v.rec.buffer = this.jetBuf; v.rec.loop = true; v.rec.connect(v.lp); v.rec.start(0, Math.random() * this.jetBuf.duration); return v; }
-    const n = this.noise(), ng = c.createGain(); ng.gain.value = 1; n.connect(ng); ng.connect(v.lp); n.start(0, Math.random() * 1.5); // the roar
+    const r = this.noise(), rl = c.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 110; v.rum = c.createGain(); v.rum.gain.value = 0; r.connect(rl); rl.connect(v.rum); v.rum.connect(out); r.start(0, Math.random() * 1.5); v.src.push(r);
+    const cn = this.noise(), cb = c.createBiquadFilter(); cb.type = 'bandpass'; cb.frequency.value = 1700; cb.Q.value = 0.7; const am = c.createGain(); am.gain.value = 0.5; v.cg = c.createGain(); v.cg.gain.value = 0;
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'square'; lfo.frequency.value = 19; lg.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain); lfo.start(); v.src.push(lfo); // the afterburner's crackle: chopped noise
+    const l2 = c.createOscillator(), l2g = c.createGain(); l2.frequency.value = 3.1; l2g.gain.value = 7; l2.connect(l2g); l2g.connect(lfo.frequency); l2.start(); v.src.push(l2); // never quite even
+    cn.connect(cb); cb.connect(am); am.connect(v.cg); v.cg.connect(out); cn.start(0, Math.random() * 1.5); v.src.push(cn);
+    if (this.jetBuf) { // the recording (sfx/jet.mp3, a seamless loop), looped just inside its ends: an MP3 can carry a few ms of silence there
+      const B = this.jetBuf; v.rec = c.createBufferSource(); v.rec.buffer = B; v.rec.loop = true; v.rec.loopStart = 0.05; v.rec.loopEnd = B.duration - 0.05;
+      v.rec.connect(v.lp); v.rec.start(0, 0.05 + Math.random() * (B.duration - 0.1)); v.src.push(v.rec); return v;
+    }
+    const n = this.noise(), ng = c.createGain(); ng.gain.value = 1; n.connect(ng); ng.connect(v.lp); n.start(0, Math.random() * 1.5); v.src.push(n); // the roar
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 5; bp.frequency.value = 2600; v.wg = c.createGain(); v.wg.gain.value = 0; bp.connect(v.wg); v.wg.connect(out);
     v.o1 = c.createOscillator(); v.o2 = c.createOscillator(); v.o1.type = v.o2.type = 'sawtooth'; v.o1.frequency.value = 1800; v.o2.frequency.value = 2700; v.o2.detune.value = 9;
-    v.o1.connect(bp); v.o2.connect(bp); v.o1.start(); v.o2.start(); bp.frequency.value = 2400;
-    const cn = this.noise(), cb = c.createBiquadFilter(); cb.type = 'bandpass'; cb.frequency.value = 1700; cb.Q.value = 0.7; const am = c.createGain(); am.gain.value = 0.5; v.cg = c.createGain(); v.cg.gain.value = 0;
-    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'square'; lfo.frequency.value = 19; lg.gain.value = 0.5; lfo.connect(lg); lg.connect(am.gain); lfo.start(); // the crackle: chopped noise
-    const l2 = c.createOscillator(), l2g = c.createGain(); l2.frequency.value = 3.1; l2g.gain.value = 7; l2.connect(l2g); l2g.connect(lfo.frequency); l2.start(); // never quite even
-    cn.connect(cb); cb.connect(am); am.connect(v.cg); v.cg.connect(out); cn.start(0, Math.random() * 1.5);
+    v.o1.connect(bp); v.o2.connect(bp); v.o1.start(); v.o2.start(); v.src.push(v.o1, v.o2); bp.frequency.value = 2400;
     return v;
   },
   // a catapult shot (k 0..1: how close): the shuttle's thud down the deck, a hiss of steam behind it

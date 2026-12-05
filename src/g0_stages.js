@@ -181,7 +181,13 @@ const STAGES = [
         racks: [1652, 1790],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
         canyon: [678, 860], crane: 868, carrier: { s0: 2368, s1: 2646, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
-        walls: [[404, 496, [40, 9]]], // striped parapets where the ground falls away beside the J2 take-off ramp; they begin in the loop's bend, so their start flares out (40 m, from 9 m outside the edge): a car running wide meets the flare, not the space behind the wall
+        crests: [2096], // the hump on the quay by the basin (lift 2080-2114): called "crest"
+        // railings, not striped parapets: a 1.2 m shoulder either side of every deck out to a steel railing (bridges), and
+        // solid walks over the concrete beside every raised stretch, so a car on what looks solid doesn't fall through it:
+        // the J2 walls, the crane pit, the drop, the jetty and the carrier's stern ramps, the bow ramp and the quay landing
+        deckWalk: 1.2,
+        walks: [{ s0: 404, s1: 496, w: 1.2 }, { s0: 846, s1: 954, w: 1.8 }, { s0: 1572, s1: 1612, w: 1.8 }, { s0: 2186, s1: 2448, w: 1.8 }, { s0: 2614, s1: 2792, w: 1.8 }],
+        walls: [[404, 496, [40, 9]]], // railings (deckWalk) where the ground falls away beside the J2 take-off ramp; they begin in the loop's bend, so their start flares out (40 m, from 9 m outside the edge): a car running wide meets the flare, not the space behind the wall
         carpark: { x: -30, z: 330, r: 30 }, hall: [3236, 3324], drop: 1612,
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },
       } } },

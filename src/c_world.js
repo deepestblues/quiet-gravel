@@ -239,6 +239,7 @@ function buildWorld(st, weather) {
         const a = st.padHash.query(x, z, 0, _pq);
         for (let q = 0; q < a.length; q++) {
           const pd = a[q], dx = x - pd.x, dz = z - pd.z;
+          if (pd.lay && (hint == null || Math.abs(hint - pd.i) > 8)) continue; // a walk over the road below: only for a car on its own stretch
           if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
         }
       }
@@ -954,8 +955,8 @@ function buildWorld(st, weather) {
       crowd(il, 1, half + 5.5, half + 10, R.int(5, 8), 16);
       crowd(il, -1, half + 5.5, half + 10, R.int(4, 7), 16);
       for (const side of [1, -1]) for (let k = -2; k <= 1; k++) { const [x, z] = st.posAt(n.i0 + k * 1.2, side, half + 1.6); addKnock('hay', x, z, H[n.i0]); }
-    } else if (n.kind === 'crest' && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
-    else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
+    } else if (n.kind === 'crest' && !n.drawn && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
+    else if (n.kind === 'crest' && !n.drawn && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
   rampSides(st, terrainAt, addBox, half);
 

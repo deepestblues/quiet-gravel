@@ -601,7 +601,7 @@ function ownJetStep(t) {
     eta = L.acc > 0.05 ? (Math.sqrt(v * v + 2 * L.acc * d) - v) / L.acc : d / v;
   }
   const r = ownRun(L, t), D0 = L.xs - L.x0;
-  if (!r || t - r.t0 >= K.tLift + 3) { // parked: go once a run at the catapult's acceleration would pass the bow on time
+  if (!r || t - r.t0 >= ownReady()) { // parked: go once a run at the catapult's acceleration would pass the bow on time
     if (eta != null && eta + O.lag <= Math.sqrt(2 * D0 / K.acc)) L.runs.push({ t0: t, s: [[t, L.xs, 0]] });
     return;
   }
@@ -613,23 +613,29 @@ function ownJetStep(t) {
 /* The jets' engines (AU.jets), every frame: each jet in sight is a voice, loud and bright by how near it is to what the
    camera follows, its pitch shifted by how fast it comes or goes (Doppler), panned to its side of the screen; its
    thrust from its speed (parked it idles, a launch or a pass is full power). The JET_SND.voices loudest play */
-const JET_SND = { r0: 14, far: 420, c: 343, idle: 0.35, full: 55, voices: 3 }, _jv = [];
+const JET_SND = { r0: 14, far: 420, c: 343, idle: 0.35, full: 55, voices: 3, ab0: 30 }, _jv = []; // ab0: a passing jet's afterburner from this speed (m/s)
 function jetVoices() {
   const W = G.W, A = W && W.air, out = _jv; out.length = 0;
   if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return out;
   const K = JET_SND, Lp = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw), now = G.time;
-  const meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh));
+  const meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh)), air = new Set(A.jets);
   for (const m of meshes) {
     const p = m.position, u = m.userData, q = u.jp;
-    if (!m.visible) { u.jp = null; continue; }
-    let vx = 0, vy = 0, vz = 0;
-    if (q && now > q.t + 1e-4) { const k = 1 / (now - q.t); vx = (p.x - q.x) * k; vy = (p.y - q.y) * k; vz = (p.z - q.z) * k; if (vx * vx + vy * vy + vz * vz > 400 * 400) vx = vy = vz = 0; } // a jump in place: not a speed
+    if (!m.visible) { u.jp = null; u.ab = 0; continue; }
+    let vx = 0, vy = 0, vz = 0, acc = 0;
+    if (q && now > q.t + 1e-4) { const k = 1 / (now - q.t); vx = (p.x - q.x) * k; vy = (p.y - q.y) * k; vz = (p.z - q.z) * k; if (vx * vx + vy * vy + vz * vz > 400 * 400) vx = vy = vz = 0; else acc = (Math.hypot(vx, vy, vz) - Math.hypot(q.vx, q.vy, q.vz)) * k; } // a jump in place: not a speed
     else if (q) { vx = q.vx; vy = q.vy; vz = q.vz; }
+    const dt = q ? clamp(now - q.t, 0, 0.1) : 0;
     u.jp = { x: p.x, y: p.y, z: p.z, t: now, vx, vy, vz };
+    // the afterburner: a jet in the air (a pass) burns it at speed, one on the deck while the catapult throws it (or
+    // yours, steered to take off with you); landing, rolling out and taxiing it is off
+    const sp0 = Math.hypot(vx, vy, vz), want = air.has(m) ? clamp((sp0 - JET_SND.ab0) / 20, 0, 1) : clamp((acc - 4) / 10, 0, 1);
+    u.ab = dt > 0 ? damp(u.ab || 0, want, want > (u.ab || 0) ? 14 : 4, dt) : u.ab || 0;
+    if (u.flame) { const on = u.ab > 0.03; u.flame.visible = on; if (on) { const f = 0.85 + 0.15 * Math.random(); u.flame.scale.set(0.8 + 0.2 * u.ab * f, 0.8 + 0.2 * u.ab * f, JET_FLAME.len * u.ab * f); } }
     const dx = Lp.x - p.x, dy = Lp.y - p.y, dz = Lp.z - p.z, d = Math.hypot(dx, dy, dz); if (d > K.far) continue;
     const vr = (vx * dx + vy * dy + vz * dz) / Math.max(d, 1), sp = Math.hypot(vx, vy, vz), thr = clamp(K.idle + (1 - K.idle) * sp / K.full, K.idle, 1);
     const near = K.r0 / Math.max(d, K.r0), k = thr * Math.pow(near, 1.1) * (1 - smoothstep(K.far * 0.7, K.far, d));
-    out.push({ k, thr, near, dop: clamp(K.c / (K.c - vr), 0.7, 1.45), pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) });
+    out.push({ k, thr, near, ab: u.ab, dop: clamp(K.c / (K.c - vr), 0.7, 1.45), pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) });
   }
   out.sort((a, b) => b.k - a.k); if (out.length > K.voices) out.length = K.voices;
   return out;
