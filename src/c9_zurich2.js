@@ -1575,13 +1575,14 @@ function zh2SvTree(c, T, R, x, z, h, cw, gname, shape) {
     T.add(P.ico, x + Math.cos(a) * d, y + lh, z + Math.sin(a) * d, R() * TAU, lr, Math.min(lr, ry * 0.7), lr, pk(), 0.08); }
   c.addCircle(x, z, tr + 0.12, 'tree'); c.occAdd(x, z, Math.min(r, 3));
 }
-function zh2Survey(c, H, SVZ) {
+function zh2Survey(c, H, SVZ, part) {
   if (!SVZ) return;
   const S = ZH2_SV, V = ZH2V, { T, drape, strip, gy, ok } = H, R = c.R.f, K = ZH2S.kerb, M = ZH2S.mark;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); if (p.length > 2 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p.pop(); return p; };
   const fillPoly = (k, rings, cl) => { const outer = rings[0], holes = rings.slice(1); let tris = [];
     try { tris = THREE.ShapeUtils.triangulateShape(outer.map(q => new THREE.Vector2(q[0], q[1])), holes.map(h => h.map(q => new THREE.Vector2(q[0], q[1])))); } catch (e) { tris = []; }
     const all = outer.concat(...holes); for (const [a, b, d] of tris) if (all[a] && all[b] && all[d]) drape(k, [all[a], all[b], all[d]], cl); };
+  if (part === 'ground') {
   // the raster under the car: the stretches start empty, then each surface stamps its code
   { const [x0, z0, x1, z1] = SVZ.box; for (let x = Math.floor(x0); x < x1; x++) for (let z = Math.floor(z0); z < z1; z++) if (SVZ.inside(x + 0.5, z + 0.5)) H.clearAt(x + 0.5, z + 0.5); }
   // the ground: each surface on its layer (the carriageway drawn last of the paved ones, so it wins its edges)
@@ -1603,6 +1604,8 @@ function zh2Survey(c, H, SVZ) {
   // stairs: the flight in stone, a dark line at every step's edge
   for (const a of S.stairs) fillPoly('conc', a.map(pl), col(V.stairs));
   { const sc = col(V.riser); for (const a of S.steps) { const p = pl(a); for (let i = 0; i + 1 < p.length; i++) strip('mark', p[i], p[i + 1], 0.06, sc); } }
+  return;
+  } // part 'objects': the rest
   // walls: boxes from the ground to their top
   for (const [x10, z10, yaw, len, wd, top] of S.walls) { const x = x10 / 10, z = z10 / 10, L = len / 10, w = wd / 10, yw = yaw / 1000; if (!ok(x, z)) continue;
     const [ax, az] = [x - Math.sin(yw) * L / 2, z - Math.cos(yw) * L / 2], [bx, bz] = [x + Math.sin(yw) * L / 2, z + Math.cos(yw) * L / 2], g0 = Math.min(gy(x, z), ok(ax, az) ? gy(ax, az) : 1e9, ok(bx, bz) ? gy(bx, bz) : 1e9);
@@ -1771,7 +1774,9 @@ function zh2City(c, M) {
   const PF = zh2Platte(c, H, SF); // and on past Careum and the Platte to Rämistrasse
   zh2PlatteGround(c, H, PF); // Careum's forecourt, the unmapped ground beside the pavements there
   zh2Junction(c, H); // the junction on the right curve: its asphalt to the pavements, before the apron
-  svCut = false; zh2OwnR(c, 6153, () => zh2Survey(c, H, SVZ)); svCut = !!SVZ; // the measured stretches (ZH2_SV)
+  // the raster as OpenStreetMap left it: the woods and the car parks plant by it, so their planting outside the stretches stays as it was
+  const surf0 = surf.slice(), surfAt0 = (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); return i >= 0 && j >= 0 && i < GW && j < GH ? surf0[j * GW + i] : 0; };
+  svCut = false; zh2OwnR(c, 6153, () => zh2Survey(c, H, SVZ, 'ground')); svCut = !!SVZ; // the measured stretches (ZH2_SV): their ground (their trees, bushes and walls come last)
   { const hw = ZH2C.apron, bare = (i) => { if (i * DS <= ZH2C.court.s) return false; /* the forecourt there: concrete (below) */ for (let v = -hw; v <= hw; v += 1) { const [x, z] = st.posAt(i, 1, v); if (ok(x, z) && surfAt(x, z) === 0) return true; } return false; };
     let run = []; for (let i = 0; i < c.N; i++) { if (bare(i)) run.push([c.X[i], c.Z[i]]); else { if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); run = []; } } if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); }
   // the GLC's forecourt round the start: OSM maps nothing there (the terrain's lawn showed), the reference photos show asphalt.
@@ -1887,9 +1892,13 @@ function zh2City(c, M) {
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); }); // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite)); // the sports field by the junction (photos 22-23)
   /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
-  const lotGreen = zh2Lots(c, T, lots, ways, { ok, corridor, strip, disc, gy, surfAt });
-  zh2Woods(Object.assign(Object.create(c), { addTree: (x, z, s, k) => svQ(x, z, () => c.addTree(x, z, s, k)) }), woods, { ok, rd, surfAt }); // the measured stretches have the inventory's trees
+  // (in a measured stretch a car park's cars and planting are built quietly, as OpenStreetMap's trees)
+  const cQ = Object.assign(Object.create(c), { addTree: (x, z, ...a) => svQ(x, z, () => c.addTree(x, z, ...a)), addBox: (x, z, ...a) => svQ(x, z, () => c.addBox(x, z, ...a)), addCircle: (x, z, ...a) => svQ(x, z, () => c.addCircle(x, z, ...a)) });
+  const TQ = Object.assign({}, T, { add: (pr, x, y, z, ...a) => svQ(x, z, () => T.add(pr, x, y, z, ...a)) });
+  const lotGreen = zh2Lots(cQ, TQ, lots, ways, { ok, corridor, strip, disc, gy, surfAt: surfAt0 });
+  zh2Woods(Object.assign(Object.create(c), { addTree: (x, z, s, k) => svQ(x, z, () => c.addTree(x, z, s, k)) }), woods, { ok, rd, surfAt: surfAt0 }); // the measured stretches have the inventory's trees
   lotGreen(); // the USZ car park's islands and the belt round it (ZH2C.lotGreen)
+  zh2OwnR(c, 6154, () => zh2Survey(c, H, SVZ, 'objects')); // the measured stretches' walls, bushes and trees: last, so the ground they claim moves nothing outside
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
   { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'court' || k === 'side' || k === 'pave' ? zh2AsphaltMat(ZH2S.col[k === 'pave' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
