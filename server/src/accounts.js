@@ -2,7 +2,7 @@
    GET  /api/account/me                    -> { name, id } of the cookie's account, or { none: true }
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
-   POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id } and the cookie
+   POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id, epoch } and the cookie
    POST /api/account/logout, /rename { name }, /password { salt, key, old } (old: the current password's key)
    POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
    GET/POST /api/account/ghost             one of your own ghosts
@@ -90,7 +90,7 @@ async function enter(req, env, a, dev) {
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
   if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
   await env.DB.batch(st);
-  return withCookie(req, json({ name: a.name, id: a.id }), token, YEAR);
+  return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
 }
 
 export async function account(req, url, env) {
@@ -127,13 +127,13 @@ export async function account(req, url, env) {
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
     if (await full(env)) return json({ error: 'full' }, 507);
     if (await limited(env, [['c:' + ip, 20, 60]])) return json({ error: 'slow down' }, 429); // a class signing up together fits, a script doesn't
-    const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
+    const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name, epoch').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
   if (op === 'login') {
     const nk = nkOf(b.name); if (!isHex(HEX64, b.key)) return json({ error: 'wrong' }, 403);
     if (await loginLimited(env, nk, ip)) return json({ error: 'slow down' }, 429);
-    const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
+    const a = await env.DB.prepare('SELECT id, name, salt, hash, epoch FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
     if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
     return enter(req, env, a, dev);
