@@ -76,5 +76,10 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x' && (await B.a('login', { name: n + 'x', key })).j.error === 'wrong' && (await B.a('login', { name: n + 'x', key: key2 })).s === 200, 'a changed password signs the others out');
   await B.a('logout', {}); ok((await B.a('me')).j.none && (await A.a('me')).j.name === n + 'x', 'logout is per device');
   let last; for (let i = 0; i < 11; i++) last = await C.a('login', { name: n + 'x', key: rnd(32) }); ok(last.s === 429, 'guessing is stopped');
+  // strangers guessing from many addresses can't lock the owner out; each address then gets fewer tries at that name
+  { const ln = 'Lk' + rnd(4), lk = rnd(32), V = device(); await V.a('create', { name: ln, salt: rnd(16), key: lk, dev: V.dev }); const c = {};
+    for (let i = 0; i < 31; i++) { const X = device(); X.ip = '2001:db8:' + rnd(2) + ':' + i.toString(16) + '::1'; for (const r of await Promise.all(Array.from({ length: 10 }, () => X.a('login', { name: ln, key: rnd(32) })))) c[r.s] = (c[r.s] || 0) + 1; }
+    const W = device(), Y = device(); let y; for (let i = 0; i < 4; i++) y = await Y.a('login', { name: ln, key: rnd(32) });
+    ok((await W.a('login', { name: ln, key: lk, dev: W.dev })).s === 200 && y.s === 429, 'after 310 wrong tries from 31 addresses the owner still signs in, a new address gets 3 tries: ' + JSON.stringify(c)); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

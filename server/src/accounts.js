@@ -58,9 +58,16 @@ async function limited(env, keys) {
   const now = Date.now();
   await env.DB.prepare('DELETE FROM attempts WHERE created < ?').bind(now - 3600e3).run();
   let over = false;
-  for (const [k, max, min] of keys) { const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND created > ?').bind(k, now - min * 60e3).first(); if (r.n >= max) over = true; }
+  for (const [k, max, min] of keys) { if (max === Infinity) continue; const r =await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND created > ?').bind(k, now - min * 60e3).first(); if (r.n >= max) over = true; }
   if (!over) await env.DB.batch(keys.map(([k]) => env.DB.prepare('INSERT INTO attempts (k, created) VALUES (?, ?)').bind(k, now)));
   return over;
+}
+// a sign-in to the name nk from ip: 10 tries a quarter of an hour per name and address, 600 per address. Once the name has
+// had 300 tries in the hour from anywhere, each address gets only 3 an hour at it: the name's own count only tightens the
+// limit per address and never refuses by itself, so strangers can't lock its owner out
+async function loginLimited(env, nk, ip) {
+  const hot = (await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND created > ?').bind('n:' + nk, Date.now() - 3600e3).first()).n >= 300;
+  return limited(env, [['l:' + nk + ':' + ip, hot ? 3 : 10, hot ? 60 : 15], ['n:' + nk, Infinity, 60], ['i:' + ip, 600, 15]]);
 }
 async function enter(req, env, a, dev) {
   const token = rnd(32), old = tokenOf(req);
@@ -110,7 +117,7 @@ export async function account(req, url, env) {
   }
   if (op === 'login') {
     const nk = nkOf(b.name); if (!isHex(HEX64, b.key)) return json({ error: 'wrong' }, 403);
-    if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 300, 60], ['i:' + ip, 600, 15]])) return json({ error: 'slow down' }, 429);
+    if (await loginLimited(env, nk, ip)) return json({ error: 'slow down' }, 429);
     const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
     if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
