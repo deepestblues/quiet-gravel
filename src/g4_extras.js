@@ -504,7 +504,9 @@ function moverAt(x, y, z, yaw, t) {
     const cs = Math.cos(q.ry || 0), sn = Math.sin(q.ry || 0);
     for (const o of [1.6, 0, -1.6]) {
       const dx = x + fx * o - q.x, dz = z + fz * o - q.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
-      if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9 && y + 1.3 > q.y && y < q.y + 2 * m.box.hy) return m;
+      if (!(y + 1.3 > q.y && y < q.y + 2 * m.box.hy)) continue;
+      if (!m.boxes) { if (Math.abs(lx) < m.box.hx + 0.9 && Math.abs(lz) < m.box.hz + 0.9) return m; continue; }
+      for (const [bx, bz, hx, hz] of m.boxes) if (Math.abs(Math.abs(lx) - bx) < hx + 0.9 && Math.abs(lz - bz) < hz + 0.9) return m; // its shape (a jet: JET_BOX, mirrored: |lx|), not the box round it
     }
   }
   return null;

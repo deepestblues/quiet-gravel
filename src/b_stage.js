@@ -508,7 +508,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); } // (before the pads: a deck's shoulders are pads)
   st.pads = P.path && P.at ? pathPads(P.at, st) : [];
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
-  if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
+  st.floor = P.path && P.at && P.at.hall && P.at.hall.a ? hallFloor(P.at.hall, st) : null;
+  if (st.shortcuts.length || st.floor) st.sideRoadAt = (x, z, margin = 0.25) => (st.shortcuts.length ? sideRoadAt(st, x, z, margin) : null) || (st.floor ? floorAt(st.floor, x, z) : null);
   if (P.path && P.at && P.at.water) st.water = P.at.water;
   // thin ice (Frozen Lake): a stretch whose road is a field of shards that can break (SETPIECES.thinIce in c1_ice)
   if (P.path && P.at && P.at.thinIce) { const t = P.at.thinIce; st.thinIce = Object.assign({}, t, { a: Math.floor(t.s0 / DS), b: Math.ceil(t.s1 / DS) }); }
@@ -704,6 +705,23 @@ function pathShortcut(sc, st) {
   o.x0 = Math.min(...o.X) - 12; o.x1 = Math.max(...o.X) + 12; o.z0 = Math.min(...o.Z) - 12; o.z1 = Math.max(...o.Z) + 12;
   o.posAt = (i, side, d) => { i = clamp(i, 0, o.N - 1.001); const a = Math.floor(i), t = i - a, b = Math.min(o.N - 1, a + 1), h = o.H[a] + wrapA(o.H[b] - o.H[a]) * t; return [lerp(o.X[a], o.X[b], t) + Math.cos(h) * side * d, lerp(o.Z[a], o.Z[b], t) - Math.sin(h) * side * d]; };
   return o;
+}
+/* A floor you can drive anywhere on (gen.at.hall: the drive-through hangar, door a to door b, w wide, and its apron, apron m
+   out in front of door a, the door's width and 2 m more each side): it counts as road (tarmac grip, no corner-cut
+   penalty, progress by how far through it you are, as on a shortcut) and its height is its own plane, the floor's
+   top (SETPIECES.hangarHall draws it from door a's road height to door b's), not the road model. Before, only a 7 m
+   road down its middle was road: beside it the tyres had off-road grip and the height switched between the road (and
+   in the switchback, the other leg's road) and the ground under the slab, so the car hopped and wouldn't turn */
+function hallFloor(HL, st) {
+  const [ax, az] = HL.a, [bx, bz] = HL.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+  const pa = st.project(ax, az), pb = st.project(bx, bz); if (!pa || !pb) return null;
+  return { ax, az, ux, uz, nx: uz, nz: -ux, L, ia: pa.i, ib: pb.i, ya: st.Y[pa.i], yb: st.Y[pb.i], hw: HL.w / 2, u0: -(HL.apron || 0), aw: HL.door[0] + 2, surf: SURF_IDX.indexOf('tarmac') };
+}
+function floorAt(F, x, z) {
+  const dx = x - F.ax, dz = z - F.az, u = dx * F.ux + dz * F.uz, v = Math.abs(dx * F.nx + dz * F.nz);
+  if (u > F.L || u < F.u0 || v > (u < 0 ? F.aw : F.hw)) return null;
+  const main = Math.round(u < 0 ? F.ia + u / DS : lerp(F.ia, F.ib, u / F.L));
+  return { floor: true, lat: 0, y: F.ya + (F.yb - F.ya) * u / F.L + 0.02, main, surf: F.surf, gap: false, o: { half: 1e9 } };
 }
 // the shortcut under (x, z), if any: which one, where along it, how far off its middle, its height there, the main-line
 // sample it stands for, and whether that spot is in one of its gaps. margin: how far beyond its edge still counts
