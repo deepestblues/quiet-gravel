@@ -3,10 +3,10 @@
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id } and the cookie
-   POST /api/account/logout, /rename { name }, /password { salt, key }
+   POST /api/account/logout, /rename { name }, /password { salt, key, old } (old: the current password's key)
    POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
    GET/POST /api/account/ghost             one of your own ghosts
-   The session is an HttpOnly cookie for a year. The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
+   The session is an HttpOnly cookie for a year (__Host-qg_session on https, below). The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
 import NAMES from '../../src/a3_names.js';
 import { ipOf, json, body, banned, full, keyed } from './guard.js';
 import { stageOk } from './stages.js';
@@ -20,13 +20,28 @@ const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 // a name as it is compared: as SQLite's lower(trim(name)) does (ASCII only)
 export const nkOf = (n) => NAMES.tidy(n).replace(/[A-Z]/g, c => c.toLowerCase());
 const okName = (n) => n.length >= 2 && !NAMES.bad(n);
-const cookie = (req, token, age) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}`;
-const tokenOf = (req) => { const m = /(?:^|;\s*)qg_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('cookie') || ''); return m && m[1]; };
+/* The session cookie. On https it is __Host-qg_session: Secure, Path=/ and no Domain, so no other site can set it (the test
+   site, a sibling under workers.dev, could plant a qg_session for the whole domain). On plain http (a local server)
+   browsers refuse that prefix, so it stays qg_session there. The old name is still read on https, but only for a session
+   made before the new one (sessions.host IS NULL, migrations/0013), so nobody is signed out and no session made since can
+   be planted under it; /me moves such a session to the new name. Both sent: the new one wins. */
+const HOST = '__Host-qg_session', https = (req) => new URL(req.url).protocol === 'https:';
+const cookie = (req, token, age) => https(req) ? `${HOST}=${token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}` : `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}`;
+const crumb = (req, n) => { const m = new RegExp('(?:^|;\\s*)' + n + '=([0-9a-f]{64})(?:;|$)').exec(req.headers.get('cookie') || ''); return m && m[1]; };
+// the request's session token, and whether it came under the old name on https
+const sessionOf = (req) => { const h = https(req) && crumb(req, HOST); if (h) return { t: h, old: false }; const o = crumb(req, COOKIE); return o ? { t: o, old: https(req) } : null; };
+const tokenOf = (req) => { const s = sessionOf(req); return s && s.t; };
+// a response that sets the session cookie, and on https takes away a cookie under the old name
+function withCookie(req, res, token, age) {
+  res.headers.append('set-cookie', cookie(req, token, age));
+  if (https(req) && /(?:^|;\s*)qg_session=/.test(req.headers.get('cookie') || '')) res.headers.append('set-cookie', `${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`);
+  return res;
+}
 
 // the account the request's cookie is logged in to, or null
 export async function accountOf(req, env) {
-  const t = tokenOf(req); if (!t) return null;
-  return await env.DB.prepare('SELECT a.id, a.name, a.nk, a.epoch FROM sessions s JOIN accounts a ON a.id = s.acc WHERE s.token = ? AND s.created > ?').bind(await sha(t), Date.now() - 400 * 86400e3).first();
+  const s = sessionOf(req); if (!s) return null;
+  return await env.DB.prepare('SELECT a.id, a.name, a.nk, a.epoch FROM sessions s JOIN accounts a ON a.id = s.acc WHERE s.token = ?1 AND s.created > ?2 AND (?3 = 0 OR s.host IS NULL)').bind(await sha(s.t), Date.now() - 400 * 86400e3, s.old ? 1 : 0).first();
 }
 // the account that has this name, or null
 export const accountNamed = (env, name) => env.DB.prepare('SELECT id, name FROM accounts WHERE nk = ?').bind(nkOf(name)).first();
@@ -71,11 +86,11 @@ async function loginLimited(env, nk, ip) {
 }
 async function enter(req, env, a, dev) {
   const token = rnd(32), old = tokenOf(req);
-  const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created) VALUES (?, ?, ?)').bind(await sha(token), a.id, Date.now())];
+  const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created, host) VALUES (?, ?, ?, ?)').bind(await sha(token), a.id, Date.now(), https(req) ? 1 : null)];
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
   if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
   await env.DB.batch(st);
-  return json({ name: a.name, id: a.id }, 200, { 'set-cookie': cookie(req, token, YEAR) });
+  return withCookie(req, json({ name: a.name, id: a.id }), token, YEAR);
 }
 
 export async function account(req, url, env) {
@@ -83,8 +98,8 @@ export async function account(req, url, env) {
   if (req.method === 'GET') {
     if (op === 'me') {
       const a = await accountOf(req, env); if (!a) return json({ none: true });
-      const t = tokenOf(req); await env.DB.prepare('UPDATE sessions SET created = ? WHERE token = ?').bind(Date.now(), await sha(t)).run();
-      return json({ name: a.name, id: a.id }, 200, { 'set-cookie': cookie(req, t, YEAR) }); // a year from the last visit
+      const t = tokenOf(req); await env.DB.prepare('UPDATE sessions SET created = ?, host = COALESCE(?, host) WHERE token = ?').bind(Date.now(), https(req) ? 1 : null, await sha(t)).run();
+      return withCookie(req, json({ name: a.name, id: a.id }), t, YEAR); // a year from the last visit, under the new name on https
     }
     if (op === 'free') {
       const name = NAMES.tidy(url.searchParams.get('name')); if (!okName(name)) return json({ free: false, why: 'bad' });
@@ -125,7 +140,7 @@ export async function account(req, url, env) {
   }
   if (op === 'logout') {
     const t = tokenOf(req); if (t) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(t)).run();
-    return json({ ok: true }, 200, { 'set-cookie': cookie(req, '', 0) });
+    return withCookie(req, json({ ok: true }), '', 0);
   }
   const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
   if (op === 'rename') {
@@ -137,8 +152,11 @@ export async function account(req, url, env) {
     await env.DB.batch([...(nkOf(name) === a.nk ? [] : [adopt(env, 'acc = ?1', a.id, null, a.id, a.nk)]), ghostNames(env, name, 't.acc = ?2', a.id)]);
     return json({ name, id: a.id });
   }
-  if (op === 'password') { // a new one; the other devices sign in again
-    if (!isHex(HEX32, b.salt) || !isHex(HEX64, b.key)) return json({ error: 'bad' }, 400);
+  if (op === 'password') { // a new one, given the old one's key (old) as at sign-in; the other devices sign in again
+    if (!isHex(HEX32, b.salt) || !isHex(HEX64, b.key) || !isHex(HEX64, b.old)) return json({ error: 'bad' }, 400);
+    if (await loginLimited(env, a.nk, ip)) return json({ error: 'slow down' }, 429); // the same tries as signing in
+    const cur = await env.DB.prepare('SELECT salt, hash FROM accounts WHERE id = ?').bind(a.id).first();
+    if (await sha(cur.salt + b.old) !== cur.hash) return json({ error: 'wrong' }, 403);
     await env.DB.batch([env.DB.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE id = ?').bind(b.salt, await sha(b.salt + b.key), a.id), env.DB.prepare('DELETE FROM sessions WHERE acc = ? AND token <> ?').bind(a.id, await sha(tokenOf(req)))]);
     return json({ ok: true });
   }
