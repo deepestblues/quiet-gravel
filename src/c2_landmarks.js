@@ -260,6 +260,7 @@ const sIdx = (st, s) => clamp(Math.round(s / DS), 0, st.N - 1);
 // a steel railing (Carrier Run's decks and walls, in place of the striped concrete parapets): posts every other sample,
 // a top rail and a knee rail, `w` metres of shoulder between the road's edge and the rail (a walk you can drive on:
 // gen.at.walks / deckWalk). add(x, y, z, yaw, sx, sy, sz, colour) puts a box with its foot at y
+const PIER = { rise: 3, every: 5 }; // raised road (not a deck) gets piers where it is rise m or more over the ground, every `every` samples
 const IW_RAIL = { w: 1.2, h: 1.05, post: 0.14, rail: 0.12, knee: 0.55, col: '#7d8589', dark: '#596064', shoulder: '#7c7a74' };
 function iwRailing(add, x0, z0, x1, z1, y0, y1, k, foot) {
   const R = IW_RAIL, x = (x0 + x1) / 2, z = (z0 + z1) / 2, L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), y = (y0 + y1) / 2;
@@ -749,6 +750,27 @@ SETPIECES.bridges = (c) => {
     const mat = MAT.vc.clone(); mat.transparent = true;
     const m = new THREE.Mesh(b.geometry(), mat); m.castShadow = true; d.group.add(m); d.mats.push(mat);
   }
+  // raised road that isn't a deck (a ramp up to a jump over the road): a pair of piers with a cap beam every
+  // PIER.every samples down to the ground, none on another stretch of the road; before, it
+  // floated over the yard on its two thin side strips
+  if (dw) {
+    const { box } = lmTools(c), conc = IW.concrete2, isDeck = (k) => st.over && st.over[k] >= 0;
+    const clear = (x, z, k) => { for (let j = 0; j < st.N; j += 2) if (Math.abs(j - k) > 30 && Math.hypot(st.X[j] - x, st.Z[j] - z) < half + 1.6 && Y[j] < Y[k] - 2) return false; return true; };
+    const inGap = (k) => st.gaps.some(g => k >= g.a - 1 && k <= g.b), raised = (k) => !inGap(k) && !isDeck(k) && Y[k] - c.gy(...st.posAt(k, 1, 0)) > PIER.rise;
+    // a short deck (a jump's lip or landing over the road, which never fades) gets piers under both edges at each sample
+    for (const d of W.decks || []) if (!d.hall && d.b - d.a < DECK_FADE_MIN) for (let k = d.a; k <= d.b; k++) for (const sv of [1, -1]) {
+      const [px, pz] = st.posAt(k, sv, half - 0.2); if (!clear(px, pz, k)) continue;
+      const g = c.gy(px, pz) - 0.3; if (Y[k] - 1.3 - g < 1) continue;
+      box(px, g, pz, H[k], 1.1, Y[k] - 1.3 - g, 1.1, conc); c.addBox(px, pz, 0.55, 0.55, H[k], 'pole', [g, Y[k] - 1.3]);
+    }
+    for (let k = 0; k < st.N - 1; k++) if (raised(k)) {
+      const [x, z] = st.posAt(k, 1, 0);
+      if (k % PIER.every) continue;
+      const ps = [-1, 1].map(sv => st.posAt(k, sv, half - 1)); if (!ps.every(([px, pz]) => clear(px, pz, k))) continue;
+      for (const [px, pz] of ps) { const g = c.gy(px, pz) - 0.3; box(px, g, pz, H[k], 1.3, Y[k] - 1.3 - g, 1.3, conc); c.addBox(px, pz, 0.65, 0.65, H[k], 'pole', [g, Y[k] - 1.3]); }
+      box(x, Y[k] - 2.2, z, H[k], 2 * half + 1, 0.9, 1.6, conc); // the cap beam
+    }
+  }
   // stretches the stage asks to wall in (gen.at.walls: [[s0, s1], ...]): concrete with a striped parapet
   for (const [s0, s1, flare] of st.P.at.walls || []) iwSideWalls(c, sIdx(st, s0), sIdx(st, s1), dw ? { rail: dw, flare } : { parapet: 0.9, flare });
   // a jump over another stretch of the road: concrete abutments under its take-off and landing edges
@@ -991,8 +1013,8 @@ SETPIECES.carPark.reserve = (c) => { const CP = c.st.P.at.carpark; if (CP) c.occ
 // the hangar on the run home (gen.at.hangar: { s, side, gap }): an arched hangar beside the road, its doors open
 // towards it, gap m from the road's edge, and a big swept-wing bomber inside with its nose out of the doors. Its floor
 // is level ground (gen.at.flats); walls, roof and the bomber are scenery with colliders. HG: its size and the bomber's
-const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 7,
-  bomber: { len: 46, r: 2, y: 3.6, span: 25, sweep: 0.56, chord: 7, root: 16, fin: 10 } };
+const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 17, // nose: how far its nose reaches out of the doors (its front third and the wing roots show)
+  bomber: { len: 46, r: 2, y: 3.6, span: 25, sweep: 0.56, chord: 7, root: 9, fin: 10 } }; // root: the wing root, m behind the nose cone's base
 SETPIECES.hangar = (c) => {
   const { st, half, R } = c, { box } = lmTools(c), HA = st.P.at.hangar; if (!HA) return;
   const i = sIdx(st, HA.s), side = HA.side || 1, hy = st.H[i] + side * Math.PI / 2; // local +z: from the doors in, away from the road
@@ -1020,15 +1042,15 @@ SETPIECES.hangar = (c) => {
   add(P.box, 0, by - Bm.r * 0.9, z0 + 2 + (Bm.len - 12) / 2, 0, 2.6, 0.5, Bm.len - 12, belly); // (boxes sit on their middle)
   for (const sx of [-1, 1]) {
     const dx = Math.cos(Bm.sweep), dz = Math.sin(Bm.sweep), wy = by + 0.4;
-    add(P.box, sx * (1.5 + dx * Bm.span / 2), wy, Bm.root + dz * Bm.span / 2, -sx * Bm.sweep, Bm.span, 0.55, Bm.chord * 0.75, body);
-    for (const r of [8, 15]) { const ex = sx * (1.5 + dx * r), ez = Bm.root + dz * r - 2.5; add(P.cyl8, ex, wy - 1.6, ez, 0, 0.85, 5, 0.85, '#3d4348', Math.PI / 2); add(P.box, ex, wy - 0.9, ez + 2, 0, 0.3, 1, 2, '#3d4348'); }
+    add(P.box, sx * (1.5 + dx * Bm.span / 2), wy, z0 + Bm.root + dz * Bm.span / 2, -sx * Bm.sweep, Bm.span, 0.55, Bm.chord * 0.75, body);
+    for (const r of [8, 15]) { const ex = sx * (1.5 + dx * r), ez = z0 + Bm.root + dz * r - 2.5; add(P.cyl8, ex, wy - 1.6, ez, 0, 0.85, 5, 0.85, '#3d4348', Math.PI / 2); add(P.box, ex, wy - 0.9, ez + 2, 0, 0.3, 1, 2, '#3d4348'); }
     add(P.box, sx * (0.8 + dx * 4), by + 1.4, z0 + Bm.len - 9 + dz * 4, -sx * Bm.sweep, 8, 0.4, 3.4, body); // tailplane
     add(P.box, sx * 1.2, y0, z0 + 14, 0, 0.5, Bm.y - Bm.r + 0.2, 0.9, dark); // main gear
   }
   add(P.box, 0, by + Bm.r * 0.6, z0 + Bm.len - 10, 0, 0.5, Bm.fin, 6.5, body, -0.35); // the fin, raked back
   add(P.box, 0, y0, z0 + 2, 0, 0.4, Bm.y - Bm.r + 0.2, 0.6, dark); // nose gear
   { const [x, z] = loc(0, z0 + Bm.len / 2 - 3); c.addBox(x, z, 2.4, Bm.len / 2 + 3, hy, 'house'); }
-  for (const sx of [-1, 1]) { const [x, z] = loc(sx * Bm.span * 0.45, Bm.root + 5); c.addBox(x, z, Bm.span * 0.4, 3, hy - sx * Bm.sweep, 'house'); }
+  for (const sx of [-1, 1]) { const [x, z] = loc(sx * Bm.span * 0.45, z0 + Bm.root + 5); c.addBox(x, z, Bm.span * 0.4, 3, hy - sx * Bm.sweep, 'house'); }
 };
 SETPIECES.hangar.reserve = (c) => {
   const { st, half, occAdd } = c, HA = st.P.at.hangar; if (!HA) return;
