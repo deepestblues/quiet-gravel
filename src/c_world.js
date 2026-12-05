@@ -230,7 +230,7 @@ function buildWorld(st, weather) {
   // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
   // top you are over. A stage without them keeps the plain road model.
   // A drawn map's shortcuts are roads too: on one, the higher of it and the main road model (its edges ease into the ground).
-  const hasPads = !!(st.pads && st.pads.length), hasSide = !!(st.shortcuts && st.shortcuts.length);
+  const hasPads = !!(st.pads && st.pads.length), hasSide = !!((st.shortcuts && st.shortcuts.length) || st.floor);
   if (hasPads || hasSide) {
     const _pq = [];
     st.heightAt = (x, z, hint) => {
@@ -245,6 +245,7 @@ function buildWorld(st, weather) {
       }
       if (hasSide) {
         const q = st.sideRoadAt(x, z, 1.7);
+        if (q && q.floor) return q.y; // a floor (the hangar's): its own plane, whatever the road and the ground under it do (hallFloor in b_stage)
         if (q && !q.gap) { const a = Math.abs(q.lat), hw = q.o.half, ys = a <= hw ? q.y + 0.03 + 0.02 * (1 - a / hw) : lerp(q.y + 0.03, terrainAt(x, z) + 0.02, (a - hw) / 1.7); if (ys > y) y = ys; }
       }
       return y;

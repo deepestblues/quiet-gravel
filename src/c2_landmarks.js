@@ -951,7 +951,7 @@ SETPIECES.carrier = (c) => {
       if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2, rx: 0 }; } // trapped by the wires (level again after the glide path's pitch)
       return { x: xs, y: dY, z: jz, ry: -PI2, rx: 0 };
     };
-    W.movers.push({ mesh: airJet(c, 'hornet'), box: { hx: 5.1, hy: 1.6, hz: 7.7 }, msg: 'Hit by a jet', pose, line, jet: true }); // (the box: its span and length)
+    W.movers.push({ mesh: airJet(c, 'hornet'), box: { hx: 5.1, hy: 1.6, hz: 7.7 }, boxes: JET_BOX.hornet, msg: 'Hit by a jet', pose, line, jet: true }); // (box: its span and length; boxes: its shape, what a car touches, moverAt)
     if (!lands) W.movers.push({ mesh: liftMesh, pose: (t) => { // the lift: down empty after a launch, up again with the next jet
       const ph = ownPh(t), down = ph < 0 ? 0 : ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
       return { x: LX, y: dY - 6 * down, z: LZ, ry: -PI2 };
@@ -966,7 +966,7 @@ SETPIECES.carrier = (c) => {
   for (let x = SP.x[0] - 10; x <= SP.x[1] + 10; x += 10) box(CR.x1 - x, dY - 0.03, sz0 + SP.w - 1.2, PI2, 0.3, 0.04, 6, IW.white); // its edge line
   for (const dx of SP.x) {
     const m = airJet(c, 'delta'), x = CR.x1 - dx, z = sz0 + SP.z, ry = -PI2 - SP.yaw; m.position.set(x, dY, z); m.rotation.set(0, ry, 0);
-    m.matrixAutoUpdate = false; m.updateMatrix(); c.addBox(x, z, 3.2, 6, ry, 'jet', [dY - 1, dY + 3]); // (inside its wings: off the starboard line)
+    m.matrixAutoUpdate = false; m.updateMatrix(); jetBoxes(c, 'delta', x, z, ry, dY); // (its shape: off the starboard line)
   }
   // more jets that the runtime flies (airStep in g4_extras), gear up: two raptors over the grid at the start, two deltas over the
   // car near the carrier
@@ -1309,7 +1309,20 @@ SETPIECES.hangar.reserve = (c) => {
 // the hall's fighters by type (JET_TYPES), for where they stand and their colliders: the nose tip nose m ahead of the jet's
 // origin, the fuselage len m long round mid m behind it, body m its half-width; the wings' box wing [m behind, half-span,
 // half-chord]
-const HALL_JET = { raptor: { nose: 7.6, len: 15, mid: 0.1, body: 1.7, wing: [1.4, 5.8, 2.6] }, delta: { nose: 7.75, len: 14.5, mid: 0.4, body: 0.8, wing: [2.2, 4.9, 2.6] }, hornet: { nose: 7.6, len: 15, mid: 0, body: 1.2, wing: [1.6, 5, 1.8] } };
+const HALL_JET = { raptor: { nose: 7.6 }, delta: { nose: 7.75 }, hornet: { nose: 7.6 } };
+// a jet's colliders, close to what you see (Hanno: the one box round each was bigger than the jet): boxes in its own
+// frame [x, z, half-width, half-length] (x across, z forward, mirrored for the other side when x > 0): its slim nose, its
+// body, the inner and outer wing (a swept wing is narrower towards its tip) and the tailplanes. The car's own radius is
+// added by the physics, so a box at the skin is contact at the skin
+const JET_BOX = {
+  raptor: [[0, 5.3, 0.5, 2.3], [0, -2.2, 1.6, 5.2], [2.55, -1.7, 1.05, 2.5], [4.7, -2.45, 1.1, 1.1], [2.75, -6, 1.15, 1]],
+  delta: [[0, 5, 0.55, 2.75], [0, -2.4, 1.1, 4.8], [2.05, -3.1, 0.95, 3.3], [3.9, -4.2, 0.95, 1.9]],
+  hornet: [[0, 5.2, 0.6, 2.4], [0, -2.2, 1.3, 5.2], [2.6, -1.3, 1.2, 1.6], [4.3, -2.4, 0.7, 1.1], [2.1, -6.1, 1.2, 1]],
+};
+function jetBoxes(c, type, x, z, ry, y) {
+  const cs = Math.cos(ry), sn = Math.sin(ry);
+  for (const [bx, bz, hx, hz] of JET_BOX[type]) for (const sx of bx ? [-bx, bx] : [0]) c.addBox(x + sx * cs + bz * sn, z - sx * sn + bz * cs, hx, hz, ry, 'jet', [y - 1, y + 3]);
+}
 const HALL = { arch: 7, panels: 10, wall: '#8a9196', roof: '#757c81', floor: '#8c8d8b', line: '#e3b23c', dark: '#3a3f44' };
 SETPIECES.hangarHall = (c) => {
   const { st, half, W } = c, HL = st.P.at.hall; if (!HL || !HL.a) return;
@@ -1344,14 +1357,13 @@ SETPIECES.hangarHall = (c) => {
   const at = (x, z) => { const u = (x - ax) * ux + (z - az) * uz; return ya + (yb - ya) * (u / L); }, slope = (ya - yb) / L; // (rise per metre towards door a)
   // a jet parked along the wall by the way in, out of the way (HL.props [[x, z, ry, type]]), and its collider
   for (const [x, z, ry, type] of HL.props || []) {
-    const J = HALL_JET[type], j = airJet(c, type), y = at(x, z); j.position.set(x, y, z); j.rotation.set(Math.atan(slope * (Math.sin(ry) * ux + Math.cos(ry) * uz)), ry, 0); // (pitched with the floor: nose down where it points towards door b) j.matrixAutoUpdate = false; j.updateMatrix();
-    c.addBox(x, z, J.wing[1], J.len / 2, ry, 'jet', [y - 1, y + 3]);
+    const j = airJet(c, type), y = at(x, z); j.position.set(x, y, z); j.rotation.set(Math.atan(slope * (Math.sin(ry) * ux + Math.cos(ry) * uz)), ry, 0); j.matrixAutoUpdate = false; j.updateMatrix(); // (pitched with the floor: nose down where it points towards door b)
+    jetBoxes(c, type, x, z, ry, y);
   }
   for (const [z, tip, dir, type] of HL.jets) {
     const J = HALL_JET[type], x = tip - dir * J.nose, ry = dir > 0 ? Math.PI / 2 : -Math.PI / 2, lx = Math.cos(ry), lz = -Math.sin(ry), roll = Math.atan(slope * -(lx * ux + lz * uz));
     const j = airJet(c, type); j.position.set(x, at(x, z), z); j.rotation.set(0, ry, roll); j.matrixAutoUpdate = false; j.updateMatrix();
-    const y = at(x, z); c.addBox(x - dir * J.mid, z, J.body, J.len / 2, ry, 'jet', [y - 1, y + 3]); // its fuselage, nose to tail
-    c.addBox(x - dir * J.wing[0], z, J.wing[1], J.wing[2], ry, 'jet', [y - 1, y + 3]); // its wings
+    const y = at(x, z); jetBoxes(c, type, x, z, ry, y);
     // a ladder at its cockpit, chocks, a tool cart and a drum by its tail
     const bx_ = (px, pz, sx, sy, sz, cl, ry_ = 0) => B.add(P.box, mkMat(px, at(px, pz), pz, ry_, sx, sy, sz), col(cl));
     bx_(x + dir * 4, z - 1.6, 0.6, 2.4, 1.2, IW.yellow, ry); c.addBox(x + dir * 4, z - 1.6, 0.6, 0.4, ry, 'pole', [y - 1, y + 2.5]); bx_(x - dir * 5.5, z + 3, 1.2, 0.9, 0.8, '#b33a2c'); bx_(x - dir * 6.8, z - 2.6, 0.7, 1, 0.7, '#2f5f8a');
