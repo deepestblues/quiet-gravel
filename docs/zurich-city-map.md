@@ -433,6 +433,23 @@ in `c9_zurich2`). The views were only judged by eye; every line still comes from
 - **Inside the hairpin:** a green bank by the ASVZ with one big lime and shrubs.
 - **Checks:** no page errors; the scripted driver still reaches Central in 81.33 s with no crash.
 
+**Behind the start, by the ASVZ and the right curve, matched to three more Google Earth views (2026-12-05)** (`zh2Garden`,
+`zh2Lawn`, `zh2Junction`, `zh2JunctionDress` in `c9_zurich2`; again only judged by eye, the lines from OSM and swisstopo).
+- **Behind the start:** the forecourt and the start's pavements are grey asphalt as in the photo. The wall on OSM's wall
+  line is built (cream stone, a coping), with a planted bed raised behind it to the garden's height and a railing along
+  the path above, shrubs and three trees; the terrain right in front of the wall is lowered to the forecourt's (`FORE`
+  in `ZH2`), so the wall stands on level ground. The car starts 4-5 m from the wall: the route gets one point more at
+  its start (`START`) and the stage its own start sample (`gen.startIdx`, `b_stage`); the start's crowd stands only on
+  the forecourt's side (`gen.startCrowd`, `c_world`), not on Gloriastrasse.
+- **Between the road and the ASVZ:** a lawn on every unpaved metre between the road, the ASVZ, the GLL and the GLM, the
+  paths over it plain grey, the big bush, shrubs, and two staggered rows of shrubs along the GLL's car park under three trees.
+- **The right curve (the junction):** asphalt from the main road to the pavements round the mouths of Häldeliweg and
+  Moussonstrasse, and the street fill carried on along the curve (`ZH2S.street.on`). Häldeliweg's mouth is open (OSM's
+  pavement across it is left out), granite kerbs line the raised pavements, give-way teeth run along the main road's
+  edge at both mouths, the yellow zebra crosses Moussonstrasse, the Zone 30 chequers cross Häldeliweg; the wedge between
+  the two streets is planted under three big trees with shrubs, and so is the bed between the GLL's car park and Häldeliweg.
+- **Checks:** no page errors; the scripted driver reaches Central in 82.03 s with no crash (the start is 4 m further back).
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
