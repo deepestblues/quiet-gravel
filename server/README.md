@@ -73,7 +73,8 @@ Account → D1 → Edit. In GitHub the secrets live in two **environments** (Set
 secrets: a repository secret can be read by a workflow on any branch, so anyone who can push a branch could deploy the
 live site with it. Each environment only lets `main` in:
 
-- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`.
+- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`, once that
+  commit's tests (`test.yml`, called first) pass; it installs wrangler in a step without the key.
 - `staging` (branch `main` too): the test site `rally-staging` (https://rally-staging.fstudents.workers.dev). Anyone
   may push to the `staging` branch, but never force-push (ruleset `staging: no force-push`): merge into it, so what others
   put there stays; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
@@ -108,6 +109,9 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
   added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
 - **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the
   page's content policy: a new outside script, font or host must be added there.
-- **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device.
+- **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device;
+  `penalty <stage@v> <time> <seconds> <name>` adds seconds to one run and takes its ghost off the stage, `notice "<name>" "<text>"`
+  leaves a message for that player's account or device, shown once in the game as a card on the title (table `notices`,
+  `/api/notice`, `NOTE` in `g8a_account`).
 - **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
   `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).

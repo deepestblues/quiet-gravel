@@ -443,19 +443,22 @@ SETPIECES.railYard = (c) => {
       const y = gy(fx, fz); box(fx, y - 0.2, fz, H[k], 0.1, 2.2, 0.1, '#5d6266'); box(fx, y + 0.2, fz, H[k], 0.04, 1.8, DS * 1.02, '#8e9294');
     }
   }
-  // the flyover: walls and a striped parapet along the whole deck; over the tracks a deck slab on steel girders
+  // the flyover: a deck wider than the road elsewhere (gen.at.wide), edged by thin steel rails (posts and two rails, a
+  // collider only as thick as them) so the bend over the tracks has room; over the tracks a deck slab on steel girders
   if (yd.bridge) {
     const i0 = sIdx(st, yd.bridge[0]), i1 = sIdx(st, yd.bridge[1]), span = (x, z, e) => Math.abs(z - zm) < zh + 1.8 + e;
+    const hw = (k) => (st.edge ? st.edge(k) : half);
     for (let k = i0; k <= i1; k++) {
-      const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(st.N - 1, k + 1)]) / 2, g = gy(x, z) - 0.3;
-      if (span(x, z, 5.5)) box(x, y - 1.4, z, H[k], 2 * half + 0.4, 0.8, DS * 1.05, IW.concrete2);
-      else if (y - 0.6 - g > 0.2) box(x, g, z, H[k], 2 * half + 0.4, y - 0.6 - g, DS * 1.05, IW.concrete2, 0.02);
+      const [x, z] = st.posAt(k + 0.5, 1, 0), y = (Y[k] + Y[Math.min(st.N - 1, k + 1)]) / 2, g = gy(x, z) - 0.3, w = 2 * hw(k) + 0.8;
+      if (span(x, z, 5.5)) box(x, y - 1.4, z, H[k], w, 0.8, DS * 1.05, IW.concrete2);
+      else if (y - 0.6 - g > 0.2) box(x, g, z, H[k], w, y - 0.6 - g, DS * 1.05, IW.concrete2, 0.02);
     }
-    iwSideWalls(c, i0, i1, { parapet: 0.9, skip: (x, z) => span(x, z, 1.2) });
     for (let k = i0; k <= i1; k++) for (const sv of [1, -1]) {
-      const [x, z] = st.posAt(k, sv, half + 0.9); if (!span(x, z, 1.2)) continue;
-      box(x, Y[k] - 1.6, z, H[k], 1.0, 2.5, DS * 1.06, IW.rust, 0.03); solid(x, z, H[k], 1.8, DS * 1.06, 'wall');
-      if (k % 2 === 0) box(x, Y[k] + 0.9, z, H[k], 1.04, 0.07, DS, (k >> 1) % 2 ? IW.yellow : IW.dark);
+      const [x, z] = st.posAt(k, sv, hw(k) + 0.3), y = Y[k];
+      if (span(x, z, 1.2)) { const [gx, gz] = st.posAt(k, sv, hw(k) - 0.1); box(gx, y - 2.4, gz, H[k], 0.8, 2.3, DS * 1.06, IW.rust, 0.03); } // girders under the slab's edges
+      if (k % 2 === 0) box(x, y - 0.1, z, H[k], 0.14, 1.05, 0.14, IW.dark); // a post every 4 m
+      box(x, y + 0.55, z, H[k], 0.1, 0.32, DS * 1.04, '#a9aeb1'); box(x, y + 0.88, z, H[k], 0.12, 0.08, DS * 1.04, (k >> 1) % 2 ? IW.yellow : IW.dark);
+      solid(x, z, H[k], 0.3, DS * 1.06, 'wall');
     }
   }
   // the trains: each one mesh, slid along its line by g4_extras
@@ -473,7 +476,7 @@ SETPIECES.railYard = (c) => {
 SETPIECES.railYard.reserve = (c) => {
   const { st, half, occAdd } = c, yd = st.P.at.yard; if (!yd) return;
   for (const tz of yd.tracks) for (let x = yd.x0 - 10; x <= yd.x1 + 10; x += 5) occAdd(x, tz, 4.5);
-  if (yd.bridge) for (let k = sIdx(st, yd.bridge[0]) - 4; k <= sIdx(st, yd.bridge[1]) + 4; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, half + 3); occAdd(x, z, 3.5); }
+  if (yd.bridge) for (let k = sIdx(st, yd.bridge[0]) - 4; k <= sIdx(st, yd.bridge[1]) + 4; k += 2) for (const sd of [1, -1]) { const [x, z] = st.posAt(k, sd, (st.edge ? st.edge(Math.max(0, Math.min(st.N - 1, k))) : half) + 3); occAdd(x, z, 3.5); }
 };
 
 /* ---------- the harbour: a quay with no barrier, a pier with a hairpin round a crane's foot, a ship alongside ---------- */

@@ -21,8 +21,22 @@ function randomSeed() { return 10000 + Math.floor(Math.random() * 89999); }
 /* ---------- preferences & best times (per viewer, optional) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, // false: not saved (storage full)
 };
+// saves of stages that never come back filled localStorage until every save failed: at boot the daily stages' older than
+// two days go (as ACCT.stageOk counts them), and of the random stages ("<biome>:<seed>") only the RANDOM_KEEP with the
+// newest ghosts stay (a ghost's `at`; none: oldest). Campaign, catalogue stages, paints, settings and accounts aren't touched
+const RANDOM_KEEP = 30;
+try {
+  const old = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, ''), rnd = {};
+  for (const k of Object.keys(localStorage)) {
+    const m = /^qg:(?:lab:)?(best|last|ghost):(daily-(\d{8})|[a-z0-9_]+:\d+)(?::(?:splits|medal|off))?$/.exec(k); if (!m) continue;
+    if (m[3]) { if (m[3] < old) localStorage.removeItem(k); continue; }
+    const r = rnd[m[2]] || (rnd[m[2]] = { keys: [], at: 0 }); r.keys.push(k);
+    if (m[1] === 'ghost' && !/:(splits|medal|off)$/.test(k)) { const g = store.get(k, null); r.at = Math.max(r.at, (g && +g.at) || 0); }
+  }
+  Object.values(rnd).sort((a, b) => b.at - a.at).slice(RANDOM_KEEP).forEach(r => r.keys.forEach(k => localStorage.removeItem(k)));
+} catch (e) { }
 // the campaign started everyone from scratch: every saved best time, last time, split and ghost goes, once
 if (store.get('qg:campaign', 0) < 1) {
   try { for (const k of Object.keys(localStorage)) if (/^qg:(best|last|ghost):/.test(k)) localStorage.removeItem(k); } catch (e) { }
@@ -41,7 +55,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 5, 'sakura-pass': 2 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
@@ -64,6 +78,12 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
 if (store.get('qg:ver:highway', 1) < 2) {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
   store.set('qg:ver:highway', 2);
+}
+// and those from before the five traffic levels, each with its own leaderboard (2026-12-05): a best was kept per
+// direction and time whatever the traffic, so it can't be told which level it belongs to: wiped once
+if (store.get('qg:ver:highway', 1) < 3) {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:')) localStorage.removeItem(k); } catch (e) { }
+  store.set('qg:ver:highway', 3);
 }
 const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
 const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
@@ -254,9 +274,12 @@ function resetRun() {
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
 // (a phone's browser drops the focus without the player going anywhere)
 const PHONE = window.matchMedia('(pointer: coarse)').matches;
+// sound only plays while the page is in front and the game isn't paused; AU.unlock (every key and click) asks this too
+function soundHeld() { return G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus()); }
+AU.hold = soundHeld;
 function soundSync() {
   if (!AU.ctx) return;
-  if (G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus())) AU.ctx.suspend();
+  if (soundHeld()) AU.ctx.suspend();
   else if (AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { });
 }
 function setState(s) {
@@ -320,11 +343,12 @@ function crash(imp, o) {
   setState('crash');
   if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
-  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
+  const wet = o && o.sink != null; // into water: the car goes down whole with a splash, no dents and no parts (mat 'water' tells the replay and the other players)
+  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: wet ? 'water' : impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
   RV.crash('me', dmg, imp, G.crash.mat);
-  AU.crash(imp, dmg.sev, G.crash.mat);
-  DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene);
-  G.shake = 0.8;
+  if (wet) { splash(c.x, o.sink, c.z, c.vx, c.vz, 34, 1.7); AU.splash && AU.splash(1); }
+  else { AU.crash(imp, dmg.sev, G.crash.mat); DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene); }
+  G.shake = wet ? 0.35 : 0.8;
   clearCards();
   showMsg('');
 }
@@ -684,10 +708,10 @@ function showResults() {
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
-  // the campaign: what this run unlocked, and Next only when the next stage is open
-  const camp = !lapRace && G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
+  // the campaign (its tab only): what this run unlocked, and Next only when the next stage is open; the Daily tab has no next stage (Retry)
+  const camp = !lapRace && G.sel.tab === 'campaign' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
-  $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
+  $('resNext').hidden = G.sel.tab === 'daily' || (!!camp && !(nx && CAMP.unlocked(nx)));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (newGhost) ghostLoad();
   speedCamCard(); // Alpine Lift's speeding fine (c4_alpine)
@@ -923,11 +947,12 @@ function physicsStep() {
       if (!st.loop) goalStep(p);
       const pi = p && !st.loop && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0; // no progress past the line until you have driven through it
       if (st.loop) lapStep(p);
-      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true); } // (a city map's streets are road too, but no shortcut: main null)
+      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true, null); } // (a city map's streets are road too, but no shortcut: main null)
       else {
-        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
         if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
       }
+      if (G.goal && G.cut && G.cut.off) cutStep(st.finishIdx, true, p); // the line counts out to +8 m, a cut closes at +3: one still open at the line is judged here
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
       skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
@@ -980,38 +1005,58 @@ function goalStep(p) {
   }
   G.goalI = p.i;
 }
-/* ---------- corner cuts: measured, not counted ----------
-   A trip off the road (more than 3 m beyond its edge) is followed from the last sample on the road (G.cut.i) to where the
-   car comes back on it, with the car's own path length off the road. That path is set against the shortest fair line
-   over the road it skipped: the inside of every bend held CORNER.lee metres beyond the road's edge (cutFair), so drifting
-   over the inside verge, or running wide, costs nothing. Up to CORNER.tol metres shorter than that line is free too.
-   Beyond it the penalty is CORNER.base s plus CORNER.k times the time the saved metres take at the stage's bronze average
-   speed (stage length / bronze time; CORNER.v on stages without medals), so a cut never pays for anyone at bronze pace or
+/* ---------- corner cuts: the inside line, and what a trip off the road skipped ----------
+   Every trip off the road (more than 3 m beyond its edge) is followed from where the car left the road to where it comes
+   back on it, and it is a corner cut if either:
+   - it crossed the inside line: on the inside of a bend (the road turning towards the car by more than CORNER.turn over
+     CORNER.win samples either side), CORNER.line metres beyond the road's edge; or
+   - it skipped road: the car's path off the road is more than CORNER.tol metres shorter than the shortest line from where
+     it left to where it came back that stays within CORNER.line of the road on both sides (cutFair, a taut string). That
+     catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
+     (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
+   Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
+   shorter than that fair line. A cut costs CORNER.base s plus CORNER.k times the time the saved metres take at the stage's
+   bronze average speed (stage length / bronze time; CORNER.v on stages without medals), so it never pays at bronze pace or
    faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
-const CORNER = { lee: 6, tol: 10, base: 2, k: 1.5, v: 15 };
-function cutFair(st, a, b) {
-  const N1 = st.N - 1; let L = 0;
-  for (let u = a; u < b; u++) {
-    const i = st.loop ? ((u % N1) + N1) % N1 : u;
-    if (i === st.flyIdx || i + 1 >= st.N) continue;
-    L += Math.max(0, DS - (roadHalf(st, i) + CORNER.lee) * Math.abs(wrapA(st.H[i + 1] - st.H[i])));
+const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
+function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
+// how far the road turns towards side s (+1 / -1, the sign of lat) around sample i
+function cutTurn(st, i, s) {
+  let t = 0;
+  for (let u = i - CORNER.win; u < i + CORNER.win; u++) { const a = cutIdx(st, u), b = cutIdx(st, u + 1); if (b === a + 1 && a !== st.flyIdx) t += wrapA(st.H[b] - st.H[a]); }
+  return s * t;
+}
+// the shortest line from sample a (lateral la) to sample b (lb) within the road's edge + CORNER.line either side
+function cutFair(st, a, b, la, lb) {
+  const n = b - a; if (n < 1) return 0;
+  const I = [], W = [], l = new Float64Array(n + 1);
+  for (let j = 0; j <= n; j++) { I.push(cutIdx(st, a + j)); W.push(roadHalf(st, I[j]) + CORNER.line); }
+  l[0] = clamp(la, -W[0], W[0]); l[n] = clamp(lb, -W[n], W[n]);
+  for (let j = 1; j < n; j++) l[j] = l[0] + (l[n] - l[0]) * j / n;
+  const px = (j) => st.X[I[j]] + Math.cos(st.H[I[j]]) * l[j], pz = (j) => st.Z[I[j]] - Math.sin(st.H[I[j]]) * l[j];
+  for (let it = 0; it < 300; it++) for (let j = 1; j < n; j++) { // each point onto the straight line between its neighbours, held inside the lines
+    const i = I[j], mx = (px(j - 1) + px(j + 1)) / 2, mz = (pz(j - 1) + pz(j + 1)) / 2;
+    l[j] = clamp((mx - st.X[i]) * Math.cos(st.H[i]) - (mz - st.Z[i]) * Math.sin(st.H[i]), -W[j], W[j]);
   }
+  let L = 0; for (let j = 0; j < n; j++) L += Math.hypot(px(j + 1) - px(j), pz(j + 1) - pz(j));
   return L;
 }
-// called every live step with the car's place along the road (unwrapped on a circuit) and whether it is on the road
-function cutStep(i, on) {
+// called every live step with the car's place along the road (unwrapped on a circuit), whether it is on the road, and
+// its projection onto the road (null on a shortcut)
+function cutStep(i, on, p) {
   const st = G.st, c = G.car;
   if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
   if (!on) {
     if (!G.cut) return; // never on the road since the last reset: nothing to measure from
-    G.cut.path += Math.hypot(c.x - G.cut.x, c.z - G.cut.z); G.cut.x = c.x; G.cut.z = c.z; G.cut.off = true;
+    const k = G.cut; k.path += Math.hypot(c.x - k.x, c.z - k.z); k.x = c.x; k.z = c.z; k.off = true;
+    if (p && !k.over && Math.abs(p.lat) - roadHalf(st, p.i) > CORNER.line && cutTurn(st, p.i, Math.sign(p.lat)) > CORNER.turn) k.over = true;
     return;
   }
-  const k = G.cut;
-  if (k && k.off && i - k.i > 4) {
-    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = cutFair(st, k.i, i) - path;
+  const k = G.cut, lat = p ? p.lat : 0;
+  if (k && k.off && i - k.i > 1) {
+    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = Math.max(0, cutFair(st, k.i, i, k.lat, lat) - path);
     const loopSkip = st.loops.some((lp, n) => k.i < lp.b + 4 && i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-    if (saved > CORNER.tol && !loopSkip) {
+    if ((k.over || saved > CORNER.tol) && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
         const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
@@ -1020,7 +1065,7 @@ function cutStep(i, on) {
       }
     }
   }
-  G.cut = { i, x: c.x, z: c.z, path: 0, off: false };
+  G.cut = { i, lat, x: c.x, z: c.z, path: 0, off: false, over: false };
 }
 /* ---------- circuit laps: progress runs on past the end of the loop (G.progIdx counts whole laps of N-1 samples) ---------- */
 function lapStep(p) {
@@ -1028,7 +1073,7 @@ function lapStep(p) {
   if (p) {
     let u = p.i + Math.floor(G.progIdx / N1) * N1;
     if (u < G.progIdx - N1 / 2) u += N1; else if (u > G.progIdx + N1 / 2) u -= N1;
-    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
+    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
     if (Math.abs(p.lat) < st.half + 8 && u >= G.progIdx - 30) G.progIdx = Math.max(G.progIdx, u);
   }
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
@@ -1052,14 +1097,15 @@ function resetToRoad() {
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p => p && p.connected);
-  if (!gp) { if (G.padOn) { G.padOn = false; G.input = {}; } return; }
+  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
-  if (!active && !G.padOn) return;
-  G.padOn = true;
+  // the pad drives only while it gives input; let go, it releases what it held once and the keyboard has the car again
+  if (!active && !G.padLive) return;
+  G.padOn = true; G.padLive = active; // padOn: a pad is in use (the tutorial names its buttons)
   const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
-  G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
+  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {};
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
   edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else titleStart(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
@@ -1438,6 +1484,7 @@ function nextStage() {
   if (MP.next()) return; // an online race: the host starts the next stage for the whole room (g7_multi)
   let nx = null; // the stage to build; none: run this one again (the next is locked)
   if (id === 'random') nx = id;
+  else if (t === 'daily') nx = null; // the day's one stage: again
   else if (t !== 'multi' && t !== 'lab') { nx = CAMP.next(id); if (nx && !CAMP.unlocked(nx)) nx = null; }
   else nx = CAMPAIGN[(CAMPAIGN.indexOf(id) + 1) % CAMPAIGN.length];
   if (!nx) return startCountdown();

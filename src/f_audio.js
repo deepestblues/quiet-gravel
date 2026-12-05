@@ -20,7 +20,7 @@ const AU = {
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
-    const c = this.ctx = offline || new AC();
+    let c; try { c = this.ctx = offline || new AC(); } catch (e) { return; } // no context (too many open, blocked): no sound, but the key and click handlers behind firstGesture still run
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
@@ -101,7 +101,7 @@ const AU = {
      one silent sample (the unlock), and ask for media playback so the silent switch doesn't mute the game. */
   unlock() {
     const c = this.ctx; if (!c || !c.resume) return;
-    if (c.state !== 'running') c.resume().catch(() => { });
+    if (c.state !== 'running' && !(this.hold && this.hold())) c.resume().catch(() => { }); // not while paused or in the background (soundHeld in g_game)
     if (this.unlocked) return; this.unlocked = true;
     try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { }
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }

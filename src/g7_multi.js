@@ -271,10 +271,12 @@ const MP = {
     for (const p of ch.peers) {
       if (p.sameTab) continue;
       const ps = p.presence || {}, race = ps.race;
-      if (this.race && this.race.by && ps.hst === this.race.id) this.race.by = p.peer; // my host, back under a new room id (it reconnected)
-      // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
+      if (this.race && this.race.by && ps.hst === this.race.id && !ch.peers.some(q => q.peer === this.race.by)) this.race.by = p.peer; // my host, back under a new room id (it reconnected); only once the old one is gone, or anyone could claim it
+      // follow a race only when its host (hst: the one leading it) STARTS one while I can see them (not one already running
+      // when I arrive, nor a guest's race coming back after their reconnect), and only
+      // on a stage the Multiplayer tab can start (the campaign's, or the highway with its traffic): never the tutorial or a daily
       const prev = this.seen.get(p.peer);
-      if (race && Number.isInteger(race.id) && race.id < 1e15 && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
+      if (race && Number.isInteger(race.id) && race.id < 1e15 && ps.hst === race.id && !ps.out && this.real(STAGE_BY_ID, race.stage) && (race.stage === 'highway' ? !!race.tr && typeof race.tr === 'object' : CAMPAIGN.includes(race.stage) && !race.tr) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
         if (this.soon('race:' + p.peer, 2500)) continue; // (not marked as seen: a real host's next update starts it)
         const r = { id: race.id, stage: race.stage, col: this.pub || !!race.col, phys: !this.pub && race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
@@ -338,7 +340,7 @@ const MP = {
     let go = null, wt = 0;
     if (!R.by) { const L = this.lead; if (L && L.id === R.id) { go = L.go; wt = L.wt; } else go = this.waitT0; }
     else {
-      if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); wt = +hs.wt || 0; }
+      if (hs.race && hs.race.id === R.id) { this.clockSample(h, hs); if (typeof hs.go === 'number') go = hs.go - this.offset(); if (go != null && !(go - now < MP_LEAD + MP_WAIT + 15000)) go = null; wt = +hs.wt || 0; } // (a GO further ahead than an honest lead ever sets is ignored: the fallback below starts the race)
       if (go == null && (now - this.waitT0 > MP_WAIT + 8000 || (this.pub && !h))) { if (R.goFix == null) R.goFix = now + 3000; go = R.goFix; } // the lead never said GO (or left the public room before it): go on without it
     }
     if (go == null) { this.hold(); const t = `Waiting for ${Math.max(1, wt)} player${wt > 1 ? 's' : ''}…`; if ($('msg').textContent !== t || G.msgT < 0.2) showMsg(t, 0.5); return; }
@@ -438,9 +440,10 @@ const MP = {
       if (cr && typeof cr.n === 'number' && cr.n !== R.crashN && !this.soon('crash:' + p.peer, 1500)) {
         R.crashN = cr.n; o.updateMatrixWorld(true);
         const info = { dx: +cr.dx || 0, dz: +cr.dz || 1, sev: clamp(+cr.sev || 0.3, 0.15, 1), roll: clamp(+cr.roll || 1, -10, 10), seed: cr.seed | 0, vx: +cr.vx || 0, vz: +cr.vz || 0 };
-        DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene);
-        if (Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120) AU.crash(+cr.imp || 15, info.sev, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
-        RV.crash('p:' + p.peer, info, +cr.imp || 15, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
+        const wet = cr.mat === 'water', near = Math.hypot(o.position.x - G.car.x, o.position.z - G.car.z) < 120; // into the water: it sinks whole, with a splash
+        if (wet) { splash(o.position.x, o.position.y, o.position.z, 0, 0, 30, 1.6); if (near) AU.splash && AU.splash(1); }
+        else { DAMAGE.apply(R.cm, info, 1); DAMAGE.shatter(R.cm, info, { x: info.vx, z: info.vz }, GFX.scene); if (near) AU.crash(+cr.imp || 15, info.sev, this.real(IMPACT_MAT, cr.mat) ? cr.mat : null); }
+        RV.crash('p:' + p.peer, info, +cr.imp || 15, wet ? 'water' : this.real(IMPACT_MAT, cr.mat) ? cr.mat : null);
         popup(String(ps.nick || 'Driver').slice(0, 18) + ' crashed');
       } else if (!cr && R.crashN != null && !this.soon('fix:' + p.peer, 1000)) R = this.respawn(p.peer, R);
       DAMAGE.update(R.cm, dt, G.st);
