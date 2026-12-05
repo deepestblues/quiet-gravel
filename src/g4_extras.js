@@ -536,7 +536,8 @@ function safeSpot(idx, t) {
   return { i: idx, lat: 0, safe: false, prot };
 }
 /* ---------- Carrier Run: jets in the air (W.air, built by SETPIECES.carrier) ----------
-   A pair flies over you startAt s after GO, straight and level along the road from behind (its sound starts at GO). Within near m of the
+   A pair flies over you startAt s after GO, straight and level along the road from behind (its sound starts at GO), the
+   lead startSide m right of the road's middle and the wingman as far left, so your car shows between them. Within near m of the
    carrier a pair passes over the car every `every` s: planned lead s before, over the road lag m behind where the car
    will be then (the camera looks down from behind), in one of AIR.pats (an angle to the road: from behind, head on,
    across either way, diagonals; picked by the pass's number, so a replay sees the same), passH m up (passHigh within
@@ -547,7 +548,7 @@ function safeSpot(idx, t) {
    played by jetSounds); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult
    is launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
 // a pattern `bank: ±1` is a turn instead: the pair flies a curve of radius bankR (left +1, right -1) rolled bankRoll
-const AIR = { startAt: JET_MIX.peak, startH: 16, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], parkSkip: 30, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
+const AIR = { startAt: JET_MIX.peak, startH: 16, startSide: 6, late: 0.3, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], parkSkip: 30, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
   pats: [0, Math.PI, Math.PI / 2, { a: 0.5, bank: 1 }, -Math.PI / 2, Math.PI - 0.7, 0.7, { a: Math.PI - 0.5, bank: -1 }] }, _airQ = [];
 // a pass: where the car will be lead s from now (lag m short of it), at angle `ang` to the road, h m up (or higher)
 function airPlan(A, pos, rp, ang, h, guard) {
@@ -564,7 +565,12 @@ function airStep() {
   const A = G.W && G.W.air; if (!A) return;
   const st = G.st, c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? flCarPos() : c, CR = A.CR;
   const t = G.state === 'countdown' ? -G.cd : worksTime();
-  if (t < A.lastT - 0.5) { A.ev = null; A.sev = null; A.heard.clear(); jetSoundsReset(A); } // a restart or a replay: the clock went back (it stops the sound too)
+  // the clock went back: a restart, a crash's replay or the full replay (it stops the sound). The passes planned in this
+  // run (A.plans by window, A.sev the start's) are kept for a replay, so it shows the same jets where they were, and only
+  // a restart plans afresh: before, a replay planned them again from wherever the replay's car was, and online, where the
+  // race's clock runs on through your crash's replay, the pass you had seen jumped or vanished when the replay began
+  if (t < A.lastT - 0.5) { if (!rp) { A.plans = new Map(); A.sev = null; } A.ev = null; A.heard.clear(); jetSoundsReset(A); }
+  const plans = A.plans || (A.plans = new Map());
   A.lastT = t; A.t = t;
   const snd = A.snd || (A.snd = new Map()), want = (key, tc, m, gain) => { const e = snd.get(key); if (e) { e.tc = tc; e.m = m; } else snd.set(key, { tc, m, gain }); };
   for (const m of A.jets) m.visible = false;
@@ -583,19 +589,26 @@ function airStep() {
     }
   };
   // as you go: a pair over you, straight and level along the road from behind (the banked turns come later, by the carrier)
-  if (!A.sev && t >= AIR.startAt - AIR.lead) A.sev = Object.assign(airPlan(A, pos, rp, 0, AIR.startH, false), { bank: 0 });
-  if (A.sev) { fly(A.sev, AIR.startAt, 0, 1); want('S', AIR.startAt, A.jets[0], 1); }
+  if (!A.sev && t >= AIR.startAt - AIR.lead) { // (AIR.startSide m to the right of the road's middle: the wingman flies 12 m to the lead's left, so your car shows between them)
+    if (t > AIR.startAt - AIR.lead + AIR.late) A.sev = { none: true }; // too late for it (online: you joined after GO): none, not a pair appearing overhead
+    else { const e = airPlan(A, pos, rp, 0, AIR.startH, false), fx = Math.sin(e.ry), fz = Math.cos(e.ry); A.sev = Object.assign(e, { x: e.x - fz * AIR.startSide, z: e.z + fx * AIR.startSide, bank: 0 }); }
+  }
+  if (A.sev && !A.sev.none) { fly(A.sev, AIR.startAt, 0, 1); want('S', AIR.startAt, A.jets[0], 1); }
   // near the carrier: a pass over the car, planned at the start of each `every` s
   const k = Math.floor(t / AIR.every);
-  if (!A.ev || A.ev.k !== k) {
+  if (!A.ev || A.ev.k !== k) A.ev = plans.get(k) || null;
+  if (!A.ev) {
     A.ev = { k, none: true };
     const n = AIR.pats.length, pt = AIR.pats[((k * 3) % n + n) % n], // (k is negative in the countdown)
       pa = typeof pt === 'number' ? pt : pt.a;
-    if (t > AIR.startAt + 4 && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) {
+    // (only from its window's first moments: online the race's clock runs on through a pause, a crash's replay or a late
+    // start, and a pass planned later than that would appear in the air near you)
+    if (t > AIR.startAt + 4 && t - k * AIR.every <= AIR.late && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) {
       const e = airPlan(A, pos, rp, pa, AIR.passH, true), ds = e.j * DS - CR.s1, CP = st.P.at.carpark;
       const park = CP && Math.min(Math.hypot(e.x - CP.x, e.z - CP.z), Math.hypot(pos.x - CP.x, pos.z - CP.z)) < CP.r + AIR.parkSkip;
       if ((ds < AIR.bowSkip[0] || ds > AIR.bowSkip[1]) && !park) A.ev = Object.assign({ k, bank: pt.bank || 0 }, e); // none as you fly off the bow (your own jet takes off beside you there), none over the car park (Hanno: too much)
     }
+    plans.set(k, A.ev);
   }
   if (!A.ev.none) { fly(A.ev, A.ev.k * AIR.every + AIR.lead, 2, 3); want('P' + A.ev.k, A.ev.k * AIR.every + AIR.lead, A.jets[2], A.ev.y - A.ev.yr > AIR.passH + 2 ? 0.75 : 1); }
   // the deck: the catapult's thud for each launch
@@ -685,7 +698,7 @@ function jetFlames() {
     // yours, steered to take off with you); landing, rolling out and taxiing it is off
     const sp0 = Math.hypot(vx, vy, vz), want = air.has(m) ? clamp((sp0 - JET_SND.ab0) / 20, 0, 1) : clamp((acc - 4) / 10, 0, 1);
     u.ab = dt > 0 ? damp(u.ab || 0, want, want > (u.ab || 0) ? 14 : 4, dt) : u.ab || 0;
-    if (u.flame) { const on = u.ab > 0.03; u.flame.visible = on; if (on) { const f = 0.85 + 0.15 * Math.random(); u.flame.scale.set(0.8 + 0.2 * u.ab * f, 0.8 + 0.2 * u.ab * f, JET_FLAME.len * u.ab * f); } }
+    if (u.flames) { const on = u.ab > 0.03; for (const fl of u.flames) { fl.visible = on; if (on) { const f = 0.85 + 0.15 * Math.random(), w = (0.8 + 0.2 * u.ab * f) * fl.userData.k; fl.scale.set(w, w, JET_FLAME.len * u.ab * f); } } } // a flame per nozzle, sized to it
   }
 }
 // what is playing (shots: key -> AU.jetPlay handle) and what has been started, for one world (A); a new stage, a
@@ -729,6 +742,7 @@ function layersStep(dt) {
   const i = rp ? (st.project(pos.x, pos.z, RV.on ? RV.fhint : c.hint) || { i: -1 }).i : c.hint;
   for (const d of W.decks) {
     if (!d.hall && d.b - d.a < DECK_FADE_MIN) continue; // a jump's lip or landing over the road: too short to hide the car, and fading it as you passed under the gap flickered
+    if (!d.hall && st.P.at && st.P.at.solidDecks && st.P.at.solidDecks.some(s => Math.abs(d.a * DS - s) < 6)) continue; // a deck the stage keeps solid (gen.at.solidDecks: its first metre)
     if (d.ymin == null) { d.ymin = 1e9; for (let k = d.a; k <= d.b; k++) d.ymin = Math.min(d.ymin, st.Y[k]); }
     const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5;
     d.k = damp(d.k, under ? (d.hall ? HALL_SEE : 0.2) : 1, under ? 6 : 3, dt);

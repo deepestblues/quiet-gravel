@@ -951,7 +951,7 @@ SETPIECES.carrier = (c) => {
       if (ph < tStop) { const u = ph - A.tDown; return { x: xt - A.vLand * u + 0.5 * dec * u * u, y: dY, z: jz, ry: -PI2, rx: 0 }; } // trapped by the wires (level again after the glide path's pitch)
       return { x: xs, y: dY, z: jz, ry: -PI2, rx: 0 };
     };
-    W.movers.push({ mesh: airJet(c), box: { hx: 4.5, hy: 1.6, hz: 7 }, msg: 'Hit by a jet', pose, line, jet: true });
+    W.movers.push({ mesh: airJet(c, 'hornet'), box: { hx: 5.1, hy: 1.6, hz: 7.7 }, msg: 'Hit by a jet', pose, line, jet: true }); // (the box: its span and length)
     if (!lands) W.movers.push({ mesh: liftMesh, pose: (t) => { // the lift: down empty after a launch, up again with the next jet
       const ph = ownPh(t), down = ph < 0 ? 0 : ph < A.tGone ? smoothstep(1, 4, ph) : ph < A.tLift ? 1 : 1 - smoothstep(A.tLift, A.tLift + 3, ph);
       return { x: LX, y: dY - 6 * down, z: LZ, ry: -PI2 };
@@ -965,29 +965,155 @@ SETPIECES.carrier = (c) => {
   box(CR.x1 - spx, dY - 3.2, sz0 + SP.w / 2 - 1.5, PI2, SP.w - 1, 2.9, SP.x[1] - SP.x[0] + 22, hull, 0.02);
   for (let x = SP.x[0] - 10; x <= SP.x[1] + 10; x += 10) box(CR.x1 - x, dY - 0.03, sz0 + SP.w - 1.2, PI2, 0.3, 0.04, 6, IW.white); // its edge line
   for (const dx of SP.x) {
-    const m = airJet(c), x = CR.x1 - dx, z = sz0 + SP.z, ry = -PI2 - SP.yaw; m.position.set(x, dY, z); m.rotation.set(0, ry, 0);
+    const m = airJet(c, 'delta'), x = CR.x1 - dx, z = sz0 + SP.z, ry = -PI2 - SP.yaw; m.position.set(x, dY, z); m.rotation.set(0, ry, 0);
     m.matrixAutoUpdate = false; m.updateMatrix(); c.addBox(x, z, 3.2, 6, ry, 'jet', [dY - 1, dY + 3]); // (inside its wings: off the starboard line)
   }
-  // more jets that the runtime flies (airStep in g4_extras): two over the grid at the start, two over the car near the carrier
+  // more jets that the runtime flies (airStep in g4_extras), gear up: two raptors over the grid at the start, two deltas over the
+  // car near the carrier
   { // the afterburner's two materials, drawn once (tiny, never culled) so they compile under the loading sheet, not at the first launch
     const F = jetFlame(), pw = new THREE.Group(); for (const m of [new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)]) { m.frustumCulled = false; pw.add(m); }
     pw.position.set(CR.x1 - 30, dY - 2, zc); pw.scale.setScalar(1e-3); W.group.add(pw);
   }
-  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: [0, 1, 2, 3].map(() => { const m = airJet(c); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
+  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: ['raptor', 'raptor', 'delta', 'delta'].map((ty) => { const m = airJet(c, ty, { gear: false }); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
 };
-// a carrier jet (grey, its nose along +z), with its own mesh so it can move
-function airJet(c) {
-  const b = new Batch(), g2 = col('#7d868c'), d2 = col('#4a4e52');
-  b.add(P.box, mkMat(0, 0.7, 0, 0, 1.5, 1.4, 14), g2); b.add(P.box, mkMat(0, 1.6, 4, 0, 1.1, 0.7, 3), col('#2f3a44'));
-  b.add(P.box, mkMat(0, 0.9, -1.5, 0, 9, 0.22, 4.5), g2); b.add(P.box, mkMat(0, 1.0, -6, 0, 4.2, 0.2, 2), g2);
-  for (const sx of [-0.8, 0.8]) b.add(P.box, mkMat(sx, 1.6, -5.7, 0, 0.16, 2.4, 2.2), d2);
-  b.add(P.box, mkMat(0, 0.9, -7.2, 0, 1.1, 0.8, 0.5), col('#f2a03a'));
-  for (const [sx, sz] of [[0, 4.5], [-1.6, -1], [1.6, -1]]) b.add(P.box, mkMat(sx, 0, sz, 0, 0.3, 0.7, 0.3), d2);
+// the carrier's fighters (Hanno picked three of the mockups, 2026-12-05): lofted like the hangar's transport (dkTube,
+// dkWing, dkSlab in c7_desert), each built into a Batch in its own frame (x across, y up from the deck, its wheels at 0,
+// z forward: the nose at about +7.7, the nozzles at about -7.4). Each returns where its afterburners sit (flames
+// [[x, y, z], ...]) and their radius (r). o.gear false: no landing gear (a jet in the air)
+//   hornet  twin engines, twin fins canted out, LEX strakes, a trapezoid wing, wingtip missiles (a Hornet type): the
+//           carrier's own, on the catapults and landing
+//   raptor  a slim chined nose, a broad flat body with two engine humps, a diamond wing, big canted fins, flat nozzles
+//           (an F-22 type): the passes over you and the hangar
+//   delta   a slim body, canards, a big delta, one tall fin (a Rafale type): parked on the sponson and in the hangar
+const JET_TYPES = (() => {
+  const PI = Math.PI, I = new THREE.Matrix4();
+  const kit = (b) => {
+    const L = new THREE.Matrix4();
+    return {
+      tube: (rings, cl, a0 = 0, a1 = 2 * PI, n = 12) => b.add(dkTube(rings, a0, a1, n), I, col(cl)),
+      slab: (c, cl) => b.add(dkSlab(c), I, col(cl)),
+      wing: (root, tip, x0, x1, y0, y1, th0, th1, cl, axis) => b.add(dkWing(root, tip, x0, x1, y0, y1, th0, th1, axis), I, col(cl)),
+      put: (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); b.add(proto, L, col(cl)); },
+    };
+  };
+  // a fin canted out by its tip's lateral offset: root chord at height h0 on x0, tip chord at h1 on x1 (both sides)
+  const fins = (K, root, tip, h0, h1, x0, x1, th, cl) => { for (const sd of [-1, 1]) K.wing(root, tip, h0, h1, sd * x0, sd * x1, th, th * 0.45, cl, 'y'); };
+  const wings = (K, root, tip, x0, x1, y0, y1, th0, th1, cl) => { for (const sd of [-1, 1]) K.wing(root, tip, sd * x0, sd * x1, y0, y1, th0, th1, cl); };
+  // gear: a nose leg with two wheels, two main legs with a wheel each
+  const gear = (K, zn, xm, zm, yb, cl, tyre) => {
+    K.put(P.boxC, 0, yb / 2 + 0.2, zn, 0.14, yb - 0.2, 0.14, cl); for (const x of [0.2, -0.32]) K.put(P.cyl8, x, 0.28, zn, 0.28, 0.12, 0.28, tyre, 0, 0, PI / 2);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * xm, yb / 2 + 0.25, zm, 0.16, yb - 0.3, 0.16, cl); K.put(P.cyl8, sd * xm + (sd > 0 ? 0.11 : -0.11) + 0.12 * sd, 0.4, zm, 0.4, 0.24, 0.4, tyre, 0, 0, PI / 2); }
+  };
+  // a missile on a wingtip rail (white, a dark nose), along z from z0
+  const missile = (K, x, y, z0, cl) => { K.put(P.cyl8, x, y, z0, 0.09, 2.6, 0.09, cl, 0, PI / 2); K.put(P.cone7c, x, y, z0 + 2.6, 0.09, 0.3, 0.09, '#2a2b2c', 0, PI / 2); };
+  const nozzle = (K, x, y, z, r, len, cl) => { K.tube([[z, r, y, x], [z - len * 0.4, r * 1.04, y, x], [z - len, r * 0.92, y, x]], cl, 0, 2 * PI, 12); K.tube([[z - len + 0.02, r * 0.88, y, x], [z - len + 0.15, 0.02, y, x]], '#1a1b1c', 0, 2 * PI, 12); };
+
+  /* A: twin-engine, twin canted fins, LEX strakes, trapezoid wing (a Hornet type). Two-tone grey, black fin tips with
+     a pale band (no orange: it read as a glowing nozzle on a parked jet) */
+  function hornet(b, o = {}) {
+    const K = kit(b), y = 1.55, top = '#7d868c', bel = '#a3abb0', dk = '#3a3f44', gl = '#2f3a44';
+    K.tube([[7.6, 0.04, y - 0.05], [7.0, 0.3, y - 0.02], [6.0, 0.52, y], [4.8, 0.66, y + 0.02], [3.0, 0.74, y, 0, 1.25], [1.0, 0.8, y, 0, 1.65]], top, -0.5 * PI, 0.5 * PI, 10); // the forebody, top
+    K.tube([[7.6, 0.04, y - 0.05], [7.0, 0.3, y - 0.02], [6.0, 0.52, y], [4.8, 0.66, y + 0.02], [3.0, 0.74, y, 0, 1.25], [1.0, 0.8, y, 0, 1.65]], bel, 0.5 * PI, 1.5 * PI, 10);
+    // the centre body and the two engines behind it
+    K.tube([[1.0, 0.8, y, 0, 1.65], [-2.0, 0.78, y, 0, 1.75], [-5.0, 0.62, y + 0.05, 0, 1.6], [-6.6, 0.3, y + 0.15, 0, 1.4]], top, -0.5 * PI, 0.5 * PI, 10);
+    K.tube([[1.0, 0.8, y, 0, 1.65], [-2.0, 0.78, y, 0, 1.75], [-5.0, 0.62, y + 0.05, 0, 1.6], [-6.6, 0.3, y + 0.15, 0, 1.4]], bel, 0.5 * PI, 1.5 * PI, 10);
+    for (const sd of [-1, 1]) { K.tube([[-1.0, 0.56, y - 0.1, sd * 0.62], [-6.9, 0.48, y - 0.02, sd * 0.6]], top, 0, 2 * PI, 10); nozzle(K, sd * 0.6, y - 0.02, -6.9, 0.46, 0.55, dk); }
+    // intakes under the LEX
+    for (const sd of [-1, 1]) {
+      K.slab([[sd * 0.75, y - 0.85, 1.6], [sd * 1.35, y - 0.85, 1.6], [sd * 1.25, y - 0.8, -1.4], [sd * 0.75, y - 0.8, -1.4], [sd * 0.75, y - 0.2, 1.6], [sd * 1.35, y - 0.2, 1.6], [sd * 1.25, y - 0.15, -1.4], [sd * 0.75, y - 0.15, -1.4]], bel);
+      K.put(P.boxC, sd * 1.05, y - 0.52, 1.62, 0.5, 0.5, 0.04, '#1a1b1c');
+    }
+    // LEX strakes and the wing
+    for (const sd of [-1, 1]) K.wing([4.4, -0.8], [0.6, -0.9], sd * 0.6, sd * 1.75, y + 0.05, y + 0.05, 0.12, 0.08, top);
+    wings(K, [0.7, -3.5], [-2.15, -3.3], 1.4, 5.0, y + 0.05, y - 0.08, 0.3, 0.09, top);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * 5.02, y - 0.08, -2.6, 0.08, 0.1, 1.6, dk); if (o.stores !== false) missile(K, sd * 5.02, y - 0.2, -3.8, '#e8e6df'); }
+    // the stabs, the twin fins canted out with black tips and an orange flash
+    wings(K, [-4.9, -7.2], [-6.5, -7.5], 0.9, 3.25, y - 0.05, y - 0.18, 0.2, 0.06, top);
+    fins(K, [-2.9, -5.9], [-4.9, -6.5], y + 0.55, y + 2.6, 0.85, 1.55, 0.16, top);
+    fins(K, [-4.9, -6.5], [-5.15, -6.6], y + 2.6, y + 3.0, 1.55, 1.68, 0.08, '#2a2b2c');
+    fins(K, [-4.0, -5.0], [-4.35, -5.3], y + 1.9, y + 2.3, 1.4, 1.5, 0.17, '#c9ced1');
+    // canopy bubble, its frame, the spine behind it
+    K.tube([[5.2, 0.05, y + 0.45], [4.6, 0.4, y + 0.5], [3.2, 0.5, y + 0.52], [2.0, 0.44, y + 0.48], [1.4, 0.2, y + 0.45]], gl, -0.55 * PI, 0.55 * PI, 10);
+    K.tube([[4.25, 0.47, y + 0.5], [4.15, 0.47, y + 0.5]], dk, -0.56 * PI, 0.56 * PI, 10); // the canopy's bow
+    K.tube([[2.0, 0.36, y + 0.42], [0, 0.42, y + 0.38], [-3.5, 0.34, y + 0.3], [-6.0, 0.12, y + 0.25]], top, -0.55 * PI, 0.55 * PI, 8);
+    K.tube([[6.3, 0.462, y - 0.006], [6.0, 0.53, y], [5.2, 0.624, y + 0.013]], '#3a3f44', -0.22 * PI, 0.22 * PI, 4); // the anti-glare panel
+    if (o.gear !== false) gear(K, 5.4, 1.5, -1.8, y - 0.6, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.62, -6.6, 0.08, 0.08, 1.6, dk, 0, 0.25); // the tailhook
+    return { flames: [[-0.6, y - 0.02, -7.5], [0.6, y - 0.02, -7.5]], r: 0.42 };
+  }
+
+  /* B: stealth (an F-22 type): a slim chined nose with the canopy far forward, then a broad, flat body (two engine humps
+     on top, trapezoid intakes on its sides), a diamond wing (leading edge 42°, trailing edge swept forward, clipped tip),
+     diamond tailplanes right behind it, two big fins canted out 28°, flat nozzles; light grey, a gold-tinted canopy */
+  function raptor(b, o = {}) {
+    const K = kit(b), y = 1.5, gr = '#686f75', bel = '#5b6267', dk = '#3a3f44', gl = '#5c4e33';
+    const body = (rings, n = 14) => { K.tube(rings, gr, -PI / 2, PI / 2, n); K.tube(rings, bel, PI / 2, 3 * PI / 2, 3); }; // round top to the chines, faceted belly
+    body([[7.6, 0.03, y - 0.05, 0, 1.3], [6.8, 0.22, y - 0.03, 0, 1.4], [5.8, 0.34, y, 0, 1.4], [4.6, 0.42, y, 0, 1.45], [3.4, 0.44, y, 0, 1.75], [2.6, 0.42, y, 0, 3.0],
+      [2.0, 0.37, y, 0, 4.4], [-1.0, 0.33, y, 0, 5.1], [-4.0, 0.32, y, 0, 4.7], [-6.0, 0.28, y, 0, 3.6], [-6.7, 0.24, y, 0, 3.1]]);
+    for (const sd of [-1, 1]) {
+      K.tube([[1.8, 0.04, y + 0.2, sd * 0.8, 4], [0.4, 0.15, y + 0.2, sd * 0.8, 4.2], [-4.5, 0.15, y + 0.18, sd * 0.72, 4.2], [-6.5, 0.08, y + 0.12, sd * 0.6, 4]], gr, -PI / 2, PI / 2, 10); // the engine humps
+      // the intake: a trapezoid duct on the body's side, its mouth raked back at the outside (a caret), a dark face
+      K.slab([[sd * 0.62, y - 0.5, 3.3], [sd * 1.58, y - 0.4, 2.5], [sd * 1.62, y - 0.3, -1.0], [sd * 0.62, y - 0.42, -1.0],
+        [sd * 0.62, y + 0.3, 3.3], [sd * 1.55, y + 0.2, 2.5], [sd * 1.6, y + 0.18, -1.0], [sd * 0.62, y + 0.3, -1.0]], gr);
+      K.slab([[sd * 0.66, y - 0.46, 3.32], [sd * 1.53, y - 0.36, 2.54], [sd * 1.53, y - 0.36, 2.5], [sd * 0.66, y - 0.46, 3.28],
+        [sd * 0.66, y + 0.25, 3.32], [sd * 1.5, y + 0.15, 2.54], [sd * 1.5, y + 0.15, 2.5], [sd * 0.66, y + 0.25, 3.28]], '#1a1b1c');
+      K.put(P.boxC, sd * 0.55, y, -7.0, 0.82, 0.42, 0.7, dk); K.put(P.boxC, sd * 0.55, y, -7.36, 0.66, 0.28, 0.04, '#1a1b1c'); // the flat nozzle
+    }
+    wings(K, [1.9, -4.5], [-2.45, -3.25], 1.5, 5.8, y + 0.02, y - 0.05, 0.22, 0.06, gr);
+    wings(K, [-4.6, -7.3], [-6.5, -7.0], 1.3, 3.9, y, y - 0.04, 0.14, 0.05, gr);
+    fins(K, [-2.3, -5.5], [-4.4, -5.35], y + 0.25, y + 2.85, 1.45, 2.83, 0.14, gr);
+    // the canopy: one piece, no bow, far forward on the slim nose; the spine between the humps behind it
+    K.tube([[5.6, 0.05, y + 0.32, 0, 1.0], [4.9, 0.33, y + 0.36, 0, 1.05], [3.8, 0.38, y + 0.4, 0, 1.05], [2.6, 0.3, y + 0.38, 0, 1.0], [2.0, 0.08, y + 0.36]], gl, -0.55 * PI, 0.55 * PI, 10);
+    if (o.gear !== false) gear(K, 5.2, 1.8, -2.0, y - 0.55, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.6, -6.2, 0.08, 0.08, 1.4, dk, 0, 0.25);
+    return { flames: [[-0.55, y, -7.4], [0.55, y, -7.4]], r: 0.3 };
+  }
+
+  /* C: delta-canard (a Rafale type): slim twin-engine body, canards, a big delta, one tall fin; light grey, a dark
+     radome and anti-glare, navy markings */
+  function delta(b, o = {}) {
+    const K = kit(b), y = 1.6, gr = '#8d969b', bel = '#a8b0b4', dk = '#3a3f44', gl = '#2f3a44', navy = '#2a3a55';
+    const fwd = [[7.7, 0.04, y - 0.04], [6.6, 0.38, y], [5.2, 0.56, y + 0.02], [3.6, 0.66, y, 0, 1.15], [1.6, 0.7, y, 0, 1.4]];
+    K.tube(fwd, gr, -0.5 * PI, 0.5 * PI, 10); K.tube(fwd, bel, 0.5 * PI, 1.5 * PI, 10);
+    K.tube([[7.76, 0.045, y - 0.04], [7.0, 0.292, y - 0.02], [6.6, 0.392, y]], '#4b5257'); // the radome
+    const aft = [[1.6, 0.7, y, 0, 1.4], [-2.0, 0.7, y, 0, 1.55], [-5.5, 0.58, y + 0.04, 0, 1.45], [-6.6, 0.42, y + 0.06, 0, 1.3]];
+    K.tube(aft, gr, -0.5 * PI, 0.5 * PI, 10); K.tube(aft, bel, 0.5 * PI, 1.5 * PI, 10);
+    for (const sd of [-1, 1]) nozzle(K, sd * 0.42, y - 0.05, -6.55, 0.4, 0.55, dk);
+    // the kidney intakes low on the sides under the canards
+    for (const sd of [-1, 1]) {
+      K.tube([[2.6, 0.38, y - 0.55, sd * 0.78, 0.8], [0.6, 0.42, y - 0.5, sd * 0.72, 0.8], [-1.6, 0.3, y - 0.4, sd * 0.6, 0.8]], bel, 0, 2 * PI, 8);
+      K.tube([[2.62, 0.34, y - 0.55, sd * 0.78, 0.78], [2.5, 0.02, y - 0.55, sd * 0.78]], '#1a1b1c', 0, 2 * PI, 8);
+    }
+    // canards, the delta, the fin
+    wings(K, [3.0, 1.9], [2.25, 1.85], 0.72, 1.95, y + 0.28, y + 0.36, 0.1, 0.04, gr);
+    wings(K, [1.8, -6.6], [-3.6, -5.9], 0.9, 4.85, y - 0.1, y - 0.2, 0.34, 0.08, gr);
+    for (const sd of [-1, 1]) { K.put(P.boxC, sd * 4.88, y - 0.22, -4.7, 0.08, 0.1, 1.6, dk); if (o.stores !== false) missile(K, sd * 4.88, y - 0.34, -5.9, '#e8e6df'); }
+    K.wing([-2.4, -6.9], [-5.6, -6.75], y + 0.5, y + 3.5, 0, 0, 0.18, 0.08, gr, 'y');
+    K.wing([-5.6, -6.75], [-5.85, -6.75], y + 3.5, y + 3.7, 0, 0, 0.08, 0.05, navy, 'y');
+    K.wing([-3.6, -4.5], [-4.25, -5.05], y + 1.7, y + 2.3, 0, 0, 0.19, 0.17, navy, 'y'); // a navy anchor-ish flash
+    // the canopy, far forward with a long bubble; the anti-glare panel
+    K.tube([[5.6, 0.05, y + 0.46], [5.0, 0.38, y + 0.5], [3.6, 0.46, y + 0.54], [2.4, 0.36, y + 0.5], [1.9, 0.1, y + 0.47]], gl, -0.55 * PI, 0.55 * PI, 10);
+    K.tube([[4.65, 0.43, y + 0.52], [4.55, 0.43, y + 0.52]], dk, -0.56 * PI, 0.56 * PI, 10); // the canopy's bow
+    K.tube([[2.4, 0.32, y + 0.45], [0, 0.4, y + 0.4], [-3.0, 0.32, y + 0.35], [-5.5, 0.08, y + 0.3]], gr, -0.55 * PI, 0.55 * PI, 8);
+    K.tube([[6.4, 0.416, y + 0.003], [6.1, 0.455, y + 0.007], [5.4, 0.545, y + 0.017]], dk, -0.22 * PI, 0.22 * PI, 4); // the anti-glare panel
+    for (const sd of [-1, 1]) K.put(P.boxC, sd * 0.64, y + 0.25, 0.4, 0.03, 0.18, 0.9, navy, 0, 0, -sd * 0.6); // roundel-ish bars on the sides
+    if (o.gear !== false) gear(K, 5.4, 1.35, -2.4, y - 0.6, dk, '#1f2124');
+    K.put(P.boxC, 0, y - 0.66, -6.2, 0.08, 0.08, 1.4, dk, 0, 0.25);
+    return { flames: [[-0.42, y - 0.05, -7.15], [0.42, y - 0.05, -7.15]], r: 0.38 };
+  }
+  return { hornet, raptor, delta };
+})();
+// a jet of that type (JET_TYPES; its nose along +z) with its own mesh so it can move, and its afterburners: a flame out
+// of each nozzle, two additive cones each (lit by jetFlames in g4_extras from the jet's acceleration or speed; off until
+// then; userData.flames)
+function airJet(c, type = 'hornet', o = {}) {
+  const b = new Batch(), info = JET_TYPES[type](b, o);
   const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; c.W.group.add(mesh);
-  // the afterburner: a flame out of the nozzle, two additive cones (lit by jetFlames in g4_extras from the jet's
-  // acceleration or speed; off until then)
-  const F = jetFlame(), fl = new THREE.Group(); fl.position.set(0, 0.9, -7.45); fl.visible = false;
-  fl.add(new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)); mesh.add(fl); mesh.userData.flame = fl;
+  const F = jetFlame(), k = info.r / JET_FLAME.r; mesh.userData.flames = [];
+  for (const [x, y, z] of info.flames) {
+    const fl = new THREE.Group(); fl.position.set(x, y, z); fl.visible = false; fl.userData.k = k;
+    fl.add(new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)); mesh.add(fl); mesh.userData.flames.push(fl);
+  }
   return mesh;
 }
 // the afterburner's shared pieces: cones along -z from the nozzle (length 1 m, scaled by JET_FLAME.len)
@@ -1013,9 +1139,9 @@ function jetFlame() {
 // lift (m from the stern) is the port side's deck-edge lift, outboard beside the deck; the next jet comes up on it and
 // taxis taxi s to the catapult (ownReady: parked again). parked: the two jets on the starboard sponson, x m from the
 // stern (where the road's S swings nearest that side, so they are in view), z m out from the deck's edge (turned yaw
-// nose in, a parked jet reaches about 4.1 m inboard: clear of the starboard line's wingtips), the sponson w m wide
+// nose in, a parked delta's nose reaches about 3.5 m inboard: 0.8 m clear of the starboard line's hornets' wingtips), the sponson w m wide
 const CR_AIR = { land: { from: 300, to: 60, after: 0.3 }, per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 15, landOff: 4, stop: 122, sndLaunch: 3.8,
-  own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85, lift: 62, taxi: 6 }, parked: { x: [146, 168], z: 3.8, yaw: 0.61, w: 10 } };
+  own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85, lift: 62, taxi: 6 }, parked: { x: [146, 168], z: 4.4, yaw: 0.61, w: 10.6 } };
 const ownReady = () => CR_AIR.tLift + 3 + CR_AIR.own.taxi;
 // your jet's runs (line.own.runs: { t0, s: [[t, x, v], ...] }, one a launch, ownJetStep): the one under way at t, and
 // where its jet is then: from the last sample at or before t on at the catapult's own acceleration
@@ -1180,6 +1306,10 @@ SETPIECES.hangar.reserve = (c) => {
 // straight line gets through. The floor slopes with the road (it rose 5 % to the north before the hangar was built and
 // still does); the roof and the headers over the doors fade as you drive under them (W.decks, a hall), and inside the
 // engine echoes and the light dims as in Col du Ciel's gallery (W.hall, setpieceStep). Walls, jets and props have colliders
+// the hall's fighters by type (JET_TYPES), for where they stand and their colliders: the nose tip nose m ahead of the jet's
+// origin, the fuselage len m long round mid m behind it, body m its half-width; the wings' box wing [m behind, half-span,
+// half-chord]
+const HALL_JET = { raptor: { nose: 7.6, len: 15, mid: 0.1, body: 1.7, wing: [1.4, 5.8, 2.6] }, delta: { nose: 7.75, len: 14.5, mid: 0.4, body: 0.8, wing: [2.2, 4.9, 2.6] }, hornet: { nose: 7.6, len: 15, mid: 0, body: 1.2, wing: [1.6, 5, 1.8] } };
 const HALL = { arch: 7, panels: 10, wall: '#8a9196', roof: '#757c81', floor: '#8c8d8b', line: '#e3b23c', dark: '#3a3f44' };
 SETPIECES.hangarHall = (c) => {
   const { st, half, W } = c, HL = st.P.at.hall; if (!HL || !HL.a) return;
@@ -1209,11 +1339,11 @@ SETPIECES.hangarHall = (c) => {
   W.hall = { a: ia, b: ib }; // the engine echoes and the light dims inside, as in Col du Ciel's gallery (setpieceStep)
   // the fighters, parked across the taxiway (airJet: its nose along its +z), level across, rolled with the floor's slope
   const at = (x, z) => { const u = (x - ax) * ux + (z - az) * uz; return ya + (yb - ya) * (u / L); }, slope = (ya - yb) / L; // (rise per metre towards door a)
-  for (const [z, tip, dir] of HL.jets) {
-    const x = tip - dir * 7, ry = dir > 0 ? Math.PI / 2 : -Math.PI / 2, lx = Math.cos(ry), lz = -Math.sin(ry), roll = Math.atan(slope * -(lx * ux + lz * uz));
-    const j = airJet(c); j.position.set(x, at(x, z), z); j.rotation.set(0, ry, roll); j.matrixAutoUpdate = false; j.updateMatrix();
-    const y = at(x, z); c.addBox(x, z, 0.8, 7, ry, 'jet', [y - 1, y + 3]); // its fuselage, nose to tail
-    c.addBox(x - dir * 1.5, z, 4.5, 2.3, ry, 'jet', [y - 1, y + 3]); // its wings
+  for (const [z, tip, dir, type] of HL.jets) {
+    const J = HALL_JET[type], x = tip - dir * J.nose, ry = dir > 0 ? Math.PI / 2 : -Math.PI / 2, lx = Math.cos(ry), lz = -Math.sin(ry), roll = Math.atan(slope * -(lx * ux + lz * uz));
+    const j = airJet(c, type); j.position.set(x, at(x, z), z); j.rotation.set(0, ry, roll); j.matrixAutoUpdate = false; j.updateMatrix();
+    const y = at(x, z); c.addBox(x - dir * J.mid, z, J.body, J.len / 2, ry, 'jet', [y - 1, y + 3]); // its fuselage, nose to tail
+    c.addBox(x - dir * J.wing[0], z, J.wing[1], J.wing[2], ry, 'jet', [y - 1, y + 3]); // its wings
     // a ladder at its cockpit, chocks, a tool cart and a drum by its tail
     const bx_ = (px, pz, sx, sy, sz, cl, ry_ = 0) => B.add(P.box, mkMat(px, at(px, pz), pz, ry_, sx, sy, sz), col(cl));
     bx_(x + dir * 4, z - 1.6, 0.6, 2.4, 1.2, IW.yellow, ry); c.addBox(x + dir * 4, z - 1.6, 0.6, 0.4, ry, 'pole', [y - 1, y + 2.5]); bx_(x - dir * 5.5, z + 3, 1.2, 0.9, 0.8, '#b33a2c'); bx_(x - dir * 6.8, z - 2.6, 0.7, 1, 0.7, '#2f5f8a');
