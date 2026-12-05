@@ -1,14 +1,14 @@
 /* Accounts: an optional username and password, so one player's progress and times are shared by their devices.
    GET  /api/account/me                    -> { name, id } of the cookie's account, or { none: true }
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
-   GET  /api/account/salt?name=            -> { salt } to stretch the password with (a made-up one for a name with no account)
+   GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id } and the cookie
    POST /api/account/logout, /rename { name }, /password { salt, key }
    POST /api/account/sync  { epoch, reset, camp, paints, best, traffic, ghosts } -> the merged save and which ghosts to send
    GET/POST /api/account/ghost             one of your own ghosts
    The session is an HttpOnly cookie for a year. The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
 import NAMES from '../../src/a3_names.js';
-import { ipOf, json, body, banned, full } from './guard.js';
+import { ipOf, json, body, banned, full, keyed } from './guard.js';
 import { stageOk } from './stages.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
 const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/, CAMPK = /^[a-z0-9-]{1,40}(@\d{1,4})?$/; // campaign times: a stage, or a stage@layout (CAMP.key)
@@ -85,8 +85,8 @@ export async function account(req, url, env) {
       return json({ free: !why, why });
     }
     if (op === 'salt') {
-      const a = await env.DB.prepare('SELECT salt FROM accounts WHERE nk = ?').bind(nkOf(url.searchParams.get('name') || '')).first();
-      return json({ salt: a ? a.salt : (await sha('none ' + nkOf(url.searchParams.get('name') || ''))).slice(0, 32) });
+      const nk = nkOf(url.searchParams.get('name') || ''), a = await env.DB.prepare('SELECT salt FROM accounts WHERE nk = ?').bind(nk).first();
+      return json({ salt: a ? a.salt : (await keyed(env, 'salt', 'none ' + nk)).slice(0, 32) }); // made up, the same each time; without the server's secret nobody can tell it from a real one
     }
     if (op === 'ghost') {
       const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
