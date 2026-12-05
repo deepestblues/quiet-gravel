@@ -367,6 +367,14 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   // drawn for them, so the scenery's random numbers stay as they were)
   if (P.path && P.at) for (const s of P.at.crests || []) { const i0 = Math.round(s / DS); if (i0 > 0 && i0 < N) notes.push({ kind: 'crest', s: (i0 - 6) * DS, len: 14, i0, mods: [], drawn: true }); }
   if (P.path && P.at) for (const q of P.at.kick || []) { const i0 = Math.round(q.s / DS); if (i0 > 0 && i0 < N && !atGaps.some(g => Math.abs(g.a - i0) < 15)) notes.push({ kind: 'jump', s: (i0 - 9) * DS, len: 14, i0, mods: [] }); }
+  // a drawn map's bends too gentle for the geometry to call (gen.at.calls: [[s0, s1], ...], metres along the road):
+  // called all the same, graded by their tightest radius as any corner (Carrier Run's last bend before the finish)
+  if (P.path && P.at) for (const [s0, s1] of P.at.calls || []) {
+    const i = Math.round(s0 / DS), j = Math.round(s1 / DS); if (i < 1 || j >= N || notes.some(n => n.kind === 'corner' && n.i0 < j && n.i1 > i)) continue;
+    let ang = 0, kmax = 1e-6, apex = i; for (let k = i; k < j; k++) { ang += ks[k] * DS; if (Math.abs(ks[k]) > kmax) { kmax = Math.abs(ks[k]); apex = k; } }
+    const Rm = 1 / kmax, sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
+    notes.push({ kind: 'corner', s: i * DS, len: (j - i) * DS, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin: false, loop: false, ang, R: Rm, mods: [] });
+  }
   const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);

@@ -190,11 +190,13 @@ const STAGES = [
         hangar: { s: 3185, side: 1, gap: 26 }, // after the spiral, on the left: a hangar with a bomber's nose out of its doors
         flats: [{ x: -108.6, z: 239.5, yaw: -3.128, hx: 36, hz: 37, y: 10.38, ease: 14 }], // its floor (the hangar's middle; hx across the road, hz along it)
         crests: [2096], // the hump on the quay by the basin (lift 2080-2114): called "crest"
+        calls: [[3440, 3506]], // the last bend before the finish, too gentle for the geometry to call: called all the same
         // railings, not striped parapets: a 1.2 m shoulder either side of every deck out to a steel railing (bridges), and
         // solid walks over the concrete beside every raised stretch, so a car on what looks solid doesn't fall through it:
-        // the J2 walls, the crane pit, the drop, the jetty and the carrier's stern ramps, the bow ramp and the quay landing
+        // the J2 walls, the crane pit, the drop, the jetty and the carrier's stern ramps, the bow ramp and the quay landing,
+        // and the car park's ramp from where it leaves the ground to its deck (railed from there: SETPIECES.carPark)
         deckWalk: 1.2,
-        walks: [{ s0: 404, s1: 496, w: 1.2 }, { s0: 846, s1: 954, w: 1.8 }, { s0: 1572, s1: 1612, w: 1.8 }, { s0: 2186, s1: 2448, w: 1.8 }, { s0: 2614, s1: 2792, w: 1.8 }],
+        walks: [{ s0: 404, s1: 496, w: 1.2 }, { s0: 846, s1: 954, w: 1.8 }, { s0: 1572, s1: 1612, w: 1.8 }, { s0: 2186, s1: 2448, w: 1.8 }, { s0: 2614, s1: 2792, w: 1.8 }, { s0: 3004, s1: 3028, w: 1.2 }],
         walls: [[476, 496]], // railings (deckWalk) where the ground falls away beside the J2 take-off ramp (before 476 it is level with the road: railings there stood in the yard)
         carpark: { x: -30, z: 330, r: 30 }, hall: [3236, 3324], drop: 1612,
         water: { y: -2, bed: 6, polys: [[[152, 294.3], [299.9, 294.3], [310.3, 295.6], [320.7, 296.2], [330.9, 296.3], [341.1, 296.1], [351.2, 295.8], [361.1, 295.4], [371.1, 295.1], [381, 295], [391.3, 294.6], [401.5, 293.9], [411.5, 292.9], [421.4, 291.9], [431.2, 291.1], [440.9, 290.7], [450.3, 290.8], [459.3, 292], [468.7, 294.1], [477.7, 296.8], [486.2, 300.2], [493.9, 304.6], [500.1, 310.1], [505.1, 317.1], [509, 325.2], [511.7, 333.8], [513.1, 342.5], [760, 342.5], [760, 1000], [152, 1000]]] },

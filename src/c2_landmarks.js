@@ -260,7 +260,8 @@ const sIdx = (st, s) => clamp(Math.round(s / DS), 0, st.N - 1);
 // a steel railing (Carrier Run's decks and walls, in place of the striped concrete parapets): posts every other sample,
 // a top rail and a knee rail, `w` metres of shoulder between the road's edge and the rail (a walk you can drive on:
 // gen.at.walks / deckWalk). add(x, y, z, yaw, sx, sy, sz, colour) puts a box with its foot at y
-const PIER = { rise: 3, every: 5 }; // raised road (not a deck) gets piers where it is rise m or more over the ground, every `every` samples
+const PIER = { rise: 3, every: 5 };
+const BRIDGE_PIER = { gap: 2.2 }; // a fading deck's piers: this far outside the edge of the road it crosses (their inner face 1.6 m out) // raised road (not a deck) gets piers where it is rise m or more over the ground, every `every` samples
 const IW_RAIL = { w: 1.2, h: 1.05, post: 0.14, rail: 0.12, knee: 0.55, col: '#7d8589', dark: '#596064', shoulder: '#7c7a74' };
 function iwRailing(add, x0, z0, x1, z1, y0, y1, k, foot) {
   const R = IW_RAIL, x = (x0 + x1) / 2, z = (z0 + z1) / 2, L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), y = (y0 + y1) / 2;
@@ -664,12 +665,23 @@ LANDMARKS.industrial = (c) => {
     else { const w = R.range(14, 26), dd = R.range(12, 22), [bx, bz] = st.posAt(i, side, half + 8 + dd / 2 + R.range(4, 26)); if (free(bx, bz, Math.hypot(w, dd) / 2 + 1)) shed(bx, bz, H[i], w, dd, R.range(6, 11)); }
   }
   for (let i = 6, sd = 1; i < N - 4; i += 16, sd = -sd) { const [x, z] = st.posAt(i, sd, half + 3); if (Math.abs(st.Y[i] - st.YB[i]) < 0.5 && free(x, z, 0.5)) lamp(x, z); }
-  // pipe racks along the tank farm
-  const RK = at.racks || [720, 1000];
-  for (let i = sIdx(st, RK[0]); i < sIdx(st, RK[1]); i += 4) for (const side of [1, -1]) {
-    const [x, z] = st.posAt(i, side, half + 9); if (!free(x, z, 1.2)) continue;
-    const y = gy(x, z); box(x, y - 0.2, z, H[i], 0.3, 4.6, 0.3, IW.dark); box(x, y + 4.2, z, H[i], 3.4, 0.3, 0.3, IW.dark);
-    for (const o of [-1.1, 0, 1.1]) { const [px, pz] = st.posAt(i + 0.01, side, half + 9 + o); c.getB(px, pz).add(P.cyl8, mkMat(px, y + 4.75, pz, H[i], 0.28, DS * 4.05, 0.28, Math.PI / 2), col(o ? IW.pipe : '#b9a48a')); }
+  // pipe racks along the tank farm: a bent every 4 samples, and the pipes run straight from bent to bent (along the
+  // road's curve and slope, each joint meeting the next), half a bay past the last bent of a run. Before, each bent
+  // carried its own straight piece at its own height and heading, and they stepped at every bent on a bend or a slope
+  const RK = at.racks || [720, 1000], pipe = (a, b, o) => { // from bent a to bent b ({ i, side, y }), o m out from the rack's middle
+    const [ax, az] = st.posAt(a.i, a.side, half + 9 + o), [bx, bz] = st.posAt(b.i, b.side, half + 9 + o), ay = a.y + 4.75, by = b.y + 4.75;
+    const dx = bx - ax, dy = by - ay, dz = bz - az, h = Math.hypot(dx, dz), L = Math.hypot(h, dy), ux = dx / L, uy = dy / L, uz = dz / L;
+    c.getB(ax, az).add(P.cyl8, mkMat(ax - ux * 0.15, ay - uy * 0.15, az - uz * 0.15, Math.atan2(dx, dz), 0.28, L + 0.3, 0.28, Math.atan2(h, dy)), col(o ? IW.pipe : '#b9a48a'));
+  };
+  for (const side of [1, -1]) {
+    let prev = null; const end = (q, dir) => { const e = { i: q.i + dir * 2, side, y: q.y }; for (const o of [-1.1, 0, 1.1]) dir > 0 ? pipe(q, e, o) : pipe(e, q, o); };
+    for (let i = sIdx(st, RK[0]); i < sIdx(st, RK[1]); i += 4) {
+      const [x, z] = st.posAt(i, side, half + 9); if (!free(x, z, 1.2)) { if (prev) end(prev, 1); prev = null; continue; }
+      const y = gy(x, z), q = { i, side, y }; box(x, y - 0.2, z, H[i], 0.3, 4.6, 0.3, IW.dark); box(x, y + 4.2, z, H[i], 3.4, 0.3, 0.3, IW.dark);
+      if (prev) for (const o of [-1.1, 0, 1.1]) pipe(prev, q, o); else end(q, -1);
+      prev = q;
+    }
+    if (prev) end(prev, 1);
   }
   for (let n = 0; n < N * 0.9; n++) {
     const i = R.range(4, N - 4), side = R.chance(0.5) ? 1 : -1, d = half + R.range(5, 40), [x, z] = st.posAt(i, side, d);
@@ -762,6 +774,30 @@ SETPIECES.bridges = (c) => {
       const [px, pz] = st.posAt(k, sv, half - 0.2); if (!clear(px, pz, k)) continue;
       const g = c.gy(px, pz) - 0.3; if (Y[k] - 1.3 - g < 1) continue;
       box(px, g, pz, H[k], 1.1, Y[k] - 1.3 - g, 1.1, conc); c.addBox(px, pz, 0.55, 0.55, H[k], 'pole', [g, Y[k] - 1.3]);
+    }
+    // a longer deck (it fades as you pass under it) stands on piers right beside the road it crosses: one under each
+    // of its edges either side of that road, BRIDGE_PIER.gap m from its centre, a cap beam along the road between each
+    // pair. Before, it spanned 28 m from the piers of its raised approach, nothing beside the road under it
+    const CP = st.P.at.carpark, nearCarPark = (d) => CP && Math.hypot(st.X[d.a] - CP.x, st.Z[d.a] - CP.z) < CP.r + 15; // (its spiral has columns of its own)
+    for (const d of W.decks || []) if (!d.hall && d.b - d.a >= DECK_FADE_MIN && !nearCarPark(d)) {
+      const lo = Math.max(0, d.u0 - 15), hi = Math.min(st.N - 1, d.u1 + 15), lat = (x, z) => { // across the road below, at its nearest sample
+        let j = lo, bd = 1e9; for (let q = lo; q <= hi; q++) { const e = (st.X[q] - x) ** 2 + (st.Z[q] - z) ** 2; if (e < bd) { bd = e; j = q; } }
+        const [ax, az] = st.posAt(j, 1, 0), [bx, bz] = st.posAt(j, 1, 1); return (x - ax) * (bx - ax) + (z - az) * (bz - az);
+      };
+      const gap = half + BRIDGE_PIER.gap;
+      for (const sl of [1, -1]) {
+        const ps = [];
+        for (const sv of [1, -1]) {
+          let prev = null;
+          for (let k = d.a - 3; k <= d.b + 3; k += 0.1) {
+            const [x, z] = st.posAt(k, sv, half - 0.6), l = lat(x, z) - sl * gap;
+            if (prev && Math.sign(l) !== Math.sign(prev.l)) { const f = prev.l / (prev.l - l), kk = prev.k + 0.1 * f, i = Math.floor(kk), yy = Y[i] + (Y[Math.min(i + 1, st.N - 1)] - Y[i]) * (kk - i); ps.push({ x: prev.x + (x - prev.x) * f, z: prev.z + (z - prev.z) * f, top: yy - 1.3, h: H[i] }); break; }
+            prev = { k, l, x, z };
+          }
+        }
+        for (const p of ps) { const g = c.gy(p.x, p.z) - 0.3; if (p.top - g < 1) continue; box(p.x, g, p.z, p.h, 1.2, p.top - g, 1.2, conc); c.addBox(p.x, p.z, 0.6, 0.6, p.h, 'pole', [g, p.top]); }
+        if (ps.length === 2) { const [p, q] = ps, L = Math.hypot(q.x - p.x, q.z - p.z), top = Math.min(p.top, q.top); box((p.x + q.x) / 2, top - 1, (p.z + q.z) / 2, Math.atan2(q.x - p.x, q.z - p.z), 1.3, 1, L + 1.2, conc); }
+      }
     }
     for (let k = 0; k < st.N - 1; k++) if (raised(k)) {
       const [x, z] = st.posAt(k, 1, 0);
@@ -867,7 +903,7 @@ SETPIECES.carrier = (c) => {
   // jetty and a launch on the deck); the port line launches with you (below), its next jet up from the hangar on a
   // deck-edge lift (movers: touching one is a crash)
   W.movers = W.movers || [];
-  const A = CR_AIR, xs = CR.x1 - 50, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
+  const A = CR_AIR, xs = CR.x1 - A.stop, xt = CR.x1 - 2, dec = A.vLand * A.vLand / (2 * (xt - xs)), tStop = A.tDown + A.vLand / dec;
   const lift = new Batch(); lift.add(P.box, mkMat(0, -0.25, 0, 0, 12, 0.26, 15.8), col(deck)); // the deck-edge lift, outboard on the port side
   for (const sz of [-7.7, 7.7]) lift.add(P.box, mkMat(0, 0.02, sz, 0, 12, 0.02, 0.4), col(IW.yellow));
   const LX = CR.x1 - A.own.lift, LZ = zc - wd - 5.9; // (a little proud of the hull, aft of the island)
@@ -945,7 +981,7 @@ function airJet(c) {
   b.add(P.box, mkMat(0, 0.9, -7.2, 0, 1.1, 0.8, 0.5), col('#f2a03a'));
   for (const [sx, sz] of [[0, 4.5], [-1.6, -1], [1.6, -1]]) b.add(P.box, mkMat(sx, 0, sz, 0, 0.3, 0.7, 0.3), d2);
   const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; c.W.group.add(mesh);
-  // the afterburner: a flame out of the nozzle, two additive cones (lit by jetVoices in g4_extras from the jet's
+  // the afterburner: a flame out of the nozzle, two additive cones (lit by jetFlames in g4_extras from the jet's
   // acceleration or speed; off until then)
   const F = jetFlame(), fl = new THREE.Group(); fl.position.set(0, 0.9, -7.45); fl.visible = false;
   fl.add(new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)); mesh.add(fl); mesh.userData.flame = fl;
@@ -962,14 +998,17 @@ function jetFlame() {
 }
 // carrier flight ops timing (seconds; speeds m/s): a launch per line every per s, the catapult's acceleration, gone tGone
 // s into a launch, the port lift brings the next jet up from tLift; the starboard jet is on the glide path (slope glide)
-// for tApp s before it touches down at tDown, landOff s after the silver-pace driver's launch time. own: your jet on
+// for tApp s before it touches down at tDown (landOff s after the silver-pace driver's launch time; the same moment as
+// before tDown came a second earlier for the longer roll-out) and rolls stop m up the deck from the stern (it was 48 m:
+// it stopped too hard), where it stands until it launches; sndLaunch: s into a launch its sound is loudest (near the
+// bow, jetSounds in g4_extras). own: your jet on
 // the port line, parked back m from the stern, passes the bow lag s after you, steered from once you are `on` m past
 // the stern lip, its acceleration kept between lo and hi times the catapult's
 // lift (m from the stern) is the port side's deck-edge lift, outboard beside the deck; the next jet comes up on it and
 // taxis taxi s to the catapult (ownReady: parked again). parked: the two jets on the starboard sponson, x m from the
 // stern (where the road's S swings nearest that side, so they are in view), z m out from the deck's edge (turned yaw
 // nose in, a parked jet reaches about 4.1 m inboard: clear of the starboard line's wingtips), the sponson w m wide
-const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 16, landOff: 3,
+const CR_AIR = { per: 20, acc: 24, tGone: 8.3, tLift: 14, vLand: 60, glide: 0.07, tApp: 5, tDown: 15, landOff: 4, stop: 122, sndLaunch: 3.2,
   own: { lag: 0.35, on: 8, lo: 0.45, hi: 1.7, back: 85, lift: 62, taxi: 6 }, parked: { x: [146, 168], z: 3.8, yaw: 0.61, w: 10 } };
 const ownReady = () => CR_AIR.tLift + 3 + CR_AIR.own.taxi;
 // your jet's runs (line.own.runs: { t0, s: [[t, x, v], ...] }, one a launch, ownJetStep): the one under way at t, and
@@ -989,7 +1028,7 @@ SETPIECES.carrier.reserve = (c) => {
 // lift tower. A column stands only beside a deck (the ramp in the air over the road below, st.over) CP_COL.rise m or
 // more over the ground there, up to the highest such deck, with a crossbeam in under its edge: before, all 16 rose to
 // the top level, also beside the ramp where it still runs on the ground, holding nothing up
-const CP_COL = { rise: 2.5, near: 3 };
+const CP_COL = { rise: 2.5, near: 3 }, CP_RAIL = { lift: 0.5, from: {} };
 SETPIECES.carPark = (c) => {
   const { st, half, gy } = c, { box, solid } = lmTools(c), CP = st.P.at.carpark; if (!CP) return;
   let ymax = 0; for (let i = 0; i < st.N; i++) if (Math.hypot(st.X[i] - CP.x, st.Z[i] - CP.z) < CP.r + 2) ymax = Math.max(ymax, st.Y[i]);
@@ -1005,16 +1044,88 @@ SETPIECES.carPark = (c) => {
       box(x + dx / d * reach / 2, top - 0.8, z + dz / d * reach / 2, Math.atan2(dx, dz), 0.9, 0.8, reach, IW.concrete2); // the crossbeam
     }
   }
+  // the ramp's railings from where it leaves the ground (CP_RAIL.lift m over it beside the road) up to the deck, whose
+  // own railing (SETPIECES.bridges) carries on from there: before, the ramp climbed bare and the railing began at the deck
+  const dw = st.P.at.deckWalk, d = (c.W.decks || []).find(q => !q.hall && Math.hypot(st.X[q.a] - CP.x, st.Z[q.a] - CP.z) < CP.r + 15);
+  if (dw && d) for (const sv of [1, -1]) {
+    let i0 = d.a; while (i0 > 1 && st.Y[i0 - 1] - gy(...st.posAt(i0 - 1, sv, half + dw + 0.6)) > CP_RAIL.lift) i0--;
+    if (i0 >= d.a) continue;
+    const add = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => c.getB(x, z).add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl));
+    iwStrip(c.getB(...st.posAt((i0 + d.a) >> 1, sv, half)), st, i0, d.a, sv, half - 0.1, half + dw + 0.1, (k) => st.Y[k] - 0.03, (k, x, z) => Math.min(gy(x, z) - 0.3, st.Y[k] - 1.3), IW_RAIL.shoulder);
+    for (let k = i0; k <= d.a; k++) {
+      if (k < d.a) { const [x0, z0] = st.posAt(k, sv, half + dw + 0.05), [x1, z1] = st.posAt(k + 1, sv, half + dw + 0.05); iwRailing(add, x0, z0, x1, z1, st.Y[k], st.Y[k + 1], k, gy(x0, z0) - 0.2); }
+      const [cx, cz] = st.posAt(k, sv, half + dw + 0.4); c.addBox(cx, cz, 0.35, DS * 0.55, st.H[k], 'wall', [gy(cx, cz) - 0.6, st.Y[k] + 1.6]);
+    }
+    CP_RAIL.from[sv] = i0; // (for the record: where each side's railing starts)
+  }
   const g = gy(CP.x, CP.z) - 0.3; box(CP.x, g, CP.z, 0.4, 6, ymax + 5 - g, 6, IW.wall[2], 0.02); box(CP.x, ymax + 5, CP.z, 0.4, 6.4, 0.6, 6.4, IW.roof); solid(CP.x, CP.z, 0.4, 6, 6, 'house');
   box(CP.x, ymax + 1, CP.z, 0.4, 6.1, 1.4, 6.1, IW.win);
 };
 
 SETPIECES.carPark.reserve = (c) => { const CP = c.st.P.at.carpark; if (CP) c.occAdd(CP.x, CP.z, CP.r + c.half + 5); };
 // the hangar on the run home (gen.at.hangar: { s, side, gap }): an arched hangar beside the road, its doors open
-// towards it, gap m from the road's edge, and a big swept-wing bomber inside with its nose out of the doors. Its floor
-// is level ground (gen.at.flats); walls, roof and the bomber are scenery with colliders. HG: its size and the bomber's
-const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 17, // nose: how far its nose reaches out of the doors (its front third and the wing roots show)
-  bomber: { len: 46, r: 2, y: 3.6, span: 25, sweep: 0.56, chord: 7, root: 9, fin: 10 } }; // root: the wing root, m behind the nose cone's base
+// towards it, gap m from the road's edge, and a big four-engined jet transport inside (a C-17 type, hcLifter) with its
+// nose out of the doors. Its floor is level ground (gen.at.flats); walls, roof and the plane are scenery with colliders.
+// HG: the hangar's size, how far the nose reaches out of the doors (the nose, the cockpit and the wing roots show), and
+// the plane's scale (it is drawn at a C-17's own size, 53 m long, 52 m span; s keeps its wings under the door header)
+const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 17, lifter: { s: 0.82, col: '#69727a', under: '#5d656c', dark: '#353b40', glass: '#1b232a', metal: '#9aa1a6', tyre: '#1f2124', light: '#9fae74' } };
+/* the transport (HG.lifter): built in its own frame (metres at full size, x across, y up from the hangar floor, z
+   forward, the nose's tip at z 0) into batch B through matrix S. A fuselage lofted from rings (dkTube in c7_desert:
+   [z, r, y, x, x-scale]): a rounded nose, the cockpit's wrap-round glazing, a straight barrel and the tail swept up
+   to the ramp; a high wing (swept 27°, drooping 3°, a fairing over the fuselage, winglets), four engines on pylons
+   ahead of and below it, the main gear's long fairings on the lower sides, the nose and main gear, and a T-tail */
+function hcLifter(B, S) {
+  const C = HG.lifter, piece = (geo, cl) => B.add(geo, S, col(cl)), L = new THREE.Matrix4(), M = new THREE.Matrix4(), PI = Math.PI;
+  const put = (proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); M.multiplyMatrices(S, L); B.add(proto, M, col(cl)); };
+  const yc = 4.5, R = 3.4; // the fuselage's middle over the floor, its radius
+  // the fuselage: the nose, the barrel, the tail swept up (the top runs straight on, the belly rises to the ramp)
+  const body = [[0, 0.06, -0.62], [-0.5, 1.05, -0.55], [-1.4, 1.85, -0.4], [-2.7, 2.5, -0.24], [-4.3, 2.95, -0.1], [-6.2, 3.25, -0.02], [-8.5, R, 0],
+    [-37, R, 0], [-40.5, 3.15, 0.3], [-44, 2.6, 0.95], [-47.5, 1.85, 1.7], [-50.5, 1.05, 2.3], [-52.6, 0.35, 2.75]].map(([z, r, y]) => [z, r, yc + y, 0, 0.97]);
+  piece(dkTube(body, -0.62 * PI, 0.62 * PI, 18), C.col); // the upper sides and top
+  piece(dkTube(body, 0.62 * PI, 1.38 * PI, 8), C.under); // the belly
+  piece(dkTube([[-52.6, 0.35, yc + 2.75, 0, 0.97], [-52.75, 0.02, yc + 2.75, 0, 0.97]], 0, 2 * PI, 10), C.dark); // the tail cone's tip
+  // the cockpit: its wrap-round glazing a little proud of the skin, a frame line under it, and the brow above
+  const gl = (z, r, y) => [z, r + 0.05, yc + y, 0, 0.97];
+  piece(dkTube([gl(-2.55, 2.53, -0.22), gl(-3.1, 2.73, -0.17), gl(-3.75, 2.87, -0.12)], -0.36 * PI, 0.36 * PI, 10), C.glass);
+  piece(dkTube([gl(-3.75, 2.89, -0.12), gl(-3.95, 2.93, -0.11)], -0.36 * PI, 0.36 * PI, 10), C.dark);
+  for (const a of [-0.2, 0, 0.2]) put(P.boxC, Math.sin(a * PI) * 2.85, yc - 0.17 + Math.cos(a * PI) * 2.85, -3.15, 0.09, 0.09, 1.3, C.dark, 0, 0, -a * PI); // the window posts
+  for (const sd of [-1, 1]) { const a = sd * 0.43 * PI; put(P.boxC, Math.sin(a) * 2.95, yc - 0.1 + Math.cos(a) * 2.95, -4.6, 0.06, 0.55, 0.7, C.glass, 0, 0, -a + sd * PI / 2); } // the side windows
+  // the crew door (left, aft of the cockpit), the troop doors ahead of the ramp, formation lights along the sides
+  const onSide = (sd, z, h, w, len, cl) => put(P.boxC, sd * (Math.sqrt(R * R - h * h) * 0.97 + 0.02), yc + h, z, 0.06, w, len, cl);
+  onSide(-1, -7.6, -1.0, 2.0, 0.95, C.dark); onSide(1, -36.5, -1.0, 2.0, 0.95, C.dark); onSide(-1, -36.5, -1.0, 2.0, 0.95, C.dark);
+  for (const sd of [-1, 1]) for (const z of [-11, -27, -41]) onSide(sd, z, 0.9, 0.16, 2.4, C.light);
+  // the main gear's fairings: long pods low on both sides
+  for (const sd of [-1, 1]) piece(dkTube([[-18.5, 0.2], [-20.2, 1.15], [-22, 1.45], [-31, 1.45], [-33, 1.1], [-34.6, 0.25]].map(([z, r]) => [z, r, yc - 1.75, sd * (R - 0.55), 0.85]), 0, 2 * PI, 12), C.under);
+  // the wing: high on the fuselage, under a fairing; LE swept 27°, drooping 3°, tapering to the tips; winglets
+  const wy = yc + R - 0.05, tipX = 24.2, droop = -1.3, le = (x) => -19.5 - 0.51 * x, wY = (x) => wy + droop * x / tipX;
+  piece(dkTube([[-16, 0.05, wy - 0.25], [-18, 1.6, wy - 1.0], [-21, 2.1, wy - 1.35], [-30, 2.1, wy - 1.35], [-33.5, 1.4, wy - 0.9], [-36, 0.05, wy - 0.25]].map(q => [q[0], q[1], q[2], 0, 1.45]), -0.5 * PI, 0.5 * PI, 10), C.col);
+  for (const sd of [-1, 1]) {
+    piece(dkWing([le(0), -30.6], [le(tipX), le(tipX) - 3.0], 0, sd * tipX, wy, wY(tipX), 1.25, 0.32), C.col);
+    piece(dkWing([le(tipX) + 0.1, le(tipX) - 2.9], [le(tipX) - 2.2, le(tipX) - 3.4], wY(tipX) - 0.1, wY(tipX) + 2.6, sd * tipX, sd * (tipX + 0.55), 0.25, 0.12, 'y'), C.col); // the winglet
+    // the engines: on pylons ahead of and below the wing, an intake lip, the fan, a long cowling, the nozzle and its cone
+    for (const ex of [8.4, 15.4]) {
+      const x = sd * ex, y = wY(ex) - 2.05, zf = le(ex) + 3.6, ring = (z, r) => [z, r, y, x];
+      piece(dkTube([ring(zf, 0.98), ring(zf - 0.3, 1.16), ring(zf - 1.6, 1.22), ring(zf - 3.9, 1.1), ring(zf - 5.3, 0.82)], 0, 2 * PI, 14), C.col);
+      piece(dkTube([ring(zf + 0.02, 0.98), ring(zf + 0.08, 1.02), ring(zf - 0.12, 0.88)], 0, 2 * PI, 14), C.metal); // the lip
+      piece(dkTube([ring(zf - 0.3, 0.92), ring(zf - 0.05, 0.2), ring(zf + 0.02, 0.02)], 0, 2 * PI, 14), C.dark); // the fan and its spinner, filling the intake (a cone pointing forward: one pointing in faced away and showed the sky through it)
+      piece(dkTube([ring(zf - 5.3, 0.82), ring(zf - 5.6, 0.7), ring(zf - 6.6, 0.05)], 0, 2 * PI, 12), C.dark); // the nozzle and its cone
+      piece(dkSlab([[x - 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 1.0], [x + 0.22, y + 0.7, zf - 5.6], [x - 0.22, y + 0.7, zf - 5.6],
+        [x - 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) + 0.4], [x + 0.25, wY(ex) - 0.3, le(ex) - 6], [x - 0.25, wY(ex) - 0.3, le(ex) - 6]]), C.col); // the pylon
+    }
+  }
+  // the T-tail: a swept fin on the upswept tail, the tailplane across its top with a fairing where they meet
+  const ft = yc + R + 0.25, fh = 16.2;
+  piece(dkWing([-40.2, -50.6], [-45.8, -51.6], ft - 0.4, fh, 0, 0, 1.0, 0.5, 'y'), C.col);
+  piece(dkTube([[-45.2, 0.05, fh], [-46.2, 0.55, fh], [-51.2, 0.55, fh], [-52.6, 0.08, fh]].map(q => [q[0], q[1], q[2], 0, 1]), 0, 2 * PI, 10), C.col);
+  for (const sd of [-1, 1]) piece(dkWing([-45.6, -51.4], [-50.4, -53.2], 0, sd * 9.9, fh, fh + 0.25, 0.5, 0.18), C.col);
+  // the gear: the nose leg with two wheels, three pairs of main wheels under each fairing
+  put(P.boxC, 0, 1.2, -5.6, 0.3, 1.6, 0.3, C.dark);
+  for (const x of [0.58, -0.26]) put(P.cyl8, x, 0.55, -5.6, 0.55, 0.32, 0.55, C.tyre, 0, 0, PI / 2); // (a wheel runs from x to x - 0.32)
+  for (const sd of [-1, 1]) for (const z of [-23, -26.5, -30]) {
+    put(P.boxC, sd * (R - 0.4), 1.5, z, 0.3, 1.6, 0.3, C.dark);
+    for (const w of [0.4, -0.05]) put(P.cyl8, sd * (R - 0.4) + w, 0.62, z, 0.62, 0.35, 0.62, C.tyre, 0, 0, PI / 2);
+  }
+}
 SETPIECES.hangar = (c) => {
   const { st, half, R } = c, { box } = lmTools(c), HA = st.P.at.hangar; if (!HA) return;
   const i = sIdx(st, HA.s), side = HA.side || 1, hy = st.H[i] + side * Math.PI / 2; // local +z: from the doors in, away from the road
@@ -1034,23 +1145,10 @@ SETPIECES.hangar = (c) => {
   for (let v = 0; v < HG.arc; v += 1) { const wv = W * Math.cos(Math.asin(Math.min(1, (v + 0.5) / HG.arc))); for (const lz of [0, D]) add(P.box, 0, y0 + HG.wall + v, lz, 0, wv, 1.02, 0.6, wall); }
   add(P.box, 0, y0 + HG.wall - 1.2, -0.2, 0, W + 1, 1.2, 1, dark); // the door header
   for (const sx of [-1, 1]) add(P.box, sx * (W / 2 + 3), y0, -0.5, 0, 6, HG.wall + 0.5, 1, '#6d7479'); // the doors, slid aside
-  // the bomber: fuselage along +lz from its nose out of the doors, swept wings, four engines, a tall fin
-  const Bm = HG.bomber, by = y0 + Bm.y, body = '#4f565c', belly = '#666d73', z0 = -HG.nose + 6;
-  add(P.cyl8, 0, by, z0, 0, Bm.r, Bm.len - 6, Bm.r, body, Math.PI / 2); // (a cylinder along +lz from z0)
-  add(P.cone7c, 0, by, z0 + 0.01, 0, Bm.r, 6, Bm.r, body, -Math.PI / 2); // the nose, out towards the road
-  add(P.box, 0, by + Bm.r * 0.55, z0 + 0.5, 0, 2.2, 0.9, 3.2, '#1d252c'); // the cockpit glass
-  add(P.box, 0, by - Bm.r * 0.9, z0 + 2 + (Bm.len - 12) / 2, 0, 2.6, 0.5, Bm.len - 12, belly); // (boxes sit on their middle)
-  for (const sx of [-1, 1]) {
-    const dx = Math.cos(Bm.sweep), dz = Math.sin(Bm.sweep), wy = by + 0.4;
-    add(P.box, sx * (1.5 + dx * Bm.span / 2), wy, z0 + Bm.root + dz * Bm.span / 2, -sx * Bm.sweep, Bm.span, 0.55, Bm.chord * 0.75, body);
-    for (const r of [8, 15]) { const ex = sx * (1.5 + dx * r), ez = z0 + Bm.root + dz * r - 2.5; add(P.cyl8, ex, wy - 1.6, ez, 0, 0.85, 5, 0.85, '#3d4348', Math.PI / 2); add(P.box, ex, wy - 0.9, ez + 2, 0, 0.3, 1, 2, '#3d4348'); }
-    add(P.box, sx * (0.8 + dx * 4), by + 1.4, z0 + Bm.len - 9 + dz * 4, -sx * Bm.sweep, 8, 0.4, 3.4, body); // tailplane
-    add(P.box, sx * 1.2, y0, z0 + 14, 0, 0.5, Bm.y - Bm.r + 0.2, 0.9, dark); // main gear
-  }
-  add(P.box, 0, by + Bm.r * 0.6, z0 + Bm.len - 10, 0, 0.5, Bm.fin, 6.5, body, -0.35); // the fin, raked back
-  add(P.box, 0, y0, z0 + 2, 0, 0.4, Bm.y - Bm.r + 0.2, 0.6, dark); // nose gear
-  { const [x, z] = loc(0, z0 + Bm.len / 2 - 3); c.addBox(x, z, 2.4, Bm.len / 2 + 3, hy, 'house'); }
-  for (const sx of [-1, 1]) { const [x, z] = loc(sx * Bm.span * 0.45, z0 + Bm.root + 5); c.addBox(x, z, Bm.span * 0.4, 3, hy - sx * Bm.sweep, 'house'); }
+  // the transport, its nose out of the doors towards the road (its frame's +z is the hangar's -lz)
+  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose); hcLifter(B, mkMat(x, y0, z, hy + Math.PI, sc, sc, sc).clone()); }
+  { const sc = HG.lifter.s, [x, z] = loc(0, -HG.nose + 26 * sc); c.addBox(x, z, 3.4 * sc, 26 * sc, hy, 'house'); } // the fuselage
+  for (const sx of [-1, 1]) { const sc = HG.lifter.s, [x, z] = loc(sx * 13 * sc, -HG.nose + 29 * sc); c.addBox(x, z, 11 * sc, 4 * sc, hy - sx * 0.47, 'house', [y0 + 3.5 * sc, y0 + 9 * sc]); } // the wings, at their height
 };
 SETPIECES.hangar.reserve = (c) => {
   const { st, half, occAdd } = c, HA = st.P.at.hangar; if (!HA) return;
@@ -1076,6 +1174,7 @@ SETPIECES.longHall = (c) => {
   const mat = MAT.vc.clone(); mat.transparent = true;
   const group = new THREE.Group(), m = new THREE.Mesh(rb.geometry(), mat); m.castShadow = true; group.add(m); W.group.add(group);
   W.decks.push({ hall: true, group, mats: [mat], a, b, u0: a, u1: b, ymin: roofY, k: 1 });
+  W.hall = { a, b }; // the engine echoes inside, as in Col du Ciel's gallery (setpieceStep)
 };
 SETPIECES.longHall.reserve = (c) => {
   const { st, half, occAdd } = c, HL = st.P.at.hall; if (!HL) return;
@@ -1088,16 +1187,20 @@ SETPIECES.harbourEdge = (c) => {
   const { st, half, gy, R } = c, { box } = lmTools(c), Wt = st.water; if (!Wt) return;
   const at = st.P.at, CR = at.carrier, bed = Wt.y - (Wt.bed || 5), H = st.H, Y = st.Y;
   const skip = (k) => (CR && k >= sIdx(st, CR.s0) - 1 && k <= sIdx(st, CR.s1) + 1) || st.gaps.some(g => k >= g.a - 1 && k <= g.b + 1);
+  // the wall: one continuous strip per run of samples along the water (a box per sample made a saw-tooth face round
+  // the bend by the jetty); a random number per sample and side as the boxes drew, so the scenery after stays put
+  const run0 = { 1: -1, '-1': -1 }, wallRun = (sv, k1) => { const k0 = run0[sv]; if (k0 >= 0 && k1 > k0) iwStrip(c.getB(...st.posAt((k0 + k1) >> 1, sv, half + 1.65)), st, k0, k1, sv, half + 1.3, half + 2.0, (q) => Y[q] + 0.1, () => bed, '#8f8a7e'); run0[sv] = -1; };
   for (let k = 0; k < st.N; k++) {
-    if (skip(k)) continue;
+    if (skip(k)) { wallRun(1, k - 1); wallRun(-1, k - 1); continue; }
     for (const sv of [1, -1]) {
-      const [tx, tz] = st.posAt(k, sv, half + 7); if (gy(tx, tz) > Wt.y - 0.5) continue;
-      const [x, z] = st.posAt(k, sv, half + 1.65); box(x, bed, z, H[k], 0.7, Y[k] + 0.1 - bed, DS * 1.5, '#8f8a7e', 0.03);
+      const [tx, tz] = st.posAt(k, sv, half + 7); if (gy(tx, tz) > Wt.y - 0.5) { wallRun(sv, k - 1); continue; }
+      R.f(); if (run0[sv] < 0) run0[sv] = k;
       // bollards on the wall's top where the quay is at road level (not on the raised jetty), clear of the road's edge
       if (k % 9 === 0 && Y[k] - st.YB[k] < 0.5) { const [bx, bz] = st.posAt(k, sv, half + 1.65); c.getB(bx, bz).add(P.cyl8, mkMat(bx, Y[k] + 0.05, bz, 0, 0.24, 0.6, 0.24), col('#2f3033')); }
       if (k % 6 === 3) { const [fx, fz] = st.posAt(k, sv, half + 2.1); box(fx, Wt.y + 0.2, fz, H[k], 0.4, 1.4, 1.1, '#2a2928'); }
     }
   }
+  wallRun(1, st.N - 1); wallRun(-1, st.N - 1);
   for (const pl of Wt.polys) for (let e = 0; e < pl.length; e++) {
     const [ax, az] = pl[e], [bx, bz] = pl[(e + 1) % pl.length], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
     const yaw = Math.atan2(bx - ax, bz - az), nx = (bz - az) / L, nz = -(bx - ax) / L;
