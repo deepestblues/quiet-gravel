@@ -363,6 +363,9 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   }
   for (const g of atGaps) notes.push({ kind: 'jump', s: (g.a - 14) * DS, len: 14, i0: g.a, mods: [] });
   // a drawn map's kickers (a dune crest, a ramp) are jumps too, unless a gap's own call already covers them
+  // a drawn map's brows (gen.at.crests: metres along the road) that are no kicker: called "crest" (drawn: no crowd
+  // drawn for them, so the scenery's random numbers stay as they were)
+  if (P.path && P.at) for (const s of P.at.crests || []) { const i0 = Math.round(s / DS); if (i0 > 0 && i0 < N) notes.push({ kind: 'crest', s: (i0 - 6) * DS, len: 14, i0, mods: [], drawn: true }); }
   if (P.path && P.at) for (const q of P.at.kick || []) { const i0 = Math.round(q.s / DS); if (i0 > 0 && i0 < N && !atGaps.some(g => Math.abs(g.a - i0) < 15)) notes.push({ kind: 'jump', s: (i0 - 9) * DS, len: 14, i0, mods: [] }); }
   const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
@@ -494,8 +497,8 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   // the gate at the far side of a loop, from inside its bend to well outside the road: nobody who drives the loop can miss it
   for (const lp of loops) { const m = (lp.t0 + lp.t1) >> 1; lp.gate = [...st.posAt(m, lp.dir, st.half + 1.2), ...st.posAt(m, -lp.dir, st.half + 5)]; }
+  if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); } // (before the pads: a deck's shoulders are pads)
   st.pads = P.path && P.at ? pathPads(P.at, st) : [];
-  if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); }
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
   if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
   if (P.path && P.at && P.at.water) st.water = P.at.water;
@@ -594,7 +597,12 @@ function pathShapes(at, Y, N) {
    pads [{ s0, s1, w }]            a roof: w metres either side of the road from s0 to s1, level with the road's middle
                                    or a deck placed by itself: { x, z, yaw, w, len, y } (w is its half-width)
    walks [{ s0, s1, w }]           pavements on a bridge: w metres either side of the road from s0 to s1, level with it,
-                                   never over a gap (st.gaps), so a car beside the road stays on the deck
+                                   never over a gap (st.gaps), so a car beside the road stays on the deck; also the
+                                   concrete tops beside a raised road, so what looks solid is
+   deckWalk w                      a shoulder w metres wide either side of every deck (a road over another stretch of
+                                   itself, st.decks), out to its railings (SETPIECES.bridges)
+   A walk over another stretch of the road (st.over) is `lay`: heightAt counts it only for a car on that stretch (its
+   hint near the walk's sample), so the road below runs on under it
    quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
                                    wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
 // half the length of the quay apron's piece at sample k: a piece per sample (DS apart at the road's centre line) has to
@@ -612,11 +620,13 @@ function pathPads(at, st) {
     if (r.x != null) { pads.push({ x: r.x, z: r.z, h: r.yaw, c: Math.cos(r.yaw), s: Math.sin(r.yaw), hx: r.w, hz: r.len / 2, y: r.y, kind: r.kind || 'deck', i: -1 }); continue; }
     const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof');
   }
-  for (const r of at.walks || []) {
+  const walks = (at.walks || []).slice();
+  if (at.deckWalk && st.decks) for (const d of st.decks) walks.push({ s0: d.a * DS, s1: d.b * DS, w: at.deckWalk });
+  for (const r of walks) {
     const a = Math.round(r.s0 / DS), b = Math.min(N - 1, Math.round(r.s1 / DS)), gaps = st.gaps || [];
     for (let k = a; k <= b; k++) {
       if (gaps.some(g => k >= g.a - 1 && k <= g.b + 1)) continue; // the missing span stays missing
-      for (const side of [1, -1]) pad(k, side * (half + r.w / 2 - 0.1), r.w / 2 + 0.1, quayHalfLen(st, k, r.w), Y[k] - 0.05, 'walk');
+      for (const side of [1, -1]) { pad(k, side * (half + r.w / 2 - 0.1), r.w / 2 + 0.1, quayHalfLen(st, k, r.w), Y[k] - 0.05, 'walk'); if (st.over && st.over[k] >= 0) pads[pads.length - 1].lay = true; }
     }
   }
   if (at.quay) {
