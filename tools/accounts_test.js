@@ -60,6 +60,10 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   const gh = (t) => ({ key: 'test-s1@1', camp: true, epoch: 0, time: t, g: { car: 'cuneo', ox: 0, oz: 0, sc: 20, d: 'AA' + t }, splits: [1, 2] });
   await A.a('ghost', gh(50)); await B.a('ghost', gh(60)); ok((await B.a('ghost?key=test-s1@1')).j.time === 50, 'the faster ghost stays');
   ok((await C.a('ghost?key=test-s1@1')).s === 401, 'ghosts are private');
+  ok((await A.a('ghost', gh(3000))).s === 400 && (await A.a('ghost', { ...gh(50), key: 'test-s8@1' })).s === 400, 'no ghost of a time the account doesn’t have');
+  { const ip = '10.9.' + (Math.random() * 255 | 0) + '.' + (Math.random() * 255 | 0), cs = [];
+    for (let i = 0; i < 21; i++) { const X = device(); X.ip = ip; cs.push((await X.a('create', { name: 'Ma' + rnd(4), salt: rnd(16), key: rnd(32), dev: X.dev })).s); }
+    ok(cs.slice(0, 20).every(s => s === 200) && cs[20] === 429, '20 new accounts an hour from one address, not more: ' + cs.slice(18)); }
   r = await B.a('sync', { camp: { s1: 45, s2: 90, s3: 30 }, best: { 'test-s1@1': { t: 52, m: null } }, traffic: { 'one:120@2': 500, 'two:300:5@3': 12500 }, paints: ['p2'], ghosts: {} });
   ok(JSON.stringify(r.j.camp) === '{"s1":45,"s2":70,"s3":30}' && r.j.best['test-s1@1'].t === 49 && r.j.best['test-s1@1'].m === 50 && r.j.traffic['one:120@2'] === 900 && r.j.traffic['two:300:5@3'] === 12500 && r.j.paints.join() === 'p1,p2', 'merged by the better');
   const rs = await Promise.all([1, 2, 3, 4].map(i => (i % 2 ? A : B).a('sync', { epoch: 0, camp: { ['c' + i]: 10 + i } })));
