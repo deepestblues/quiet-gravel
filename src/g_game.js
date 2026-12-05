@@ -131,7 +131,7 @@ function pickStage(id, seed) {
   pickStage.t = setTimeout(() => { if (G.pend && G.state === 'title' && !WIPE.busy && !WMAP.on) { newStage(G.opts.seed); c.style.opacity = 0; renderTitle(); } WIPE.soon().then(() => { if (!G.pend || WMAP.on || G.state !== 'title') back(); }); }, 280);
 }
 const shownSt = () => G.pend || G.st; // the stage the title shows
-// Enter (or a pad's start) on the title: the visible start button's action; alone in a room that is the race for everyone (MP.soloOff)
+// Enter (or a pad's start) on the title: the visible start button's action; in a room that is the race for everyone (MP.soloOff)
 function titleStart() { if (typeof MP !== 'undefined' && MP.soloOff && MP.soloOff() && $('mpStart')) { if (!$('mpStart').disabled) $('mpStart').click(); } else startStage(); }
 function startStage() {
   if (WIPE.busy) return;

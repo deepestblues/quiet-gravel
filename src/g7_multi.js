@@ -865,7 +865,8 @@ const MP = {
     $('pubBox').style.display = G.sel.tab === 'multi' && this.site && !blocked ? '' : 'none';
     document.querySelector('.tlist').classList.toggle('pubin', G.sel.tab === 'multi' && !!this.pub); // the public room picks its stages by vote: no list
     if (tab) $('startBtn').textContent = inRoom ? (G.sel.tab === 'traffic' ? 'Play alone' : 'Practice alone') : G.sel.tab === 'traffic' ? 'Play' : 'Start stage';
-    // alone in a room, "Practice alone" is only a trap (pressed by accident, you then miss your friends' race): the race button starts it, and Enter presses that (soloOff)
+    // in any room the stage card's own start button is gone ("Practice alone" was a trap: pressed by accident, you then
+    // miss your friends' race); the race button starts the stage, and Enter presses that (soloOff). To drive alone, leave the room
     $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
     const priv = inRoom && !this.pub; // in a private room its card folds: no name or room field (the header has the room, Settings the name), a line per player, Leave and the invite link at its foot
     $('mpBox').classList.toggle('in', priv); for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked || priv;
@@ -948,7 +949,7 @@ const MP = {
     const t = cur && cur.drv ? `${stg} is running` : 'Starting soon', h = cur && cur.drv ? `${cur.drv} on the road · you join the next race, picked by vote when it ends` : 'The next stage is picked by vote';
     if ($('pubNextT').textContent !== t) $('pubNextT').textContent = t; if ($('pubNextH').textContent !== h) $('pubNextH').textContent = h;
   },
-  soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' && (this.pub || this.r.peers().length <= 1); }, // the stage card's own start button hidden: alone in a room, or in the public room (the vote starts its races)
+  soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' ; }, // the stage card's own start button hidden in any room: a private room's race button starts it, the public room's vote starts its races
   fmtFin(fin, tr = this.race && this.race.tr) { return tr ? TRAFFIC.fmtKm(fin) : fmtTime(fin); }, // a finish: a time, or on the highway a distance
   // the standings: as text in the HUD while racing; on the results card a row per player: place, colour, name and car,
   // time and the gap to the one in front (still driving: how far along), and my place as the card's title
