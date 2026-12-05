@@ -10,9 +10,9 @@
 //         locked (as for every player who hasn't pressed Ctrl+L)
 // Then:
 //   1. every game car (not the lab's own) drives a scripted 14 s (throttle, a handbrake flick into a drift,
-//      countersteer, braking, gear changes) on gravel, tarmac, snow and mud, stepped as the game loop steps it
-//      (physicsStep: the lab's step hook, then Car.step with its env). lab must match game to 9 decimals: loading
-//      the lab changes nothing.
+//      countersteer, braking, gear changes) on every surface (gravel, tarmac, snow, mud, ice, sand) in clear weather,
+//      and on every one of them again in the rain (WET_MUL), stepped as the game loop steps it (physicsStep: the lab's
+//      step hook, then Car.step with its env). lab must match game to 9 decimals: loading the lab changes nothing.
 //   2. game must match main the same way, and the game's car list, rivals, handling presets and Physics/Car defaults
 //      must too: a hook added to shared code that isn't inert when off fails here. A change to how the game drives
 //      that is meant (Hanno's call) is approved with --update: tools/lab_guard.json keeps a hash of the physics
@@ -55,20 +55,23 @@ function build(from, withLab) {
 }
 
 // the scripted drive, stepped as physicsStep steps it
-function trace(api, car, surface) {
+function trace(api, car, surface, weather) {
   api.applyCarPhysics(car); const si = api.SURF_IDX.indexOf(surface), G = api.env.G; G.carKey = car;
+  if (si < 0) throw new Error(`lab_guard: no surface ${surface} in SURF_IDX`);
   const st = { half: 1e6, surf: new Proxy({}, { get: () => si }), project: (x, z) => ({ i: 0, lat: 0, s: z }), heightAt: () => 0, terrainAt: () => 0, biome: { off: { name: 'off', mu: 0.78, B: 6.2, C: 1.35, roll: 150, loose: 1 } } };
   const W = { colliders: { query: () => [] }, knHash: { query: () => [] } }, EV = { shift() { }, land() { }, impact() { }, knock() { } };
   const c = new api.Car(); c.reset(0, 0, 0, 0); G.car = c; const out = [];
   for (let k = 0; k < 120 * 14; k++) {
     const t = k / 120, inp = { up: t < 6 || t > 7.5, down: t >= 6 && t <= 7.5, left: t > 2 && t < 3.2, right: t > 4 && t < 4.6, hb: t > 2.3 && t < 2.6 };
     G.labBoost = 0; G.labSurf = null; G.labLean = 0; if (api.LAB) api.LAB.run('step');
-    c.step(1 / 120, inp, st, W, { weather: 'clear', frozen: false, autoBrake: false, vmax: 0, boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV);
+    c.step(1 / 120, inp, st, W, { weather, frozen: false, autoBrake: false, vmax: 0, boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV);
     if (k % 60 === 0) out.push([c.x, c.z, c.yaw, c.vx, c.vz, c.w, c.rpm, c.gear].map(v => (+v).toFixed(9)).join(','));
   }
   return out;
 }
-const SURFS = ['gravel', 'tarmac', 'snow', 'mud'];
+const SURFS = ['gravel', 'tarmac', 'snow', 'mud', 'ice', 'sand'];
+const CASES = ['clear', 'rain'].flatMap(w => SURFS.map(s => [s, w])); // [surface, weather]
+const caseName = (s, w) => w === 'clear' ? s : `${s} in the ${w}`;
 
 const main = build(read.main, false), game = build(read.here, false), lab = build(read.here, true);
 const fails = [], changed = []; // changed: game vs main (allowed only with an approval)
@@ -105,12 +108,12 @@ if (lab.LAB) {
 }
 
 // every game car drives the same: with the lab loaded as without, and as on main
-for (const car of gameCars) for (const s of SURFS) {
-  const m = trace(main, car, s), g = trace(game, car, s), l = trace(lab, car, s);
+for (const car of gameCars) for (const [s, w] of CASES) {
+  const m = trace(main, car, s, w), g = trace(game, car, s, w), l = trace(lab, car, s, w);
   const i = g.findIndex((r, j) => r !== l[j]);
-  if (i >= 0) fails.push(`${car} on ${s} drives differently with the lab loaded, from ${(i * 0.5).toFixed(1)} s:\n    game ${g[i]}\n    lab  ${l[i]}`);
+  if (i >= 0) fails.push(`${car} on ${caseName(s, w)} drives differently with the lab loaded, from ${(i * 0.5).toFixed(1)} s:\n    game ${g[i]}\n    lab  ${l[i]}`);
   const k = m.findIndex((r, j) => r !== g[j]);
-  if (k >= 0) changed.push(`${car} on ${s} drives differently from main, from ${(k * 0.5).toFixed(1)} s`);
+  if (k >= 0) changed.push(`${car} on ${caseName(s, w)} drives differently from main, from ${(k * 0.5).toFixed(1)} s`);
 }
 
 const gold = fs.existsSync(GOLD) ? JSON.parse(fs.readFileSync(GOLD, 'utf8')) : {};
@@ -122,6 +125,6 @@ if (process.argv.includes('--update')) {
 const approved = gold.approved === sourceHash;
 if (changed.length && !approved) fails.push(...changed, 'If that change to the game is meant (Hanno\'s call), run node tools/lab_guard.js --update and commit tools/lab_guard.json.');
 
-console.log(`lab_guard: against main at ${base.slice(0, 7)}; ${gameCars.length} game cars x ${SURFS.length} surfaces; lab with ${lab.LAB ? lab.LAB.list.length : 0} experiment(s) (${EXPS.join(', ') || 'none'}) loaded, switched on, locked`);
+console.log(`lab_guard: against main at ${base.slice(0, 7)}; ${gameCars.length} game cars x ${SURFS.length} surfaces x clear and rain; lab with ${lab.LAB ? lab.LAB.list.length : 0} experiment(s) (${EXPS.join(', ') || 'none'}) loaded, switched on, locked`);
 if (fails.length) { console.log('LAB GUARD FAILED\n  - ' + fails.join('\n  - ')); process.exitCode = 1; }
 else console.log(changed.length ? `LAB GUARD PASSED: the lab leaves the game as it is; the game's own change from main is approved:\n  - ${changed.join('\n  - ')}` : 'LAB GUARD PASSED: the lab leaves the game exactly as it is, and it drives as main does');
