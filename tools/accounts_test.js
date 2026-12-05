@@ -71,6 +71,7 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   r = await A.a('sync', { epoch: 0, reset: true, camp: { s1: 99 } }); ok(r.j.epoch === 1 && JSON.stringify(r.j.camp) === '{"s1":99}' && !r.j.ghosts['test-s1@1'] && r.j.paints.length === 2, 'reset: campaign and its ghosts go, paints stay');
   r = await B.a('sync', { epoch: 0, camp: { s1: 45, s2: 1 } }); ok(r.j.stale && JSON.stringify(r.j.camp) === '{"s1":99}', 'a device from before the reset brings nothing back');
   ok((await B.a('ghost', gh(40))).j.ok === false, 'nor its ghosts');
+  { const D = device(), cr = device(); ok((await D.a('login', { name: n + 'x', key, dev: D.dev })).j.epoch === 1 && (await cr.a('create', { name: 'Ep' + rnd(4), salt: rnd(16), key: rnd(32), dev: cr.dev })).j.epoch === 0, 'sign-in and create say the account’s epoch'); }
   r = await B.a('sync', { epoch: 1, camp: { s1: 'x', '<b>': 3, s4: -1 }, best: { bad: { t: 1 } }, paints: [{}] }); ok(r.s === 200 && JSON.stringify(r.j.camp) === '{"s1":99}', 'nonsense is ignored');
   const salt2 = rnd(16), key2 = rnd(32);
   ok((await A.a('password', { salt: salt2, key: key2 })).s === 400 && (await A.a('password', { salt: salt2, key: key2, old: rnd(32) })).j.error === 'wrong' && (await A.a('me')).j.name === n + 'x', 'a new password needs the old one');

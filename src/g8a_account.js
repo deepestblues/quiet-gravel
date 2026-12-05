@@ -160,7 +160,8 @@ const ACCT = {
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
-    this.user = u; this.put({ id: u.id, name: u.name }); 
+    this.user = { id: u.id, name: u.name }; this.put({ id: u.id, name: u.name });
+    if (typeof u.epoch === 'number' && (this.own || {}).epoch == null) this.put({ epoch: u.epoch }); // so a first sync that fails never leaves this device with no epoch to send
     if (store.get('qg:tut', null)) store.set('qg:tut', 'done'); // a player from another device
     this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0); NOTE.check();
   },
