@@ -271,10 +271,11 @@ const MP = {
     for (const p of ch.peers) {
       if (p.sameTab) continue;
       const ps = p.presence || {}, race = ps.race;
-      if (this.race && this.race.by && ps.hst === this.race.id) this.race.by = p.peer; // my host, back under a new room id (it reconnected)
-      // follow a race only when a peer STARTS one while I can see them (not one already running when I arrive)
+      if (this.race && this.race.by && ps.hst === this.race.id && !ch.peers.some(q => q.peer === this.race.by)) this.race.by = p.peer; // my host, back under a new room id (it reconnected); only once the old one is gone, or anyone could claim it
+      // follow a race only when its host (hst: the one leading it) STARTS one while I can see them (not one already running
+      // when I arrive, nor a guest's race coming back after their reconnect)
       const prev = this.seen.get(p.peer);
-      if (race && Number.isInteger(race.id) && race.id < 1e15 && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
+      if (race && Number.isInteger(race.id) && race.id < 1e15 && ps.hst === race.id && !ps.out && this.real(STAGE_BY_ID, race.stage) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
         if (this.soon('race:' + p.peer, 2500)) continue; // (not marked as seen: a real host's next update starts it)
         const r = { id: race.id, stage: race.stage, col: this.pub || !!race.col, phys: !this.pub && race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
