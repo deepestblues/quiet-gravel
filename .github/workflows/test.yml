@@ -18,10 +18,8 @@ jobs:
           node-version: 20
       - name: Build
         run: sh build.sh
-      - name: Script parses
-        run: |
-          awk '/^<script>$/{f=1;next}/^<\/script>$/{f=0}f' quiet-gravel.html > bundle.js
-          node --check bundle.js
+      - name: Script parses (every inline script of the built page)
+        run: node tools/check_scripts.js quiet-gravel.html
       - name: Cuneo drives exactly as in version 29
         run: node tools/cuneo_identity.js
       - name: Handling baseline (countersteer out of a 35° drift in 0.68 s)
