@@ -319,6 +319,18 @@ function startCountdown() {
 }
 function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); if (typeof MP !== 'undefined') MP.restoreEnv(); }
 
+// what the tyres sound like: the car's surface, but on a drawn map's concrete beside the road (a walk, a quay apron, a
+// roof: st.pads) it rolls on concrete, not the off-road ground the physics calls it (on the Carrier Run jetty's walk a
+// wide line made a gravel crunch). Sound only: the physics still treats it as off the road
+const _tsq = [];
+function tyreSurface(c) {
+  const st = G.st; if (c.surface !== 'off' || !st || !st.padHash || !c.grounded) return c.surface;
+  for (const pd of st.padHash.query(c.x, c.z, 0, _tsq)) {
+    const dx = c.x - pd.x, dz = c.z - pd.z;
+    if (Math.abs(c.y - pd.y) < 0.6 && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) return 'tarmac';
+  }
+  return c.surface;
+}
 /* ---------- events from physics ---------- */
 const EV = {
   shift(d) { AU.shift(d > 0); G.shiftFlash = 0.14; },
@@ -1239,7 +1251,7 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
+  AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
   jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
