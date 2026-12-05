@@ -1091,14 +1091,15 @@ function resetToRoad() {
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p => p && p.connected);
-  if (!gp) { if (G.padOn) { G.padOn = false; G.input = {}; } return; }
+  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
-  if (!active && !G.padOn) return;
-  G.padOn = true;
+  // the pad drives only while it gives input; let go, it releases what it held once and the keyboard has the car again
+  if (!active && !G.padLive) return;
+  G.padOn = true; G.padLive = active; // padOn: a pad is in use (the tutorial names its buttons)
   const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
-  G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
+  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {};
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
   edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else titleStart(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
