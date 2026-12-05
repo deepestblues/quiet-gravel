@@ -5,6 +5,8 @@
 # the secrets in its environment (their install scripts never see the key); only `npm run deploy` gets them. What that
 # runs beside the key (server/stages.js, which reads src/ as data only, build.sh, wrangler and its config) is in
 # .github/CODEOWNERS.
+# It deploys only once that commit's own tests (test.yml, run here as the job `test`) have passed, on a push and on a
+# run by hand alike; the whole workflow is one concurrency group, so deploys never overlap or land out of order.
 name: deploy
 on:
   push:
@@ -14,7 +16,10 @@ concurrency: deploy
 permissions:
   contents: read
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     environment: production
     steps:
