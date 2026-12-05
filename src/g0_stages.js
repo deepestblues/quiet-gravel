@@ -180,15 +180,13 @@ const STAGES = [
           // air, landing 11-33 m out. Before, a raised flat lip over a slope
           // that flattened into a valley dropped fast cars 10 m onto level ground
           { s0: 1622, s1: 1700, h: -1.6, rin: 0, rout: 50 },
+          // a hump on the gravel climb before the hairpins (it was a hidden kicker, then one with a gap: you couldn't see it,
+          // and the car leapt off nothing): a smooth crest, 1.2 m over 44 m, light at speed, called "crest"
+          { s0: 1382, s1: 1426, h: 1.2, rin: 22, rout: 22 },
           { s0: 2080, s1: 2114, h: 1.3, rin: 17, rout: 17 }, { s0: 2370, s1: 2440, h: 3.5, rout: 70 }],
-        kick: [{ s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 1404, h: 1, L: 20 }, { s: 1612, h: 0.6, L: 12 }, { s: 2368, h: 2.4, L: 20 }, { s: 2646, h: 2, L: 30 }],
-        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 1404, len: 2 }, { s: 1612, len: 10, trench: 4 }, { s: 2368, len: 20 }, { s: 2646, len: 26 }],
+        kick: [{ s: 102, h: 1.6, L: 20 }, { s: 496, h: 1.6, L: 14 }, { s: 868, h: 1.4, L: 22 }, { s: 1612, h: 0.6, L: 12 }, { s: 2368, h: 2.4, L: 20 }, { s: 2646, h: 2, L: 30 }],
+        gap: [{ s: 102, len: 20 }, { s: 496, len: 20 }, { s: 868, len: 20, trench: 4 }, { s: 1612, len: 10, trench: 4 }, { s: 2368, len: 20 }, { s: 2646, len: 26 }],
         pads: [{ x: 303.5, z: 395, yaw: -1.5708, w: 20, len: 272, y: 12 }],
-        // the kicker at 1404 has a 2 m open gap behind its lip (as the ski jump's): with the road going on lower right
-        // behind it, the physics took the step for a slope down and pulled the car down off the lip (Hanno: dragged down).
-        // Now it launches; 1 m over 20 m (it was 1.2 over 16), so a car lands before the bend after it tightens:
-        // jump_trial 4.4-5.1 from 22 to 144 km/h, 0.5-0.8 s in the air. (Under about 0.8 m the step to the gap's floor is
-        // too small for the physics to see the lip again)
         // decks that never fade (layersStep): the bridge over the container canyon (you are under it a moment; Hanno: no
         // need to see through it). The car park's spiral still fades: you drive 84 m under it
         solidDecks: [1798],
@@ -198,7 +196,7 @@ const STAGES = [
         hangar: { s: 3185, side: 1, gap: 32 }, // after the spiral, on the left: a hangar with a bomber's nose out of its doors
         flats: [{ x: -114.6, z: 239.5, yaw: -3.128, hx: 36, hz: 37, y: 10.38, ease: 10 }, { x: -60.5, z: 160, yaw: 3.1316, hx: 21, hz: 50.5, y: 6.44, slope: -0.0493, ease: 6 }, { x: -61, z: 218, yaw: 3.1316, hx: 14, hz: 8, y: 9.3, slope: -0.0493, ease: 4 }], // its floor (the hangar's middle; hx across the road, hz along it)
         // and the drive-through hangar's: its floor's plane, 0.2 m under it, so no ground shows through, and its apron's
-        crests: [2096], // the hump on the quay by the basin (lift 2080-2114): called "crest"
+        crests: [1404, 2096], // the hump on the gravel climb (lift 1382-1426) and the one on the quay by the basin (lift 2080-2114): called "crest"
         calls: [[3450, 3516]], // the last bend before the finish, too gentle for the geometry to call: called all the same
         // railings, not striped parapets: a 1.2 m shoulder either side of every deck out to a steel railing (bridges), and
         // solid walks over the concrete beside every raised stretch, so a car on what looks solid doesn't fall through it:
@@ -271,7 +269,7 @@ const MEDALS = {
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [83, 92, 110], // autodrive Cuneo 109.1 s (2.5 km, version 3)
-  'carrier-run': [112, 124, 149], // gold 1:52 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.7 s (3.5 km, version 3)
+  'carrier-run': [120, 133, 160], // gold 2:00 (set by hand, Hanno, 2026-12-05), silver gold / 0.9, bronze silver × 1.2; autodrive 146.8 s (3.6 km, version 7: the hangar's switchback)
   'alpine-lift': [120, 133, 160], // gold 2:00 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
