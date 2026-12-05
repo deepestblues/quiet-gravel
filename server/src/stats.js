@@ -3,7 +3,7 @@
    /api/stats?key=<STATS_KEY> shows the numbers as a page (&days=N for the range, &json=1 for the data). STATS_KEY is a
    Worker secret (`npx wrangler secret put STATS_KEY`, and with --env staging for the test site); without it, or with
    the wrong key, the page is a plain 404. */
-import { json } from './guard.js';
+import { json, keyed } from './guard.js';
 
 const TZ = 'Europe/Zurich';
 const COUNTED = '2026-12-04'; // the counter went live (16:50); the days before it come from the leaderboard (migrations/0009)
@@ -11,16 +11,27 @@ const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric'
 export const dayOf = (t = new Date()) => DAY_FMT.format(t); // YYYY-MM-DD in Zürich
 const shift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); // n days on (noon: no DST edge)
 
-// a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing)
-const done = new Set();
-export async function seen(env, dev) {
+// a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing).
+// A device never seen before also counts against its address's NEW_MAX a day (table newdevs, migrations/0012): a whole
+// university's wifi stays under it, a script making up device ids doesn't. Past it, this isolate remembers the address and
+// asks the database nothing more for it that day (a refused call writes and reads nothing)
+const NEW_MAX = 300, done = new Set(), over = new Set(); let swept = '';
+export async function seen(env, dev, ip) {
   const day = dayOf(), k = day + dev;
   if (done.has(k)) return;
   if (done.size > 20000) done.clear();
-  await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev),
-    env.DB.prepare('INSERT OR IGNORE INTO devices (dev, first) VALUES (?, ?)').bind(dev, day),
-  ]);
+  const a = day + ' ' + (await keyed(env, 'addr', ip)).slice(0, 32);
+  if (over.has(a)) return;
+  if (await env.DB.prepare('SELECT 1 AS y FROM devices WHERE dev = ?').bind(dev).first()) await env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev).run();
+  else {
+    if (swept !== day) { swept = day; await env.DB.prepare('DELETE FROM newdevs WHERE k < ?').bind(day).run(); }
+    const r = await env.DB.prepare('INSERT INTO newdevs (k, n) VALUES (?, 1) ON CONFLICT (k) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(a, NEW_MAX).first();
+    if (!r) { if (over.size > 5000) over.clear(); over.add(a); return; }
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev),
+      env.DB.prepare('INSERT OR IGNORE INTO devices (dev, first) VALUES (?, ?)').bind(dev, day),
+    ]);
+  }
   done.add(k);
 }
 
