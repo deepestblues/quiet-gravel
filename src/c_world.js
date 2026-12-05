@@ -68,7 +68,9 @@ function buildWorld(st, weather) {
   attachWorldMethods(W, st);
   const _q = [];
   /* ---------- terrain grid ---------- */
-  const CS = 6, PAD = (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest)
+  // a map with a terrain model (P.dem, the Zürich city map: c9_zurich2): its own grid, and the ground is the model's
+  const DEM = st.P && st.P.dem;
+  const CS = DEM ? DEM.cs : 6, PAD = DEM ? DEM.reach : (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest)
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
   minX = Math.floor((minX - PAD) / CS) * CS; minZ = Math.floor((minZ - PAD) / CS) * CS;
@@ -95,6 +97,7 @@ function buildWorld(st, weather) {
     const d = Math.sqrt(Dd[id]); if (d > PAD) continue;
     Dd[id] = d;
     const a = id % VW, b = (id / VW) | 0, vx = minX + a * CS, vz = minZ + b * CS, i = Ii[id];
+    if (DEM) { Hh[id] = DEM.at(vx, vz); continue; } // NaN where the model has no data: no ground there
     // a drawn map (P.path) has no random hills: the land follows the road's own heights, gently rolling
     const far = st.P && st.P.path ? st.YB[i] - 0.05 + relief * 0.25 * fbm(vx / 60, vz / 60, sd, 2) * smoothstep(20, 60, d) : st.base(vx, vz) + relief * 0.35 * fbm(vx / 70, vz / 70, sd, 3) * smoothstep(8, 50, d);
     const hw = st.halfW ? st.halfW[i] : half, w = smoothstep(hw + 2.5, hw + 18, d);
@@ -176,7 +179,7 @@ function buildWorld(st, weather) {
   st.terrainAt = terrainAt;
   // the ground mesh is a coarse 6 m grid, so a triangle can reach from a rising rock face across the road edge and
   // poke through the road. Sample the road surface and press down every triangle that rises above it there.
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 3 && !DEM; pass++) { // (a terrain model is the road's ground itself)
     let moved = 0;
     for (let i = 0; i < N; i++) {
       if (st.gaps && st.gaps.some(g => !g.fly && i >= g.a && i <= g.b)) continue;
@@ -249,10 +252,11 @@ function buildWorld(st, weather) {
       return y;
     };
   } else st.heightAt = roadHeightAt;
+  if (DEM) st.heightAt = (x, z) => terrainAt(x, z); // a terrain model: the ground everywhere, no road ribbon of its own
 
   // a drawn map takes its land heights from the nearest stretch of road, which steps where the nearest stretch changes:
   // smooth the open ground (never the strip beside the road) so infields and hillsides roll instead
-  if (st.P && st.P.path) {
+  if (st.P && st.P.path && !DEM) {
     // fill the ground left out far from any road (the middle of a circuit's infield) with the mean road height
     let ym = 0; for (let i = 0; i < N; i++) ym += st.YB[i]; ym /= N;
     const MT = st.P.at && st.P.at.mountains;
@@ -340,7 +344,9 @@ function buildWorld(st, weather) {
   }
   /* ---------- chunked batches ---------- */
   const CH = 72, chunks = new Map(), gchunks = new Map();
+  let sink = null; // the lab's models (x_models): while set, what the game's own builders draw goes here and is dropped
   const getB = (x, z, glow) => {
+    if (sink) return sink;
     const k = Math.floor(x / CH) * 100000 + Math.floor(z / CH);
     const m = glow ? gchunks : chunks;
     let b = m.get(k); if (!b) { b = new Batch(); m.set(k, b); } return b;
@@ -395,7 +401,8 @@ function buildWorld(st, weather) {
   }
 
   /* ---------- road ribbon ---------- */
-  {
+  if (DEM) W.decks = []; // a terrain model has no ribbon: the map draws its own streets
+  else {
     const offs0 = [-(half + 1.7), -half, -1.9, -0.9, 0.9, 1.9, half, half + 1.7];
     const NO = offs0.length;
     const pos = [], cols = [];
@@ -590,6 +597,9 @@ function buildWorld(st, weather) {
   for (const rv of st.rivers) for (let t = Math.ceil(rv.tlo); t <= rv.thi; t += 4) { const o = st.riverOff(rv, t); occAdd(rv.x + rv.lx * t + rv.ax * o, rv.z + rv.lz * t + rv.az * o, rv.w / 2 + 1.6); }
   const hpCopses = hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy });
   const snowy = B.key === 'taiga';
+  // the lab's 3D models (x_models): on a stage it dresses, its models stand in for the trees, bushes and rocks; null
+  // everywhere else (always outside the Lab tab), and then nothing below changes
+  const LM = typeof MDL !== 'undefined' && LAB.on('models') ? MDL.dress(st, { B, half, getB, gy, setSink: (b) => { sink = b; } }) : null;
 
   const addPine = (x, z, s) => {
     const y = gy(x, z) - 0.15, b = getB(x, z), ry = R.f() * TAU, c = col(R.pick(B.key === 'vale' ? B.cypress : B.tree));
@@ -668,7 +678,8 @@ function buildWorld(st, weather) {
     b.add(P.cone6, mkMat(x, y + 1.6 * s, z, R.f() * TAU, 1.3 * s, 7.5 * s, 1.3 * s), c, 0.05, R.f);
     addCircle(x, z, 0.4 * s, 'tree'); occAdd(x, z, 1.3 * s); W.stats.trees++;
   };
-  const addTree = (x, z, s, kind) => {
+  const addTree = (x, z, s, kind) => LM ? LM.tree(() => ownTree(x, z, s, kind), x, z, s, kind) : ownTree(x, z, s, kind);
+  const ownTree = (x, z, s, kind) => {
     kind = kind || B.treeKind;
     if (kind === 'sakura') addSakura(x, z, s);
     else if (kind === 'cedar') addCedar(x, z, s);
@@ -680,13 +691,15 @@ function buildWorld(st, weather) {
     else if (kind === 'cypress') addCypress(x, z, s);
     else { if (R.chance(0.18)) addPine(x, z, s * 0.95); else addDecid(x, z, s); }
   };
-  const addBush = (x, z, s) => {
+  const addBush = (x, z, s) => LM ? LM.bush(() => ownBush(x, z, s), x, z, s) : ownBush(x, z, s);
+  const ownBush = (x, z, s) => {
     const y = gy(x, z), b = getB(x, z);
     b.add(P.ico, mkMat(x, y + 0.25 * s, z, R.f() * TAU, 0.95 * s, 0.6 * s, 0.95 * s), col(R.pick(B.bush)), 0.08, R.f);
     if (snowy) b.add(P.ico, mkMat(x, y + 0.5 * s, z, R.f() * TAU, 0.6 * s, 0.3 * s, 0.6 * s), col(B.snowcap));
     occAdd(x, z, 0.8 * s);
   };
-  const addRock = (x, z, s, solid = true) => {
+  const addRock = (x, z, s, solid = true) => LM ? LM.rock(() => ownRock(x, z, s, solid), x, z, s, solid) : ownRock(x, z, s, solid);
+  const ownRock = (x, z, s, solid) => {
     const y = gy(x, z), b = getB(x, z);
     const sx = s * R.range(0.85, 1.3), sz = s * R.range(0.85, 1.3), sy = s * R.range(0.55, 0.9);
     b.add(P.dodec, mkMat(x, y + sy * 0.25, z, R.f() * TAU, sx, sy, sz, R.range(-.3, .3), R.range(-.3, .3)), col(R.pick(B.rock)), 0.06, R.f);
@@ -1365,7 +1378,7 @@ const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
 const HP_COPSE = { gap: 5, minGap: 1.5, legW: 40, legS: 16, legMax: 14, ends: 10, step: [1.7, 2.4], row2: [1.6, 2.8], deep: 6 };
 function hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy }) {
   const spots = []; spots.R = null;
-  if (st.loop || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots;
+  if (st.loop || (st.P && st.P.copses === false) || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots; // a stage can opt out (gen.copses: false, the Zürich city map)
   const HR = spots.R = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), C = HP_COPSE;
   const treeShare = B.key === 'desert' ? 0.3 : B.key === 'industrial' ? 0.5 : 0.68;
   const edgeAt = (u) => st.edge ? st.edge(clamp(Math.round(u), 0, N - 1)) : half;

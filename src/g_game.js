@@ -947,7 +947,7 @@ function physicsStep() {
       if (!st.loop) goalStep(p);
       const pi = p && !st.loop && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0; // no progress past the line until you have driven through it
       if (st.loop) lapStep(p);
-      else if (side) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true, null); }
+      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true, null); } // (a city map's streets are road too, but no shortcut: main null)
       else {
         if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
         if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
@@ -1600,12 +1600,12 @@ function renderTitle() {
   if (daily) DAILY.renderList(box);
   else if (traffic) TRAFFIC.renderList(box);
   else if (!camp) { // the campaign's is the 3D map (g9w_worldmap)
-  const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }]);
+  const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }], tab === 'lab' ? LAB.stages() : []);
   rows.forEach((d, n) => {
     const b = document.createElement('button'); b.className = 'scard'; b.dataset.id = d.id; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
     const best = d.id === 'random' ? null : medalBest('qg:best:' + d.id), md = d.id === 'random' ? null : medalFor(best, MEDALS[d.id]);
     const pk = document.createElement('span'); pk.className = 'pk'; pk.append(SCARD.canvas(d.id));
-    const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : String(n + 1).padStart(2, '0');
+    const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : d.lab ? 'LB' : String(n + 1).padStart(2, '0');
     const cap = document.createElement('span'); cap.className = 'cap';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.hidden = true;
@@ -1655,7 +1655,7 @@ function wireUI() {
   $('seedIn').addEventListener('change', () => { const v = parseInt($('seedIn').value, 10); if (v > 0 && v < 1e7) { if (v !== G.opts.seed) { newStage(v); renderTitle(); } } else $('seedIn').value = String(G.opts.seed); });
   const setTab = (t) => { if (G.sel.tab !== t) withLoader(() => setTab1(t), { campaign: 'Campaign', multi: 'Multiplayer', daily: 'Daily', traffic: 'Traffic', lab: 'Lab' }[t]); }; // most tab switches build a stage
   const setTab1 = (t) => {
-    if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial'; G.sel.tab = t; LAB.sync(); if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign */ setCar(G.sel.cars.rally, true);
+    if (G.sel.tab === t) return; const was = G.sel.tab, tut = G.sel.stageId === 'tutorial' || (t !== 'lab' && LAB.isStage(G.sel.stageId)); G.sel.tab = t; LAB.sync(); if (tut) G.sel.stageId = CAMPAIGN[0]; /* only in the campaign (a Lab map only in the Lab tab) */ setCar(G.sel.cars.rally, true);
     // the Daily tab drives today's stage (g9d_daily); leaving it goes back to the stage you were on
     // so does the Traffic tab with the highway (g9t_traffic)
     const own = (x) => x === 'daily' || x === 'traffic', ownStage = (x) => DAILY.is(x) || x === 'highway';
@@ -1703,7 +1703,7 @@ async function boot() {
   if (sv) { Object.assign(G.sel, sv, { cars: Object.assign({}, G.sel.cars, sv.cars), set: Object.assign({}, G.sel.set, sv.set), skins: Object.assign({}, sv.skins) }); }
   if (G.sel.tab === 'daily' || DAILY.is(G.sel.stageId)) { G.sel.tab = 'daily'; G.sel.stageId = DAILY.def().id; } // a saved daily stage is yesterday's: today's instead
   if (G.sel.tab === 'traffic' || G.sel.stageId === 'highway') { G.sel.tab = 'traffic'; G.sel.stageId = TRAFFIC.def().id; }
-  if (G.sel.stageId === 'tutorial') G.sel.stageId = CAMPAIGN[0]; // an opening starts on the campaign
+  if (G.sel.stageId === 'tutorial' || LAB.isStage(G.sel.stageId)) G.sel.stageId = CAMPAIGN[0]; // an opening starts on the campaign (the Lab is locked at every load)
   if (TUT.isNew()) { G.sel.tab = 'campaign'; G.sel.stageId = 'tutorial'; } // the very first one with the tutorial (g9x_tutorial)
   if (G.sel.stageId !== 'random' && !STAGE_BY_ID[G.sel.stageId]) G.sel.stageId = STAGES[0].id;
   if (G.sel.tab !== 'multi' && G.sel.tab !== 'daily' && G.sel.tab !== 'traffic' && !(G.sel.tab === 'lab' && LAB.url)) G.sel.tab = 'campaign'; delete G.sel.cars.offroad;

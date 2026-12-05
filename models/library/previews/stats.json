@@ -1,0 +1,3698 @@
+{
+ "kaykit/city_builder_bits": [
+  {
+   "f": "base.gltf",
+   "tris": 60,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "bench.gltf",
+   "tris": 44,
+   "w": 0.4,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "box_A.gltf",
+   "tris": 32,
+   "w": 0.2,
+   "h": 0.18,
+   "err": null
+  },
+  {
+   "f": "box_B.gltf",
+   "tris": 20,
+   "w": 0.15,
+   "h": 0.17,
+   "err": null
+  },
+  {
+   "f": "building_A.gltf",
+   "tris": 828,
+   "w": 2,
+   "h": 1.65,
+   "err": null
+  },
+  {
+   "f": "building_A_withoutBase.gltf",
+   "tris": 435,
+   "w": 1.45,
+   "h": 1.55,
+   "err": null
+  },
+  {
+   "f": "building_B.gltf",
+   "tris": 1082,
+   "w": 2,
+   "h": 1.65,
+   "err": null
+  },
+  {
+   "f": "building_B_withoutBase.gltf",
+   "tris": 586,
+   "w": 1.61,
+   "h": 1.55,
+   "err": null
+  },
+  {
+   "f": "building_C.gltf",
+   "tris": 1020,
+   "w": 2,
+   "h": 2.98,
+   "err": null
+  },
+  {
+   "f": "building_C_withoutBase.gltf",
+   "tris": 666,
+   "w": 1.3,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "building_D.gltf",
+   "tris": 1118,
+   "w": 2.02,
+   "h": 2.97,
+   "err": null
+  },
+  {
+   "f": "building_D_withoutBase.gltf",
+   "tris": 848,
+   "w": 1.61,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "building_E.gltf",
+   "tris": 1356,
+   "w": 2.01,
+   "h": 2.35,
+   "err": null
+  },
+  {
+   "f": "building_E_withoutBase.gltf",
+   "tris": 950,
+   "w": 2.01,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "building_F.gltf",
+   "tris": 1389,
+   "w": 2.01,
+   "h": 2.35,
+   "err": null
+  },
+  {
+   "f": "building_F_withoutBase.gltf",
+   "tris": 1097,
+   "w": 2.01,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "building_G.gltf",
+   "tris": 1711,
+   "w": 2.01,
+   "h": 2.98,
+   "err": null
+  },
+  {
+   "f": "building_G_withoutBase.gltf",
+   "tris": 1053,
+   "w": 2.01,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "building_H.gltf",
+   "tris": 1885,
+   "w": 2.01,
+   "h": 3.05,
+   "err": null
+  },
+  {
+   "f": "building_H_withoutBase.gltf",
+   "tris": 1333,
+   "w": 2.01,
+   "h": 2.95,
+   "err": null
+  },
+  {
+   "f": "bush.gltf",
+   "tris": 72,
+   "w": 0.2,
+   "h": 0.38,
+   "err": null
+  },
+  {
+   "f": "car_hatchback.gltf",
+   "tris": 1194,
+   "w": 0.81,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "car_police.gltf",
+   "tris": 1316,
+   "w": 0.94,
+   "h": 0.41,
+   "err": null
+  },
+  {
+   "f": "car_sedan.gltf",
+   "tris": 1222,
+   "w": 0.94,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "car_stationwagon.gltf",
+   "tris": 1234,
+   "w": 0.94,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "car_taxi.gltf",
+   "tris": 1256,
+   "w": 0.94,
+   "h": 0.43,
+   "err": null
+  },
+  {
+   "f": "dumpster.gltf",
+   "tris": 126,
+   "w": 0.57,
+   "h": 0.32,
+   "err": null
+  },
+  {
+   "f": "firehydrant.gltf",
+   "tris": 180,
+   "w": 0.14,
+   "h": 0.22,
+   "err": null
+  },
+  {
+   "f": "road_corner.gltf",
+   "tris": 152,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "road_corner_curved.gltf",
+   "tris": 172,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "road_junction.gltf",
+   "tris": 170,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "road_straight.gltf",
+   "tris": 58,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "road_straight_crossing.gltf",
+   "tris": 64,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "road_tsplit.gltf",
+   "tris": 138,
+   "w": 2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "streetlight.gltf",
+   "tris": 176,
+   "w": 0.27,
+   "h": 0.96,
+   "err": null
+  },
+  {
+   "f": "trafficlight_A.gltf",
+   "tris": 508,
+   "w": 0.17,
+   "h": 0.73,
+   "err": null
+  },
+  {
+   "f": "trafficlight_B.gltf",
+   "tris": 636,
+   "w": 0.28,
+   "h": 0.96,
+   "err": null
+  },
+  {
+   "f": "trafficlight_C.gltf",
+   "tris": 444,
+   "w": 0.8,
+   "h": 0.97,
+   "err": null
+  },
+  {
+   "f": "trash_A.gltf",
+   "tris": 18,
+   "w": 0.13,
+   "h": 0.05,
+   "err": null
+  },
+  {
+   "f": "trash_B.gltf",
+   "tris": 18,
+   "w": 0.07,
+   "h": 0.04,
+   "err": null
+  },
+  {
+   "f": "watertower.gltf",
+   "tris": 146,
+   "w": 0.5,
+   "h": 0.67,
+   "err": null
+  }
+ ],
+ "kaykit/medieval_nature": [
+  {
+   "f": "cloud_big.gltf",
+   "tris": 672,
+   "w": 3.61,
+   "h": 1.95,
+   "err": null
+  },
+  {
+   "f": "cloud_small.gltf",
+   "tris": 366,
+   "w": 2.34,
+   "h": 1.84,
+   "err": null
+  },
+  {
+   "f": "hill_single_A.gltf",
+   "tris": 60,
+   "w": 1.11,
+   "h": 0.31,
+   "err": null
+  },
+  {
+   "f": "hill_single_B.gltf",
+   "tris": 60,
+   "w": 1.36,
+   "h": 0.42,
+   "err": null
+  },
+  {
+   "f": "hill_single_C.gltf",
+   "tris": 60,
+   "w": 1.32,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "hills_A.gltf",
+   "tris": 383,
+   "w": 1.76,
+   "h": 0.79,
+   "err": null
+  },
+  {
+   "f": "hills_A_trees.gltf",
+   "tris": 518,
+   "w": 1.76,
+   "h": 1.33,
+   "err": null
+  },
+  {
+   "f": "hills_B.gltf",
+   "tris": 226,
+   "w": 1.62,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "hills_B_trees.gltf",
+   "tris": 406,
+   "w": 1.62,
+   "h": 1.37,
+   "err": null
+  },
+  {
+   "f": "hills_C.gltf",
+   "tris": 238,
+   "w": 1.53,
+   "h": 0.55,
+   "err": null
+  },
+  {
+   "f": "hills_C_trees.gltf",
+   "tris": 616,
+   "w": 1.9,
+   "h": 1.3,
+   "err": null
+  },
+  {
+   "f": "mountain_A.gltf",
+   "tris": 120,
+   "w": 1.88,
+   "h": 1.43,
+   "err": null
+  },
+  {
+   "f": "mountain_A_grass.gltf",
+   "tris": 288,
+   "w": 1.88,
+   "h": 1.5,
+   "err": null
+  },
+  {
+   "f": "mountain_A_grass_trees.gltf",
+   "tris": 468,
+   "w": 1.88,
+   "h": 2.18,
+   "err": null
+  },
+  {
+   "f": "mountain_B.gltf",
+   "tris": 120,
+   "w": 1.88,
+   "h": 1.77,
+   "err": null
+  },
+  {
+   "f": "mountain_B_grass.gltf",
+   "tris": 288,
+   "w": 1.88,
+   "h": 1.84,
+   "err": null
+  },
+  {
+   "f": "mountain_B_grass_trees.gltf",
+   "tris": 558,
+   "w": 1.88,
+   "h": 2.5,
+   "err": null
+  },
+  {
+   "f": "mountain_C.gltf",
+   "tris": 200,
+   "w": 2.02,
+   "h": 1.51,
+   "err": null
+  },
+  {
+   "f": "mountain_C_grass.gltf",
+   "tris": 480,
+   "w": 2.02,
+   "h": 1.55,
+   "err": null
+  },
+  {
+   "f": "mountain_C_grass_trees.gltf",
+   "tris": 750,
+   "w": 2.02,
+   "h": 2.11,
+   "err": null
+  },
+  {
+   "f": "rock_single_A.gltf",
+   "tris": 18,
+   "w": 0.3,
+   "h": 0.07,
+   "err": null
+  },
+  {
+   "f": "rock_single_B.gltf",
+   "tris": 26,
+   "w": 0.29,
+   "h": 0.13,
+   "err": null
+  },
+  {
+   "f": "rock_single_C.gltf",
+   "tris": 40,
+   "w": 0.34,
+   "h": 0.19,
+   "err": null
+  },
+  {
+   "f": "rock_single_D.gltf",
+   "tris": 22,
+   "w": 0.29,
+   "h": 0.16,
+   "err": null
+  },
+  {
+   "f": "rock_single_E.gltf",
+   "tris": 71,
+   "w": 0.49,
+   "h": 0.19,
+   "err": null
+  },
+  {
+   "f": "tree_single_A.gltf",
+   "tris": 50,
+   "w": 0.57,
+   "h": 1.2,
+   "err": null
+  },
+  {
+   "f": "tree_single_A_cut.gltf",
+   "tris": 16,
+   "w": 0.17,
+   "h": 0.33,
+   "err": null
+  },
+  {
+   "f": "tree_single_B.gltf",
+   "tris": 220,
+   "w": 0.72,
+   "h": 1.21,
+   "err": null
+  },
+  {
+   "f": "tree_single_B_cut.gltf",
+   "tris": 38,
+   "w": 0.19,
+   "h": 0.24,
+   "err": null
+  },
+  {
+   "f": "trees_A_cut.gltf",
+   "tris": 288,
+   "w": 1.68,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "trees_A_large.gltf",
+   "tris": 864,
+   "w": 1.97,
+   "h": 0.93,
+   "err": null
+  },
+  {
+   "f": "trees_A_medium.gltf",
+   "tris": 480,
+   "w": 1.81,
+   "h": 1.3,
+   "err": null
+  },
+  {
+   "f": "trees_A_small.gltf",
+   "tris": 432,
+   "w": 1.44,
+   "h": 1.11,
+   "err": null
+  },
+  {
+   "f": "trees_B_cut.gltf",
+   "tris": 266,
+   "w": 1.46,
+   "h": 0.17,
+   "err": null
+  },
+  {
+   "f": "trees_B_large.gltf",
+   "tris": 1540,
+   "w": 1.93,
+   "h": 1.17,
+   "err": null
+  },
+  {
+   "f": "trees_B_medium.gltf",
+   "tris": 1100,
+   "w": 1.86,
+   "h": 1.17,
+   "err": null
+  },
+  {
+   "f": "trees_B_small.gltf",
+   "tris": 660,
+   "w": 1.33,
+   "h": 0.92,
+   "err": null
+  },
+  {
+   "f": "waterlily_A.gltf",
+   "tris": 68,
+   "w": 0.15,
+   "h": 0.02,
+   "err": null
+  },
+  {
+   "f": "waterlily_B.gltf",
+   "tris": 68,
+   "w": 0.21,
+   "h": 0.02,
+   "err": null
+  },
+  {
+   "f": "waterplant_A.gltf",
+   "tris": 66,
+   "w": 0.22,
+   "h": 0.13,
+   "err": null
+  },
+  {
+   "f": "waterplant_B.gltf",
+   "tris": 162,
+   "w": 0.16,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "waterplant_C.gltf",
+   "tris": 338,
+   "w": 0.22,
+   "h": 0.25,
+   "err": null
+  }
+ ],
+ "kaykit/medieval_props": [
+  {
+   "f": "barrel.gltf",
+   "tris": 240,
+   "w": 0.2,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "bucket_arrows.gltf",
+   "tris": 260,
+   "w": 0.14,
+   "h": 0.23,
+   "err": null
+  },
+  {
+   "f": "bucket_empty.gltf",
+   "tris": 128,
+   "w": 0.14,
+   "h": 0.13,
+   "err": null
+  },
+  {
+   "f": "bucket_water.gltf",
+   "tris": 128,
+   "w": 0.14,
+   "h": 0.11,
+   "err": null
+  },
+  {
+   "f": "crate_A_big.gltf",
+   "tris": 132,
+   "w": 0.21,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "crate_A_small.gltf",
+   "tris": 132,
+   "w": 0.14,
+   "h": 0.14,
+   "err": null
+  },
+  {
+   "f": "crate_B_big.gltf",
+   "tris": 132,
+   "w": 0.21,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "crate_B_small.gltf",
+   "tris": 132,
+   "w": 0.14,
+   "h": 0.14,
+   "err": null
+  },
+  {
+   "f": "crate_long_A.gltf",
+   "tris": 522,
+   "w": 0.4,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "crate_long_B.gltf",
+   "tris": 522,
+   "w": 0.4,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "crate_long_C.gltf",
+   "tris": 266,
+   "w": 0.4,
+   "h": 0.2,
+   "err": null
+  },
+  {
+   "f": "crate_long_empty.gltf",
+   "tris": 42,
+   "w": 0.4,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "crate_open.gltf",
+   "tris": 260,
+   "w": 0.33,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "flag_blue.gltf",
+   "tris": 48,
+   "w": 0.26,
+   "h": 0.28,
+   "err": null
+  },
+  {
+   "f": "flag_green.gltf",
+   "tris": 48,
+   "w": 0.26,
+   "h": 0.28,
+   "err": null
+  },
+  {
+   "f": "flag_red.gltf",
+   "tris": 48,
+   "w": 0.26,
+   "h": 0.28,
+   "err": null
+  },
+  {
+   "f": "flag_yellow.gltf",
+   "tris": 48,
+   "w": 0.26,
+   "h": 0.28,
+   "err": null
+  },
+  {
+   "f": "ladder.gltf",
+   "tris": 84,
+   "w": 0.25,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "pallet.gltf",
+   "tris": 72,
+   "w": 0.3,
+   "h": 0.08,
+   "err": null
+  },
+  {
+   "f": "resource_lumber.gltf",
+   "tris": 220,
+   "w": 0.69,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "resource_stone.gltf",
+   "tris": 220,
+   "w": 0.42,
+   "h": 0.28,
+   "err": null
+  },
+  {
+   "f": "sack.gltf",
+   "tris": 92,
+   "w": 0.16,
+   "h": 0.06,
+   "err": null
+  },
+  {
+   "f": "target.gltf",
+   "tris": 156,
+   "w": 0.24,
+   "h": 0.3,
+   "err": null
+  },
+  {
+   "f": "tent.gltf",
+   "tris": 86,
+   "w": 0.52,
+   "h": 0.52,
+   "err": null
+  },
+  {
+   "f": "weaponrack.gltf",
+   "tris": 42,
+   "w": 0.2,
+   "h": 0.24,
+   "err": null
+  },
+  {
+   "f": "wheelbarrow.gltf",
+   "tris": 396,
+   "w": 0.51,
+   "h": 0.19,
+   "err": null
+  }
+ ],
+ "kenney/city_builder": [
+  {
+   "f": "building-garage.glb",
+   "tris": 196,
+   "w": 1,
+   "h": 0.55,
+   "err": null
+  },
+  {
+   "f": "building-small-a.glb",
+   "tris": 452,
+   "w": 1,
+   "h": 0.95,
+   "err": null
+  },
+  {
+   "f": "building-small-b.glb",
+   "tris": 600,
+   "w": 1,
+   "h": 1.63,
+   "err": null
+  },
+  {
+   "f": "building-small-c.glb",
+   "tris": 834,
+   "w": 1,
+   "h": 1.75,
+   "err": null
+  },
+  {
+   "f": "building-small-d.glb",
+   "tris": 448,
+   "w": 1.05,
+   "h": 1,
+   "err": null
+  },
+  {
+   "f": "grass-trees-tall.glb",
+   "tris": 472,
+   "w": 1.07,
+   "h": 0.76,
+   "err": null
+  },
+  {
+   "f": "grass-trees.glb",
+   "tris": 380,
+   "w": 1,
+   "h": 0.64,
+   "err": null
+  },
+  {
+   "f": "grass.glb",
+   "tris": 30,
+   "w": 1,
+   "h": 0.06,
+   "err": null
+  },
+  {
+   "f": "pavement-fountain.glb",
+   "tris": 152,
+   "w": 1,
+   "h": 0.54,
+   "err": null
+  },
+  {
+   "f": "pavement.glb",
+   "tris": 20,
+   "w": 1,
+   "h": 0.06,
+   "err": null
+  },
+  {
+   "f": "road-corner.glb",
+   "tris": 126,
+   "w": 1,
+   "h": 0.06,
+   "err": null
+  },
+  {
+   "f": "road-intersection.glb",
+   "tris": 154,
+   "w": 1,
+   "h": 0.05,
+   "err": null
+  },
+  {
+   "f": "road-split.glb",
+   "tris": 100,
+   "w": 1,
+   "h": 0.05,
+   "err": null
+  },
+  {
+   "f": "road-straight-lightposts.glb",
+   "tris": 190,
+   "w": 1,
+   "h": 0.55,
+   "err": null
+  },
+  {
+   "f": "road-straight.glb",
+   "tris": 54,
+   "w": 1,
+   "h": 0.05,
+   "err": null
+  }
+ ],
+ "kenney/racing_kit": [
+  {
+   "f": "decoration-empty.glb",
+   "tris": 596,
+   "w": 10.16,
+   "h": 4.94,
+   "err": null
+  },
+  {
+   "f": "decoration-forest.glb",
+   "tris": 2006,
+   "w": 10,
+   "h": 5.33,
+   "err": null
+  },
+  {
+   "f": "decoration-tents.glb",
+   "tris": 1900,
+   "w": 10,
+   "h": 4.2,
+   "err": null
+  },
+  {
+   "f": "track-bump.glb",
+   "tris": 166,
+   "w": 3.38,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "track-corner.glb",
+   "tris": 1136,
+   "w": 10.06,
+   "h": 4.94,
+   "err": null
+  },
+  {
+   "f": "track-finish.glb",
+   "tris": 274,
+   "w": 14.03,
+   "h": 7.02,
+   "err": null
+  },
+  {
+   "f": "track-straight.glb",
+   "tris": 106,
+   "w": 10,
+   "h": 0.75,
+   "err": null
+  },
+  {
+   "f": "track-tents.glb",
+   "tris": 1900,
+   "w": 10,
+   "h": 4.2,
+   "err": null
+  },
+  {
+   "f": "vehicle-motorcycle.glb",
+   "tris": 960,
+   "w": 2.44,
+   "h": 1.27,
+   "err": null
+  },
+  {
+   "f": "vehicle-truck-green.glb",
+   "tris": 1104,
+   "w": 2.9,
+   "h": 1.4,
+   "err": null
+  },
+  {
+   "f": "vehicle-truck-purple.glb",
+   "tris": 814,
+   "w": 2.8,
+   "h": 1.3,
+   "err": null
+  },
+  {
+   "f": "vehicle-truck-red.glb",
+   "tris": 946,
+   "w": 2.8,
+   "h": 1.3,
+   "err": null
+  },
+  {
+   "f": "vehicle-truck-yellow.glb",
+   "tris": 989,
+   "w": 2.8,
+   "h": 1.55,
+   "err": null
+  }
+ ],
+ "quaternius/animals_pack": [
+  {
+   "f": "Alpaca.glb",
+   "tris": 2060,
+   "w": 4.3,
+   "h": 5.4,
+   "err": null
+  },
+  {
+   "f": "Bull.glb",
+   "tris": 2418,
+   "w": 8.07,
+   "h": 4.59,
+   "err": null
+  },
+  {
+   "f": "Cow.glb",
+   "tris": 2450,
+   "w": 8.07,
+   "h": 4.59,
+   "err": null
+  },
+  {
+   "f": "Deer.glb",
+   "tris": 2096,
+   "w": 4.4,
+   "h": 4.27,
+   "err": null
+  },
+  {
+   "f": "Donkey.glb",
+   "tris": 2000,
+   "w": 4.71,
+   "h": 3.95,
+   "err": null
+  },
+  {
+   "f": "Fox.glb",
+   "tris": 1848,
+   "w": 5.88,
+   "h": 2.68,
+   "err": null
+  },
+  {
+   "f": "Horse.glb",
+   "tris": 2182,
+   "w": 5.68,
+   "h": 4.82,
+   "err": null
+  },
+  {
+   "f": "Horse_White.glb",
+   "tris": 2182,
+   "w": 5.68,
+   "h": 4.82,
+   "err": null
+  },
+  {
+   "f": "Husky.glb",
+   "tris": 1920,
+   "w": 3.89,
+   "h": 3.19,
+   "err": null
+  },
+  {
+   "f": "ShibaInu.glb",
+   "tris": 1950,
+   "w": 3.95,
+   "h": 3.1,
+   "err": null
+  },
+  {
+   "f": "Stag.glb",
+   "tris": 3667,
+   "w": 4.84,
+   "h": 5.45,
+   "err": null
+  },
+  {
+   "f": "Wolf.glb",
+   "tris": 1962,
+   "w": 5.55,
+   "h": 2.68,
+   "err": null
+  }
+ ],
+ "quaternius/buildings_pack_2": [
+  {
+   "f": "Building1_Large.glb",
+   "tris": 41780,
+   "w": 7.99,
+   "h": 4.67,
+   "err": null
+  },
+  {
+   "f": "Building1_Small.glb",
+   "tris": 16608,
+   "w": 3.75,
+   "h": 4.66,
+   "err": null
+  },
+  {
+   "f": "Building2_Large.glb",
+   "tris": 15072,
+   "w": 5.72,
+   "h": 5.92,
+   "err": null
+  },
+  {
+   "f": "Building2_Small.glb",
+   "tris": 5160,
+   "w": 3.58,
+   "h": 4.97,
+   "err": null
+  },
+  {
+   "f": "Building3_Big.glb",
+   "tris": 7004,
+   "w": 4.71,
+   "h": 5.68,
+   "err": null
+  },
+  {
+   "f": "Building3_Small.glb",
+   "tris": 5242,
+   "w": 4.4,
+   "h": 5.68,
+   "err": null
+  },
+  {
+   "f": "Building4.glb",
+   "tris": 9734,
+   "w": 4.64,
+   "h": 5.49,
+   "err": null
+  },
+  {
+   "f": "House1.glb",
+   "tris": 28354,
+   "w": 3.87,
+   "h": 3.18,
+   "err": null
+  },
+  {
+   "f": "House2.glb",
+   "tris": 19714,
+   "w": 3.64,
+   "h": 2.93,
+   "err": null
+  }
+ ],
+ "quaternius/buildings_pack_3": [
+  {
+   "f": "1Story_GableRoof_Mat.glb",
+   "tris": 1684,
+   "w": 2.38,
+   "h": 2.02,
+   "err": null
+  },
+  {
+   "f": "1Story_Mat.glb",
+   "tris": 2824,
+   "w": 2.17,
+   "h": 1.67,
+   "err": null
+  },
+  {
+   "f": "1Story_RoundRoof_Mat.glb",
+   "tris": 2408,
+   "w": 2.13,
+   "h": 2.38,
+   "err": null
+  },
+  {
+   "f": "1Story_Sign_Mat.glb",
+   "tris": 2426,
+   "w": 2.15,
+   "h": 1.79,
+   "err": null
+  },
+  {
+   "f": "2Story_2_Mat.glb",
+   "tris": 4106,
+   "w": 2.17,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "2Story_Balcony_Mat.glb",
+   "tris": 4210,
+   "w": 2.53,
+   "h": 2.94,
+   "err": null
+  },
+  {
+   "f": "2Story_Center_Mat.glb",
+   "tris": 3282,
+   "w": 2.5,
+   "h": 2.74,
+   "err": null
+  },
+  {
+   "f": "2Story_Columns_Mat.glb",
+   "tris": 3620,
+   "w": 2.49,
+   "h": 2.77,
+   "err": null
+  },
+  {
+   "f": "2Story_Double_Mat.glb",
+   "tris": 4062,
+   "w": 2.53,
+   "h": 2.75,
+   "err": null
+  },
+  {
+   "f": "2Story_GableRoof_Mat.glb",
+   "tris": 3200,
+   "w": 2.38,
+   "h": 3.13,
+   "err": null
+  },
+  {
+   "f": "2Story_Mat.glb",
+   "tris": 3536,
+   "w": 2.53,
+   "h": 2.75,
+   "err": null
+  },
+  {
+   "f": "2Story_RoundRoof_Mat.glb",
+   "tris": 2714,
+   "w": 2.13,
+   "h": 2.9,
+   "err": null
+  },
+  {
+   "f": "2Story_Sidehouse_Mat.glb",
+   "tris": 5646,
+   "w": 3.47,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "2Story_Sign_Mat.glb",
+   "tris": 3260,
+   "w": 2.15,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "2Story_Slim_Mat.glb",
+   "tris": 2884,
+   "w": 2.15,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "2Story_Stairs_Mat.glb",
+   "tris": 4116,
+   "w": 2.53,
+   "h": 2.75,
+   "err": null
+  },
+  {
+   "f": "2Story_Wide_2Doors_Mat.glb",
+   "tris": 7838,
+   "w": 6.83,
+   "h": 2.75,
+   "err": null
+  },
+  {
+   "f": "2Story_Wide_Mat.glb",
+   "tris": 5044,
+   "w": 3.83,
+   "h": 2.75,
+   "err": null
+  },
+  {
+   "f": "3Story_Balcony_Mat.glb",
+   "tris": 5204,
+   "w": 2.51,
+   "h": 4.21,
+   "err": null
+  },
+  {
+   "f": "3Story_Slim_Mat.glb",
+   "tris": 3716,
+   "w": 2.15,
+   "h": 3.99,
+   "err": null
+  },
+  {
+   "f": "3Story_Small_Mat.glb",
+   "tris": 3352,
+   "w": 1.97,
+   "h": 3.85,
+   "err": null
+  },
+  {
+   "f": "4Story_Center_Mat.glb",
+   "tris": 6314,
+   "w": 2.53,
+   "h": 5.09,
+   "err": null
+  },
+  {
+   "f": "4Story_Mat.glb",
+   "tris": 6862,
+   "w": 2.53,
+   "h": 5.09,
+   "err": null
+  },
+  {
+   "f": "4Story_Wide_2Doors_Mat.glb",
+   "tris": 13564,
+   "w": 6.83,
+   "h": 5.15,
+   "err": null
+  },
+  {
+   "f": "4Story_Wide_2Doors_Roof_Mat.glb",
+   "tris": 12638,
+   "w": 6.83,
+   "h": 5.68,
+   "err": null
+  },
+  {
+   "f": "6Story_Stack_Mat.glb",
+   "tris": 6118,
+   "w": 2.5,
+   "h": 7.8,
+   "err": null
+  }
+ ],
+ "quaternius/crops_pack": [
+  {
+   "f": "Apple_1.glb",
+   "tris": 80,
+   "w": 0.24,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Apple_2.glb",
+   "tris": 252,
+   "w": 0.51,
+   "h": 0.94,
+   "err": null
+  },
+  {
+   "f": "Apple_3.glb",
+   "tris": 446,
+   "w": 1.17,
+   "h": 2.09,
+   "err": null
+  },
+  {
+   "f": "Apple_4.glb",
+   "tris": 1583,
+   "w": 1.86,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "Apple_Crop.glb",
+   "tris": 440,
+   "w": 0.16,
+   "h": 0.17,
+   "err": null
+  },
+  {
+   "f": "Apple_Harvested.glb",
+   "tris": 983,
+   "w": 1.8,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "Bamboo_1.glb",
+   "tris": 82,
+   "w": 0.38,
+   "h": 0.51,
+   "err": null
+  },
+  {
+   "f": "Bamboo_2.glb",
+   "tris": 300,
+   "w": 0.21,
+   "h": 0.73,
+   "err": null
+  },
+  {
+   "f": "Bamboo_3.glb",
+   "tris": 492,
+   "w": 0.36,
+   "h": 1.55,
+   "err": null
+  },
+  {
+   "f": "Bamboo_4.glb",
+   "tris": 644,
+   "w": 0.56,
+   "h": 2.73,
+   "err": null
+  },
+  {
+   "f": "Bamboo_Crop.glb",
+   "tris": 108,
+   "w": 0.1,
+   "h": 0.33,
+   "err": null
+  },
+  {
+   "f": "Beet_1.glb",
+   "tris": 121,
+   "w": 0.33,
+   "h": 0.65,
+   "err": null
+  },
+  {
+   "f": "Beet_2.glb",
+   "tris": 217,
+   "w": 0.21,
+   "h": 0.86,
+   "err": null
+  },
+  {
+   "f": "Beet_3.glb",
+   "tris": 323,
+   "w": 0.51,
+   "h": 0.87,
+   "err": null
+  },
+  {
+   "f": "Beet_4.glb",
+   "tris": 480,
+   "w": 0.75,
+   "h": 1.1,
+   "err": null
+  },
+  {
+   "f": "Beet_Crop.glb",
+   "tris": 165,
+   "w": 0.32,
+   "h": 0.52,
+   "err": null
+  },
+  {
+   "f": "BushBerries_1.glb",
+   "tris": 88,
+   "w": 0.26,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "BushBerries_2.glb",
+   "tris": 140,
+   "w": 0.59,
+   "h": 0.51,
+   "err": null
+  },
+  {
+   "f": "BushBerries_3.glb",
+   "tris": 163,
+   "w": 1.27,
+   "h": 0.74,
+   "err": null
+  },
+  {
+   "f": "BushBerries_4.glb",
+   "tris": 891,
+   "w": 1.72,
+   "h": 1.28,
+   "err": null
+  },
+  {
+   "f": "BushBerries_Crop.glb",
+   "tris": 48,
+   "w": 0.17,
+   "h": 0.13,
+   "err": null
+  },
+  {
+   "f": "BushBerries_Harvested.glb",
+   "tris": 363,
+   "w": 1.72,
+   "h": 1.25,
+   "err": null
+  },
+  {
+   "f": "Cactus_1.glb",
+   "tris": 112,
+   "w": 0.09,
+   "h": 0.17,
+   "err": null
+  },
+  {
+   "f": "Cactus_2.glb",
+   "tris": 220,
+   "w": 0.3,
+   "h": 0.38,
+   "err": null
+  },
+  {
+   "f": "Cactus_3.glb",
+   "tris": 320,
+   "w": 0.39,
+   "h": 0.72,
+   "err": null
+  },
+  {
+   "f": "Cactus_4.glb",
+   "tris": 1814,
+   "w": 1.31,
+   "h": 1.43,
+   "err": null
+  },
+  {
+   "f": "Cactus_Crop.glb",
+   "tris": 256,
+   "w": 0.37,
+   "h": 0.24,
+   "err": null
+  },
+  {
+   "f": "Cactus_Harvested.glb",
+   "tris": 1302,
+   "w": 1.09,
+   "h": 1.26,
+   "err": null
+  },
+  {
+   "f": "Carrot_1.glb",
+   "tris": 88,
+   "w": 0.36,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "Carrot_2.glb",
+   "tris": 262,
+   "w": 0.16,
+   "h": 0.31,
+   "err": null
+  },
+  {
+   "f": "Carrot_3.glb",
+   "tris": 408,
+   "w": 0.33,
+   "h": 0.52,
+   "err": null
+  },
+  {
+   "f": "Carrot_4.glb",
+   "tris": 514,
+   "w": 0.68,
+   "h": 1.28,
+   "err": null
+  },
+  {
+   "f": "Carrot_Crop.glb",
+   "tris": 186,
+   "w": 0.24,
+   "h": 0.88,
+   "err": null
+  },
+  {
+   "f": "Coconut_Half.glb",
+   "tris": 132,
+   "w": 0.78,
+   "h": 0.78,
+   "err": null
+  },
+  {
+   "f": "Corn_1.glb",
+   "tris": 88,
+   "w": 0.17,
+   "h": 0.39,
+   "err": null
+  },
+  {
+   "f": "Corn_2.glb",
+   "tris": 140,
+   "w": 0.31,
+   "h": 0.66,
+   "err": null
+  },
+  {
+   "f": "Corn_3.glb",
+   "tris": 348,
+   "w": 0.67,
+   "h": 1.25,
+   "err": null
+  },
+  {
+   "f": "Corn_4.glb",
+   "tris": 958,
+   "w": 0.89,
+   "h": 1.97,
+   "err": null
+  },
+  {
+   "f": "Corn_Crop.glb",
+   "tris": 80,
+   "w": 0.35,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "Corn_Harvested.glb",
+   "tris": 638,
+   "w": 0.89,
+   "h": 1.97,
+   "err": null
+  },
+  {
+   "f": "Flower_1.glb",
+   "tris": 80,
+   "w": 0.13,
+   "h": 0.11,
+   "err": null
+  },
+  {
+   "f": "Flower_2.glb",
+   "tris": 42,
+   "w": 0.08,
+   "h": 0.41,
+   "err": null
+  },
+  {
+   "f": "Flower_3.glb",
+   "tris": 152,
+   "w": 0.2,
+   "h": 0.51,
+   "err": null
+  },
+  {
+   "f": "Flower_4.glb",
+   "tris": 230,
+   "w": 0.29,
+   "h": 0.82,
+   "err": null
+  },
+  {
+   "f": "Flowers_Crop.glb",
+   "tris": 134,
+   "w": 0.29,
+   "h": 0.12,
+   "err": null
+  },
+  {
+   "f": "Flowers_Harvested.glb",
+   "tris": 100,
+   "w": 0.19,
+   "h": 0.72,
+   "err": null
+  },
+  {
+   "f": "Grass_1.glb",
+   "tris": 64,
+   "w": 0.27,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Grass_2.glb",
+   "tris": 64,
+   "w": 0.27,
+   "h": 0.52,
+   "err": null
+  },
+  {
+   "f": "Grass_3.glb",
+   "tris": 112,
+   "w": 0.37,
+   "h": 0.8,
+   "err": null
+  },
+  {
+   "f": "Grass_4.glb",
+   "tris": 192,
+   "w": 0.37,
+   "h": 1.01,
+   "err": null
+  },
+  {
+   "f": "Lettuce_1.glb",
+   "tris": 88,
+   "w": 0.28,
+   "h": 0.29,
+   "err": null
+  },
+  {
+   "f": "Lettuce_2.glb",
+   "tris": 400,
+   "w": 0.37,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "Lettuce_3.glb",
+   "tris": 612,
+   "w": 0.68,
+   "h": 0.38,
+   "err": null
+  },
+  {
+   "f": "Lettuce_4.glb",
+   "tris": 1392,
+   "w": 1.04,
+   "h": 0.47,
+   "err": null
+  },
+  {
+   "f": "Lettuce_Crop.glb",
+   "tris": 448,
+   "w": 0.38,
+   "h": 0.41,
+   "err": null
+  },
+  {
+   "f": "Lettuce_Harvested.glb",
+   "tris": 1280,
+   "w": 1.04,
+   "h": 0.47,
+   "err": null
+  },
+  {
+   "f": "Mushroom_1.glb",
+   "tris": 160,
+   "w": 0.11,
+   "h": 0.12,
+   "err": null
+  },
+  {
+   "f": "Mushroom_2.glb",
+   "tris": 604,
+   "w": 0.14,
+   "h": 0.22,
+   "err": null
+  },
+  {
+   "f": "Mushroom_3.glb",
+   "tris": 920,
+   "w": 0.24,
+   "h": 0.29,
+   "err": null
+  },
+  {
+   "f": "Mushroom_4.glb",
+   "tris": 1760,
+   "w": 0.45,
+   "h": 0.4,
+   "err": null
+  },
+  {
+   "f": "Mushroom_Crop.glb",
+   "tris": 1280,
+   "w": 0.44,
+   "h": 0.12,
+   "err": null
+  },
+  {
+   "f": "Mushroom_Harvested.glb",
+   "tris": 526,
+   "w": 0.19,
+   "h": 0.29,
+   "err": null
+  },
+  {
+   "f": "Orange_1.glb",
+   "tris": 80,
+   "w": 0.24,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Orange_2.glb",
+   "tris": 252,
+   "w": 0.52,
+   "h": 0.94,
+   "err": null
+  },
+  {
+   "f": "Orange_3.glb",
+   "tris": 336,
+   "w": 1.12,
+   "h": 2.12,
+   "err": null
+  },
+  {
+   "f": "Orange_4.glb",
+   "tris": 1243,
+   "w": 1.86,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "Orange_Crop.glb",
+   "tris": 208,
+   "w": 0.15,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "Orange_Harvested.glb",
+   "tris": 743,
+   "w": 1.8,
+   "h": 2.76,
+   "err": null
+  },
+  {
+   "f": "PalmTree_1.glb",
+   "tris": 176,
+   "w": 0.42,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "PalmTree_2.glb",
+   "tris": 776,
+   "w": 1.44,
+   "h": 1.52,
+   "err": null
+  },
+  {
+   "f": "PalmTree_3.glb",
+   "tris": 1220,
+   "w": 1.63,
+   "h": 2.23,
+   "err": null
+  },
+  {
+   "f": "PalmTree_4.glb",
+   "tris": 2100,
+   "w": 2.05,
+   "h": 3.25,
+   "err": null
+  },
+  {
+   "f": "PalmTree_Crop.glb",
+   "tris": 82,
+   "w": 0.23,
+   "h": 0.22,
+   "err": null
+  },
+  {
+   "f": "PalmTree_Harvested.glb",
+   "tris": 1772,
+   "w": 2.05,
+   "h": 3.25,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_1.glb",
+   "tris": 132,
+   "w": 0.22,
+   "h": 0.39,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_2.glb",
+   "tris": 862,
+   "w": 0.47,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_3.glb",
+   "tris": 1752,
+   "w": 0.88,
+   "h": 0.39,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_4.glb",
+   "tris": 2896,
+   "w": 1.29,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_Crop.glb",
+   "tris": 396,
+   "w": 0.59,
+   "h": 0.55,
+   "err": null
+  },
+  {
+   "f": "Pumpkin_Harvested.glb",
+   "tris": 2540,
+   "w": 1.29,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "Rice_1.glb",
+   "tris": 88,
+   "w": 0.16,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "Rice_2.glb",
+   "tris": 294,
+   "w": 0.25,
+   "h": 0.56,
+   "err": null
+  },
+  {
+   "f": "Rice_3.glb",
+   "tris": 628,
+   "w": 0.62,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "Rice_4.glb",
+   "tris": 1940,
+   "w": 0.88,
+   "h": 0.95,
+   "err": null
+  },
+  {
+   "f": "Rice_Crop.glb",
+   "tris": 370,
+   "w": 0.91,
+   "h": 0.05,
+   "err": null
+  },
+  {
+   "f": "Tomato_1.glb",
+   "tris": 60,
+   "w": 0.1,
+   "h": 0.18,
+   "err": null
+  },
+  {
+   "f": "Tomato_2.glb",
+   "tris": 266,
+   "w": 0.38,
+   "h": 0.79,
+   "err": null
+  },
+  {
+   "f": "Tomato_3.glb",
+   "tris": 1194,
+   "w": 0.64,
+   "h": 1.43,
+   "err": null
+  },
+  {
+   "f": "Tomato_4.glb",
+   "tris": 1518,
+   "w": 0.81,
+   "h": 1.72,
+   "err": null
+  },
+  {
+   "f": "Tomato_Crop.glb",
+   "tris": 344,
+   "w": 0.18,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "Tomato_Harvested.glb",
+   "tris": 1358,
+   "w": 0.81,
+   "h": 1.72,
+   "err": null
+  },
+  {
+   "f": "Watermelon_1.glb",
+   "tris": 132,
+   "w": 0.22,
+   "h": 0.39,
+   "err": null
+  },
+  {
+   "f": "Watermelon_2.glb",
+   "tris": 862,
+   "w": 0.47,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Watermelon_3.glb",
+   "tris": 1752,
+   "w": 0.88,
+   "h": 0.39,
+   "err": null
+  },
+  {
+   "f": "Watermelon_4.glb",
+   "tris": 2600,
+   "w": 1.29,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "Watermelon_Crop.glb",
+   "tris": 220,
+   "w": 0.44,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "Watermelon_Harvested.glb",
+   "tris": 2380,
+   "w": 1.29,
+   "h": 0.59,
+   "err": null
+  },
+  {
+   "f": "Wheat_1.glb",
+   "tris": 40,
+   "w": 0.12,
+   "h": 0.22,
+   "err": null
+  },
+  {
+   "f": "Wheat_2.glb",
+   "tris": 118,
+   "w": 0.12,
+   "h": 0.54,
+   "err": null
+  },
+  {
+   "f": "Wheat_3.glb",
+   "tris": 246,
+   "w": 0.24,
+   "h": 0.69,
+   "err": null
+  },
+  {
+   "f": "Wheat_4.glb",
+   "tris": 102,
+   "w": 0.1,
+   "h": 0.95,
+   "err": null
+  },
+  {
+   "f": "Wheat_Crop.glb",
+   "tris": 612,
+   "w": 0.76,
+   "h": 0.1,
+   "err": null
+  }
+ ],
+ "quaternius/medieval_village_pack": [
+  {
+   "f": "Bag.glb",
+   "tris": 304,
+   "w": 0.15,
+   "h": 0.06,
+   "err": null
+  },
+  {
+   "f": "Bag_Open.glb",
+   "tris": 280,
+   "w": 0.2,
+   "h": 0.1,
+   "err": null
+  },
+  {
+   "f": "Bags.glb",
+   "tris": 912,
+   "w": 0.27,
+   "h": 0.11,
+   "err": null
+  },
+  {
+   "f": "Barrel.glb",
+   "tris": 1312,
+   "w": 0.16,
+   "h": 0.2,
+   "err": null
+  },
+  {
+   "f": "Bell.glb",
+   "tris": 779,
+   "w": 0.63,
+   "h": 0.73,
+   "err": null
+  },
+  {
+   "f": "Bell_Tower.glb",
+   "tris": 11799,
+   "w": 2.23,
+   "h": 4.76,
+   "err": null
+  },
+  {
+   "f": "Bench_1.glb",
+   "tris": 376,
+   "w": 0.66,
+   "h": 0.32,
+   "err": null
+  },
+  {
+   "f": "Bench_2.glb",
+   "tris": 276,
+   "w": 0.66,
+   "h": 0.19,
+   "err": null
+  },
+  {
+   "f": "Blacksmith.glb",
+   "tris": 7659,
+   "w": 3.89,
+   "h": 3,
+   "err": null
+  },
+  {
+   "f": "Bonfire.glb",
+   "tris": 602,
+   "w": 0.41,
+   "h": 0.11,
+   "err": null
+  },
+  {
+   "f": "Bonfire_Lit.glb",
+   "tris": 1162,
+   "w": 0.41,
+   "h": 0.35,
+   "err": null
+  },
+  {
+   "f": "Cart.glb",
+   "tris": 2659,
+   "w": 0.93,
+   "h": 0.8,
+   "err": null
+  },
+  {
+   "f": "Cauldron.glb",
+   "tris": 1238,
+   "w": 0.36,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Crate.glb",
+   "tris": 784,
+   "w": 0.16,
+   "h": 0.16,
+   "err": null
+  },
+  {
+   "f": "Door_Round.glb",
+   "tris": 990,
+   "w": 0.5,
+   "h": 0.72,
+   "err": null
+  },
+  {
+   "f": "Door_Straight.glb",
+   "tris": 958,
+   "w": 0.5,
+   "h": 0.71,
+   "err": null
+  },
+  {
+   "f": "Fence.glb",
+   "tris": 208,
+   "w": 0.79,
+   "h": 0.33,
+   "err": null
+  },
+  {
+   "f": "Gazebo.glb",
+   "tris": 698,
+   "w": 1.26,
+   "h": 1.35,
+   "err": null
+  },
+  {
+   "f": "Hay.glb",
+   "tris": 488,
+   "w": 0.12,
+   "h": 0.18,
+   "err": null
+  },
+  {
+   "f": "House_1.glb",
+   "tris": 5758,
+   "w": 2.66,
+   "h": 3.39,
+   "err": null
+  },
+  {
+   "f": "House_2.glb",
+   "tris": 7162,
+   "w": 3.42,
+   "h": 3.25,
+   "err": null
+  },
+  {
+   "f": "House_3.glb",
+   "tris": 4668,
+   "w": 2.12,
+   "h": 2.09,
+   "err": null
+  },
+  {
+   "f": "House_4.glb",
+   "tris": 3024,
+   "w": 2.12,
+   "h": 1.07,
+   "err": null
+  },
+  {
+   "f": "Inn.glb",
+   "tris": 7756,
+   "w": 4.03,
+   "h": 3.49,
+   "err": null
+  },
+  {
+   "f": "MarketStand_1.glb",
+   "tris": 1548,
+   "w": 1.19,
+   "h": 1.05,
+   "err": null
+  },
+  {
+   "f": "MarketStand_2.glb",
+   "tris": 1132,
+   "w": 1.15,
+   "h": 1.04,
+   "err": null
+  },
+  {
+   "f": "Mill.glb",
+   "tris": 8126,
+   "w": 3.4,
+   "h": 4.8,
+   "err": null
+  },
+  {
+   "f": "Package_1.glb",
+   "tris": 420,
+   "w": 0.28,
+   "h": 0.13,
+   "err": null
+  },
+  {
+   "f": "Package_2.glb",
+   "tris": 464,
+   "w": 0.19,
+   "h": 0.16,
+   "err": null
+  },
+  {
+   "f": "Path_Square.glb",
+   "tris": 240,
+   "w": 0.49,
+   "h": 0.05,
+   "err": null
+  },
+  {
+   "f": "Path_Straight.glb",
+   "tris": 506,
+   "w": 0.98,
+   "h": 0.04,
+   "err": null
+  },
+  {
+   "f": "Rock_1.glb",
+   "tris": 28,
+   "w": 0.26,
+   "h": 0.17,
+   "err": null
+  },
+  {
+   "f": "Rock_2.glb",
+   "tris": 56,
+   "w": 0.24,
+   "h": 0.15,
+   "err": null
+  },
+  {
+   "f": "Rock_3.glb",
+   "tris": 84,
+   "w": 0.3,
+   "h": 0.08,
+   "err": null
+  },
+  {
+   "f": "Sawmill.glb",
+   "tris": 4335,
+   "w": 4.4,
+   "h": 2.86,
+   "err": null
+  },
+  {
+   "f": "Sawmill_saw.glb",
+   "tris": 300,
+   "w": 1.7,
+   "h": 0.54,
+   "err": null
+  },
+  {
+   "f": "Smoke.glb",
+   "tris": 1216,
+   "w": 0.44,
+   "h": 1.07,
+   "err": null
+  },
+  {
+   "f": "Stable.glb",
+   "tris": 6246,
+   "w": 4.7,
+   "h": 2.49,
+   "err": null
+  },
+  {
+   "f": "Stairs.glb",
+   "tris": 212,
+   "w": 0.5,
+   "h": 0.12,
+   "err": null
+  },
+  {
+   "f": "Well.glb",
+   "tris": 1870,
+   "w": 1,
+   "h": 1.25,
+   "err": null
+  },
+  {
+   "f": "Window_1.glb",
+   "tris": 104,
+   "w": 0.38,
+   "h": 0.38,
+   "err": null
+  },
+  {
+   "f": "Window_2.glb",
+   "tris": 82,
+   "w": 0.45,
+   "h": 0.37,
+   "err": null
+  },
+  {
+   "f": "Window_3.glb",
+   "tris": 82,
+   "w": 0.45,
+   "h": 0.56,
+   "err": null
+  },
+  {
+   "f": "Window_4.glb",
+   "tris": 102,
+   "w": 0.45,
+   "h": 0.56,
+   "err": null
+  }
+ ],
+ "quaternius/nature_pack": [
+  {
+   "f": "BirchTree_1.glb",
+   "tris": 1704,
+   "w": 2.48,
+   "h": 3.57,
+   "err": null
+  },
+  {
+   "f": "BirchTree_2.glb",
+   "tris": 1567,
+   "w": 1.69,
+   "h": 4.03,
+   "err": null
+  },
+  {
+   "f": "BirchTree_3.glb",
+   "tris": 1730,
+   "w": 1.77,
+   "h": 4.09,
+   "err": null
+  },
+  {
+   "f": "BirchTree_4.glb",
+   "tris": 2338,
+   "w": 3.29,
+   "h": 3.56,
+   "err": null
+  },
+  {
+   "f": "BirchTree_5.glb",
+   "tris": 1734,
+   "w": 1.93,
+   "h": 5.01,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Autumn_1.glb",
+   "tris": 1704,
+   "w": 2.48,
+   "h": 3.57,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Autumn_2.glb",
+   "tris": 1567,
+   "w": 1.69,
+   "h": 4.03,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Autumn_3.glb",
+   "tris": 1730,
+   "w": 1.77,
+   "h": 4.09,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Autumn_4.glb",
+   "tris": 2338,
+   "w": 3.29,
+   "h": 3.56,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Autumn_5.glb",
+   "tris": 1734,
+   "w": 1.93,
+   "h": 5.01,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_1.glb",
+   "tris": 820,
+   "w": 1.63,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_2.glb",
+   "tris": 1311,
+   "w": 0.88,
+   "h": 2.63,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_3.glb",
+   "tris": 1346,
+   "w": 0.81,
+   "h": 3.18,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_4.glb",
+   "tris": 1570,
+   "w": 2.6,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_5.glb",
+   "tris": 1222,
+   "w": 1.05,
+   "h": 4.37,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_Snow_1.glb",
+   "tris": 876,
+   "w": 1.63,
+   "h": 2.25,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_Snow_2.glb",
+   "tris": 1433,
+   "w": 0.88,
+   "h": 2.63,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_Snow_3.glb",
+   "tris": 1422,
+   "w": 0.81,
+   "h": 3.18,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_Snow_4.glb",
+   "tris": 1718,
+   "w": 2.6,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Dead_Snow_5.glb",
+   "tris": 1268,
+   "w": 1.05,
+   "h": 4.37,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Snow_1.glb",
+   "tris": 1804,
+   "w": 2.48,
+   "h": 3.59,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Snow_2.glb",
+   "tris": 1611,
+   "w": 1.69,
+   "h": 4.09,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Snow_3.glb",
+   "tris": 1798,
+   "w": 1.77,
+   "h": 4.15,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Snow_4.glb",
+   "tris": 2478,
+   "w": 3.29,
+   "h": 3.6,
+   "err": null
+  },
+  {
+   "f": "BirchTree_Snow_5.glb",
+   "tris": 1806,
+   "w": 1.93,
+   "h": 5.06,
+   "err": null
+  },
+  {
+   "f": "BushBerries_1.glb",
+   "tris": 891,
+   "w": 1.72,
+   "h": 1.28,
+   "err": null
+  },
+  {
+   "f": "BushBerries_2.glb",
+   "tris": 795,
+   "w": 1.34,
+   "h": 1.13,
+   "err": null
+  },
+  {
+   "f": "Bush_1.glb",
+   "tris": 364,
+   "w": 1.69,
+   "h": 1.24,
+   "err": null
+  },
+  {
+   "f": "Bush_2.glb",
+   "tris": 266,
+   "w": 1.35,
+   "h": 1.11,
+   "err": null
+  },
+  {
+   "f": "Bush_Snow_1.glb",
+   "tris": 460,
+   "w": 1.78,
+   "h": 1.28,
+   "err": null
+  },
+  {
+   "f": "Bush_Snow_2.glb",
+   "tris": 338,
+   "w": 1.36,
+   "h": 1.16,
+   "err": null
+  },
+  {
+   "f": "CactusFlower_1.glb",
+   "tris": 2112,
+   "w": 0.88,
+   "h": 0.36,
+   "err": null
+  },
+  {
+   "f": "CactusFlowers_2.glb",
+   "tris": 1488,
+   "w": 1.28,
+   "h": 1.94,
+   "err": null
+  },
+  {
+   "f": "CactusFlowers_3.glb",
+   "tris": 1184,
+   "w": 1.12,
+   "h": 1.67,
+   "err": null
+  },
+  {
+   "f": "CactusFlowers_4.glb",
+   "tris": 1632,
+   "w": 0.97,
+   "h": 1.38,
+   "err": null
+  },
+  {
+   "f": "CactusFlowers_5.glb",
+   "tris": 800,
+   "w": 0.73,
+   "h": 0.94,
+   "err": null
+  },
+  {
+   "f": "Cactus_1.glb",
+   "tris": 434,
+   "w": 0.56,
+   "h": 1.01,
+   "err": null
+  },
+  {
+   "f": "Cactus_2.glb",
+   "tris": 720,
+   "w": 1.05,
+   "h": 1.7,
+   "err": null
+  },
+  {
+   "f": "Cactus_3.glb",
+   "tris": 416,
+   "w": 1,
+   "h": 1.41,
+   "err": null
+  },
+  {
+   "f": "Cactus_4.glb",
+   "tris": 1152,
+   "w": 0.92,
+   "h": 1.37,
+   "err": null
+  },
+  {
+   "f": "Cactus_5.glb",
+   "tris": 560,
+   "w": 0.68,
+   "h": 0.88,
+   "err": null
+  },
+  {
+   "f": "CommonTree_1.glb",
+   "tris": 2888,
+   "w": 2.77,
+   "h": 2.48,
+   "err": null
+  },
+  {
+   "f": "CommonTree_2.glb",
+   "tris": 2950,
+   "w": 2.54,
+   "h": 3.12,
+   "err": null
+  },
+  {
+   "f": "CommonTree_3.glb",
+   "tris": 1584,
+   "w": 1.56,
+   "h": 3.46,
+   "err": null
+  },
+  {
+   "f": "CommonTree_4.glb",
+   "tris": 1351,
+   "w": 1.8,
+   "h": 2.78,
+   "err": null
+  },
+  {
+   "f": "CommonTree_5.glb",
+   "tris": 1836,
+   "w": 2.25,
+   "h": 2.53,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Autumn_1.glb",
+   "tris": 2888,
+   "w": 2.77,
+   "h": 2.48,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Autumn_2.glb",
+   "tris": 2950,
+   "w": 2.54,
+   "h": 3.12,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Autumn_3.glb",
+   "tris": 1584,
+   "w": 1.56,
+   "h": 3.46,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Autumn_4.glb",
+   "tris": 1351,
+   "w": 1.8,
+   "h": 2.78,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Autumn_5.glb",
+   "tris": 1836,
+   "w": 2.25,
+   "h": 2.53,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_1.glb",
+   "tris": 2360,
+   "w": 2.12,
+   "h": 2.22,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_2.glb",
+   "tris": 2360,
+   "w": 1.86,
+   "h": 2.96,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_3.glb",
+   "tris": 944,
+   "w": 0.81,
+   "h": 3,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_4.glb",
+   "tris": 1008,
+   "w": 1.08,
+   "h": 2.37,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_5.glb",
+   "tris": 1424,
+   "w": 1.2,
+   "h": 2.3,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_Snow_1.glb",
+   "tris": 2628,
+   "w": 2.12,
+   "h": 2.22,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_Snow_2.glb",
+   "tris": 2619,
+   "w": 1.86,
+   "h": 2.96,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_Snow_3.glb",
+   "tris": 1008,
+   "w": 0.81,
+   "h": 3,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_Snow_4.glb",
+   "tris": 1104,
+   "w": 1.08,
+   "h": 2.37,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Dead_Snow_5.glb",
+   "tris": 1552,
+   "w": 1.2,
+   "h": 2.3,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Snow_1.glb",
+   "tris": 2966,
+   "w": 2.77,
+   "h": 2.51,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Snow_2.glb",
+   "tris": 3048,
+   "w": 2.54,
+   "h": 3.16,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Snow_3.glb",
+   "tris": 1672,
+   "w": 1.56,
+   "h": 3.47,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Snow_4.glb",
+   "tris": 1405,
+   "w": 1.8,
+   "h": 2.8,
+   "err": null
+  },
+  {
+   "f": "CommonTree_Snow_5.glb",
+   "tris": 1916,
+   "w": 2.25,
+   "h": 2.57,
+   "err": null
+  },
+  {
+   "f": "Corn_1.glb",
+   "tris": 566,
+   "w": 1.09,
+   "h": 1.98,
+   "err": null
+  },
+  {
+   "f": "Corn_2.glb",
+   "tris": 734,
+   "w": 1.09,
+   "h": 1.98,
+   "err": null
+  },
+  {
+   "f": "Flowers.glb",
+   "tris": 408,
+   "w": 0.61,
+   "h": 0.83,
+   "err": null
+  },
+  {
+   "f": "Grass.glb",
+   "tris": 192,
+   "w": 0.37,
+   "h": 1.01,
+   "err": null
+  },
+  {
+   "f": "Grass_2.glb",
+   "tris": 192,
+   "w": 0.44,
+   "h": 1.2,
+   "err": null
+  },
+  {
+   "f": "Grass_Short.glb",
+   "tris": 192,
+   "w": 0.44,
+   "h": 0.4,
+   "err": null
+  },
+  {
+   "f": "Lilypad.glb",
+   "tris": 372,
+   "w": 1.2,
+   "h": 0.22,
+   "err": null
+  },
+  {
+   "f": "PalmTree_1.glb",
+   "tris": 1772,
+   "w": 2.88,
+   "h": 4.47,
+   "err": null
+  },
+  {
+   "f": "PalmTree_2.glb",
+   "tris": 1232,
+   "w": 3.18,
+   "h": 2.91,
+   "err": null
+  },
+  {
+   "f": "PalmTree_3.glb",
+   "tris": 1496,
+   "w": 2.88,
+   "h": 3.93,
+   "err": null
+  },
+  {
+   "f": "PalmTree_4.glb",
+   "tris": 1052,
+   "w": 2.59,
+   "h": 3.47,
+   "err": null
+  },
+  {
+   "f": "PineTree_1.glb",
+   "tris": 1911,
+   "w": 1.96,
+   "h": 2.7,
+   "err": null
+  },
+  {
+   "f": "PineTree_2.glb",
+   "tris": 1681,
+   "w": 1.96,
+   "h": 3.56,
+   "err": null
+  },
+  {
+   "f": "PineTree_3.glb",
+   "tris": 2383,
+   "w": 2.16,
+   "h": 3.3,
+   "err": null
+  },
+  {
+   "f": "PineTree_4.glb",
+   "tris": 1695,
+   "w": 1.39,
+   "h": 3.34,
+   "err": null
+  },
+  {
+   "f": "PineTree_5.glb",
+   "tris": 1566,
+   "w": 1.47,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "PineTree_Autumn_1.glb",
+   "tris": 1911,
+   "w": 1.96,
+   "h": 2.7,
+   "err": null
+  },
+  {
+   "f": "PineTree_Autumn_2.glb",
+   "tris": 1681,
+   "w": 1.96,
+   "h": 3.56,
+   "err": null
+  },
+  {
+   "f": "PineTree_Autumn_3.glb",
+   "tris": 2383,
+   "w": 2.16,
+   "h": 3.3,
+   "err": null
+  },
+  {
+   "f": "PineTree_Autumn_4.glb",
+   "tris": 1695,
+   "w": 1.39,
+   "h": 3.34,
+   "err": null
+  },
+  {
+   "f": "PineTree_Autumn_5.glb",
+   "tris": 1566,
+   "w": 1.47,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "PineTree_Snow_1.glb",
+   "tris": 1911,
+   "w": 1.96,
+   "h": 2.7,
+   "err": null
+  },
+  {
+   "f": "PineTree_Snow_2.glb",
+   "tris": 1681,
+   "w": 1.96,
+   "h": 3.56,
+   "err": null
+  },
+  {
+   "f": "PineTree_Snow_3.glb",
+   "tris": 2383,
+   "w": 2.16,
+   "h": 3.3,
+   "err": null
+  },
+  {
+   "f": "PineTree_Snow_4.glb",
+   "tris": 1695,
+   "w": 1.39,
+   "h": 3.34,
+   "err": null
+  },
+  {
+   "f": "PineTree_Snow_5.glb",
+   "tris": 1566,
+   "w": 1.47,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "Plant_1.glb",
+   "tris": 295,
+   "w": 1.2,
+   "h": 0.51,
+   "err": null
+  },
+  {
+   "f": "Plant_2.glb",
+   "tris": 218,
+   "w": 0.69,
+   "h": 1.77,
+   "err": null
+  },
+  {
+   "f": "Plant_3.glb",
+   "tris": 600,
+   "w": 1.09,
+   "h": 0.94,
+   "err": null
+  },
+  {
+   "f": "Plant_4.glb",
+   "tris": 512,
+   "w": 2.12,
+   "h": 0.81,
+   "err": null
+  },
+  {
+   "f": "Plant_5.glb",
+   "tris": 620,
+   "w": 1.74,
+   "h": 1.39,
+   "err": null
+  },
+  {
+   "f": "Rock_1.glb",
+   "tris": 70,
+   "w": 0.49,
+   "h": 0.88,
+   "err": null
+  },
+  {
+   "f": "Rock_2.glb",
+   "tris": 80,
+   "w": 0.57,
+   "h": 0.65,
+   "err": null
+  },
+  {
+   "f": "Rock_3.glb",
+   "tris": 72,
+   "w": 0.8,
+   "h": 0.68,
+   "err": null
+  },
+  {
+   "f": "Rock_4.glb",
+   "tris": 128,
+   "w": 1.25,
+   "h": 0.78,
+   "err": null
+  },
+  {
+   "f": "Rock_5.glb",
+   "tris": 90,
+   "w": 0.91,
+   "h": 0.65,
+   "err": null
+  },
+  {
+   "f": "Rock_6.glb",
+   "tris": 116,
+   "w": 1.14,
+   "h": 0.71,
+   "err": null
+  },
+  {
+   "f": "Rock_7.glb",
+   "tris": 94,
+   "w": 1.1,
+   "h": 0.85,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_1.glb",
+   "tris": 70,
+   "w": 0.49,
+   "h": 0.95,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_2.glb",
+   "tris": 78,
+   "w": 0.65,
+   "h": 0.69,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_3.glb",
+   "tris": 68,
+   "w": 0.8,
+   "h": 0.56,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_4.glb",
+   "tris": 128,
+   "w": 1.25,
+   "h": 0.78,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_5.glb",
+   "tris": 88,
+   "w": 0.91,
+   "h": 0.58,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_6.glb",
+   "tris": 116,
+   "w": 1.14,
+   "h": 0.71,
+   "err": null
+  },
+  {
+   "f": "Rock_Moss_7.glb",
+   "tris": 88,
+   "w": 1.1,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_1.glb",
+   "tris": 102,
+   "w": 0.49,
+   "h": 0.98,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_2.glb",
+   "tris": 118,
+   "w": 0.65,
+   "h": 0.72,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_3.glb",
+   "tris": 96,
+   "w": 0.8,
+   "h": 0.58,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_4.glb",
+   "tris": 188,
+   "w": 1.25,
+   "h": 0.8,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_5.glb",
+   "tris": 124,
+   "w": 0.91,
+   "h": 0.61,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_6.glb",
+   "tris": 184,
+   "w": 1.14,
+   "h": 0.74,
+   "err": null
+  },
+  {
+   "f": "Rock_Snow_7.glb",
+   "tris": 154,
+   "w": 1.1,
+   "h": 0.79,
+   "err": null
+  },
+  {
+   "f": "TreeStump.glb",
+   "tris": 232,
+   "w": 1.36,
+   "h": 0.62,
+   "err": null
+  },
+  {
+   "f": "TreeStump_Moss.glb",
+   "tris": 232,
+   "w": 1.36,
+   "h": 0.62,
+   "err": null
+  },
+  {
+   "f": "TreeStump_Snow.glb",
+   "tris": 258,
+   "w": 1.36,
+   "h": 0.62,
+   "err": null
+  },
+  {
+   "f": "Wheat.glb",
+   "tris": 408,
+   "w": 0.36,
+   "h": 1.1,
+   "err": null
+  },
+  {
+   "f": "Willow_1.glb",
+   "tris": 1946,
+   "w": 2.55,
+   "h": 2.85,
+   "err": null
+  },
+  {
+   "f": "Willow_2.glb",
+   "tris": 2752,
+   "w": 3.11,
+   "h": 3.32,
+   "err": null
+  },
+  {
+   "f": "Willow_3.glb",
+   "tris": 1044,
+   "w": 1.98,
+   "h": 2.35,
+   "err": null
+  },
+  {
+   "f": "Willow_4.glb",
+   "tris": 1568,
+   "w": 3.04,
+   "h": 3.39,
+   "err": null
+  },
+  {
+   "f": "Willow_5.glb",
+   "tris": 1624,
+   "w": 2.49,
+   "h": 2.42,
+   "err": null
+  },
+  {
+   "f": "Willow_Autumn_1.glb",
+   "tris": 1946,
+   "w": 2.55,
+   "h": 2.85,
+   "err": null
+  },
+  {
+   "f": "Willow_Autumn_2.glb",
+   "tris": 2752,
+   "w": 3.11,
+   "h": 3.32,
+   "err": null
+  },
+  {
+   "f": "Willow_Autumn_3.glb",
+   "tris": 1044,
+   "w": 1.98,
+   "h": 2.35,
+   "err": null
+  },
+  {
+   "f": "Willow_Autumn_4.glb",
+   "tris": 1568,
+   "w": 3.04,
+   "h": 3.39,
+   "err": null
+  },
+  {
+   "f": "Willow_Autumn_5.glb",
+   "tris": 1624,
+   "w": 2.49,
+   "h": 2.42,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_1.glb",
+   "tris": 1128,
+   "w": 1.81,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_2.glb",
+   "tris": 1860,
+   "w": 2.4,
+   "h": 2.84,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_3.glb",
+   "tris": 400,
+   "w": 1.58,
+   "h": 1.91,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_4.glb",
+   "tris": 784,
+   "w": 2.59,
+   "h": 2.72,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_5.glb",
+   "tris": 496,
+   "w": 1.95,
+   "h": 2.04,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_Snow_1.glb",
+   "tris": 1220,
+   "w": 1.81,
+   "h": 2.69,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_Snow_2.glb",
+   "tris": 2056,
+   "w": 2.4,
+   "h": 2.84,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_Snow_3.glb",
+   "tris": 440,
+   "w": 1.58,
+   "h": 1.91,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_Snow_4.glb",
+   "tris": 856,
+   "w": 2.59,
+   "h": 2.72,
+   "err": null
+  },
+  {
+   "f": "Willow_Dead_Snow_5.glb",
+   "tris": 564,
+   "w": 1.95,
+   "h": 2.04,
+   "err": null
+  },
+  {
+   "f": "Willow_Snow_1.glb",
+   "tris": 2010,
+   "w": 2.57,
+   "h": 2.93,
+   "err": null
+  },
+  {
+   "f": "Willow_Snow_2.glb",
+   "tris": 2820,
+   "w": 3.16,
+   "h": 3.46,
+   "err": null
+  },
+  {
+   "f": "Willow_Snow_3.glb",
+   "tris": 1096,
+   "w": 1.98,
+   "h": 2.41,
+   "err": null
+  },
+  {
+   "f": "Willow_Snow_4.glb",
+   "tris": 1636,
+   "w": 3.04,
+   "h": 3.46,
+   "err": null
+  },
+  {
+   "f": "Willow_Snow_5.glb",
+   "tris": 1720,
+   "w": 2.49,
+   "h": 2.46,
+   "err": null
+  },
+  {
+   "f": "WoodLog.glb",
+   "tris": 464,
+   "w": 2.67,
+   "h": 0.75,
+   "err": null
+  },
+  {
+   "f": "WoodLog_Moss.glb",
+   "tris": 614,
+   "w": 2.67,
+   "h": 0.69,
+   "err": null
+  },
+  {
+   "f": "WoodLog_Snow.glb",
+   "tris": 280,
+   "w": 2.49,
+   "h": 0.58,
+   "err": null
+  }
+ ],
+ "quaternius/ships_pack": [
+  {
+   "f": "Boat.glb",
+   "tris": 172,
+   "w": 0.67,
+   "h": 0.16,
+   "err": null
+  },
+  {
+   "f": "BoatWSail.glb",
+   "tris": 1020,
+   "w": 0.99,
+   "h": 0.85,
+   "err": null
+  },
+  {
+   "f": "CruiseShip.glb",
+   "tris": 858,
+   "w": 18.05,
+   "h": 6.6,
+   "err": null
+  },
+  {
+   "f": "Lifeboat.glb",
+   "tris": 626,
+   "w": 1.11,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "Sail_ship.glb",
+   "tris": 3938,
+   "w": 6.38,
+   "h": 3.85,
+   "err": null
+  },
+  {
+   "f": "Viking_boat.glb",
+   "tris": 1640,
+   "w": 4.2,
+   "h": 2.51,
+   "err": null
+  }
+ ],
+ "quaternius/simple_nature_pack": [
+  {
+   "f": "Bush1.glb",
+   "tris": 86,
+   "w": 1.07,
+   "h": 1.49,
+   "err": null
+  },
+  {
+   "f": "Bush2.glb",
+   "tris": 214,
+   "w": 1,
+   "h": 0.96,
+   "err": null
+  },
+  {
+   "f": "Bush3.glb",
+   "tris": 104,
+   "w": 0.96,
+   "h": 1.25,
+   "err": null
+  },
+  {
+   "f": "Grass1.glb",
+   "tris": 88,
+   "w": 0.2,
+   "h": 0.21,
+   "err": null
+  },
+  {
+   "f": "Grass2.glb",
+   "tris": 184,
+   "w": 0.21,
+   "h": 0.23,
+   "err": null
+  },
+  {
+   "f": "Grass3.glb",
+   "tris": 172,
+   "w": 0.25,
+   "h": 0.33,
+   "err": null
+  },
+  {
+   "f": "Rock1.glb",
+   "tris": 34,
+   "w": 2.6,
+   "h": 1.5,
+   "err": null
+  },
+  {
+   "f": "Rock2.glb",
+   "tris": 34,
+   "w": 2.04,
+   "h": 1.07,
+   "err": null
+  },
+  {
+   "f": "Rock3.glb",
+   "tris": 28,
+   "w": 2.66,
+   "h": 2.09,
+   "err": null
+  },
+  {
+   "f": "Tree1.glb",
+   "tris": 390,
+   "w": 2.99,
+   "h": 4.1,
+   "err": null
+  },
+  {
+   "f": "Tree2.glb",
+   "tris": 522,
+   "w": 6.43,
+   "h": 4.98,
+   "err": null
+  },
+  {
+   "f": "Tree3.glb",
+   "tris": 199,
+   "w": 3.95,
+   "h": 4.08,
+   "err": null
+  },
+  {
+   "f": "Tree4.glb",
+   "tris": 752,
+   "w": 7.96,
+   "h": 6.85,
+   "err": null
+  }
+ ],
+ "quaternius/street_pack": [
+  {
+   "f": "Sign_NoParking.glb",
+   "tris": 244,
+   "w": 0.14,
+   "h": 0.54,
+   "err": null
+  },
+  {
+   "f": "Sign_Stop.glb",
+   "tris": 300,
+   "w": 0.14,
+   "h": 0.54,
+   "err": null
+  },
+  {
+   "f": "Sign_Triangle.glb",
+   "tris": 60,
+   "w": 0.15,
+   "h": 0.53,
+   "err": null
+  },
+  {
+   "f": "Street_3Way.glb",
+   "tris": 672,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_3Way_2.glb",
+   "tris": 188,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_4Way.glb",
+   "tris": 896,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_4Way_2.glb",
+   "tris": 232,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_Bridge.glb",
+   "tris": 1412,
+   "w": 2,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "Street_Bridge_Ramp.glb",
+   "tris": 1618,
+   "w": 2,
+   "h": 0.76,
+   "err": null
+  },
+  {
+   "f": "Street_Bridge_Underpass.glb",
+   "tris": 1084,
+   "w": 2,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "Street_Bridge_Water.glb",
+   "tris": 1412,
+   "w": 2,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "Street_Bridge_WaterRamp.glb",
+   "tris": 1104,
+   "w": 2,
+   "h": 0.76,
+   "err": null
+  },
+  {
+   "f": "Street_Curve.glb",
+   "tris": 290,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_Deadend.glb",
+   "tris": 308,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_Elevated.glb",
+   "tris": 394,
+   "w": 2,
+   "h": 0.58,
+   "err": null
+  },
+  {
+   "f": "Street_Elevated_Ramp.glb",
+   "tris": 362,
+   "w": 2,
+   "h": 0.58,
+   "err": null
+  },
+  {
+   "f": "Street_Empty.glb",
+   "tris": 12,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Street_Empty_Water.glb",
+   "tris": 44,
+   "w": 2,
+   "h": 0.12,
+   "err": null
+  },
+  {
+   "f": "Street_Straight.glb",
+   "tris": 356,
+   "w": 2,
+   "h": 0.25,
+   "err": null
+  },
+  {
+   "f": "Streetlight_Double.glb",
+   "tris": 2486,
+   "w": 0.32,
+   "h": 1.1,
+   "err": null
+  },
+  {
+   "f": "Streetlight_Single.glb",
+   "tris": 1028,
+   "w": 0.13,
+   "h": 1.09,
+   "err": null
+  },
+  {
+   "f": "Streetlight_Triple.glb",
+   "tris": 2792,
+   "w": 0.32,
+   "h": 1.09,
+   "err": null
+  },
+  {
+   "f": "Streets_all.glb",
+   "tris": 12558,
+   "w": 11,
+   "h": 0.77,
+   "err": null
+  },
+  {
+   "f": "TrafficLight.glb",
+   "tris": 352,
+   "w": 0.12,
+   "h": 0.87,
+   "err": null
+  },
+  {
+   "f": "TrafficLight_2.glb",
+   "tris": 398,
+   "w": 0.67,
+   "h": 1.13,
+   "err": null
+  }
+ ]
+}

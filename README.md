@@ -63,6 +63,8 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
 - Rämistrasse's streets, buildings and tram tracks: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, under the Open Database License (ODbL).
 - Rämistrasse's 3D buildings: © Stadt Zürich, Open Government Data.
+- The Zürich city map (being built): terrain © [swisstopo](https://www.swisstopo.admin.ch) (swissALTI3D); streets,
+  buildings and trees: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
 - Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh),
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), via
   [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma and crowd cheering
