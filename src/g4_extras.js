@@ -40,8 +40,8 @@ function ghostTimeOf(g, bk) { return !g ? null : g.time != null ? +g.time : stor
 function ghostOk(g, bk) { const t = ghostTimeOf(g, bk), m = medalBest(bk); return t != null && m != null && t >= m - 0.005; }
 function myGhost() { const g = store.get(ghostKey(), null); return ghostOk(g, bestKey()) ? g : null; }
 function ghostTime() { return ghostTimeOf(myGhost(), bestKey()); }
-// save this run as the ghost; false when there is nothing to save
-function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; store.set(ghostKey(), g); return true; }
+// save this run as the ghost; false when there is nothing to save or it couldn't be stored (`at`: when, for the boot's pruning in g_game)
+function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; g.at = Date.now(); return store.set(ghostKey(), g) !== false; }
 // Reset campaign: no ghost (or its splits) on any campaign stage until you drive it again
 function ghostsResetCampaign() {
   try { for (const id of CAMPAIGN) { localStorage.removeItem('qg:ghost:' + id); localStorage.removeItem('qg:best:' + id + ':splits'); } } catch (e) { }
