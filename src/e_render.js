@@ -50,12 +50,19 @@ function initRenderer(canvas) {
       tSharp: { value: null }, tBlur: { value: null }, strength: { value: 1 }, focus: { value: 0.45 }, width: { value: 0.16 },
       sat: { value: 0.92 }, con: { value: 1.02 }, vig: { value: 0.32 }, grain: { value: 0.025 }, time: { value: 0 }, bright: { value: 1 }, gam: { value: 1 },
       tint: { value: new THREE.Vector3(1, 1, 1) }, lift: { value: new THREE.Vector3(0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, bars: { value: 0 },
+      // the full replay's atmosphere (g9r_light: RVL.post); atm 0 everywhere else
+      atm: { value: 0 }, tBloom: { value: null }, tRays: { value: null }, bloomK: { value: 0 }, raysK: { value: 0 }, hazeK: { value: 0 }, sunC: { value: new THREE.Color() }, sunV: { value: new THREE.Vector3() }, tanH: { value: new THREE.Vector2() },
     },
     vertexShader: vs,
-    fragmentShader: `uniform sampler2D tSharp, tBlur; uniform float strength, focus, width, sat, con, vig, grain, time, bright, gam, bars; uniform vec3 tint, lift; uniform vec2 res; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tSharp, tBlur, tBloom, tRays; uniform float strength, focus, width, sat, con, vig, grain, time, bright, gam, bars, atm, bloomK, raysK, hazeK; uniform vec3 tint, lift, sunC, sunV; uniform vec2 res, tanH; varying vec2 vUv;
       void main(){ vec3 s = texture2D(tSharp,vUv).rgb; vec3 b = texture2D(tBlur,vUv).rgb;
         float m = smoothstep(width, width+0.3, abs(vUv.y-focus)); m = clamp(m*min(strength*1.15,1.0),0.0,1.0);
         vec3 c = mix(s,b,m);
+        if (atm > 0.0) { // the replay's atmosphere: alpha is what neither the sky nor the haze covers
+          float a = texture2D(tSharp,vUv).a; vec3 d = normalize(vec3((vUv*2.0-1.0)*tanH, -1.0)); float sd = max(dot(d, sunV), 0.0);
+          c += sunC*(1.0-a)*hazeK*(0.45*pow(sd, 10.0) + 0.16*pow(sd, 3.0));
+          c += texture2D(tBloom,vUv).rgb*bloomK;
+          vec3 R = clamp(sunC*texture2D(tRays,vUv).r*raysK*(0.3+0.7*a), 0.0, 1.0); c = 1.0-(1.0-clamp(c,0.0,1.0))*(1.0-R); } // the shafts screened over the scene, little over the sky (already bright)
         c = (c-0.5)*con+0.5; c = c*tint + lift;
         float l = dot(c, vec3(0.299,0.587,0.114)); c = mix(vec3(l), c, sat);
         vec2 q = vUv-0.5; q.x *= res.x/res.y*0.75; c *= 1.0 - vig*smoothstep(0.32, 0.95, length(q));
@@ -94,6 +101,7 @@ function setShadowRes(n) {
 function renderFrame(t) {
   const r = GFX.r, bu = GFX.blurMat.uniforms, cu = GFX.compMat.uniforms;
   r.setRenderTarget(GFX.rtMain); r.render(GFX.scene, GFX.cam);
+  cu.atm.value = GFX.atmos ? GFX.atmos(r, cu) : 0; // the full replay's atmosphere (g9r_light)
   const s = GFX.post.strength;
   bu.strength.value = s; bu.focus.value = GFX.post.focus; bu.width.value = GFX.post.width;
   bu.texel.value.set(1 / GFX.rtA.width, 1 / GFX.rtA.height);
