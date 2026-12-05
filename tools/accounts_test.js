@@ -20,6 +20,8 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   let r = await A.a('create', { name: n, salt, key, dev: A.dev }); ok(r.s === 200 && /HttpOnly/.test(A.set) && /SameSite=Lax/.test(A.set), 'a device that drove under it can; HttpOnly cookie');
   ok((await B.a('create', { name: n.toUpperCase(), salt, key, dev: B.dev })).j.error === 'account', 'once only, whatever its case');
   ok((await B.a('free?name=' + n)).j.why === 'account', 'the name is taken');
+  { const X = device(), xs = [await X.a('create', { name: 'Ty' + rnd(4), salt: [rnd(16)], key: rnd(32) }), await X.a('create', { name: 'Ty' + rnd(4), salt: rnd(16), key: [rnd(32)] }), await X.a('login', { name: n, key: [key] })];
+    ok(xs[0].s === 400 && xs[1].s === 400 && xs[2].s === 403, 'a salt or key that isn’t a string is refused, not a server error: ' + xs.map(x => x.s)); }
   ok((await C.a('salt?name=' + n)).j.salt === salt && /^[0-9a-f]{32}$/.test((await C.a('salt?name=nobody')).j.salt), 'salt, also for nobody');
   ok((await B.a('login', { name: n, key: rnd(32), dev: B.dev })).j.error === 'wrong', 'wrong password');
   ok((await B.a('sync', {})).s === 401, 'no sync without a login');

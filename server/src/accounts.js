@@ -13,6 +13,7 @@ import { stageOk } from './stages.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
 const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/, CAMPK = /^[a-z0-9-]{1,40}(@\d{1,4})?$/; // campaign times: a stage, or a stage@layout (CAMP.key)
 const COOKIE = 'qg_session';
+const isHex = (re, v) => typeof v === 'string' && re.test(v); // a string, never an array or object that String() would turn into one
 const hex = (buf) => Array.from(new Uint8Array(buf), x => x.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -99,7 +100,7 @@ export async function account(req, url, env) {
 
   if (op === 'create') {
     const name = NAMES.tidy(b.name);
-    if (!okName(name) || !HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
+    if (!okName(name) || !isHex(HEX32, b.salt) || !isHex(HEX64, b.key)) return json({ error: 'bad' }, 400);
     if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
     if (await limited(env, [['c:' + ip, 300, 60]])) return json({ error: 'slow down' }, 429);
@@ -107,7 +108,7 @@ export async function account(req, url, env) {
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
   if (op === 'login') {
-    const nk = nkOf(b.name); if (!HEX64.test(String(b.key))) return json({ error: 'wrong' }, 403);
+    const nk = nkOf(b.name); if (!isHex(HEX64, b.key)) return json({ error: 'wrong' }, 403);
     if (await limited(env, [['l:' + nk + ':' + ip, 10, 15], ['n:' + nk, 300, 60], ['i:' + ip, 600, 15]])) return json({ error: 'slow down' }, 429);
     const a = await env.DB.prepare('SELECT id, name, salt, hash FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
@@ -129,7 +130,7 @@ export async function account(req, url, env) {
     return json({ name, id: a.id });
   }
   if (op === 'password') { // a new one; the other devices sign in again
-    if (!HEX32.test(String(b.salt)) || !HEX64.test(String(b.key))) return json({ error: 'bad' }, 400);
+    if (!isHex(HEX32, b.salt) || !isHex(HEX64, b.key)) return json({ error: 'bad' }, 400);
     await env.DB.batch([env.DB.prepare('UPDATE accounts SET salt = ?, hash = ? WHERE id = ?').bind(b.salt, await sha(b.salt + b.key), a.id), env.DB.prepare('DELETE FROM sessions WHERE acc = ? AND token <> ?').bind(a.id, await sha(tokenOf(req)))]);
     return json({ ok: true });
   }
