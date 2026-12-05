@@ -86,7 +86,7 @@ def zone_of(R):
         parts.append(substring(R, S['s0'], S['s1']).buffer(S['half'], cap_style='flat', join_style='round'))
         parts.extend(Polygon(e) for e in S.get('extra', []))
     Z = unary_union(parts)
-    for b in CONF['keep']: Z = Z.difference(Polygon(b['poly']) if 'poly' in b else box(*b['box']))
+    for b in CONF['keep']: Z = Z.difference(Polygon(b['poly']) if 'poly' in b else substring(R, b['s0'], b['s1']).buffer(b['half'], cap_style='flat') if 's0' in b else box(*b['box']))
     return Z.buffer(0)
 
 def polys(g):
@@ -120,10 +120,11 @@ def kind_of(t):
 RAISED = {'walk', 'isle', 'green'} # a kerb stands where these meet the carriageway (lowered where it meets a path, yard or car park)
 
 # ---- road paint from SWISSIMAGE ----
-def paint(Z, roads, rails, year, pngdir):
+def paint(Z, roads, rails, year, pngdir, alt_year=None):
     """the paint on the carriageways in the 10 cm orthophoto: white, yellow and red, each a set of polygons (dm)"""
     x0, z0, x1, z1 = [math.floor(v) for v in Z.bounds[:2]] + [math.ceil(v) for v in Z.bounds[2:]]
     img = ORTHO.game_window(x0, z0, x1, z1, year); H, W = img.shape[:2]
+    alt = ORTHO.game_window(x0, z0, x1, z1, alt_year) if alt_year else None
     P = lambda q: (int(round((q[0] - x0) * 10)), int(round((q[1] - z0) * 10)))
     def fill(mask, geoms, val):
         for p in polys(geoms):
@@ -131,23 +132,37 @@ def paint(Z, roads, rails, year, pngdir):
             for h in p.interiors: cv2.fillPoly(mask, [np.array([P(q) for q in h.coords], np.int32)], 0 if val else 255)
     road = np.zeros((H, W), np.uint8); fill(road, roads.buffer(-0.12), 255) # inside the kerbs
     rail = np.zeros((H, W), np.uint8)
-    for l in rails: cv2.polylines(rail, [np.array([P(q) for q in l.coords], np.int32)], False, 255, 5) # 0.5 m over each rail
-    hsv = cv2.cvtColor(img, cv2.COLOR_RGB2HSV); g = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-    th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))).astype(np.float32)
-    big = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))).astype(np.float32)
-    bg = cv2.medianBlur(g, 41).astype(np.float32)
-    rel, relb = th / (bg + 12), big / (bg + 12) # how much brighter than the asphalt round it: thin marks, and wide ones (zebras, letters)
-    S, V, Hh = hsv[..., 1], hsv[..., 2], hsv[..., 0]
-    # under bare branches the sunlit asphalt between their shadows is brighter than the shadowed asphalt round it, as paint is:
-    # where light and shadow mix within 1.5 m, only what is brighter than sunlit asphalt (Ls, the carriageway's 80th percentile)
-    # counts as paint; in plain sun or a building's plain shadow, what is brighter than the asphalt round it
-    Ls = float(np.percentile(g[road > 0], 80)); sun = (cv2.blur(g, (5, 5)) > 0.6 * Ls).astype(np.float32); mix = cv2.blur(sun, (31, 31))
-    dapple = (mix > 0.12) & (mix < 0.88)
-    bright = ~dapple | (g.astype(np.float32) > 1.25 * Ls)
-    dif = g.astype(np.float32) - bg; Sbg = cv2.medianBlur(S, 41).astype(np.float32) # brighter than the asphalt round it (4 m); its colour
-    white = (S < 40) & (dif > np.maximum(22, 0.2 * bg)) & (big > 18) & bright
-    yellow = (Hh >= 18) & (Hh <= 36) & (S > 38) & (S.astype(np.float32) > Sbg + 20) & (dif > 12) # Zürich's yellow, faded to 50-90 saturation
-    red = ((Hh <= 8) | (Hh >= 168)) & (S > 70) & (V > 55)
+    for l in rails: # the survey's lines are the tracks' axes: the rails are 0.5 m either side (metre gauge; the grooves measured in the
+        for o in (-0.5, 0.5): # photo at -0.47/+0.52 on Rämistrasse), each masked 0.25 m either side (their glint in shadow reads as a line)
+            for q in lines(l.offset_curve(o)): cv2.polylines(rail, [np.array([P(v) for v in q.coords], np.int32)], False, 255, 5)
+    def marks(img):
+        hsv = cv2.cvtColor(img, cv2.COLOR_RGB2HSV); g = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        th = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))).astype(np.float32)
+        big = cv2.morphologyEx(g, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))).astype(np.float32)
+        bg = cv2.medianBlur(g, 41).astype(np.float32)
+        rel, relb = th / (bg + 12), big / (bg + 12) # how much brighter than the asphalt round it: thin marks, and wide ones (zebras, letters)
+        S, V, Hh = hsv[..., 1], hsv[..., 2], hsv[..., 0]
+        # under bare branches the sunlit asphalt between their shadows is brighter than the shadowed asphalt round it, as paint is:
+        # where light and shadow mix within 1.5 m, only what is brighter than sunlit asphalt (Ls, the carriageway's 80th percentile)
+        # counts as paint; in plain sun or a building's plain shadow, what is brighter than the asphalt round it
+        Ls = float(np.percentile(g[road > 0], 80)); sun = (cv2.blur(g, (5, 5)) > 0.6 * Ls).astype(np.float32); mix = cv2.blur(sun, (31, 31))
+        dapple = (mix > 0.12) & (mix < 0.88)
+        bright = ~dapple | (g.astype(np.float32) > 1.25 * Ls)
+        dif = g.astype(np.float32) - bg; Sbg = cv2.medianBlur(S, 41).astype(np.float32) # brighter than the asphalt round it (4 m); its colour
+        white = (S < 40) & (dif > np.maximum(22, 0.2 * bg)) & (big > 18) & bright
+        yellow = (Hh >= 18) & (Hh <= 36) & (S > 38) & (S.astype(np.float32) > Sbg + 20) & (dif > 12) # Zürich's yellow, faded to 50-90 saturation
+        Ri, Gi, Bi = [img[..., k].astype(np.float32) for k in range(3)]
+        red = (Ri - Gi > 22) & ((Ri - (Gi + Bi) / 2) / ((Ri + Gi + Bi) / 3 + 1) > 0.18) & (V > 50) # the red bike lanes, faded: redness 0.27-0.46 (asphalt 0.05)
+        return white, yellow, red, g, Ls
+    white, yellow, red, g, Ls = marks(img)
+    if alt is not None:
+        # where this year's picture has the carriageway in a building's deep shadow (over 3 m: under 45 % of sunlit asphalt)
+        # and the other year's has it in sun, the marks are read from the other year (Tannenstrasse under the ETH in spring)
+        w2, y2, r2, g2, Ls2 = marks(alt)
+        swap = (cv2.blur(g.astype(np.float32), (31, 31)) < 0.45 * Ls) & (cv2.blur(g2.astype(np.float32), (31, 31)) > 0.6 * Ls2) & (road > 0)
+        swap = cv2.morphologyEx(swap.astype(np.uint8), cv2.MORPH_OPEN, np.ones((21, 21), np.uint8)) > 0 # whole stretches, not specks
+        white, yellow, red = np.where(swap, w2, white), np.where(swap, y2, yellow), np.where(swap, r2, red)
+        paint.swapped = float(swap.sum()) / 100
     on = (road > 0) & (rail == 0)
     out = {}; dropped = []
     for name, m in (('w', white), ('y', yellow), ('r', red)):
@@ -363,14 +378,14 @@ def build(pngdir):
     edge = lines(roads.boundary.intersection(Z.buffer(-0.05)))
     raised = unary_union([U[k] for k in RAISED if k in U] + [U[k] for k in ('lawn',) if k in U]).buffer(0.08)
     low = unary_union([U[k] for k in ('path', 'yard', 'park') if k in U]).buffer(0.08)
-    # rails
+    # tram tracks: Bahngeleise is each track's axis (the rails are drawn 0.5 m either side of it)
     rails = []
     for t, oid, rings in av['av_ei_linienelement']:
         if t != 'Bahngeleise': continue
         l = LineString(rings[0]).intersection(Z.buffer(2))
         rails.extend(lines(l))
     # paint
-    pt, dropped = paint(Z, roads, rails, CONF['year'], pngdir)
+    pt, dropped = paint(Z, roads, rails, CONF['year'], pngdir, CONF.get('shadeYear'))
     for f in CONF.get('paintFix', []): # by hand: what the picture shows that isn't paint, from tools/zurich2/survey.json
         b = Polygon(f['poly'])
         for c in f.get('colors', 'wyr'): pt[c] = [r for r in pt[c] if not Polygon(r[0]).buffer(0).intersects(b)]
@@ -429,7 +444,7 @@ def build(pngdir):
         S.append('  %s: %s,' % (k, J([[dm(p.exterior.coords)] + [dm(h.coords) for h in p.interiors] for p in surf[k] if p.area > 0.05])))
     S.append('  yardAsphalt: %s, // per yard: 1 asphalt (the orthophoto shows it grey), 0 slabs' % J([l for p, l in zip(surf.get('yard', []), looks) if p.area > 0.05]))
     S.append('  kerb: %s, // [raised 1 / lowered 0, line]' % J([[k, dm(c)] for k, c in kerb]))
-    S.append('  rails: %s,' % J([dm(l.coords) for l in rails if l.length > 0.3]))
+    S.append('  rails: %s, // the tram tracks\' axes (Bahngeleise): the game lays a rail 0.5 m either side' % J([dm(l.coords) for l in rails if l.length > 0.3]))
     for c, name in (('w', 'white'), ('y', 'yellow'), ('r', 'red')):
         S.append('  %s: %s,' % (name, J([[dm(r) for r in poly] for poly in pt[c]])))
     S.append('  walls: %s, // x, z, yaw (mrad), length, width (dm)' % J(wbox))
@@ -443,7 +458,7 @@ def build(pngdir):
     open(os.path.join(ROOT, 'src', 'c9_zurich2_sv.js'), 'w').write('\n'.join(S) + '\n')
     rep = {'zone m²': round(Z.area), 'surfaces': {k: len(v) for k, v in surf.items()}, 'kerb runs': len(kerb),
            'kerb m raised/lowered': [round(sum(LineString(c).length for k, c in kerb if k == u)) for u in (1, 0)],
-           'rails': len(rails), 'paint w/y/r': [len(pt[c]) for c in 'wyr'], 'dropped as cars': len(dropped), 'walls': len(walls),
+           'rails': len(rails), 'paint w/y/r': [len(pt[c]) for c in 'wyr'], 'paint read from shadeYear m²': round(getattr(paint, 'swapped', 0)), 'dropped as cars': len(dropped), 'walls': len(walls),
            'wall boxes': len(wbox), 'walls under crowns (top: ground + 1 m)': wunknown, 'stairs': len(stairs), 'steps': len(steps), 'trees': len(T),
            'trees by source': {s: sum(1 for t in T if t[5] == s) for s in ('inv', 'bk')}, 'trees no height': sum(1 for t in T if not t[2]),
            'crowns from the surface model': sum(1 for t in T if len(t) > 8), 'trees gone (inventory, nothing in the 2024 surface)': [(round(t[0], 1), round(t[1], 1), t[4], t[6]) for t in trees.gone], 'bushes hedge/bed': [sum(1 for k, p, h in B if k == u) for u in ('hedge', 'bed')]}
@@ -491,14 +506,6 @@ def check():
         lo, wo = longest(o); la, wa = longest(m)
         rows.append((name + ' (OSM, length)', lo, la)); rows.append((name + ' (OSM, width)', wo, wa))
         rows.append((name + ' (OSM, centre offset)', 0, math.dist(o.centroid.coords[0], m.centroid.coords[0])))
-    # the tram's gauge: the game draws the rails 1.000 m apart (centre to centre of the rail heads ZH2C.railGauge); the survey's rails
-    rl = [LineString(r[0]) for t, o, r in av['av_ei_linienelement'] if t == 'Bahngeleise']
-    gs = []
-    for l in rl:
-        for d in np.linspace(0.1, 0.9, 9):
-            p = l.interpolate(d, normalized=True); nb = [m.distance(p) for m in rl if m is not l and 0.8 < m.distance(p) < 1.3]
-            if nb: gs.append(min(nb))
-    rows.append(('tram rails, centre to centre (survey; the game: 1.000)', 1.0, float(np.median(gs))))
     print('%-58s %9s %9s %8s' % ('distance', 'scene', 'survey', 'error'))
     for n, a, b in rows: print('%-58s %9.2f %9.2f %+8.2f%s' % (n, a, b, b - a, '' if not a or 'offset' in n else '  (%+.2f %%)' % ((a / b - 1) * 100)))
 
