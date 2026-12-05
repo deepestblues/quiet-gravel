@@ -23,6 +23,8 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   { const X = device(), xs = [await X.a('create', { name: 'Ty' + rnd(4), salt: [rnd(16)], key: rnd(32) }), await X.a('create', { name: 'Ty' + rnd(4), salt: rnd(16), key: [rnd(32)] }), await X.a('login', { name: n, key: [key] })];
     ok(xs[0].s === 400 && xs[1].s === 400 && xs[2].s === 403, 'a salt or key that isn’t a string is refused, not a server error: ' + xs.map(x => x.s)); }
   ok((await C.a('salt?name=' + n)).j.salt === salt && /^[0-9a-f]{32}$/.test((await C.a('salt?name=nobody')).j.salt), 'salt, also for nobody');
+  { const nb = 'nb' + rnd(5), s1 = (await C.a('salt?name=' + nb)).j.salt, s2 = (await B.a('salt?name=' + nb.toUpperCase())).j.salt, sha = (x) => require('crypto').createHash('sha256').update(x).digest('hex');
+    ok(s1 === s2 && s1 !== sha('none ' + nb).slice(0, 32), 'nobody’s salt is the same each time, and not one anyone can work out'); }
   ok((await B.a('login', { name: n, key: rnd(32), dev: B.dev })).j.error === 'wrong', 'wrong password');
   ok((await B.a('sync', {})).s === 401, 'no sync without a login');
   ok((await B.a('login', { name: n.toLowerCase(), key, dev: B.dev })).j.name === n, 'login');
