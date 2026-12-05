@@ -361,7 +361,7 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   for (const g of atGaps) notes.push({ kind: 'jump', s: (g.a - 14) * DS, len: 14, i0: g.a, mods: [] });
   // a drawn map's kickers (a dune crest, a ramp) are jumps too, unless a gap's own call already covers them
   if (P.path && P.at) for (const q of P.at.kick || []) { const i0 = Math.round(q.s / DS); if (i0 > 0 && i0 < N && !atGaps.some(g => Math.abs(g.a - i0) < 15)) notes.push({ kind: 'jump', s: (i0 - 9) * DS, len: 14, i0, mods: [] }); }
-  const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
+  const startIdx = P.startIdx || 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);
   const DIST = [30, 40, 50, 60, 70, 80, 100, 120, 150, 200];
