@@ -274,9 +274,12 @@ function resetRun() {
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
 // (a phone's browser drops the focus without the player going anywhere)
 const PHONE = window.matchMedia('(pointer: coarse)').matches;
+// sound only plays while the page is in front and the game isn't paused; AU.unlock (every key and click) asks this too
+function soundHeld() { return G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus()); }
+AU.hold = soundHeld;
 function soundSync() {
   if (!AU.ctx) return;
-  if (G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus())) AU.ctx.suspend();
+  if (soundHeld()) AU.ctx.suspend();
   else if (AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { });
 }
 function setState(s) {

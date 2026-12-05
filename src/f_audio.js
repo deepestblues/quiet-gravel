@@ -101,7 +101,7 @@ const AU = {
      one silent sample (the unlock), and ask for media playback so the silent switch doesn't mute the game. */
   unlock() {
     const c = this.ctx; if (!c || !c.resume) return;
-    if (c.state !== 'running') c.resume().catch(() => { });
+    if (c.state !== 'running' && !(this.hold && this.hold())) c.resume().catch(() => { }); // not while paused or in the background (soundHeld in g_game)
     if (this.unlocked) return; this.unlocked = true;
     try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { }
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
