@@ -10,7 +10,7 @@
 // where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
 // GL_JUMP on a whole 2 m sample: at an odd metre the ramp's last sample sloped down to the gap and threw the car down into the cut
 // GL_JUMP on a whole 2 m sample: at an odd metre (1255) the ramp's last sample sloped down into the gap and threw the car
-// down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank
+// down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank (it crosses in front of you: glGatorPlan)
 const GL_JUMP = 1256, GL_CAMP = 2130, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
 const FL = {
   white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
@@ -267,13 +267,16 @@ LANDMARKS.glades = (c) => {
     for (let k = 0; k < 16; k++) { const a = R.f() * TAU, r = Math.sqrt(R.f()) * 9, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (c.roadOK(tx, tz, 4) && c.occFree(tx, tz, 1)) c.addTree(tx, tz, R.range(0.9, 1.35) * (1.2 - r / 18), 'baldcypress'); }
   }
   { const k = a0 + 30, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 3.6, 1.6, 'DANGER\nALLIGATORS · NO SWIMMING', { bg: '#e3b23c', lift: 1.2 }); }
-  // the crossing gator: on the bank when you come round, halfway across when a silver-pace driver gets there. Quick
-  // (GL_GATOR s bank to bank): you get by ahead of it or behind it
+  // the crossing gator: waits on the bank, then crosses just in front of you, timed to your own approach (glGatorPlan):
+  // off the road GL_GX.clear s before you get there. Quick (GL_GATOR s bank to bank). Before, it was halfway across when a
+  // silver-pace driver got there, and every driver near that pace hit it
   {
     const sX = 860, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
-    const h = H[i];
-    W.movers = (W.movers || []).concat([{ mesh: m, box: { hx: 0.55, hy: 0.4, hz: 2.4 }, msg: 'Hit a gator',
-      pose: (t) => { const tc = paceTime(sX), u = clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1), lat = lerp(half + 4, -(half + 4), u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } }]);
+    const h = H[i], L0 = half + 4, box = { hx: 0.55, hy: 0.4, hz: 2.4 };
+    // from the middle of the road to its tail off the far side, with the car's half-width (s)
+    const mv = { mesh: m, box, msg: 'Hit a gator', i, plan: null, cross: ((L0 + half + box.hz + 1.2) / (2 * L0) - 0.5) * GL_GATOR,
+      pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1), lat = lerp(L0, -L0, u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } };
+    W.movers = (W.movers || []).concat([mv]); W.glGator = mv;
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
 
@@ -490,8 +493,22 @@ SETPIECES.keyLargo = () => { }; SETPIECES.seaBattle = () => { }; SETPIECES.keyWe
 const _flRed = new THREE.Color('#ffb347'), _flSmoke = new THREE.Color('#8f8c86'), _flFoam = new THREE.Color('#f4f8f8'), _flShell = new THREE.Color('#ffd27a');
 const FLX = { shells: [], splashes: [], flashes: [] };
 function flCarPos() { if (RV.on) return RV.fpos; /* the car the full replay follows (g9r_replay) */ const rp = G.state === 'replay' && G.rp; return rp ? G.carMesh.root.position : G.car; }
+// the crossing gator (Everglades), timed to you: while you come (from GL_GX.from m out) its crossing is set so that its
+// tail is off the far side of the road GL_GX.clear s before you get there, at your speed now plus GL_GX.dv (speeding up
+// doesn't catch it); fixed once it moves. Kept on the mover (plan), so a crash's replay and the full replay see the same
+// crossing; only a new run (the clock going back) plans afresh. Watching the leader's ghost it keeps the old timetable
+const GL_GX = { from: 160, clear: 0.45, dv: 4 };
+function glGatorPlan(m, t) {
+  if (G.state !== 'run' || RV.on) return;
+  if (m.plan && t < m.plan.at - 0.5) m.plan = null; // a new run
+  if (m.plan && (m.plan.lock || t >= m.plan.tc - GL_GATOR / 2)) { m.plan.lock = true; return; } // it's moving
+  const c = G.car, p = c.prog; if (!p || p.i > m.i || p.i < m.i - GL_GX.from / DS) return;
+  const eta = (m.i - p.i) * DS / (Math.max(c.speed(), 4) + GL_GX.dv);
+  m.plan = { at: t, tc: t + eta - GL_GX.clear - m.cross };
+}
 function floridaStep(dt) {
   const W = G.W, st = G.st; if (!W || !st) return;
+  if (W.glGator) glGatorPlan(W.glGator, worksTime());
   if (!W.flGators && !W.fleet) { if (FLX.shells.length || FLX.splashes.some(o => o.on)) fleetStep(dt, false, G.car, 0, G.car); return; }
   const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state) || G.state === 'replay', c = flCarPos(), car = G.car;
   const hint = RV.on ? RV.fhint : car.hint, ci = G.state === 'replay' ? (st.project(c.x, c.z, hint) || { i: hint }).i : car.hint, cs = Math.max(0, ci) * DS;
