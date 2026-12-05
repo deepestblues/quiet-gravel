@@ -136,7 +136,7 @@ function pickStage(id, seed) {
   pickStage.t = setTimeout(() => { if (G.pend && G.state === 'title' && !WIPE.busy && !WMAP.on) { newStage(G.opts.seed); c.style.opacity = 0; renderTitle(); } WIPE.soon().then(() => { if (!G.pend || WMAP.on || G.state !== 'title') back(); }); }, 280);
 }
 const shownSt = () => G.pend || G.st; // the stage the title shows
-// Enter (or a pad's start) on the title: the visible start button's action; alone in a room that is the race for everyone (MP.soloOff)
+// Enter (or a pad's start) on the title: the visible start button's action; in a room that is the race for everyone (MP.soloOff)
 function titleStart() { if (typeof MP !== 'undefined' && MP.soloOff && MP.soloOff() && $('mpStart')) { if (!$('mpStart').disabled) $('mpStart').click(); } else startStage(); }
 function startStage() {
   if (WIPE.busy) return;
@@ -1022,17 +1022,20 @@ function goalStep(p) {
   }
   G.goalI = p.i;
 }
-/* ---------- corner cuts: a line on the inside of every bend ----------
-   On the inside of a bend (the road turning towards the car by more than CORNER.turn over CORNER.win samples either
-   side) the line is CORNER.line metres beyond the road's edge. A trip off the road (more than 3 m beyond the edge) that
-   crosses it is a corner cut; anywhere else off the road (beside a straight, wide of a bend) costs nothing, and so does
-   drifting over the inside verge short of the line. A cut costs CORNER.base s plus CORNER.k times the time the saved
-   metres take at the stage's bronze average speed (stage length / bronze time; CORNER.v on stages without medals): the
-   saving is the car's path off the road set against the shortest line from where it left the road to where it came back
-   that stays inside the lines (cutFair, a taut string). On a circuit a cut makes the lap invalid instead. Fixed numbers,
-   not settings: they count on the clock. Before (PR 216) only the saving counted, 10 m of it free, and a car could go 20 m
-   off the road across the inside of a bulge for 9.9 m. */
-const CORNER = { line: 5, turn: 0.26, win: 8, base: 2, k: 1.5, v: 15 };
+/* ---------- corner cuts: the inside line, and what a trip off the road skipped ----------
+   Every trip off the road (more than 3 m beyond its edge) is followed from where the car left the road to where it comes
+   back on it, and it is a corner cut if either:
+   - it crossed the inside line: on the inside of a bend (the road turning towards the car by more than CORNER.turn over
+     CORNER.win samples either side), CORNER.line metres beyond the road's edge; or
+   - it skipped road: the car's path off the road is more than CORNER.tol metres shorter than the shortest line from where
+     it left to where it came back that stays within CORNER.line of the road on both sides (cutFair, a taut string). That
+     catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
+     (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
+   Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
+   shorter than that fair line. A cut costs CORNER.base s plus CORNER.k times the time the saved metres take at the stage's
+   bronze average speed (stage length / bronze time; CORNER.v on stages without medals), so it never pays at bronze pace or
+   faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
+const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
 function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
 // how far the road turns towards side s (+1 / -1, the sign of lat) around sample i
 function cutTurn(st, i, s) {
@@ -1067,10 +1070,10 @@ function cutStep(i, on, p) {
     return;
   }
   const k = G.cut, lat = p ? p.lat : 0;
-  if (k && k.off && k.over && i - k.i > 1) {
+  if (k && k.off && i - k.i > 1) {
     const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = Math.max(0, cutFair(st, k.i, i, k.lat, lat) - path);
     const loopSkip = st.loops.some((lp, n) => k.i < lp.b + 4 && i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-    if (!loopSkip) {
+    if ((k.over || saved > CORNER.tol) && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
         const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;

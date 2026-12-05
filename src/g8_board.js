@@ -8,12 +8,14 @@
    sends its total, a circuit sends each new personal-best lap. Times are as honest as the players: this is for friends.
    The leader's ghost: a finished run faster than the board's best also sends its ghost (/api/ghost), and you can race
    the fastest run's ghost, a gold hologram with the leader's name over it (the Leader's ghost switch in the panel).
+   Watching the leader: a play button beside the fastest time (when its ghost is that run's) plays their ghost in the
+   full replay (LB.watch, RV.watch in g9r_replay), from the title, then back to it.
    The highway (the Traffic tab, `board` on its def) has a board per setting (direction, time, traffic level,
    TRAFFIC.boardKey); its score is the distance, the further the better, and it has no ghosts (LB.of).
    ============================================================ */
 const LB_ENABLED = true;
 const LB = {
-  on: false, cache: new Map(), car: 'all', panel: null, TOP: 10, SEE: 5, // TOP: how many are listed (SEE of them in view, scroll for the rest), and your own row below them
+  on: false, cache: new Map(), ghosts: new Map(), car: 'all', panel: null, TOP: 10, SEE: 5, // TOP: how many are listed (SEE of them in view, scroll for the rest), and your own row below them
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
     try { const r = await fetch('/api/health', { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
@@ -60,7 +62,7 @@ const LB = {
         // the fastest run on the board: its ghost becomes the one everyone races
         if (rec && a.lead) {
           const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
-          const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; }
+          const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; this.ghosts.delete(key); }
         }
       }
       else this.note(r.status === 429 ? 'Leaderboard: too many times sent; try again in a minute.' : 'The leaderboard didn’t accept that time.');
@@ -101,6 +103,10 @@ const LB = {
 .lbrows .sep{grid-column:1/-1;border-top:1px solid var(--hair);margin:2px 0}
 .lbfilter{display:flex;gap:4px 16px;flex-wrap:wrap}.lbfilter .choice{font-size:12.5px;padding:2px 0}
 .lbmine{font-size:12px;color:var(--ink-2)}
+.lbrows .nm{display:flex;align-items:center;gap:6px;min-width:0}.lbrows .nm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbplay{flex:none;position:relative;display:grid;place-items:center;width:14px;height:14px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer}
+.lbplay:hover,.lbplay:focus-visible{color:var(--accent)}.lbplay svg{width:9px;height:9px;fill:currentColor}
+.lbplay::after{content:'';position:absolute;inset:-12px}
 .lbnote{font-size:12px;color:var(--accent);min-height:1em}
 /* the leader's ghost: a switch at the panel's top, above the times. Narrow screens: the panel is a section of its own at the end of the stage details */
 #lbPanel.sect{flex:none;box-sizing:border-box;margin-top:14px;padding:16px 16px 12px;background:var(--paper);border:1px solid var(--hair);gap:12px}
@@ -144,7 +150,7 @@ const LB = {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }
     const key = this.stageKey(G.st.def.id); if (this.lg && this.lg.key === key) return;
     this.clearGhost(); this.lg = { key }; this.ghostLabel();
-    let j = null; try { const r = await fetch('/api/ghost?stage=' + encodeURIComponent(key), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); j = r.ok ? await r.json() : null; } catch (e) { }
+    const j = await this.ghostOf(key);
     if (!this.lg || this.lg.key !== key || !j || j.none || !MP.real(CARS, j.car)) { this.ghostLabel(); return; }
     try {
       const mat = this.goldMat || (this.goldMat = new THREE.MeshStandardMaterial({ color: '#ffd98a', emissive: '#ffae2e', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0, flatShading: true, transparent: true, opacity: 0.42, depthWrite: false }));
@@ -157,6 +163,17 @@ const LB = {
     } catch (e) { this.lg = { key }; }
     this.ghostLabel();
   },
+  // a board's leader's ghost ({ car, name, time, ox, oz, sc, d }, or { none }), fetched once a minute at most; null when unreachable
+  ghostOf(key) {
+    const c = this.ghosts.get(key); if (c && performance.now() - c.t < 60000) return c.p;
+    const p = fetch('/api/ghost?stage=' + encodeURIComponent(key), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }).then(r => r.ok ? r.json() : null).catch(() => null);
+    p.then(j => { if (!j) this.ghosts.delete(key); }); this.ghosts.set(key, { t: performance.now(), p }); return p;
+  },
+  // the play button beside the leader: their run in the full replay, on this stage (built first if the title hasn't yet)
+  watch(j) {
+    const def = stageDef(); if (!def || WIPE.busy || G.state !== 'title') return;
+    withLoader(() => { if (G.pend || !G.st || G.st.def !== def) newStage(G.opts.seed); if (!RV.watch(j, String(j.name))) this.note('That run can’t be shown.'); }, String(j.name));
+  },
   poseGhost() {
     const lg = this.lg; if (!lg || !lg.g) return;
     const show = this.wantGhost() && !(typeof MP !== 'undefined' && MP.race) && ['countdown', 'run', 'finish', 'crash', 'paused'].includes(G.state);
@@ -167,6 +184,16 @@ const LB = {
     const b = $('lbGhost'); if (!b) return; const lg = this.lg, on = leaderGhostOn();
     b.setAttribute('aria-pressed', String(on));
     b.textContent = !on ? (ghostMp() ? 'Leader’s ghost: off online' : 'Leader’s ghost: off') : lg && lg.g ? `Leader’s ghost: racing ${lg.name} · ${fmtTime(lg.time)}` : 'Leader’s ghost: on (none on this stage yet)';
+  },
+  // the leader's row gets a play button once its ghost is known to be that very run (same car and time)
+  async playBtn(cellEl, key, r, at) {
+    const j = await this.ghostOf(key);
+    if (!j || j.none || this.shown !== at || !cellEl.isConnected || j.car !== r.car || Math.abs(+j.time - +r.time) > 0.006 || !MP.real(CARS, j.car)) return;
+    const name = cellEl.textContent; cellEl.textContent = ''; cellEl.classList.add('nm');
+    const sp = document.createElement('span'); sp.textContent = name; cellEl.appendChild(sp);
+    const btn = document.createElement('button'); btn.className = 'lbplay'; btn.title = `Watch ${j.name}’s run`; btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg>'; btn.onclick = (e) => { this.watch(j); if (e.detail) btn.blur(); };
+    cellEl.appendChild(btn);
   },
   note(t) { const e = $('lbNote'); if (e) e.textContent = t; clearTimeout(this.nt); this.nt = setTimeout(() => { if ($('lbNote')) $('lbNote').textContent = ''; }, 6000); popup(t); },
   async render() {
@@ -187,11 +214,11 @@ const LB = {
     out.textContent = ''; you$.textContent = '';
     const list = rows, me = this.name();
     if (!list.length) { const d = document.createElement('div'); d.style.gridColumn = '1/-1'; d.textContent = b.far ? 'No distances with these settings yet. Drive to be the first.' : mapChanged(def.id) ? 'Map changed · times reset. Finish this stage to be the first on the new layout.' : 'No times yet. Finish this stage to be the first.'; out.appendChild(d); this.fit(); $('lbMine').textContent = ''; return; }
-    const cell = (txt, cls, out = $('lbRows')) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); };
+    const cell = (txt, cls, out = $('lbRows')) => { const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = txt; out.appendChild(s); return s; };
     list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
-      cell(String(r.name), (top + mine).trim()); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top);
+      const nm = cell(String(r.name), (top + mine).trim()); if (i === 0 && !b.far) this.playBtn(nm, b.key, r, at); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top);
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
     this.fit(); $('lbScroll').scrollTop = back; this.fit();
