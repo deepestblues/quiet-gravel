@@ -3,7 +3,7 @@
    /api/stats?key=<STATS_KEY> shows the numbers as a page (&days=N for the range, &json=1 for the data). STATS_KEY is a
    Worker secret (`npx wrangler secret put STATS_KEY`, and with --env staging for the test site); without it, or with
    the wrong key, the page is a plain 404. */
-import { json, keyed } from './guard.js';
+import { json } from './guard.js';
 
 const TZ = 'Europe/Zurich';
 const COUNTED = '2026-12-04'; // the counter went live (16:50); the days before it come from the leaderboard (migrations/0009)
@@ -11,27 +11,16 @@ const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric'
 export const dayOf = (t = new Date()) => DAY_FMT.format(t); // YYYY-MM-DD in Zürich
 const shift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); // n days on (noon: no DST edge)
 
-// a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing).
-// A device seen before always counts. One never seen before also counts against its address's NEW_MAX a day (table newdevs,
-// migrations/0012): far more than ETH's wifi brings in a day, but a script making up device ids can't use up the database's
-// daily writes with it. Past it, this isolate remembers the address and asks nothing more about new devices from it that day
-const NEW_MAX = 5000, done = new Set(), over = new Set(); let swept = '';
-export async function seen(env, dev, ip) {
+// a device seen today: one row a day, written once (this isolate remembers whom it already wrote, so reloads cost nothing)
+const done = new Set();
+export async function seen(env, dev) {
   const day = dayOf(), k = day + dev;
   if (done.has(k)) return;
   if (done.size > 20000) done.clear();
-  if (await env.DB.prepare('SELECT 1 AS y FROM devices WHERE dev = ?').bind(dev).first()) await env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev).run();
-  else {
-    const a = day + ' ' + (await keyed(env, 'addr', ip)).slice(0, 32);
-    if (over.has(a)) return;
-    if (swept !== day) { swept = day; await env.DB.prepare('DELETE FROM newdevs WHERE k < ?').bind(day).run(); }
-    const r = await env.DB.prepare('INSERT INTO newdevs (k, n) VALUES (?, 1) ON CONFLICT (k) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n').bind(a, NEW_MAX).first();
-    if (!r) { if (over.size > 5000) over.clear(); over.add(a); return; }
-    await env.DB.batch([
-      env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev),
-      env.DB.prepare('INSERT OR IGNORE INTO devices (dev, first) VALUES (?, ?)').bind(dev, day),
-    ]);
-  }
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO seen (day, dev) VALUES (?, ?)').bind(day, dev),
+    env.DB.prepare('INSERT OR IGNORE INTO devices (dev, first) VALUES (?, ?)').bind(dev, day),
+  ]);
   done.add(k);
 }
 
@@ -63,7 +52,7 @@ function page(d, key, days) {
   const k = encodeURIComponent(key), n = (v) => Number(v).toLocaleString('en-US');
   const at = (day) => (d.days.find(x => x.day === day) || { players: 0 }).players;
   const tiles = [['Today', at(d.today), 'so far'], ['Yesterday', at(shift(d.today, -1)), ''], ['Last 7 days', d.last7, 'different players'], ['Last 30 days', d.last30, 'different players'], ['All time', d.allTime, d.since ? 'since ' + d.since : '']];
-  const ranges = [7, 30, 60, 180, 365].map(r => `<a href="?key=${k}&days=${r}"${r === days ? ' aria-current="page"' : ''}>${r} days</a>`).join('');
+  const ranges = [30, 60, 180, 365].map(r => `<a href="?key=${k}&days=${r}"${r === days ? ' aria-current="page"' : ''}>${r} days</a>`).join('');
   const rowsHtml = d.days.slice().reverse().map(r => `<tr><td>${r.day}</td><td>${r.players}</td><td>${r.fresh}</td><td>${r.players - r.fresh}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Players · Quiet Gravel</title>

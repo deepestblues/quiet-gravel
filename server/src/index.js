@@ -4,11 +4,9 @@
    /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
    /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
-                     (the highway's boards, highway-<one|two>-<s>-<level>@1: time is the distance in metres, the further the better)
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
    /api/account/  accounts and saves across devices (accounts.js)
-   /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
@@ -16,7 +14,7 @@ import { account, accountOf, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
 import { seen, stats, dayOf } from './stats.js';
-import { CARS, stageOk, floorOf, further, distOk } from './stages.js';
+import { CARS, stageOk, floorOf } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 
@@ -49,13 +47,11 @@ async function route(req, env, ctx) {
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
   if (path === '/api/room' && req.method === 'GET') return env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); // the public room's card on the title
-  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev, ipOf(req)).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
+  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
-  if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
-  if (path === '/api/notice/seen' && req.method === 'POST') return noticeSeen(req, env);
   if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed
   if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
@@ -90,9 +86,8 @@ async function board(req, url, env) {
   const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
   // each device's best per name and car, and each name's best per car among the runs without a device (a handful of
   // rows per player); which device used which name counts over every car
-  const c = boards.get(stage), hit = c && Date.now() - c.at < 10000 && !url.searchParams.has('fresh'), far = further(stage); // far: a distance, the further the better
-  const better = far ? (x, y) => x > y : (x, y) => x < y;
-  const results = hit ? c.rows : (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${far ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
+  const c = boards.get(stage), hit = c && Date.now() - c.at < 10000 && !url.searchParams.has('fresh');
+  const results = hit ? c.rows : (await env.DB.prepare('SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, MIN(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car').bind(stage).all()).results;
   if (!hit) { if (boards.size > 60) boards.clear(); boards.set(stage, { at: Date.now(), rows: results }); }
   const groups = new Map(), owners = new Map(); // group key -> best row; name key -> players that used it
   const who = (r) => r.acc ? 'a:' + r.acc : r.dev ? 'd:' + r.dev : null;
@@ -101,10 +96,10 @@ async function board(req, url, env) {
   for (const r of results) {
     if (car && r.car !== car) continue;
     const o = !who(r) && owners.get(r.nk), p = who(r) || (o && o.size === 1 ? [...o][0] : null), k = p || 'n:' + r.nk, g = groups.get(k);
-    if (!g || better(r.time, g.time)) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
+    if (!g || r.time < g.time) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
   const mine = acc ? 'a:' + acc.id : me ? 'd:' + me : null;
-  const all = [...groups.values()].sort((a, b) => far ? b.time - a.time : a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
+  const all = [...groups.values()].sort((a, b) => a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
   const rows = all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p }));
   const out = { stage, rows, total: all.length };
   if (at >= 0) out.you = { rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
@@ -116,25 +111,25 @@ async function board(req, url, env) {
 
 async function submit(req, env) {
   const b = await body(req, 4000); if (!b) return json({ error: 'bad json' }, 400);
-  const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time), dev = devOf(b.dev), floor = floorOf(stage, car, env), ip = ipOf(req), far = further(stage);
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time), dev = devOf(b.dev), floor = floorOf(stage, car, env), ip = ipOf(req);
   // the game is client-side, so this can't prove a time is real; it only keeps out nonsense and floods
-  if (!(far ? distOk(stage, car, time) : floor && time >= floor && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
+  if (!floor || !(time >= floor && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
   if (await flooded(req, env, dev)) return json({ error: 'slow down' }, 429);
   if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
   const acc = await accountOf(req, env), name = await nameOf(b.name, dev, env, acc); if (!name) return json({ error: 'rejected' }, 400);
   const now = Date.now(), t = Math.round(time * 100) / 100;
   boards.clear();
   if (dev && !acc) await rename(env, name, dev); // a name changed since (an old copy of the game doesn't say so)
-  // the player's best row with this car: a faster run (on the highway: a further one) takes its place, a worse one isn't kept
+  // the player's best row with this car: a faster run takes its place, a slower one isn't kept
   const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
-  const top = far ? { t: 0 } : await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first(); // (only a time's lead sends a ghost)
-  const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time ' + (far ? 'DESC' : '') + ' LIMIT 1').bind(stage, car, id).first();
-  if (best && (far ? best.time >= t : best.time <= t)) return json({ ok: true, kept: false, lead: false });
+  const top = await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first();
+  const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time LIMIT 1').bind(stage, car, id).first();
+  if (best && best.time <= t) return json({ ok: true, kept: false, lead: false });
   // made-up devices can't fill the boards: so many new rows a day from one address (a university's worth)
   if (!best && await count(env, 'new:' + ip, 86400e3) > 6000) return json({ error: 'slow down' }, 429);
-  if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time ' + (far ? '<' : '>') + ' ?').bind(name, t, now, ip, dev, best.id, t).run();
+  if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time > ?').bind(name, t, now, ip, dev, best.id, t).run();
   else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
-  return json({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
+  return json({ ok: true, kept: true, lead: top.t == null || t < top.t }); // lead: the fastest on the stage, the game sends its ghost
 }
 // more than 12 a minute from one device
 async function flooded(req, env, dev) {
@@ -156,22 +151,6 @@ async function renamed(req, env) {
   const why = await claimWhy(env, raw, dev, null); if (why) return json({ error: why }, 409);
   await rename(env, raw, dev); boards.clear();
   return json({ ok: true, name: raw });
-}
-
-// notices for this player (table notices, written by hand: tools/moderate.js notice): its account's and its device's, not yet seen
-async function notices(req, env) {
-  const dev = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
-  if (!dev && !acc) return json({ notes: [], fixes: [] });
-  const [r, f] = await env.DB.batch([env.DB.prepare('SELECT id, text FROM notices WHERE seen IS NULL AND (acc = ?1 OR dev = ?2) ORDER BY id LIMIT 5').bind(acc ? acc.id : -1, dev || '-'),
-    env.DB.prepare('SELECT stage, from_t AS "from", to_t AS "to" FROM fixes WHERE acc = ?1 OR dev = ?2 LIMIT 50').bind(acc ? acc.id : -1, dev || '-')]);
-  return json({ notes: r.results, fixes: f.results }); // fixes: the runs given a penalty, for the game to correct its own records (g8a_account NOTE)
-}
-async function noticeSeen(req, env) {
-  const b = await body(req, 1000); if (!b) return json({ error: 'bad json' }, 400);
-  const dev = devOf(b.dev) || null, acc = await accountOf(req, env), id = Number(b.id);
-  if (!Number.isInteger(id) || (!dev && !acc)) return json({ error: 'rejected' }, 400);
-  await env.DB.prepare('UPDATE notices SET seen = ?1 WHERE id = ?2 AND seen IS NULL AND (acc = ?3 OR dev = ?4)').bind(Date.now(), id, acc ? acc.id : -1, dev || '-').run();
-  return json({ ok: true });
 }
 
 // the leader's ghost on a stage

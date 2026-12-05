@@ -26,21 +26,3 @@ export async function body(req, max) {
 export async function banned(env, ip, dev) { return !!(await env.DB.prepare('SELECT 1 AS y FROM bans WHERE k = ?1 OR k = ?2').bind('ip:' + ip, 'dev:' + (dev || '-')).first()); }
 // the database is nearly full (500 MB on the free plan): no more ghosts, so times and accounts still fit
 export async function full(env) { const r = await env.DB.prepare('SELECT 1').run(); return ((r.meta && r.meta.size_after) || 0) > 350e6; }
-// a random secret of the server's own (table secrets), made the first time it is asked for and kept in the isolate after
-// that; it never leaves the server. Two isolates making it at once: the first insert wins and both read that one
-const hex = (a) => Array.from(new Uint8Array(a), x => x.toString(16).padStart(2, '0')).join('');
-const secrets = new Map();
-export async function secret(env, k) {
-  if (secrets.has(k)) return secrets.get(k);
-  let r = await env.DB.prepare('SELECT v FROM secrets WHERE k = ?').bind(k).first();
-  if (!r) {
-    await env.DB.prepare('INSERT OR IGNORE INTO secrets (k, v) VALUES (?, ?)').bind(k, hex(crypto.getRandomValues(new Uint8Array(32)))).run();
-    r = await env.DB.prepare('SELECT v FROM secrets WHERE k = ?').bind(k).first();
-  }
-  secrets.set(k, r.v); return r.v;
-}
-// HMAC-SHA-256 of msg under the server's secret k, as hex
-export async function keyed(env, k, msg) {
-  const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(await secret(env, k)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
-}

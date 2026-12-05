@@ -21,22 +21,8 @@ function randomSeed() { return 10000 + Math.floor(Math.random() * 89999); }
 /* ---------- preferences & best times (per viewer, optional) ---------- */
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, // false: not saved (storage full)
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
 };
-// saves of stages that never come back filled localStorage until every save failed: at boot the daily stages' older than
-// two days go (as ACCT.stageOk counts them), and of the random stages ("<biome>:<seed>") only the RANDOM_KEEP with the
-// newest ghosts stay (a ghost's `at`; none: oldest). Campaign, catalogue stages, paints, settings and accounts aren't touched
-const RANDOM_KEEP = 30;
-try {
-  const old = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10).replace(/-/g, ''), rnd = {};
-  for (const k of Object.keys(localStorage)) {
-    const m = /^qg:(?:lab:)?(best|last|ghost):(daily-(\d{8})|[a-z0-9_]+:\d+)(?::(?:splits|medal|off))?$/.exec(k); if (!m) continue;
-    if (m[3]) { if (m[3] < old) localStorage.removeItem(k); continue; }
-    const r = rnd[m[2]] || (rnd[m[2]] = { keys: [], at: 0 }); r.keys.push(k);
-    if (m[1] === 'ghost' && !/:(splits|medal|off)$/.test(k)) { const g = store.get(k, null); r.at = Math.max(r.at, (g && +g.at) || 0); }
-  }
-  Object.values(rnd).sort((a, b) => b.at - a.at).slice(RANDOM_KEEP).forEach(r => r.keys.forEach(k => localStorage.removeItem(k)));
-} catch (e) { }
 // the campaign started everyone from scratch: every saved best time, last time, split and ghost goes, once
 if (store.get('qg:campaign', 0) < 1) {
   try { for (const k of Object.keys(localStorage)) if (/^qg:(best|last|ghost):/.test(k)) localStorage.removeItem(k); } catch (e) { }
@@ -55,17 +41,12 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 3, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 3 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 2, 'dakar-dunes': 2, 'alpine-lift': 5 }; // blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went; dakar: S-bends added to the piste; alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
-  const was = store.get('qg:ver:' + id, 1); if (was >= v) continue;
-  // you had a time on the layout that went: the best-time card and the leaderboard say the map changed (mapChanged)
-  if (['qg:best:', 'qg:last:'].some(k => localStorage.getItem(k + id) != null) || store.get('qg:camp:' + id + (was > 1 ? '@' + was : ''), null) != null) store.set('qg:mapchg:' + id, v);
+  if (store.get('qg:ver:' + id, 1) >= v) continue;
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
-// a stage whose layout changed since you set a time on it, and you have none on the new one yet: "Map changed · times
-// reset" on the best-time card (updateTitleBest) and the leaderboard (g8_board)
-function mapChanged(id) { return !!id && !!RECORD_VERSIONS[id] && store.get('qg:mapchg:' + id, 0) === RECORD_VERSIONS[id] && store.get('qg:best:' + id, null) == null; }
 // campaign times got a key per layout (CAMP.key) on 2026-12-04; before, one key kept a time from an older layout, and its
 // medal (Alpine Lift's 1.65 km version gave gold on the 2.4 km one). Once per stage: a time that can be from this layout
 // (no faster than your best here, which the layout change cleared) moves to this layout's key; else your medal-counting
@@ -76,19 +57,10 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   if (store.get(nk, null) == null && lt != null) { if (pb != null && lt >= pb - 0.005) store.set(nk, lt); else if (mb != null && pb != null) store.set(nk, mb); }
   store.set('qg:campv:' + id, v);
 }
-// Alpine Lift was version 6 for an hour on 2026-12-04 (the new ski jump), then 5 again: the jump barely changes the
-// times, so the old bests, ghosts and board stay. A campaign time set in that hour joins this layout's, if it is faster
-{ const t6 = store.get('qg:camp:alpine-lift@6', null), t5 = store.get('qg:camp:alpine-lift@5', null); if (t6 != null && (t5 == null || t6 < t5)) store.set('qg:camp:alpine-lift@5', t6); }
 // the highway's distances from before its shoulders went (you could pass all the traffic along the barrier): wiped once
 if (store.get('qg:ver:highway', 1) < 2) {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:') || k === 'qg:traffic:last') localStorage.removeItem(k); } catch (e) { }
   store.set('qg:ver:highway', 2);
-}
-// and those from before the five traffic levels, each with its own leaderboard (2026-12-05): a best was kept per
-// direction and time whatever the traffic, so it can't be told which level it belongs to: wiped once
-if (store.get('qg:ver:highway', 1) < 3) {
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:traffic:best:')) localStorage.removeItem(k); } catch (e) { }
-  store.set('qg:ver:highway', 3);
 }
 const labPre = () => (typeof LAB !== 'undefined' && LAB.active() ? 'lab:' : ''); // the lab keeps its own records (gl_lab)
 const bestKey = () => `qg:${labPre()}best:${G.stageKey}`;
@@ -136,7 +108,7 @@ function pickStage(id, seed) {
   pickStage.t = setTimeout(() => { if (G.pend && G.state === 'title' && !WIPE.busy && !WMAP.on) { newStage(G.opts.seed); c.style.opacity = 0; renderTitle(); } WIPE.soon().then(() => { if (!G.pend || WMAP.on || G.state !== 'title') back(); }); }, 280);
 }
 const shownSt = () => G.pend || G.st; // the stage the title shows
-// Enter (or a pad's start) on the title: the visible start button's action; in a room that is the race for everyone (MP.soloOff)
+// Enter (or a pad's start) on the title: the visible start button's action; alone in a room that is the race for everyone (MP.soloOff)
 function titleStart() { if (typeof MP !== 'undefined' && MP.soloOff && MP.soloOff() && $('mpStart')) { if (!$('mpStart').disabled) $('mpStart').click(); } else startStage(); }
 function startStage() {
   if (WIPE.busy) return;
@@ -269,7 +241,7 @@ function resetRun() {
   G.trainHorns = null; if (G.W && G.W.train) for (const tr of G.W.train.trains) { tr.due = null; tr.bellT = null; } G.yardHorns = new Set(); G.tunK = 0; GFX.dark = 1;
   G.lap = 0; G.lapStart = 0; G.lapValid = true; G.lastLap = null; G.bestLap = G.st.loop ? medalBest(bestKey()) : null;
   G.runTime = 0; G.safeT = 0; G.pen = { knocks: 0, knockS: 0, rec: 0, recS: 0, cuts: 0, cutS: 0 }; G.progIdx = (heliStartOf(G.st) ? G.car.hint : G.st.startIdx) - 3; G.loopSeen = []; G.noteIdx = 0; // a helicopter start drops you down the road: progress from there, or the drop reads as a corner cut. (The calls start again from the first: once lost at the end of this comment, every run after a longer one had no calls until it got past where that one ended.)
-  clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0; G.wrongT = 0; G.wrongOn = false;
+  clearCards(); G.rec = newRec(); G.acc = 0; G.stuckT = 0; G.offT = 0;
   if (G.W) G.W.resetDynamic();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z); G.camLook = 0;
   resetFx();
@@ -279,12 +251,9 @@ function resetRun() {
 // sound only plays while the page is seen, the game isn't paused and, on a computer, the window has the focus
 // (a phone's browser drops the focus without the player going anywhere)
 const PHONE = window.matchMedia('(pointer: coarse)').matches;
-// sound only plays while the page is in front and the game isn't paused; AU.unlock (every key and click) asks this too
-function soundHeld() { return G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus()); }
-AU.hold = soundHeld;
 function soundSync() {
   if (!AU.ctx) return;
-  if (soundHeld()) AU.ctx.suspend();
+  if (G.state === 'paused' || document.hidden || (!PHONE && !document.hasFocus())) AU.ctx.suspend();
   else if (AU.ctx.state !== 'running') AU.ctx.resume().catch(() => { });
 }
 function setState(s) {
@@ -299,7 +268,6 @@ function setState(s) {
   $('photoUi').classList.toggle('on', s === 'photo');
   $('results').hidden = s !== 'results' || TUT.active(); // the tutorial has its own card
   $('pause').hidden = s !== 'paused';
-  if (s === 'paused') $('pRestart').hidden = typeof MP !== 'undefined' && !MP.canRestart(); // none in an online race (g7_multi)
   if (s !== 'photo') $('photoUi').classList.remove('bare');
   const drive = ['countdown', 'run', 'finish', 'crash'].includes(s);
   $('touch').classList.toggle('on', drive);
@@ -348,12 +316,11 @@ function crash(imp, o) {
   setState('crash');
   if (o && o.sink != null) c.startSink(o.sink, imp); else c.startTumble(imp);
   const dmg = { dx, dz, sev: DAMAGE.severity(imp, Math.hypot(vx, vz)), roll: Math.sign(c.tumble.rollV) || 1, seed: (Math.random() * 1e6) | 0, vx, vz };
-  const wet = o && o.sink != null; // into water: the car goes down whole with a splash, no dents and no parts (mat 'water' tells the replay and the other players)
-  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: wet ? 'water' : impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
+  G.crash = { idx: G.progIdx, x: c.x, z: c.z, imp, dmg, rt: G.recTotal || 0, mat: impactMat(o && o.kind) }; // mat: what it hit, for the sound (f_audio)
   RV.crash('me', dmg, imp, G.crash.mat);
-  if (wet) { splash(c.x, o.sink, c.z, c.vx, c.vz, 34, 1.7); AU.splash && AU.splash(1); }
-  else { AU.crash(imp, dmg.sev, G.crash.mat); DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene); }
-  G.shake = wet ? 0.35 : 0.8;
+  AU.crash(imp, dmg.sev, G.crash.mat);
+  DAMAGE.apply(G.carMesh, dmg, 1); DAMAGE.shatter(G.carMesh, dmg, { x: vx, z: vz }, GFX.scene);
+  G.shake = 0.8;
   clearCards();
   showMsg('');
 }
@@ -368,7 +335,7 @@ function record() {
   RV.step(); // the full replay's recording (g9r_replay)
 }
 function startReplay() {
-  G.rpOwnEnd = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); G.rpEndTime = worldNow(); // the clocks at the last replay frame (set pieces replay on them: ownTime, worksTime in g4_extras; online the second is the race's)
+  G.rpEndTime = G.runTime + (G.car.tumble ? G.car.tumble.t : 0); // the clock at the last replay frame (set pieces replay on it)
   const R_ = G.rec, n = Math.min(R_.count, 60 * 5.5 | 0);
   const frames = new Float32Array(n * REC_F);
   for (let i = 0; i < n; i++) {
@@ -416,7 +383,7 @@ function endReplay() {
   if (RV.on) return RV.close(true);
   RV.repair('me');
   DAMAGE.restore(G.carMesh);
-  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), worldNow()), ci = sp.i; // clear of the movers (g4_extras; online on the race's clock, which ran on through the replay)
+  const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), G.runTime), ci = sp.i; // clear of the movers (g4_extras)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
   TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
   G.pen.rec++; if (!TRAFFIC.active()) G.pen.recS += 5;
@@ -504,8 +471,7 @@ function updateHud(dt) {
   const c = G.car, st = G.st;
   if (st.loop) {
     setText('hudTime', fmtTime(G.runTime - G.lapStart));
-    const nl = typeof MP !== 'undefined' ? MP.lapsOf() : 0; // an online race on a circuit: a fixed number of laps (g7_multi)
-    setText('hudPen', `Lap ${nl ? Math.min(G.lap + 1, nl) + '/' + nl : G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
+    setText('hudPen', `Lap ${G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
   } else {
     setText('hudTime', fmtTime(G.runTime));
     const ps = penTotal(); setText('hudPen', ps ? `+${ps} s penalty` : '');
@@ -518,7 +484,6 @@ function updateHud(dt) {
   setText('hudDist', st.loop ? `${Math.round((1 - pr) * span * DS)} m to the line` : `${Math.max(0, Math.round((st.finishIdx - G.progIdx) * DS))} m`);
   if (TRAFFIC.active()) TRAFFIC.hud(); // the clock counts down, the distance counts up (g9t_traffic)
   if (G.msgT > 0) { G.msgT -= dt; if (G.msgT <= 0) showMsg(''); }
-  const ww = !!G.wrongOn && G.state === 'run'; if ($('wrongWay')._on !== ww) { $('wrongWay')._on = ww; $('wrongWay').classList.toggle('on', ww); }
   if (RIV.list.length) { const sd = rivalsStandings(); setText('hudPos', `P${sd.findIndex(e => e.me) + 1} / ${sd.length}`); } else setText('hudPos', '');
 }
 
@@ -534,7 +499,7 @@ function updateTitleBest() {
   const pmd = mt ? medalFor(b, mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
   el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
-  if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">${mapChanged(id) ? 'Map changed · times reset' : `No ${lap ? 'lap' : 'time'} yet`}</span>`; return; }
+  if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">No ${lap ? 'lap' : 'time'} yet</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
   const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
@@ -670,14 +635,13 @@ function showResults() {
   const total = G.runTime + penTotal();
   const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
   // best: the best run that counted (a plain best from one that didn't is kept, never shown)
-  const lapRace = !!G.st.loop; // an online race's laps on a circuit: its total is no lap time, so nothing is kept (the laps were, in lapDone)
-  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !lapRace && !noMedal && (prev == null || total < prev), last = lapRace ? null : store.get(lastKey(), null);
+  const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !noMedal && (prev == null || total < prev), last = store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
-  const gPrev = ghostTime(), newGhost = !lapRace && !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
-  const prevMed = prev; if (!noMedal && !lapRace) medalNote(key, total);
+  const gPrev = ghostTime(), newGhost = !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  const prevMed = prev; if (!noMedal) medalNote(key, total);
   if (isBest && (raw == null || total < raw)) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
-  if (!lapRace) lastSet(lastKey(), total, noMedal);
+  lastSet(lastKey(), total, noMedal);
   // deltas to your best (before this run) and your last run, green when faster
   const dBox = $('resDelta'); dBox.innerHTML = '';
   const dl = (label, ref) => {
@@ -713,10 +677,10 @@ function showResults() {
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
   $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
-  // the campaign (its tab only): what this run unlocked, and Next only when the next stage is open; the Daily tab has no next stage (Retry)
-  const camp = !lapRace && G.sel.tab === 'campaign' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
+  // the campaign: what this run unlocked, and Next only when the next stage is open
+  const camp = G.sel.tab !== 'multi' && G.sel.tab !== 'lab' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
-  $('resNext').hidden = G.sel.tab === 'daily' || (!!camp && !(nx && CAMP.unlocked(nx)));
+  $('resNext').hidden = !!camp && !(nx && CAMP.unlocked(nx));
   if (camp && !rec.why && !CAMP.beaten(G.st.def.id)) { const u = document.createElement('div'); u.className = 'unlock need'; u.textContent = `Bronze is ${fmtTime(MEDALS[G.st.def.id][2])}: beat it to unlock the next stage`; $('resBest').appendChild(u); }
   if (newGhost) ghostLoad();
   speedCamCard(); // Alpine Lift's speeding fine (c4_alpine)
@@ -952,19 +916,17 @@ function physicsStep() {
       if (!st.loop) goalStep(p);
       const pi = p && !st.loop && !G.goal ? Math.min(p.i, st.finishIdx - 1) : p ? p.i : 0; // no progress past the line until you have driven through it
       if (st.loop) lapStep(p);
-      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true, null); } // (a city map's streets are road too, but no shortcut: main null)
+      else if (side && side.main != null) { G.progIdx = Math.max(G.progIdx, side.main); cutStep(side.main, true); } // (a city map's streets are road too, but no shortcut: main null)
       else {
-        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
+        if (p) cutStep(pi, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
         if (p && pi >= G.progIdx - 30 && (pi <= G.progIdx + 8 || Math.abs(p.lat) < st.half + 3)) G.progIdx = Math.max(G.progIdx, pi);
       }
-      if (G.goal && G.cut && G.cut.off) cutStep(st.finishIdx, true, p); // the line counts out to +8 m, a cut closes at +3: one still open at the line is judged here
       if (st.loops.length) loopsCheck();
       if (st.flyIdx >= 0 && !G.fly && !G.flown) { G.fly = flightCheck(c); if (G.fly) G.flown = true; } // into a helicopter's cage
       skiJumpMeasure(c); // a ski jump's distance (c4_alpine)
       while (G.cps && G.cpNext < G.cps.length && G.progIdx >= G.cps[G.cpNext]) { checkpoint(G.cpNext); G.cpNext++; }
       rivalsStep(); if (RIV.list.length) carsCollide();
       cliffCheck(); canyonCheck(); trainCheck(); worksCheck(); ghostRecStep(); if (G.state === 'run') waterStep(DT);
-      wrongWayStep(p);
       if (G.state === 'run') TRAFFIC.live(); // the highway: the traffic, the time limit (g9t_traffic)
       if (G.goal) G.progIdx = Math.max(G.progIdx, st.finishIdx);
       if (!st.loop && G.goal) finish();
@@ -977,22 +939,6 @@ function physicsStep() {
   }
   G.stepN++;
   if (G.stepN % 2 === 0) record();
-}
-/* ---------- wrong way: driving back along the road shows a banner ----------
-   On the road (or near it), faster than WRONG.v m/s, with the velocity more than about 110° off the road's direction
-   for WRONG.on s, #wrongWay shows; it goes once the car has run the right way for a moment (G.wrongT back to 0). Below
-   WRONG.v nothing changes, so a car stopped facing back keeps it until it turns. Not on the highway (its oncoming lanes
-   are the road), in the tutorial, or while a helicopter or the crane carries the car. Looks only: nothing on the clock. */
-const WRONG = { v: 5, cos: -0.35, on: 0.8 };
-function wrongWayStep(p) {
-  const c = G.car, st = G.st, sp = c.speed();
-  if (!p || TRAFFIC.active() || TUT.active() || G.fly || G.lift || Math.abs(p.lat) > roadHalf(st, p.i) + 12) { G.wrongT = 0; G.wrongOn = false; return; }
-  if (sp < WRONG.v) return;
-  const i = clamp(Math.round(p.i), 0, st.N - 2); if (i === st.flyIdx) return;
-  const dx = st.X[i + 1] - st.X[i], dz = st.Z[i + 1] - st.Z[i], d = Math.hypot(dx, dz) || 1;
-  const bad = (c.vx * dx + c.vz * dz) / (sp * d) < WRONG.cos;
-  G.wrongT = bad ? Math.min(G.wrongT + DT, WRONG.on + 0.4) : Math.max(G.wrongT - 3 * DT, 0); // gone about 0.4 s after turning round
-  G.wrongOn = G.wrongOn ? G.wrongT > 0 : G.wrongT > WRONG.on;
 }
 /* ---------- the finish: only through the line, forwards ----------
    The road runs on past the line, so arriving on it from the side or from behind would otherwise count. G.goal is set
@@ -1010,58 +956,38 @@ function goalStep(p) {
   }
   G.goalI = p.i;
 }
-/* ---------- corner cuts: the inside line, and what a trip off the road skipped ----------
-   Every trip off the road (more than 3 m beyond its edge) is followed from where the car left the road to where it comes
-   back on it, and it is a corner cut if either:
-   - it crossed the inside line: on the inside of a bend (the road turning towards the car by more than CORNER.turn over
-     CORNER.win samples either side), CORNER.line metres beyond the road's edge; or
-   - it skipped road: the car's path off the road is more than CORNER.tol metres shorter than the shortest line from where
-     it left to where it came back that stays within CORNER.line of the road on both sides (cutFair, a taut string). That
-     catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
-     (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
-   Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
-   shorter than that fair line. A cut costs CORNER.base s plus CORNER.k times the time the saved metres take at the stage's
-   bronze average speed (stage length / bronze time; CORNER.v on stages without medals), so it never pays at bronze pace or
+/* ---------- corner cuts: measured, not counted ----------
+   A trip off the road (more than 3 m beyond its edge) is followed from the last sample on the road (G.cut.i) to where the
+   car comes back on it, with the car's own path length off the road. That path is set against the shortest fair line
+   over the road it skipped: the inside of every bend held CORNER.lee metres beyond the road's edge (cutFair), so drifting
+   over the inside verge, or running wide, costs nothing. Up to CORNER.tol metres shorter than that line is free too.
+   Beyond it the penalty is CORNER.base s plus CORNER.k times the time the saved metres take at the stage's bronze average
+   speed (stage length / bronze time; CORNER.v on stages without medals), so a cut never pays for anyone at bronze pace or
    faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
-const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
-function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
-// how far the road turns towards side s (+1 / -1, the sign of lat) around sample i
-function cutTurn(st, i, s) {
-  let t = 0;
-  for (let u = i - CORNER.win; u < i + CORNER.win; u++) { const a = cutIdx(st, u), b = cutIdx(st, u + 1); if (b === a + 1 && a !== st.flyIdx) t += wrapA(st.H[b] - st.H[a]); }
-  return s * t;
-}
-// the shortest line from sample a (lateral la) to sample b (lb) within the road's edge + CORNER.line either side
-function cutFair(st, a, b, la, lb) {
-  const n = b - a; if (n < 1) return 0;
-  const I = [], W = [], l = new Float64Array(n + 1);
-  for (let j = 0; j <= n; j++) { I.push(cutIdx(st, a + j)); W.push(roadHalf(st, I[j]) + CORNER.line); }
-  l[0] = clamp(la, -W[0], W[0]); l[n] = clamp(lb, -W[n], W[n]);
-  for (let j = 1; j < n; j++) l[j] = l[0] + (l[n] - l[0]) * j / n;
-  const px = (j) => st.X[I[j]] + Math.cos(st.H[I[j]]) * l[j], pz = (j) => st.Z[I[j]] - Math.sin(st.H[I[j]]) * l[j];
-  for (let it = 0; it < 300; it++) for (let j = 1; j < n; j++) { // each point onto the straight line between its neighbours, held inside the lines
-    const i = I[j], mx = (px(j - 1) + px(j + 1)) / 2, mz = (pz(j - 1) + pz(j + 1)) / 2;
-    l[j] = clamp((mx - st.X[i]) * Math.cos(st.H[i]) - (mz - st.Z[i]) * Math.sin(st.H[i]), -W[j], W[j]);
+const CORNER = { lee: 6, tol: 10, base: 2, k: 1.5, v: 15 };
+function cutFair(st, a, b) {
+  const N1 = st.N - 1; let L = 0;
+  for (let u = a; u < b; u++) {
+    const i = st.loop ? ((u % N1) + N1) % N1 : u;
+    if (i === st.flyIdx || i + 1 >= st.N) continue;
+    L += Math.max(0, DS - (roadHalf(st, i) + CORNER.lee) * Math.abs(wrapA(st.H[i + 1] - st.H[i])));
   }
-  let L = 0; for (let j = 0; j < n; j++) L += Math.hypot(px(j + 1) - px(j), pz(j + 1) - pz(j));
   return L;
 }
-// called every live step with the car's place along the road (unwrapped on a circuit), whether it is on the road, and
-// its projection onto the road (null on a shortcut)
-function cutStep(i, on, p) {
+// called every live step with the car's place along the road (unwrapped on a circuit) and whether it is on the road
+function cutStep(i, on) {
   const st = G.st, c = G.car;
   if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
   if (!on) {
     if (!G.cut) return; // never on the road since the last reset: nothing to measure from
-    const k = G.cut; k.path += Math.hypot(c.x - k.x, c.z - k.z); k.x = c.x; k.z = c.z; k.off = true;
-    if (p && !k.over && Math.abs(p.lat) - roadHalf(st, p.i) > CORNER.line && cutTurn(st, p.i, Math.sign(p.lat)) > CORNER.turn) k.over = true;
+    G.cut.path += Math.hypot(c.x - G.cut.x, c.z - G.cut.z); G.cut.x = c.x; G.cut.z = c.z; G.cut.off = true;
     return;
   }
-  const k = G.cut, lat = p ? p.lat : 0;
-  if (k && k.off && i - k.i > 1) {
-    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = Math.max(0, cutFair(st, k.i, i, k.lat, lat) - path);
+  const k = G.cut;
+  if (k && k.off && i - k.i > 4) {
+    const path = k.path + Math.hypot(c.x - k.x, c.z - k.z), saved = cutFair(st, k.i, i) - path;
     const loopSkip = st.loops.some((lp, n) => k.i < lp.b + 4 && i > lp.t0 && !G.loopSeen[n]); // loopsCheck's to punish
-    if ((k.over || saved > CORNER.tol) && !loopSkip) {
+    if (saved > CORNER.tol && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
         const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
@@ -1070,7 +996,7 @@ function cutStep(i, on, p) {
       }
     }
   }
-  G.cut = { i, lat, x: c.x, z: c.z, path: 0, off: false, over: false };
+  G.cut = { i, x: c.x, z: c.z, path: 0, off: false };
 }
 /* ---------- circuit laps: progress runs on past the end of the loop (G.progIdx counts whole laps of N-1 samples) ---------- */
 function lapStep(p) {
@@ -1078,7 +1004,7 @@ function lapStep(p) {
   if (p) {
     let u = p.i + Math.floor(G.progIdx / N1) * N1;
     if (u < G.progIdx - N1 / 2) u += N1; else if (u > G.progIdx + N1 / 2) u -= N1;
-    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3, p);
+    cutStep(u, Math.abs(p.lat) < roadHalf(st, p.i) + 3);
     if (Math.abs(p.lat) < st.half + 8 && u >= G.progIdx - 30) G.progIdx = Math.max(G.progIdx, u);
   }
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
@@ -1093,7 +1019,6 @@ function lapDone() {
     popup(`Best lap · ${fmtTime(t)}`); AU.beep(1175, 0.2, 0.1);
   } else popup(G.lapValid ? `Lap · ${fmtTime(t)}${G.bestLap != null ? ` (+${(t - G.bestLap).toFixed(2)})` : ''}` : `Lap · ${fmtTime(t)} · not counted`);
   G.lapValid = true; G.medalOff = '';
-  if (typeof MP !== 'undefined' && MP.lapsOf() && G.lap >= MP.lapsOf() && G.state === 'run') finish(); // an online race on a circuit ends after its laps, as a stage at its line (g7_multi)
 }
 function resetToRoad() {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
@@ -1102,15 +1027,14 @@ function resetToRoad() {
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p => p && p.connected);
-  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; } return; }
+  if (!gp) { if (G.padOn) { G.padOn = false; G.input = {}; } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
-  // the pad drives only while it gives input; let go, it releases what it held once and the keyboard has the car again
-  if (!active && !G.padLive) return;
-  G.padOn = true; G.padLive = active; // padOn: a pad is in use (the tutorial names its buttons)
+  if (!active && !G.padOn) return;
+  G.padOn = true;
   const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
-  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {};
+  G.input = { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) };
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
   edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else titleStart(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
@@ -1244,7 +1168,6 @@ function loop(now) {
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
   AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
-  jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   TUT.frame(dt); // the tutorial's lessons (g9x_tutorial)
   RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
@@ -1490,7 +1413,6 @@ function nextStage() {
   if (MP.next()) return; // an online race: the host starts the next stage for the whole room (g7_multi)
   let nx = null; // the stage to build; none: run this one again (the next is locked)
   if (id === 'random') nx = id;
-  else if (t === 'daily') nx = null; // the day's one stage: again
   else if (t !== 'multi' && t !== 'lab') { nx = CAMP.next(id); if (nx && !CAMP.unlocked(nx)) nx = null; }
   else nx = CAMPAIGN[(CAMPAIGN.indexOf(id) + 1) % CAMPAIGN.length];
   if (!nx) return startCountdown();
@@ -1562,32 +1484,20 @@ const SCARD = { TOP: 33, cv: new Map(), t0: 0,
   canvas(id) { let c = SCARD.cv.get(id); if (!c) { c = document.createElement('canvas'); peekDraw(c.getContext('2d'), id, 2, { s: 1, top: SCARD.TOP }); SCARD.cv.set(id, c); } return c; },
   // the Multiplayer tab's grid shows whole rows only (as many as fit), so its edge never cuts a card, and a line marks
   // where it ends; it scrolls a row at a time
-  // the grid shows whole rows down to the column's foot: as many as fit, each a little taller or shorter (at most a
-  // fifth) so they fill it exactly; the pictures are cropped, not stretched (object-fit)
   fit() {
     const box = $('stageList'); if (!box) return;
-    box.style.maxHeight = ''; box.style.removeProperty('--rowh'); box.classList.remove('fit');
+    box.style.maxHeight = ''; box.classList.remove('fit');
     if (!box.classList.contains('sgrid') || !box.offsetParent || !box.firstElementChild || getComputedStyle(box).overflowY !== 'auto' || box.scrollHeight <= box.clientHeight + 1) return;
-    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, ch = box.firstElementChild.offsetHeight;
-    const room = box.clientHeight - pt; // .fit drops the bottom padding, where a scrolling box would show the next row
-    let rows = Math.max(1, Math.round((room + gap) / (ch + gap))), h = (room + gap) / rows - gap;
-    if (h < ch * 0.8 && rows > 1) { rows--; h = (room + gap) / rows - gap; }
-    h = Math.min(h, ch * 1.2); if (h < 24) return;
-    box.style.setProperty('--rowh', h + 'px'); box.style.maxHeight = (rows * (h + gap) - gap) + 'px'; box.classList.add('fit'); // (the content box)
-  },
-  // wide screens: the tabs beside the title, giving the list their row; the campaign's narrow panel keeps them in the list
-  tabs() {
-    const t = document.querySelector('#title .tabs'), head = document.querySelector('#title .thead'), list = document.querySelector('#title .tlist'); if (!t || !head || !list) return;
-    const up = matchMedia('(min-width: 901px) and (min-height: 521px)').matches && G.sel.tab !== 'campaign';
-    if (up && t.parentNode !== head) head.insertBefore(t, $('tcorner')); else if (!up && t.parentNode !== list) list.insertBefore(t, list.firstChild);
-    head.classList.toggle('withtabs', up);
+    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 10, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0, rh = box.firstElementChild.offsetHeight + gap;
+    const rows = Math.floor((box.clientHeight - pt - pb + gap) / rh); if (rows < 1) return;
+    box.style.maxHeight = (rows * rh - gap) + 'px'; box.classList.add('fit'); // (content box; .fit drops the bottom padding, where a scrolling box would show the next row)
   },
   frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
     if (!SCARD.t0) SCARD.t0 = now;
     for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
   },
 };
-addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => { SCARD.tabs(); SCARD.fit(); }, 120); });
+addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => SCARD.fit(), 120); });
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
 function renderTitle() {
   renderKeyHints();
@@ -1652,7 +1562,7 @@ function renderTitle() {
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
-  SCARD.tabs(); SCARD.fit();
+  SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }
 function wireUI() {
@@ -1737,7 +1647,7 @@ const FS = {
     const d = document.documentElement, r = this.on() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' });
     if (r && r.catch) r.catch(() => {});
   },
-  sync() { const on = this.on(), b = $('fsBtn'); b.setAttribute('aria-label', b.title = on ? 'Exit full screen' : 'Full screen'); b.classList.toggle('on', on); const pf = $('pFull'); pf.setAttribute('aria-label', pf.title = on ? 'Exit full screen' : 'Full screen'); pf.classList.toggle('on', on); }, // (the pause card's is the same icon, so its buttons fit on one line)
+  sync() { const on = this.on(), b = $('fsBtn'); b.setAttribute('aria-label', b.title = on ? 'Exit full screen' : 'Full screen'); b.classList.toggle('on', on); $('pFull').textContent = on ? 'Exit full screen' : 'Full screen'; },
   wire() {
     const ok = this.ok(); document.documentElement.classList.toggle('fsok', ok); $('fsBtn').hidden = $('pFull').hidden = !ok; if (!ok) return;
     $('fsBtn').onclick = $('pFull').onclick = () => this.toggle();

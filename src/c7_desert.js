@@ -1,17 +1,16 @@
 /* ============================================================
-   Dakar Dunes: a drawn map in the desert (LANDMARKS.dakar), 2.5 km. Out of the rally bivouac past a ruined fort on a
-   short stretch of gravel, into the dunes (gen.at.dunes in c_world raises the sand into ridges away from the road) with jumps off
+   Dakar Dunes: a drawn map in the desert (LANDMARKS.dakar). Out of the rally bivouac and across a gravel plain past a
+   ruined fort, into the dunes (gen.at.dunes in c_world raises the sand into ridges away from the road) with jumps off
    their crests, through a sandstorm that closes in round the car (duneStep: fog, colour, blowing sand, the wind's
    howl), past the oasis and the Bedouin camp, then a jump over an airliner half buried in a hollow in the sand
    (SETPIECES.wreckJump), and through the last dunes to the finish arch.
    ============================================================ */
 // where things are, in metres along the stage
-// (version 3: the long gravel plain went; everything after it is 432 m nearer the start)
-const DK = { bivouac: [0, 332], plain: [332, 470], dunes: [470, 1397], storm: [671, 1525], oasis: [1482, 1729], camp: [1729, 1969], lip: 2040, gap: 26, final: [2105, 2520],
-  crests: [[572, 1.3], [800, 0.9], [1014, 1.0], [1232, 0.9], [2320, 1.0]], fort: 400, fortSign: 372, caravan: 352 };
+const DK = { bivouac: [0, 332], plain: [332, 902], dunes: [902, 1829], storm: [1103, 1957], oasis: [1914, 2161], camp: [2161, 2401], lip: 2472, gap: 26, final: [2537, 3254],
+  crests: [[1004, 1.3], [1232, 0.9], [1446, 1.0], [1664, 0.9], [2752, 1.0]], fort: 770, fortSign: 737, caravan: 567 };
 // a ring of points round (x, z): a water polygon for the oasis
 function dkRing(x, z, r, n = 12) { const p = []; for (let k = 0; k < n; k++) { const a = k / n * TAU, rr = r * (0.85 + 0.2 * Math.sin(k * 2.3)); p.push([x + Math.sin(a) * rr, z + Math.cos(a) * rr]); } return p; }
-const DKP = { at: [20, -1159] }; DKP.pond = dkRing(DKP.at[0], DKP.at[1], 17); // the oasis' pond
+const DKP = { pond: dkRing(392, -1342, 17) };
 const DKC = { sand: '#e2b77a', sand2: '#d4a364', mud: '#c9a06a', mud2: '#b8905c', cloth: '#3a2e26', cloth2: '#4a3a2e', rug: ['#a8322c', '#c8642c', '#2f4a6f', '#e3b23c'], camel: '#c09060', white: '#f1ede4', rust: '#8a4a2a' };
 
 // the props a desert map is made of; T is flTools(c)
@@ -91,7 +90,7 @@ LANDMARKS.dakar = (c) => {
 
   /* ---- the gravel plain: telegraph poles, old car hulks, rocks, a ruined fort ---- */
   for (let i = sI(DK.plain[0]); i < sI(DK.plain[1]); i += 25) { const [x, z] = st.posAt(i, -1, half + 9); if (c.occFree(x, z, 1)) D.tpole(x, z); }
-  for (let q = 0; DK.plain[0] + 40 + q * 60 < DK.plain[1]; q++) { const k = sI(DK.plain[0] + 40 + q * 60), side = q % 2 ? 1 : -1, [x, z] = st.posAt(k, side, half + R.range(8, 22)); if (c.occFree(x, z, 2.6)) D.hulk(x, z, R.f() * TAU); }
+  for (let q = 0; q < 5; q++) { const k = sI(DK.plain[0] + 40 + q * 100), side = q % 2 ? 1 : -1, [x, z] = st.posAt(k, side, half + R.range(8, 22)); if (c.occFree(x, z, 2.6)) D.hulk(x, z, R.f() * TAU); }
   { const k = sI(DK.fort), side = 1, [x, z] = st.posAt(k, side, half + 26), yaw = H[k];
     const corner = (u, v) => T.at(x, z, yaw, u, v), S = 15, cs = [corner(-S, -S), corner(-S, S), corner(S, S), corner(S, -S)];
     for (let e = 0; e < 4; e++) { const [ax, az] = cs[e], [bx, bz] = cs[(e + 1) % 4]; if (e === 3) { D.wall(ax, az, lerp(ax, bx, 0.38), lerp(az, bz, 0.38)); D.wall(lerp(ax, bx, 0.62), lerp(az, bz, 0.62), bx, bz); } else D.wall(ax, az, bx, bz); }
@@ -104,7 +103,7 @@ LANDMARKS.dakar = (c) => {
   for (let i = sI(DK.dunes[0]); i < sI(DK.final[1]); i += 30) { const side = (i / 30) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + 2.6); if (c.occFree(x, z, 0.6)) D.waypoint(x, z); }
 
   /* ---- the oasis: palms round a pond, a well, a few mud houses; the Bedouin camp with its tents and camels ---- */
-  { const [px, pz] = DKP.at;
+  { const [px, pz] = [392, -1342];
     for (let q = 0; q < 26; q++) { const a = q / 26 * TAU + R.f() * 0.2, r = R.range(19, 30), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.roadOK(x, z, 3) && c.occFree(x, z, 1.4)) c.addTree(x, z, R.range(0.9, 1.4), 'palm'); }
     for (let q = 0; q < 10; q++) { const a = R.f() * TAU, r = R.range(17, 20), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.occFree(x, z, 0.8)) T.sawgrass(x, z, 0.8); }
     const k = sI(DK.oasis[0] + 120); D.well(...st.posAt(k, 1, half + 6)); }
@@ -149,107 +148,19 @@ LANDMARKS.dakar = (c) => {
 };
 
 /* ---------- the airliner half buried in the hollow under the jump ---------- */
-// A twin-engined airliner (about 37 m long) that came down in the hollow and broke in two behind its wings: the front
-// lies across the line of flight, rolled a little, its nose in the sand beyond the road's edge; the tail section has
-// rolled onto its side, the fin sticking out low over the sand; one wing is planted in the trench wall, the other broke
-// off and lies on the floor with its engine. Built from lofted pieces (dkTube, dkSlab) in the plane's own frame
-// (z: nose, x: starboard wing, y: up) and merged into the scenery batches like everything else. Nothing of it rises
-// higher than 3.5 m over the trench floor, 3.5 m under the road: a car that clears the gap flies over all of it.
-function dkGeo(t) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(t, 3)); return g; }
-// a tube through rings [z, r, y, x, sx] (centre at x, y; sx widens it), over the angles a0..a1 (0: top, PI/2: +x)
-function dkTube(rings, a0, a1, n) {
-  const t = [], pt = (g, a) => [(g[3] || 0) + Math.sin(a) * g[1] * (g[4] || 1), (g[2] || 0) + Math.cos(a) * g[1], g[0]];
-  for (let i = 0; i < rings.length - 1; i++) {
-    const back = rings[i + 1][0] > rings[i][0]; // rings may run nose to tail or tail to nose: keep the faces outward
-    for (let k = 0; k < n; k++) {
-      const aa = a0 + (a1 - a0) * k / n, ab = a0 + (a1 - a0) * (k + 1) / n, p00 = pt(rings[i], aa), p01 = pt(rings[i], ab), p10 = pt(rings[i + 1], aa), p11 = pt(rings[i + 1], ab);
-      if (back) t.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01); else t.push(...p00, ...p11, ...p10, ...p00, ...p01, ...p11);
-    }
-  }
-  return dkGeo(t);
-}
-// a closed slab from 8 corners (four round the bottom, the same four on top), its faces turned outward
-function dkSlab(c) {
-  const t = [], m = [0, 1, 2].map(k => c.reduce((s, p) => s + p[k], 0) / 8);
-  const tri = (a, b, d) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const o = (a[0] + b[0] + d[0]) / 3 - m[0], q = (a[1] + b[1] + d[1]) / 3 - m[1], r = (a[2] + b[2] + d[2]) / 3 - m[2]; if (n[0] * o + n[1] * q + n[2] * r < 0) t.push(...a, ...d, ...b); else t.push(...a, ...b, ...d); };
-  const quad = (a, b, d, e) => { tri(c[a], c[b], c[d]); tri(c[a], c[d], c[e]); };
-  quad(0, 1, 2, 3); quad(4, 5, 6, 7); quad(0, 1, 5, 4); quad(1, 2, 6, 5); quad(2, 3, 7, 6); quad(3, 0, 4, 7);
-  return dkGeo(t);
-}
-// a wing, a stabiliser or the fin: root and tip chords [lead, trail] at their spans, thickness at each
-function dkWing(root, tip, x0, x1, y0, y1, th0, th1, axis = 'x') {
-  const P_ = (x, y, z) => axis === 'x' ? [x, y, z] : [y, x, z]; // 'y': the fin, its span going up
-  return dkSlab([P_(x0, y0 - th0 / 2, root[0]), P_(x0, y0 - th0 / 2, root[1]), P_(x1, y1 - th1 / 2, tip[1]), P_(x1, y1 - th1 / 2, tip[0]),
-    P_(x0, y0 + th0 / 2, root[0]), P_(x0, y0 + th0 / 2, root[1]), P_(x1, y1 + th1 / 2, tip[1]), P_(x1, y1 + th1 / 2, tip[0])]);
-}
-const DKA = { // the airliner's look
-  white: '#eeebe4', belly: '#b9b6ae', stripe: '#e8742c', navy: '#1f2a33', glass: '#26313a', metal: '#c3c6c4', dark: '#2a2b2c', soot: '#4a4440', inside: '#3a3630',
-  R: 2.0, // the fuselage's radius
-};
 SETPIECES.wreckJump = (c) => {
-  const { st, R, half, gy, getB } = c, T = flTools(c), g = st.gaps[0]; if (!g) return;
+  const { st, R, half, gy } = c, T = flTools(c), g = st.gaps[0]; if (!g) return;
   const m = (g.a + g.b) / 2, mi = Math.round(m), h = st.H[mi], [cx, cz] = st.posAt(m, 1, 0), yb = Math.min(gy(cx, cz), st.Y[mi] - (g.trench || 6) - 1), /* the trench floor (it is cut after the set pieces are built) */ along = h + Math.PI / 2, P2 = (u, v) => T.at(cx, cz, along, u, v);
-  const B = getB(cx, cz), M = new THREE.Matrix4(), L = new THREE.Matrix4();
-  // a section of the plane: its origin at (u, v) from the hollow's middle (u across the road), its own yaw, pitch and roll
-  const sec = (u, v, y, yaw, pitch, roll) => { const [x, z] = P2(u, v); return mkMat(x, yb + y, z, along + yaw, 1, 1, 1, pitch, roll).clone(); };
-  const piece = (S, geo, cl) => B.add(geo, S, col(cl));
-  const put = (S, proto, x, y, z, sx, sy, sz, cl, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); M.multiplyMatrices(S, L); B.add(proto, M, col(cl), 0.03, R.f); };
-  const { R: r } = DKA, PI = Math.PI;
-  // the fuselage's skin in bands: white over the windows, the orange cheatline with a navy pinstripe, grey belly
-  const skin = (S, rings, n = 14) => {
-    for (const [a0, a1, cl] of [[-0.56, 0.56, DKA.white], [0.56, 0.62, DKA.stripe], [-0.62, -0.56, DKA.stripe], [0.62, 0.65, DKA.navy], [-0.65, -0.62, DKA.navy], [0.65, 1.35, DKA.belly]])
-      piece(S, dkTube(rings, a0 * PI, a1 * PI, Math.max(2, Math.round(n * (a1 - a0)))), cl);
-  };
-  // the open end where it broke: a dark disc a little inside, a jagged lip of torn skin round it
-  const torn = (S, z, dir) => {
-    const zz = z - dir * 0.4, big = [zz, r * 0.96], small = [zz, 0.01]; piece(S, dkTube(dir < 0 ? [big, small] : [small, big], 0, 2 * PI, 12), DKA.inside); // facing the open end
-    for (let k = 0; k < 11; k++) { const a = k / 11 * 2 * PI + R.range(-0.1, 0.1); put(S, P.boxC, Math.sin(a) * r * 0.99, Math.cos(a) * r * 0.99, z + dir * R.range(0.1, 0.7), R.range(0.5, 1.0), 0.08, R.range(0.4, 1.4), R.chance(0.3) ? DKA.soot : DKA.metal, 0, 0, -a); }
-  };
-  // window rows, doors, the windscreen
-  const windows = (S, z0, z1) => { for (let z = z0; z < z1; z += 0.95) for (const sd of [-1, 1]) { const a = sd * 0.44 * PI; put(S, P.boxC, Math.sin(a) * r, Math.cos(a) * r, z, 0.08, 0.42, 0.3, DKA.glass, 0, 0, -a + sd * PI / 2); } };
-  const door = (S, z, sd) => { const a = sd * 0.47 * PI; put(S, P.boxC, Math.sin(a) * r * 1.005, Math.cos(a) * r * 0.98 - 0.1, z, 0.05, 1.9, 0.95, '#d9d5cc', 0, 0, -a + sd * PI / 2); put(S, P.boxC, Math.sin(a) * r * 1.01, Math.cos(a) * r * 0.98 + 0.75, z, 0.05, 0.12, 0.75, DKA.glass, 0, 0, -a + sd * PI / 2); };
-
-  /* the front section: nose to just behind the wings, its nose dug in beyond the road's edge */
-  const F = sec(3.5, -0.5, 0.75, 0.04, -0.045, -0.14); // rolled onto its starboard wing
-  const fr = [[18.4, 0.05, -0.15], [18.0, 0.7, -0.08], [17.3, 1.25, -0.03], [16.3, 1.68], [15.0, 1.92], [13.4, r], [-3.2, r]];
-  skin(F, fr); piece(F, dkTube([[17.25, 1.3, 0.06], [16.25, 1.72, 0.04]], -0.24 * PI, 0.24 * PI, 6), DKA.glass); // the windscreen
-  piece(F, dkTube([[17.0, 1.38, 0.05], [16.9, 1.43, 0.05]], -0.24 * PI, 0.24 * PI, 6), DKA.navy); // its frame
-  windows(F, -2.2, 12.6); door(F, 14.2, -1); door(F, 14.2, 1); door(F, -1.6, 1);
-  torn(F, -3.2, -1);
-  // the wings: low on the fuselage, swept, a little dihedral. The starboard one is planted in the trench wall, the port one broke off halfway
-  piece(F, dkWing([3.2, -3.6], [-3.4, -5.3], 1.6, 15.5, -1.15, 0.3, 0.55, 0.16), DKA.metal);
-  piece(F, dkWing([3.2, -3.6], [-0.4, -4.6], -1.6, -8.2, -1.15, -0.45, 0.55, 0.34), DKA.metal);
-  // an engine under the port stump, half in the sand (the starboard one was torn off: it lies further on)
-  const eng = (S, x, y, z) => {
-    piece(S, dkTube([[z + 1.9, 0.86, y, x], [z + 2.0, 0.95, y, x], [z + 0.6, 1.0, y, x], [z - 1.2, 0.82, y, x], [z - 1.9, 0.5, y, x]], 0, 2 * PI, 12), DKA.metal);
-    piece(S, dkTube([[z + 1.85, 0.84, y, x], [z + 1.7, 0.01, y, x]], 0, 2 * PI, 12), DKA.dark); // the intake, the fan behind it
-    put(S, P.box, x, y + 0.55, z - 0.4, 0.28, 0.9, 2.6, DKA.belly);
-  };
-  eng(F, -5.6, -2.3, 1.6);
-  // sand drifted against it where it lies, and into the open end
-  for (let k = 0; k < 14; k++) { const u = R.range(-1, 17), sd = R.chance(0.5) ? 1 : -1, [x, z] = P2(u + 3.5, sd * R.range(2.2, 3.6)); T.add(P.ico, x, yb - 0.4, z, R.f() * 3, R.range(1.6, 3.2), R.range(0.7, 1.4), R.range(1.6, 3), R.pick(['#e2b77a', '#d9ab6c', '#e8c38a']), 0.03); }
-
-  /* the tail section: rolled over onto its side, a little apart, the fin lying out over the sand */
-  const Tl = sec(-1.6, 0.8, 0.95, -0.22, 0.03, 1.25);
-  const tr = [[-3.4, r], [-9.2, r], [-12.0, 1.78, 0.22], [-14.6, 1.32, 0.62], [-16.9, 0.78, 1.02], [-18.4, 0.3, 1.28]];
-  skin(Tl, tr); windows(Tl, -8.6, -3.6); door(Tl, -10.6, -1); torn(Tl, -3.4, 1);
-  piece(Tl, dkWing([-11.6, -16.4], [-15.9, -18.2], 1.6, 6.0, 0, 0, 0.5, 0.18, 'y'), DKA.stripe); // the fin
-  for (const sd of [-1, 1]) put(Tl, P.cyl8, sd * 0.19, 4.0, -15.6, 0.75, 0.02, 0.75, DKA.white, 0, 0, sd * PI / 2); // its sun, both sides
-  piece(Tl, dkWing([-14.6, -17.2], [-16.8, -18.0], -0.9, -5.6, 0.75, 1.15, 0.3, 0.1), DKA.white); // the tailplanes: the one in the sand whole,
-  piece(Tl, dkWing([-14.6, -17.2], [-15.6, -17.6], 0.9, 2.6, 0.75, 0.87, 0.3, 0.22), DKA.white); // the one in the air snapped short
-  put(Tl, P.cyl8, 0, 1.28, -18.3, 0.22, 0.6, 0.22, DKA.dark, 0, -PI / 2); // the APU's exhaust
-
-  /* the port wing's outer half and its engine, thrown onto the floor beside the break */
-  const W2 = sec(-9.5, 7.2, 0.25, 2.5, 0.02, 0.06);
-  piece(W2, dkWing([0, -3.4], [-2.6, -4.5], 0, 7.4, 0, 0.4, 0.34, 0.16), DKA.metal); put(W2, P.boxC, 0, 0, -1.7, 0.4, 0.45, 3.6, DKA.soot);
-  const E2 = sec(9.5, -7.5, 0.15, 0.9, 0.08, 0.35); eng(E2, 0, 0, 0); // the starboard engine, half sunk
-
-  // the rest of the debris: panels, a wheel off its gear, cases burst open
-  for (let k = 0; k < 16; k++) { const [x, z] = P2(R.range(-16, 16), R.range(-9, 9)); T.add(R.chance(0.6) ? P.box : P.dodec, x, yb - 0.05, z, R.f() * TAU, R.range(0.4, 1.6), R.range(0.06, 0.25), R.range(0.4, 1.3), R.pick([DKA.metal, DKA.white, DKA.belly, DKA.soot, '#2f6fb0', '#a8322c', '#e3b23c']), 0.08); }
-  { const [x, z] = P2(1.5, -6.5); T.add(P.cyl8, x, yb + 0.2, z, 0.4, 0.62, 0.45, 0.62, DKA.dark, 0, PI / 2); }
+  const add = T.add, hull = '#d9d4c8', stripe = '#2f6fb0';
+  // the fuselage lies across the line of flight, nose to one side, buried to its middle
+  for (let u = -16; u <= 16; u += 4) { const [x, z] = P2(u, 0), r = u > 12 ? 2.4 - (u - 12) * 0.35 : 2.6; add(P.cyl8, x, yb - 0.6, z, along, r, 4.05, r, hull, 0.02, Math.PI / 2); add(P.cyl8, x, yb + r * 0.55 - 0.6, z, along, r * 1.003, 4.06, r * 0.18, stripe, 0, Math.PI / 2); }
+  for (let u = -15; u < 12; u += 1.2) { const [x, z] = P2(u, 2.45); add(P.box, x, yb + 1.0, z, along, 0.35, 0.45, 0.06, '#2c3a44'); const [x2, z2] = P2(u, -2.45); add(P.box, x2, yb + 1.0, z2, along, 0.35, 0.45, 0.06, '#2c3a44'); }
+  { const [x, z] = P2(18.4, 0); add(P.cone7c, x, yb - 0.3, z, along, 1.6, 3.2, 1.6, hull, 0, -Math.PI / 2); }
+  { const [x, z] = P2(-19, 0); add(P.box, x, yb - 0.4, z, along, 1.2, 1.6, 6, hull, 0.02, 0, 0.5); add(P.box, x, yb + 1.6, z, along, 0.35, 6.5, 4.2, hull, 0, 0.35); add(P.box, x, yb + 5.4, z, along, 0.36, 1.2, 2.6, stripe, 0, 0.35); }
+  // a wing stuck up out of the sand on the near side, an engine pod half sunk on the far side
+  { const [x, z] = P2(-2, 6); add(P.box, x, yb - 1.2, z, along, 9, 0.5, 4, hull, 0.02, 0.1, -0.5); const [ex, ez] = P2(3, -6.5); add(P.cyl8, ex, yb - 0.6, ez, along, 1.1, 3.2, 1.1, '#8a8d8f', 0, Math.PI / 2); }
   // its colliders sit low in the hollow, so a car that clears the gap flies over them
-  c.addBox(cx, cz, 2.6, 21, along + Math.PI / 2, 'wall', [yb - 3, yb + 3.2]);
+  c.addBox(cx, cz, 2.8, 20, along + Math.PI / 2, 'wall', [yb - 3, yb + 2.4]);
   // warning boards on the run-up, the crowd on the far side
   for (const d of [90, 45]) for (const sv of [1, -1]) { const k = Math.round(g.a - d / DS), [x, z] = st.posAt(k, sv, half + 2.4); T.sign(x, z, st.H[k], 2.2, 1.0, d === 45 ? 'JUMP' : '! DANGER !', { bg: '#e3b23c', lift: 1.0 }); }
   c.crowd(g.b + 10, 1, half + 3, half + 8, 12, 14); c.crowd(g.b + 10, -1, half + 3, half + 8, 10, 14);

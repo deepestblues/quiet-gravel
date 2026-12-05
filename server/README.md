@@ -30,18 +30,9 @@ The same game file still works as the Claude artifact: there it uses the artifac
 Optional (`src/accounts.js`; the game's `src/g8a_account.js`; migration `0005_accounts.sql`): a username and password keep
 a player's progress across devices and make their devices one board row. The browser stretches the password (PBKDF2,
 200,000 rounds) and sends only the key; the server keeps its SHA-256 with a salt. Logged in by an HttpOnly cookie, a year
-from the last visit; sessions are kept hashed. On https the cookie is `__Host-qg_session` (Secure, `Path=/`, no `Domain`),
-so the test site, a sibling under `workers.dev`, can't plant one; the old name `qg_session` is still read there only for
-sessions made before the change (`sessions.host` NULL, migration `0013`), which move to the new name on their next visit.
-Plain http (a local server) keeps `qg_session`. A name without an account gets a made-up salt keyed by a server secret
-(table `secrets`, made by the Worker on first use, migration `0011`). Tries are limited per name and address
-(`attempts`): 10 a quarter of an hour per name and address; once a name has had 300 in an hour, 3 an hour per address
-at it; the name's count never refuses by itself, so strangers can't lock its owner out. A signed-in device sets a new
-password with `/password { salt, key }` (no current password asked: Hanno's call). Sign-in and create return the account's `epoch`, which
-the game keeps. `saves` holds each account's merged progress, `save_ghosts` its ghosts: one is kept only if its time is
-the account's own (not faster than its best on the stage, not far slower than its best, medal best or campaign time).
-Creating an account and a sync that would change the save stop at the same nearly-full database as ghosts. A new time
-carries `times.acc`; logging in sets it on the times the device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
+from the last visit; sessions are kept hashed. Tries are limited per name and address (`attempts`). `saves` holds each
+account's merged progress, `save_ghosts` its ghosts. A new time carries `times.acc`; logging in sets it on the times the
+device drove before. Test on a local server: `node ../tools/accounts_test.js`. A forgotten password:
 `node ../tools/reset_password.js <name>` prints the SQL that sets a new one.
 
 ## What is kept
@@ -82,11 +73,9 @@ Account → D1 → Edit. In GitHub the secrets live in two **environments** (Set
 secrets: a repository secret can be read by a workflow on any branch, so anyone who can push a branch could deploy the
 live site with it. Each environment only lets `main` in:
 
-- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`, once that
-  commit's tests (`test.yml`, called first) pass; it installs wrangler in a step without the key.
+- `production` (branch `main`): `.github/workflows/deploy.yml` deploys `rally` on every change to `main`.
 - `staging` (branch `main` too): the test site `rally-staging` (https://rally-staging.fstudents.workers.dev). Anyone
-  may push to the `staging` branch, but never force-push (ruleset `staging: no force-push`): merge into it, so what others
-  put there stays; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
+  may push to the `staging` branch; `.github/workflows/staging-build.yml` runs the tests on the push and builds it with
   no secrets, then `.github/workflows/deploy-staging.yml` (a `workflow_run`, so always main's copy) deploys only the
   built files with the key. Nothing on the `staging` branch runs with the key.
 
@@ -103,7 +92,7 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - Times are as honest as the players: the game runs in the browser, so the server only rejects nonsense
   (under 0.75 of a stage's gold, half for the F1; over an hour; stages and cars that don't exist: `stages.js` reads them from the game) and floods. Only runs with default Physics and
   Car settings are sent.
-- A room holds 12 players, from any number of addresses (friends on ETH's wifi share one). Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
+- A room holds 12 players. Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
 - Free plan: 100,000 requests a day, which a bot can use up however we answer, because a request the Worker refuses still
   counts. Then the API stops until midnight UTC; the game itself still loads (static files are free). Stopping a bot before
   the Worker takes a domain of our own with a Cloudflare rate limiting rule.
@@ -113,17 +102,11 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - **Limits a minute** (`ratelimits` in `wrangler.jsonc`, `src/guard.js`): 150 API requests and 12 times per device (requests
   that name no device share one 150 per address; `/api/health` is free). Per address only a high ceiling, as everyone on a
   university's wifi can share one: 6000 requests, 1500 posts, 600 room joins, 15000 x 50 race messages, 6000 new board rows a
-  day, 1000 new accounts an hour, 5000 new devices a day counted as players (`/api/health`: a device seen before always
-  counts; one never seen before counts against its address in `newdevs`, migration `0012`, a keyed hash of the address per
-  day; past it no more new devices from that address are written that day), 12 players in a room, the public one too. An IPv6 /64
-  counts as one address. Ban devices, not addresses.
+  day, 300 new accounts an hour. An IPv6 /64 counts as one address. Ban devices, not addresses.
 - **Rooms:** every presence goes through `src/presence.js` (known fields, types, ranges): a new field in `MP.send` must be
   added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
 - **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the
   page's content policy: a new outside script, font or host must be added there.
-- **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device;
-  `penalty <stage@v> <time> <seconds> <name>` adds seconds to one run and takes its ghost off the stage, `notice "<name>" "<text>"`
-  leaves a message for that player's account or device, shown once in the game as a card on the title (table `notices`,
-  `/api/notice`, `NOTE` in `g8a_account`).
+- **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device.
 - **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
   `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).

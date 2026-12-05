@@ -13,8 +13,6 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
   rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
   hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
-// the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
-const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 const AU = {
@@ -22,7 +20,7 @@ const AU = {
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
-    let c; try { c = this.ctx = offline || new AC(); } catch (e) { return; } // no context (too many open, blocked): no sound, but the key and click handlers behind firstGesture still run
+    const c = this.ctx = offline || new AC();
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
@@ -103,7 +101,7 @@ const AU = {
      one silent sample (the unlock), and ask for media playback so the silent switch doesn't mute the game. */
   unlock() {
     const c = this.ctx; if (!c || !c.resume) return;
-    if (c.state !== 'running' && !(this.hold && this.hold())) c.resume().catch(() => { }); // not while paused or in the background (soundHeld in g_game)
+    if (c.state !== 'running') c.resume().catch(() => { });
     if (this.unlocked) return; this.unlocked = true;
     try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { }
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
@@ -446,39 +444,16 @@ const AU = {
     const n = this.noise(false), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.4);
     const ng = c.createGain(); this.env1(ng, t, 0.002, 0.5, 1.5); n.connect(lp); lp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 1.7);
   },
-  /* the jets: the recording (window.SFX.jet, sfx/jet.mp3: a real jet coming, passing overhead JET_MIX.peak s in, and
-     dying away) played once per pass, as recorded, from start to end (jetSounds in g4_extras times it so the jet is
-     overhead as the roar hits). Nothing steers it but its loudness and its side, both slowly: before, a looped piece of
-     it was re-pitched and re-mixed every frame under a synthesised crackle, and it cut in and out */
-  jetLoad() {
-    const c = this.ctx; if (!this.ready || this.jetLoading || !window.SFX || !window.SFX.jet || !c.decodeAudioData || typeof fetch !== 'function') return;
-    this.jetLoading = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; }).catch(() => { });
-  },
-  // a pass, from `off` s into the recording; returns its handle for jetSteer / jetStop (null until it has decoded)
-  jetPlay(off, gain, pan, rate = 1) {
-    if (!this.ready || !this.jetBuf || off >= this.jetBuf.duration - 0.5) return null;
-    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.jetBuf; s.playbackRate.value = rate;
-    g.gain.value = gain * JET_MIX.vol; s.connect(g); let tail = g, p = null;
-    if (c.createStereoPanner) { p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
-    tail.connect(this.sfx); s.start(t, Math.max(0, off));
-    const v = { s, g, p, done: false }; s.onended = () => { v.done = true; try { tail.disconnect(); } catch (e) { } }; return v;
-  },
-  jetSteer(v, gain, pan) {
-    if (!v || v.done) return; const t = this.ctx.currentTime;
-    v.g.gain.setTargetAtTime(gain * JET_MIX.vol, t, 0.3); if (v.p) v.p.pan.setTargetAtTime(pan, t, 0.2);
-  },
-  jetStop(v) {
-    if (!v || v.done) return; const t = this.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.12);
-    try { v.s.stop(t + 0.6); } catch (e) { } v.done = true;
-  },
-  // a catapult shot (k 0..1: how close): the shuttle's thud down the deck, a hiss of steam behind it
-  catapult(k) {
+  // a jet going by: a roar of filtered noise that rises, peaks and falls away, a low rumble under it (k 0..1: how close)
+  jet(k) {
     if (!this.ready || k < 0.03) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k; g0.connect(this.sfx);
-    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.5);
-    const og = c.createGain(); this.env1(og, t, 0.005, 0.7, 0.55); o.connect(og); og.connect(g0); o.start(t); o.stop(t + 0.7);
-    const n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(900, t); hp.frequency.exponentialRampToValueAtTime(2600, t + 1.6);
-    const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.28, t + 0.25); ng.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
-    n.connect(hp); hp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 2.5);
+    const n = this.noise(true), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 1.1); bp.frequency.exponentialRampToValueAtTime(380, t + 3);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+    n.connect(bp); bp.connect(g); g.connect(g0); n.start(t, Math.random()); n.stop(t + 3.3);
+    const r = this.noise(true), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
+    const rg = c.createGain(); rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.5, t + 1.2); rg.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
+    r.connect(lp); lp.connect(rg); rg.connect(g0); r.start(t, Math.random()); r.stop(t + 3.7);
   },
   // helicopters: the blades' slap (noise and a low thump, chopped at the blade rate) over the turbine's whine (k 0..1: how
   // close). Made the first time one is near, then only its loudness changes

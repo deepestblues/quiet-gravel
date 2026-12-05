@@ -57,7 +57,6 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 /* Settings: a small boxed button in the screen's top-right corner */
 /* the title's top right corner: full screen (where the browser allows it, FS in g_game) and settings */
 #tcorner{position:fixed;top:max(18px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));z-index:4;display:flex;gap:8px}
-#pFull svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;vertical-align:-.2em}
 #fsBtn{display:flex;align-items:center;justify-content:center;padding:0 10px}#fsBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}#fsBtn[hidden]{display:none}
 #setBtn,#fsBtn{background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #setBtn:hover,#fsBtn:hover{border-color:var(--ink)}
@@ -71,9 +70,6 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 /* the Multiplayer tab's stages: cards two wide, the sneak peek (SCARD in g_game) with the name on a frosted strip over it */
 .slist.sgrid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:10px;align-content:start;padding:3px 4px 12px 2px}
 .slist.sgrid.fit{border-bottom:1px solid var(--hair);padding-bottom:0;scroll-snap-type:y mandatory;scroll-padding-top:3px}.slist.sgrid.fit .scard{scroll-snap-align:start}
-.slist.sgrid.fit{grid-auto-rows:var(--rowh)}.slist.sgrid.fit .pk{padding-top:0;height:100%}.slist.sgrid.fit .scard canvas{object-fit:cover}
-/* wide screens: the tabs beside the title (SCARD.tabs), centred on its letters, on a line of their own */
-.thead.withtabs{max-width:880px;justify-content:flex-start;gap:clamp(28px,4vw,56px)}.thead.withtabs .tabs{margin:0 0 calc(clamp(38px,5vw,54px) * .5 - 17px)}
 .scard{position:relative;display:block;padding:0;border-radius:12px;overflow:hidden;background:var(--paper);box-shadow:0 0 0 1px var(--hair);color:var(--ink-2);text-align:left;transition:box-shadow .2s,color .2s}
 .scard:hover{box-shadow:0 0 0 1px var(--ink-3);color:var(--ink)}
 .scard[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink);color:var(--ink)}
@@ -380,10 +376,6 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 .popup{font-family:var(--f-mono);font-size:13px;color:var(--accent);animation:pop 1.6s ease-out forwards}
 /* a time penalty, for about a second in the middle, a quarter of the screen above the car (penPop in g_game); the total stays at the top right.
    In 0.12 s, held to 0.75 s, gone by 1.05 s; signal red, lighter at night */
-#wrongWay{position:absolute;left:50%;top:21%;transform:translate(-50%,-50%) scale(.92);display:flex;align-items:center;gap:12px;padding:10px 20px 10px 16px;background:#d4261c;color:#fff;font-family:var(--f-mono);font-size:19px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s}
-#wrongWay svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-#wrongWay.on{opacity:1;transform:translate(-50%,-50%) scale(1);animation:wrongBlink 1s steps(1) infinite .6s}
-@keyframes wrongBlink{50%{opacity:.35}}
 #penPop{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;opacity:0;font-family:var(--f-mono);font-size:20px;letter-spacing:.06em;color:#d4261c}
 body.night #penPop{color:#ff5a4d}
 #penPop.on{animation:penPop 1.05s linear forwards}
@@ -445,7 +437,6 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 .card{pointer-events:auto;background:var(--paper);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--hair);padding:34px 38px 30px;width:min(400px,100%);box-sizing:border-box;animation:cardIn .5s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cardIn{from{opacity:0;transform:translateY(14px)}}
 #askName{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45);overflow-y:auto}#askName[hidden]{display:none}
-#notice{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45)}#notice[hidden]{display:none}#notice .card{background:var(--paper-solid);margin:auto;max-width:440px}#notice h2{font-size:30px;margin-bottom:12px}#notice p{margin:0 0 18px;font-size:15px;line-height:1.5;color:var(--ink-2)}
 #askName .card{background:var(--paper-solid);margin:auto}#askName h2{font-size:30px;margin-bottom:12px}#askName p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink-2)}
 #askName input{width:100%;box-sizing:border-box;font:inherit;font-size:20px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--ink-3);border-radius:0;padding:8px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
 #anPwBox{margin-top:10px}#anPwBox[hidden],#askName .linkbtn[hidden]{display:none}#askName .linkbtn{min-height:44px}
@@ -1010,7 +1001,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <button class="primary" id="setResume" hidden>Keep driving</button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
       <button class="linkbtn danger" id="setResetCamp">Reset campaign</button>
-      <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC BY 3.0, via OpenGameArt (converted to mono); V8 engine by karlosdearma, crowd cheering by voicebosch and a jet overhead by freesound_community, via Pixabay. Piano: “Emotional cinematic piano music” by leberch and “Piano - gentle and reflective piano music” by AtlasAudio, via Pixabay.</p>
+      <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC BY 3.0, via OpenGameArt (converted to mono); V8 engine by karlosdearma and crowd cheering by voicebosch, via Pixabay. Piano: “Emotional cinematic piano music” by leberch and “Piano - gentle and reflective piano music” by AtlasAudio, via Pixabay.</p>
       <p class="credits">Rämistrasse’s buildings, streets and tram tracks: map data © OpenStreetMap contributors (ODbL); 3D buildings © Stadt Zürich (Open Government Data).</p>
       <p class="credits">The Zürich city map (being built): terrain © swisstopo (swissALTI3D); streets, buildings and trees: map data © OpenStreetMap contributors (ODbL).</p>
     </footer>
@@ -1025,7 +1016,6 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div class="hud-br konly"><span><b>M</b><span id="hudSnd">Sound</span></span><span><b>P</b>Photo</span></div>
     <div class="progress"><div class="track"><div class="fill" id="hudProg"></div></div><div class="pdist mono" id="hudDist"></div></div>
     <div id="msg"></div>
-    <div id="wrongWay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 20V9a5 5 0 0 1 10 0v11"/><path d="M4 13l4 4 4-4" transform="rotate(180 8 15)"/></svg>Wrong way</div>
     <div id="powerHint" role="status"><b></b>Low power mode or your browser’s energy saver may be limiting the frame rate. Plug in or turn it off for smoother driving.</div>
     <div id="countdown"></div>
     <div id="popups"></div>
@@ -1070,7 +1060,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
         <div class="unlchips" id="unlChips"></div>
       </div>
       <div class="rows race" id="resRace" hidden></div>
-      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="resMenu">Menu</button></div>
+      <div class="cardbtns"><button class="primary" id="resNext">Next stage</button><button class="linkbtn" id="resReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="resRetry">Retry</button><button class="linkbtn" id="resMenu">Menu</button></div>
     </div>
   </section>
 
@@ -1085,19 +1075,11 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <div class="cardbtns"><button class="primary" type="submit" id="anGo">Continue</button><button class="linkbtn" type="button" id="anSwap" hidden>I have an account</button><button class="linkbtn" type="button" id="anLater" hidden>Not now</button></div>
     </form>
   </section>
-  <section id="notice" class="overlay" hidden>
-    <div class="card" role="dialog" aria-modal="true" aria-labelledby="ntTitle">
-      <div class="kicker">Notice</div>
-      <h2 id="ntTitle">From the stewards</h2>
-      <p id="ntText"></p>
-      <div class="cardbtns"><button class="primary" id="ntOk">OK</button></div>
-    </div>
-  </section>
   <section id="pause" class="overlay" hidden>
     <div class="card" role="dialog" aria-labelledby="pTitle">
       <div class="kicker">Paused</div>
       <h2 id="pTitle">Take a breath</h2>
-      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pFull" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="pMenu">Main menu</button></div>
+      <div class="cardbtns"><button class="primary" id="pResume">Resume</button><button class="linkbtn" id="pRestart">Restart stage</button><button class="linkbtn" id="pReplay" hidden><svg class="plico" viewBox="0 0 24 20" aria-hidden="true"><circle cx="5.5" cy="4.5" r="4"/><circle cx="14" cy="4.5" r="4"/><rect x="1" y="9.5" width="16.5" height="10" rx="1.6"/><path d="M18.5 13.2 24 10.2V18.8L18.5 15.8Z"/></svg>Replay</button><button class="linkbtn" id="pSet">Settings</button><button class="linkbtn tonly" id="pPhoto">Photo</button><button class="linkbtn" id="pFull" hidden>Full screen</button><button class="linkbtn" id="pMenu">Main menu</button></div>
     </div>
   </section>
   <div id="shot" hidden></div>
