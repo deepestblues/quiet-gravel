@@ -113,7 +113,7 @@ A Cloudflare Worker serves the game, the online race rooms (`/ws/<room>`, Durabl
 Prove changes before publishing, with the checks that cover what changed and nothing else (each browser run costs minutes and usage).
 
 **What to run for what you changed:**
-- **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of the script, `cuneo_identity`, `physics_test`, `car_lab cuneo` and `lab_guard` on every pull request: don't repeat them locally unless you changed physics.
+- **Every change:** `sh build.sh` and load the page once, checking that it has no errors. CI runs the build, a parse of every inline script (`tools/check_scripts.js`), `cuneo_identity`, `physics_test`, `car_lab cuneo` and `lab_guard` on every pull request: don't repeat them locally unless you changed physics.
 - **Physics, a car's stats or the physics and car defaults** (`d_car`, `d3_cars` stats, `a2_tune` physics and car tabs): `physics_test`, `cuneo_identity`, `car_lab`, and `balanceTable` for the cars you changed; `lab_guard` fails until the change is approved (`--update`, Hanno's call).
 - **A stage's layout or its jumps:**
   - `autoDrive` the Cuneo on that stage only. Its time sets the medals.
