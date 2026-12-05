@@ -49,7 +49,7 @@ async function route(req, env, ctx) {
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
   if (path === '/api/room' && req.method === 'GET') return env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); // the public room's card on the title
-  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
+  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev, ipOf(req)).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
