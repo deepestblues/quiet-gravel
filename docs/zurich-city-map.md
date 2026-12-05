@@ -450,6 +450,35 @@ in `c9_zurich2`). The views were only judged by eye; every line still comes from
   the two streets is planted under three big trees with shrubs, and so is the bed between the GLL's car park and Häldeliweg.
 - **Checks:** no page errors; the scripted driver reaches Central in 82.03 s with no crash (the start is 4 m further back).
 
+**Past the Careum to the GLT and the sports field** (photos 20-23 in `docs/zurich-refs`, about 290-540 m along the route):
+
+- **Markings:** white lane and edge lines, the dashed yellow bike-lane lines, the red bike-lane section (about 25 m,
+  judged by eye), Zone 30 lettering and give-way teeth at the side streets' mouths, parking bays and
+  motorcycle bays on Pestalozzistrasse, and yellow zebras with their bars square to the walking line. Four crossings the
+  photos show as zebras but OSM doesn't mark are added by hand (`ZH2SF.zebras`); the bars are only drawn on asphalt.
+- **Pavements:** continuous on both sides with granite kerbs, lowered at the crossings; the pavement lines OSM marks as
+  disused round the building site and its footpath are drawn again as the photos show them (`ZH2SF.walks`).
+- **Buildings:** the Careum Hochhaus in white panels (it is wrapped in scaffolding in photo 22), the GLT, ZZM and ZUI in
+  white bands with green roofs, the GLM in its own darker bands, the PLM in orange-brown plaster over a plinth
+  (`ZH2_LOOKS`).
+- **The sports field** (`ZH2SF`, `zh2Sports`): OSM maps the ground as the Forum UZH building site, the photos show the
+  ASVZ's open-air field, so the site's hoarding and dressing give way to it (they still draw the same random numbers, so
+  nothing else moves). In a frame square to Gloriastrasse: a red tartan stadium track (six lanes, lane lines, start
+  lines), the pitch inside it in mown stripes with its full markings and two goals (colliders), the long-jump run-up and
+  its pit under a green cover, two throwing circles, the paved aprons and a grey pad, the low ASVZ block and its hall
+  (gabled, `zh2Gable`), the white inflatable hall (a superellipse dome on a green trim with an air lock), two red
+  canopies, a green container, and trees along Rämistrasse, the footpath and the field's far side.
+- **The car park before the UZH** (`ZH2C.lotGreen`, from `zh2Lots`): its islands and the lawn round it planted far
+  denser, trees, bushes and beds, never on a bay.
+- Everything new is laid out on its own random numbers (`zh2OwnR`), so the stage's other scenery is placed exactly as
+  before.
+- **Not clear from the photos (estimates):** the sports field's sizes and positions (the track's radius 28.7-36 m, the
+  dome about 60 x 28 m, the hall about 62 x 22 m); the Pestalozzistrasse motorcycle bays; the red lane's length. Left
+  out: the Careum's stairs and ramp, the white post at its corner, a tram shelter OSM puts on the route. The lines at the
+  Rämistrasse tram junction are as OSM has them.
+- **Checks:** no page errors; the start is unchanged (its built triangles hash the same); the scripted driver reaches
+  Central in 81.07 s with no crash.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
