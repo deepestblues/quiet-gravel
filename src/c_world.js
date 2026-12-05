@@ -230,7 +230,7 @@ function buildWorld(st, weather) {
   // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
   // top you are over. A stage without them keeps the plain road model.
   // A drawn map's shortcuts are roads too: on one, the higher of it and the main road model (its edges ease into the ground).
-  const hasPads = !!(st.pads && st.pads.length), hasSide = !!(st.shortcuts && st.shortcuts.length);
+  const hasPads = !!(st.pads && st.pads.length), hasSide = !!((st.shortcuts && st.shortcuts.length) || st.floor);
   if (hasPads || hasSide) {
     const _pq = [];
     st.heightAt = (x, z, hint) => {
@@ -239,11 +239,13 @@ function buildWorld(st, weather) {
         const a = st.padHash.query(x, z, 0, _pq);
         for (let q = 0; q < a.length; q++) {
           const pd = a[q], dx = x - pd.x, dz = z - pd.z;
+          if (pd.lay && (hint == null || Math.abs(hint - pd.i) > 8)) continue; // a walk over the road below: only for a car on its own stretch
           if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
         }
       }
       if (hasSide) {
         const q = st.sideRoadAt(x, z, 1.7);
+        if (q && q.floor) return q.y; // a floor (the hangar's): its own plane, whatever the road and the ground under it do (hallFloor in b_stage)
         if (q && !q.gap) { const a = Math.abs(q.lat), hw = q.o.half, ys = a <= hw ? q.y + 0.03 + 0.02 * (1 - a / hw) : lerp(q.y + 0.03, terrainAt(x, z) + 0.02, (a - hw) / 1.7); if (ys > y) y = ys; }
       }
       return y;
@@ -283,11 +285,13 @@ function buildWorld(st, weather) {
       }
       Hh.set(tmp);
     }
-    // level ground (gen.at.flats: [{ x, z, yaw, hx, hz, y, ease }]): flat at y inside the rectangle (hz along yaw), easing out over ease metres
+    // level ground (gen.at.flats: [{ x, z, yaw, hx, hz, y, ease, slope }]): flat at y inside the rectangle (hz along yaw),
+    // easing out over ease metres; with slope, a plane rising slope m per metre along yaw (y at its middle: a sloping floor)
     for (const f of (st.P.at && st.P.at.flats) || []) { const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw);
       for (let id = 0; id < NV; id++) { if (Hh[id] !== Hh[id]) continue;
-        const dx = minX + (id % VW) * CS - f.x, dz = minZ + ((id / VW) | 0) * CS - f.z, e = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - f.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - f.hz));
-        if (e < f.ease && (Ii[id] < 0 || Dd[id] > half + 3 || Math.abs(st.Y[Ii[id]] - f.y) < 0.6)) Hh[id] = lerp(f.y, Hh[id], smoothstep(0, f.ease, e)); } }
+        const dx = minX + (id % VW) * CS - f.x, dz = minZ + ((id / VW) | 0) * CS - f.z, al = dx * sn + dz * cs, e = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - f.hx), Math.max(0, Math.abs(al) - f.hz));
+        const fy = f.y + (f.slope || 0) * clamp(al, -f.hz, f.hz);
+        if (e < f.ease && (Ii[id] < 0 || Dd[id] > half + 3 || Math.abs(st.Y[Ii[id]] - fy) < 0.6)) Hh[id] = lerp(fy, Hh[id], smoothstep(0, f.ease, e)); } }
     // a desert map (gen.at.dunes: { amp, wave }): away from the road the sand rises into dune ridges across the wind, a long
     // gentle windward slope and a steep lee face, their lines bent by noise
     const DU = st.P.at && st.P.at.dunes;
@@ -491,8 +495,11 @@ function buildWorld(st, weather) {
     const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
     if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
     const thin = st.thinIce; // thin ice: its shards are the road there (c1_ice)
+    // a drawn map's stretches with no ribbon (gen.at.bare: [[s0, s1], ...] metres): a floor of its own is the road there
+    // (Carrier Run's hangar: a grey floor, no road drawn on it). The car drives the road model as everywhere
+    const bare = ((st.P && st.P.at && st.P.at.bare) || []).map(([s0, s1]) => [Math.round(s0 / DS), Math.round(s1 / DS)]);
     for (let i = 0; i < N - 1; i++) {
-      if (inGap(i) || (thin && i >= thin.a && i < thin.b)) continue;
+      if (inGap(i) || (thin && i >= thin.a && i < thin.b) || bare.some(([a, b]) => i >= a && i < b)) continue;
       const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;
       if (A.length !== Bv.length) { // a styled ring next to one with another column count: zip them by place across the road
         const u = (R_, o) => (R_[o][0] - R_[0][0]) * (R_[R_.length - 1][0] - R_[0][0]) + (R_[o][2] - R_[0][2]) * (R_[R_.length - 1][2] - R_[0][2]);
@@ -954,8 +961,8 @@ function buildWorld(st, weather) {
       crowd(il, 1, half + 5.5, half + 10, R.int(5, 8), 16);
       crowd(il, -1, half + 5.5, half + 10, R.int(4, 7), 16);
       for (const side of [1, -1]) for (let k = -2; k <= 1; k++) { const [x, z] = st.posAt(n.i0 + k * 1.2, side, half + 1.6); addKnock('hay', x, z, H[n.i0]); }
-    } else if (n.kind === 'crest' && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
-    else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
+    } else if (n.kind === 'crest' && !n.drawn && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
+    else if (n.kind === 'crest' && !n.drawn && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
   rampSides(st, terrainAt, addBox, half);
 

@@ -110,7 +110,7 @@ function rivalsStep() {
     // recover like a marshal would: back to the road where it left it
     r.stuck = !r.finished && sp < 1 ? r.stuck + DT : 0;
     if (!r.finished && c.prog && inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) { rivalPlace(r, c.prog.i); continue; }
-    if (!r.finished && ((c.prog && Math.abs(c.prog.lat) > Math.max(st.half, st.edge(c.prog.i)) + RIVAL_TUNE.off) || r.stuck > 2.5)) { r.why = (r.why || '') + (r.stuck > 2.5 ? 's' : 'o'); rivalPlace(r, r.prog); r.resets = (r.resets || 0) + 1; }
+    if (!r.finished && ((c.prog && Math.abs(c.prog.lat) > Math.max(st.half, st.edge ? st.edge(c.prog.i) : 0) + RIVAL_TUNE.off) || r.stuck > 2.5)) { r.why = (r.why || '') + (r.stuck > 2.5 ? 's' : 'o'); rivalPlace(r, r.prog); r.resets = (r.resets || 0) + 1; }
   }
 }
 

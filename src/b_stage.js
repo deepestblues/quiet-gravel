@@ -363,7 +363,18 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   }
   for (const g of atGaps) notes.push({ kind: 'jump', s: (g.a - 14) * DS, len: 14, i0: g.a, mods: [] });
   // a drawn map's kickers (a dune crest, a ramp) are jumps too, unless a gap's own call already covers them
+  // a drawn map's brows (gen.at.crests: metres along the road) that are no kicker: called "crest" (drawn: no crowd
+  // drawn for them, so the scenery's random numbers stay as they were)
+  if (P.path && P.at) for (const s of P.at.crests || []) { const i0 = Math.round(s / DS); if (i0 > 0 && i0 < N) notes.push({ kind: 'crest', s: (i0 - 6) * DS, len: 14, i0, mods: [], drawn: true }); }
   if (P.path && P.at) for (const q of P.at.kick || []) { const i0 = Math.round(q.s / DS); if (i0 > 0 && i0 < N && !atGaps.some(g => Math.abs(g.a - i0) < 15)) notes.push({ kind: 'jump', s: (i0 - 9) * DS, len: 14, i0, mods: [] }); }
+  // a drawn map's bends too gentle for the geometry to call (gen.at.calls: [[s0, s1], ...], metres along the road):
+  // called all the same, graded by their tightest radius as any corner (Carrier Run's last bend before the finish)
+  if (P.path && P.at) for (const [s0, s1] of P.at.calls || []) {
+    const i = Math.round(s0 / DS), j = Math.round(s1 / DS); if (i < 1 || j >= N || notes.some(n => n.kind === 'corner' && n.i0 < j && n.i1 > i)) continue;
+    let ang = 0, kmax = 1e-6, apex = i; for (let k = i; k < j; k++) { ang += ks[k] * DS; if (Math.abs(ks[k]) > kmax) { kmax = Math.abs(ks[k]); apex = k; } }
+    const Rm = 1 / kmax, sev = Rm >= 110 ? 6 : Rm >= 70 ? 5 : Rm >= 45 ? 4 : Rm >= 30 ? 3 : Rm >= 19 ? 2 : 1;
+    notes.push({ kind: 'corner', s: i * DS, len: (j - i) * DS, i0: i, i1: j, apex, dir: ang > 0 ? 'L' : 'R', sev, hairpin: false, loop: false, ang, R: Rm, mods: [] });
+  }
   const startIdx = P.loop ? (P.startIdx || 8) : 8, finishIdx = P.loop ? startIdx : Math.min(N - 28, runStart + 6); // finish line sits on the straight run-out, never in the last corner
   if (!P.loop) notes.push({ kind: 'finish', s: finishIdx * DS, len: 8, i0: finishIdx, mods: [] });
   notes.sort((a, b) => a.s - b.s);
@@ -494,10 +505,11 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
   };
   // the gate at the far side of a loop, from inside its bend to well outside the road: nobody who drives the loop can miss it
   for (const lp of loops) { const m = (lp.t0 + lp.t1) >> 1; lp.gate = [...st.posAt(m, lp.dir, st.half + 1.2), ...st.posAt(m, -lp.dir, st.half + 5)]; }
+  if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); } // (before the pads: a deck's shoulders are pads)
   st.pads = P.path && P.at ? pathPads(P.at, st) : [];
-  if (over) { st.over = over; st.decks = pathDecks(over, N, gaps); }
   st.shortcuts = P.path && P.at && P.at.shortcuts ? P.at.shortcuts.map(sc => pathShortcut(sc, st)) : [];
-  if (st.shortcuts.length) st.sideRoadAt = (x, z, margin = 0.25) => sideRoadAt(st, x, z, margin);
+  st.floor = P.path && P.at && P.at.hall && P.at.hall.a ? hallFloor(P.at.hall, st) : null;
+  if (st.shortcuts.length || st.floor) st.sideRoadAt = (x, z, margin = 0.25) => (st.shortcuts.length ? sideRoadAt(st, x, z, margin) : null) || (st.floor ? floorAt(st.floor, x, z) : null);
   if (P.path && P.at && P.at.water) st.water = P.at.water;
   // thin ice (Frozen Lake): a stretch whose road is a field of shards that can break (SETPIECES.thinIce in c1_ice)
   if (P.path && P.at && P.at.thinIce) { const t = P.at.thinIce; st.thinIce = Object.assign({}, t, { a: Math.floor(t.s0 / DS), b: Math.ceil(t.s1 / DS) }); }
@@ -594,7 +606,12 @@ function pathShapes(at, Y, N) {
    pads [{ s0, s1, w }]            a roof: w metres either side of the road from s0 to s1, level with the road's middle
                                    or a deck placed by itself: { x, z, yaw, w, len, y } (w is its half-width)
    walks [{ s0, s1, w }]           pavements on a bridge: w metres either side of the road from s0 to s1, level with it,
-                                   never over a gap (st.gaps), so a car beside the road stays on the deck
+                                   never over a gap (st.gaps), so a car beside the road stays on the deck; also the
+                                   concrete tops beside a raised road, so what looks solid is
+   deckWalk w                      a shoulder w metres wide either side of every deck (a road over another stretch of
+                                   itself, st.decks), out to its railings (SETPIECES.bridges)
+   A walk over another stretch of the road (st.over) is `lay`: heightAt counts it only for a car on that stretch (its
+   hint near the walk's sample), so the road below runs on under it
    quay { s0, s1, side, apron, y } a harbour edge on one side of the road (side 1 left, -1 right): an apron apron metres
                                    wide beside the road, then the quay wall and the water at height y (c_world cuts the basin) */
 // half the length of the quay apron's piece at sample k: a piece per sample (DS apart at the road's centre line) has to
@@ -612,11 +629,13 @@ function pathPads(at, st) {
     if (r.x != null) { pads.push({ x: r.x, z: r.z, h: r.yaw, c: Math.cos(r.yaw), s: Math.sin(r.yaw), hx: r.w, hz: r.len / 2, y: r.y, kind: r.kind || 'deck', i: -1 }); continue; }
     const m = (r.s0 + r.s1) / 2 / DS; pad(m, 0, r.w, (r.s1 - r.s0) / 2, Y[Math.round(m)], 'roof');
   }
-  for (const r of at.walks || []) {
+  const walks = (at.walks || []).slice();
+  if (at.deckWalk && st.decks) for (const d of st.decks) walks.push({ s0: d.a * DS, s1: d.b * DS, w: at.deckWalk });
+  for (const r of walks) {
     const a = Math.round(r.s0 / DS), b = Math.min(N - 1, Math.round(r.s1 / DS)), gaps = st.gaps || [];
     for (let k = a; k <= b; k++) {
       if (gaps.some(g => k >= g.a - 1 && k <= g.b + 1)) continue; // the missing span stays missing
-      for (const side of [1, -1]) pad(k, side * (half + r.w / 2 - 0.1), r.w / 2 + 0.1, quayHalfLen(st, k, r.w), Y[k] - 0.05, 'walk');
+      for (const side of [1, -1]) { pad(k, side * (half + r.w / 2 - 0.1), r.w / 2 + 0.1, quayHalfLen(st, k, r.w), Y[k] - 0.05, 'walk'); if (st.over && st.over[k] >= 0) pads[pads.length - 1].lay = true; }
     }
   }
   if (at.quay) {
@@ -686,6 +705,23 @@ function pathShortcut(sc, st) {
   o.x0 = Math.min(...o.X) - 12; o.x1 = Math.max(...o.X) + 12; o.z0 = Math.min(...o.Z) - 12; o.z1 = Math.max(...o.Z) + 12;
   o.posAt = (i, side, d) => { i = clamp(i, 0, o.N - 1.001); const a = Math.floor(i), t = i - a, b = Math.min(o.N - 1, a + 1), h = o.H[a] + wrapA(o.H[b] - o.H[a]) * t; return [lerp(o.X[a], o.X[b], t) + Math.cos(h) * side * d, lerp(o.Z[a], o.Z[b], t) - Math.sin(h) * side * d]; };
   return o;
+}
+/* A floor you can drive anywhere on (gen.at.hall: the drive-through hangar, door a to door b, w wide, and its apron, apron m
+   out in front of door a, the door's width and 2 m more each side): it counts as road (tarmac grip, no corner-cut
+   penalty, progress by how far through it you are, as on a shortcut) and its height is its own plane, the floor's
+   top (SETPIECES.hangarHall draws it from door a's road height to door b's), not the road model. Before, only a 7 m
+   road down its middle was road: beside it the tyres had off-road grip and the height switched between the road (and
+   in the switchback, the other leg's road) and the ground under the slab, so the car hopped and wouldn't turn */
+function hallFloor(HL, st) {
+  const [ax, az] = HL.a, [bx, bz] = HL.b, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+  const pa = st.project(ax, az), pb = st.project(bx, bz); if (!pa || !pb) return null;
+  return { ax, az, ux, uz, nx: uz, nz: -ux, L, ia: pa.i, ib: pb.i, ya: st.Y[pa.i], yb: st.Y[pb.i], hw: HL.w / 2, u0: -(HL.apron || 0), aw: HL.door[0] + 2, surf: SURF_IDX.indexOf('tarmac') };
+}
+function floorAt(F, x, z) {
+  const dx = x - F.ax, dz = z - F.az, u = dx * F.ux + dz * F.uz, v = Math.abs(dx * F.nx + dz * F.nz);
+  if (u > F.L || u < F.u0 || v > (u < 0 ? F.aw : F.hw)) return null;
+  const main = Math.round(u < 0 ? F.ia + u / DS : lerp(F.ia, F.ib, u / F.L));
+  return { floor: true, lat: 0, y: F.ya + (F.yb - F.ya) * u / F.L + 0.02, main, surf: F.surf, gap: false, o: { half: 1e9 } };
 }
 // the shortcut under (x, z), if any: which one, where along it, how far off its middle, its height there, the main-line
 // sample it stands for, and whether that spot is in one of its gaps. margin: how far beyond its edge still counts
