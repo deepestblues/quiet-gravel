@@ -268,6 +268,42 @@ function iwRailing(add, x0, z0, x1, z1, y0, y1, k, foot) {
   add(x, y + R.h - R.rail, z, yaw, R.rail, R.rail, len, R.col, rx);
   add(x, y + R.knee, z, yaw, R.rail * 0.7, R.rail * 0.7, len, R.col, rx);
 }
+// a strip along one edge of the road (side, lat0..lat1 m out), samples i0..i1, as one continuous mesh into batch b: its
+// top at top(k), its outer face down to bot(k, x, z), end caps. Boxes per sample made a saw-tooth edge on every bend
+function iwStrip(b, st, i0, i1, side, lat0, lat1, top, bot, color) {
+  if (i1 <= i0) return; const P_ = b.p, C_ = b.c, cl = col(color);
+  const tri = (A, B, C, ux, uy, uz) => { // wound so it faces (ux, uy, uz)
+    const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const [p0, p1, p2] = n[0] * ux + n[1] * uy + n[2] * uz >= 0 ? [A, B, C] : [A, C, B];
+    P_.push(...p0, ...p1, ...p2); for (let q = 0; q < 3; q++) C_.push(cl.r, cl.g, cl.b);
+  };
+  const quad = (A, B, C, D, u) => { tri(A, B, C, ...u); tri(A, C, D, ...u); };
+  const at = (k) => { const [ix, iz] = st.posAt(k, side, lat0), [ox, oz] = st.posAt(k, side, lat1), y = top(k); return { I: [ix, y, iz], O: [ox, y, oz], Ob: [ox, bot(k, ox, oz), oz], Ib: [ix, bot(k, ix, iz), iz] }; };
+  let a = at(i0);
+  const cap = (q, s) => { const h = st.H[Math.min(Math.max(q === a ? i0 : i1, 0), st.N - 1)]; quad(q.I, q.O, q.Ob, q.Ib, [Math.sin(h) * s, 0, Math.cos(h) * s]); };
+  cap(a, -1);
+  for (let k = i0; k < i1; k++) {
+    const n = at(k + 1), ox = (a.O[0] + n.O[0]) / 2 - (a.I[0] + n.I[0]) / 2, oz = (a.O[2] + n.O[2]) / 2 - (a.I[2] + n.I[2]) / 2;
+    quad(a.I, a.O, n.O, n.I, [0, 1, 0]); quad(a.O, n.O, n.Ob, a.Ob, [ox, 0, oz]); a = n;
+  }
+  cap(a, 1);
+}
+// flush concrete beside both edges of samples i0..i1, lat0..lat1 m out, down to the ground: continuous strips (iwStrip),
+// one per run of samples where it stands 0.15 m or more over the ground (and isn't skipped). Draws c.R.f() once per
+// sample and side where the old box per sample did (vary), so the scenery after it stays where it was
+function iwEdges(c, i0, i1, lat0, lat1, color, skip) {
+  const { st, gy } = c, Y = st.Y, mid = (lat0 + lat1) / 2, top = (k) => Y[k] - 0.02;
+  for (const side of [1, -1]) {
+    let r0 = -1;
+    const flush = (k1) => { if (r0 < 0) return; const [mx, mz] = st.posAt((r0 + k1) >> 1, side, mid); iwStrip(c.getB(mx, mz), st, r0, k1, side, lat0, lat1, top, (k, x, z) => Math.min(gy(x, z) - 0.3, top(k) - 0.15), color); r0 = -1; };
+    for (let k = i0; k <= i1; k++) {
+      const [x, z] = st.posAt(k, side, mid), on = !(skip && skip(x, z)) && top(k) - (gy(x, z) - 0.3) >= 0.15;
+      if (on) { c.R.f(); if (r0 < 0) r0 = k; } else flush(k - 1);
+    }
+    flush(i1);
+  }
+}
 // concrete walls under both edges of a raised stretch of road (samples i0..i1): flush with the road, or a parapet above it,
 // or (o.rail) flush and o.rail metres wide with a railing on its outer edge
 function iwSideWalls(c, i0, i1, o = {}) {
@@ -287,10 +323,10 @@ function iwSideWalls(c, i0, i1, o = {}) {
     }
   }
   if (o.rail) { // flush concrete out to the railing, the railing on its edge, its collider just outside it
+    iwEdges(c, i0, i1, half, half + o.rail + 0.05, o.color || IW.concrete, o.skip);
     for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
       if (o.skip && o.skip(...st.posAt(k, side, half + o.rail))) continue;
-      const [x, z] = st.posAt(k, side, half + o.rail / 2), g = gy(x, z) - 0.3, top = Y[k] - 0.02;
-      if (top - g >= 0.15) box(x, g, z, H[k], o.rail + 0.1, top - g, DS * 1.06, o.color || IW.concrete, 0.02);
+      const [x, z] = st.posAt(k, side, half + o.rail / 2), g = gy(x, z) - 0.3;
       if (k < i1) { const [x0, z0] = st.posAt(k, side, half + o.rail + 0.05), [x1, z1] = st.posAt(k + 1, side, half + o.rail + 0.05); iwRailing(railAdd, x0, z0, x1, z1, Y[k], Y[k + 1], k); }
       const [cx, cz] = st.posAt(k, side, half + o.rail + 0.4);
       if (st.over) { c.addBox(cx, cz, 0.35, DS * 0.53, H[k], 'wall', [g, Y[k] + 1.6]); c.occAdd(cx, cz, DS * 0.53); } else solid(cx, cz, H[k], 0.7, DS * 1.06, 'wall');
@@ -307,6 +343,7 @@ function iwSideWalls(c, i0, i1, o = {}) {
       if (k % 2 === 0) box(x, top, z, yaw, 1.84, 0.07, L, (k >> 1) % 2 ? IW.yellow : IW.dark);
     }
   }
+  if (!o.parapet) { iwEdges(c, i0, i1, half, half + 1.8, o.color || IW.concrete, o.skip); return; }
   for (let k = i0; k <= i1; k++) for (const side of [1, -1]) {
     const [x, z] = st.posAt(k, side, half + 0.9), g = gy(x, z) - 0.3, top = Y[k] + (o.parapet || -0.02);
     if (o.skip && o.skip(x, z)) continue;
@@ -697,9 +734,9 @@ SETPIECES.bridges = (c) => {
     if (d.hall) continue;
     const b = new Batch(), conc = col(IW.concrete), yel = col(IW.yellow), drk = col(IW.dark);
     if (dw) { // a shoulder dw wide each side (a walk: gen.at.deckWalk), a steel railing on its edge, the collider just outside
-      const add = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => b.add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl)), shc = col(IW_RAIL.shoulder);
+      const add = (x, y, z, yaw, sx, sy, sz, cl, rx = 0) => b.add(P.box, mkMat(x, y, z, yaw, sx, sy, sz, rx), col(cl));
+      for (const sv of [1, -1]) iwStrip(b, st, d.a, d.b, sv, half - 0.1, half + dw + 0.1, (k) => Y[k] - 0.03, (k) => Y[k] - 1.3, IW_RAIL.shoulder);
       for (let k = d.a; k <= d.b; k++) for (const sv of [1, -1]) {
-        const [x, z] = st.posAt(k, sv, half + dw / 2); b.add(P.box, mkMat(x, Y[k] - 1.3, z, H[k], dw + 0.2, 1.27, DS * 1.08), shc);
         if (k < d.b) { const [x0, z0] = st.posAt(k, sv, half + dw + 0.05), [x1, z1] = st.posAt(k + 1, sv, half + dw + 0.05); iwRailing(add, x0, z0, x1, z1, Y[k], Y[k + 1], k); }
         const [cx, cz] = st.posAt(k, sv, half + dw + 0.4); c.addBox(cx, cz, 0.35, DS * 0.55, H[k], 'wall', [Y[k] - 0.6, Y[k] + 1.6]);
       }
@@ -797,9 +834,10 @@ SETPIECES.carrier = (c) => {
   const lip = sIdx(st, CR.s0), bow = sIdx(st, CR.s1);
   iwSideWalls(c, sIdx(st, at.level[0].s0), lip, {});
   for (let k = sIdx(st, at.level[0].s0); k <= lip; k += 8) for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 2.6); box(x, wy - 4, z, 0, 1.2, st.Y[k] - (wy - 4), 1.2, IW.concrete2); }
-  for (const [k0, k1] of [[lip + 10, lip + 40], [bow - 16, bow]]) for (let k = k0; k <= k1; k++) for (const sv of [1, -1]) {
-    const [x, z] = st.posAt(k, sv, half + 0.9); if (Y[k] - dY < 0.15) continue;
-    box(x, dY - 0.05, z, H[k], 1.8, Y[k] - 0.02 - dY + 0.05, DS * 1.06, '#5d6266', 0.02);
+  for (const [k0, k1] of [[lip + 10, lip + 40], [bow - 16, bow]]) for (const sv of [1, -1]) { // its sides, one strip each (as iwEdges)
+    let r0 = -1; const run = (k) => { if (r0 >= 0 && k > r0) iwStrip(c.getB(...st.posAt((r0 + k) >> 1, sv, half + 0.9)), st, r0, k, sv, half, half + 1.8, (q) => Y[q] - 0.02, () => dY - 0.05, '#5d6266'); r0 = -1; };
+    for (let k = k0; k <= k1; k++) { if (Y[k] - dY < 0.15) { run(k - 1); continue; } R.f(); if (r0 < 0) r0 = k; }
+    run(k1);
   }
   const land = st.gaps.find(g => g.a === bow); if (land) iwSideWalls(c, land.b, land.b + 60, {});
   // flight ops: the starboard catapult line launches a jet every CR_AIR.per seconds and its next jet lands on the
@@ -870,6 +908,10 @@ SETPIECES.carrier = (c) => {
     m.matrixAutoUpdate = false; m.updateMatrix(); c.addBox(x, z, 3.2, 6, ry, 'jet', [dY - 1, dY + 3]); // (inside its wings: off the starboard line)
   }
   // more jets that the runtime flies (airStep in g4_extras): two over the grid at the start, two over the car near the carrier
+  { // the afterburner's two materials, drawn once (tiny, never culled) so they compile under the loading sheet, not at the first launch
+    const F = jetFlame(), pw = new THREE.Group(); for (const m of [new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)]) { m.frustumCulled = false; pw.add(m); }
+    pw.position.set(CR.x1 - 30, dY - 2, zc); pw.scale.setScalar(1e-3); W.group.add(pw);
+  }
   W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: [0, 1, 2, 3].map(() => { const m = airJet(c); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
 };
 // a carrier jet (grey, its nose along +z), with its own mesh so it can move
@@ -946,6 +988,53 @@ SETPIECES.carPark = (c) => {
 };
 
 SETPIECES.carPark.reserve = (c) => { const CP = c.st.P.at.carpark; if (CP) c.occAdd(CP.x, CP.z, CP.r + c.half + 5); };
+// the hangar on the run home (gen.at.hangar: { s, side, gap }): an arched hangar beside the road, its doors open
+// towards it, gap m from the road's edge, and a big swept-wing bomber inside with its nose out of the doors. Its floor
+// is level ground (gen.at.flats); walls, roof and the bomber are scenery with colliders. HG: its size and the bomber's
+const HG = { w: 64, d: 52, h: 20, wall: 9, arc: 10, nose: 7,
+  bomber: { len: 46, r: 2, y: 3.6, span: 25, sweep: 0.56, chord: 7, root: 16, fin: 10 } };
+SETPIECES.hangar = (c) => {
+  const { st, half, R } = c, { box } = lmTools(c), HA = st.P.at.hangar; if (!HA) return;
+  const i = sIdx(st, HA.s), side = HA.side || 1, hy = st.H[i] + side * Math.PI / 2; // local +z: from the doors in, away from the road
+  const f0 = half + HA.gap, [fx, fz] = st.posAt(i, side, f0), cs = Math.cos(hy), sn = Math.sin(hy), y0 = st.Y[i];
+  const loc = (lx, lz) => [fx + lx * cs + lz * sn, fz - lx * sn + lz * cs]; // lx across the doors, lz into the hangar
+  const B = c.getB(...loc(0, HG.d / 2)), add = (proto, lx, y, lz, ry, sx, sy, sz, cl, rx = 0, rz = 0) => { const [x, z] = loc(lx, lz); B.add(proto, mkMat(x, y, z, hy + ry, sx, sy, sz, rx, rz), col(cl)); };
+  const W = HG.w, D = HG.d, wall = '#8e959a', roof = '#7b8287', dark = '#3a3f44';
+  add(P.box, 0, y0 - 0.3, D / 2 - 4, 0, W + 2, 0.32, D + 8, '#9a978f'); // the floor and its apron
+  for (const sx of [-1, 1]) { add(P.box, sx * W / 2, y0, D / 2, 0, 0.8, HG.wall, D, wall); const [x, z] = loc(sx * W / 2, D / 2); c.addBox(x, z, 0.5, D / 2, hy, 'house'); }
+  add(P.box, 0, y0, D, 0, W, HG.wall, 0.8, wall); { const [x, z] = loc(0, D); c.addBox(x, z, W / 2, 0.5, hy, 'house'); }
+  // the arched roof, panel by panel across, and the arch's face over the doors and at the back
+  const N = 10, pt = (k) => { const a = Math.PI * k / N; return [-W / 2 * Math.cos(a), y0 + HG.wall + HG.arc * Math.sin(a)]; };
+  for (let k = 0; k < N; k++) {
+    const [u0, v0] = pt(k), [u1, v1] = pt(k + 1), L = Math.hypot(u1 - u0, v1 - v0), rz = Math.atan2(v1 - v0, u1 - u0);
+    add(P.box, (u0 + u1) / 2, (v0 + v1) / 2 - 0.25, D / 2, 0, L + 0.3, 0.5, D + 1, k % 2 ? roof : '#757c81', 0, rz);
+  }
+  for (let v = 0; v < HG.arc; v += 1) { const wv = W * Math.cos(Math.asin(Math.min(1, (v + 0.5) / HG.arc))); for (const lz of [0, D]) add(P.box, 0, y0 + HG.wall + v, lz, 0, wv, 1.02, 0.6, wall); }
+  add(P.box, 0, y0 + HG.wall - 1.2, -0.2, 0, W + 1, 1.2, 1, dark); // the door header
+  for (const sx of [-1, 1]) add(P.box, sx * (W / 2 + 3), y0, -0.5, 0, 6, HG.wall + 0.5, 1, '#6d7479'); // the doors, slid aside
+  // the bomber: fuselage along +lz from its nose out of the doors, swept wings, four engines, a tall fin
+  const Bm = HG.bomber, by = y0 + Bm.y, body = '#4f565c', belly = '#666d73', z0 = -HG.nose + 6;
+  add(P.cyl8, 0, by, z0, 0, Bm.r, Bm.len - 6, Bm.r, body, Math.PI / 2); // (a cylinder along +lz from z0)
+  add(P.cone7c, 0, by, z0 + 0.01, 0, Bm.r, 6, Bm.r, body, -Math.PI / 2); // the nose, out towards the road
+  add(P.box, 0, by + Bm.r * 0.55, z0 + 0.5, 0, 2.2, 0.9, 3.2, '#1d252c'); // the cockpit glass
+  add(P.box, 0, by - Bm.r * 0.9, z0 + 2 + (Bm.len - 12) / 2, 0, 2.6, 0.5, Bm.len - 12, belly); // (boxes sit on their middle)
+  for (const sx of [-1, 1]) {
+    const dx = Math.cos(Bm.sweep), dz = Math.sin(Bm.sweep), wy = by + 0.4;
+    add(P.box, sx * (1.5 + dx * Bm.span / 2), wy, Bm.root + dz * Bm.span / 2, -sx * Bm.sweep, Bm.span, 0.55, Bm.chord * 0.75, body);
+    for (const r of [8, 15]) { const ex = sx * (1.5 + dx * r), ez = Bm.root + dz * r - 2.5; add(P.cyl8, ex, wy - 1.6, ez, 0, 0.85, 5, 0.85, '#3d4348', Math.PI / 2); add(P.box, ex, wy - 0.9, ez + 2, 0, 0.3, 1, 2, '#3d4348'); }
+    add(P.box, sx * (0.8 + dx * 4), by + 1.4, z0 + Bm.len - 9 + dz * 4, -sx * Bm.sweep, 8, 0.4, 3.4, body); // tailplane
+    add(P.box, sx * 1.2, y0, z0 + 14, 0, 0.5, Bm.y - Bm.r + 0.2, 0.9, dark); // main gear
+  }
+  add(P.box, 0, by + Bm.r * 0.6, z0 + Bm.len - 10, 0, 0.5, Bm.fin, 6.5, body, -0.35); // the fin, raked back
+  add(P.box, 0, y0, z0 + 2, 0, 0.4, Bm.y - Bm.r + 0.2, 0.6, dark); // nose gear
+  { const [x, z] = loc(0, z0 + Bm.len / 2 - 3); c.addBox(x, z, 2.4, Bm.len / 2 + 3, hy, 'house'); }
+  for (const sx of [-1, 1]) { const [x, z] = loc(sx * Bm.span * 0.45, Bm.root + 5); c.addBox(x, z, Bm.span * 0.4, 3, hy - sx * Bm.sweep, 'house'); }
+};
+SETPIECES.hangar.reserve = (c) => {
+  const { st, half, occAdd } = c, HA = st.P.at.hangar; if (!HA) return;
+  const i = sIdx(st, HA.s), side = HA.side || 1;
+  for (let a = -HG.w / 2 - 6; a <= HG.w / 2 + 6; a += 6) for (let l = half + HA.gap - HG.nose - 2; l <= half + HA.gap + HG.d + 4; l += 6) { const [x, z] = st.posAt(i + a / DS, side, l); occAdd(x, z, 5); }
+};
 // the long hall the road runs through: walls either side, a roof of its own that fades while you're inside (it joins
 // W.decks as a hall, so layersStep fades it like a bridge)
 SETPIECES.longHall = (c) => {
