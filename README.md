@@ -22,7 +22,8 @@ friends and leaderboards.
 - **Multiplayer:** jump into the public room (up to 12 drivers, the next stage, weather and hour voted on after each race), or race friends in a room of your own: send them the invite link. Every car is open there.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
-  way or both ways, alone or with a room, and see how far you get. Flash your lights and the cars ahead move over;
+  way or both ways, in five levels of traffic, alone or with a room, and see how far you get: every setting has its
+  own leaderboard. Flash your lights and the cars ahead move over;
   catch a car transporter with its ramp down and you can jump the traffic.
 
 Your best run on each stage comes back as a ghost to race, and the fastest player's ghost can join you in gold.

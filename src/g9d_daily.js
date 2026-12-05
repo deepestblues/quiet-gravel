@@ -33,7 +33,7 @@ const DAILY = {
     card.querySelector('.dl').textContent = (best != null ? `Your best today ${fmtShort(best)} · ` : '') + `next stage in ${this.left()}`;
     box.appendChild(card);
     // yesterday's winner, when the leaderboard is there
-    if (typeof LB !== 'undefined' && LB.on) LB.rows(this.def(y).id).then(rows => { const r = rows && rows[0], e = card.querySelector('.dy'); if (r && e) e.textContent = `Yesterday’s fastest: ${r.name} · ${fmtShort(r.time)} · ${CARS[r.car] ? CARS[r.car].name : r.car}`; }).catch(() => { });
+    if (typeof LB !== 'undefined' && LB.on) LB.rows(LB.stageKey(this.def(y).id)).then(rows => { const r = rows && rows[0], e = card.querySelector('.dy'); if (r && e) e.textContent = `Yesterday’s fastest: ${r.name} · ${fmtShort(r.time)} · ${CARS[r.car] ? CARS[r.car].name : r.car}`; }).catch(() => { });
   },
 };
 DAILY.def(); // today's is in STAGE_BY_ID before the saved selection is checked

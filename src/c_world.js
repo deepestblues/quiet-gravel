@@ -807,12 +807,26 @@ function buildWorld(st, weather) {
   // someone at (x, z), or nobody (put: false: the spot the stage's random numbers chose, (x0, z0), is no place to
   // stand and there is none near). Either way it draws the same random numbers and claims (x0, z0), so the rest of the
   // stage's scenery stands where it always did
-  const addSpect = (x, z, put = true, x0 = x, z0 = z) => {
+  /* Spectator density (Graphics, crowdMul) changes only the people, never the scenery: every crowd draws the stage's
+     random numbers and claims its ground exactly as at density 1 (the people it would place there), then keeps each of
+     those people with probability crowdMul (CK, its own random numbers); above 1 it adds more from XR, who claim
+     nothing the scenery looks at (only XOCC, so they don't stand in each other). Before, the setting changed how many
+     numbers the crowds drew, and every tree, rock, wall and house after them stood somewhere else */
+  const CROWD_MUL = typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1;
+  const CK = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), XR = rngTools(mulberry32((st.seed * 97 + 23) >>> 0)), XOCC = new Hash2(4);
+  const keepOne = () => CROWD_MUL >= 1 || CK.f() < CROWD_MUL;
+  const xFree = (x, z, r) => { const a = XOCC.query(x, z, r + 3, _q); for (const o of a) { const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r)) return false; } return true; };
+  const xAdd = (x, z, r) => XOCC.insert(x, z, r, { x, z, r });
+  const spectAt = (x, z, Rn) => {
     const p = st.project(x, z);
     const face = p ? Math.atan2(st.X[p.i] - x, st.Z[p.i] - z) : 0;
-    const one = { hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 };
+    return { hx: x, hz: z, x, z, y: gy(x, z), yaw: face + Rn.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: Rn.f() * 10, vx: 0, vz: 0, col: Rn.pick(B.spect), skin: Rn.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 };
+  };
+  const addSpect = (x, z, put = true, x0 = x, z0 = z) => {
+    const one = spectAt(x, z, R);
     occAdd(x0, z0, 0.7); if (!put) return;
-    W.spect.push(one); W.stats.spect++; if (x !== x0 || z !== z0) occAdd(x, z, 0.7);
+    if (x !== x0 || z !== z0) occAdd(x, z, 0.7);
+    if (keepOne()) { W.spect.push(one); W.stats.spect++; }
   };
   /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
      car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
@@ -839,26 +853,41 @@ function buildWorld(st, weather) {
     }
     for (const c of picked) gbCrowd(c.i, c.count, c.spread);
   };
-  const gbCrowd = (i, count, spread) => {
-    const R = GR; count = Math.round(count * CROWD_K * GB_K);
+  // one person of a Group B crowd at a spot drawn from Rn, or null (no place there). put: false claims nothing (an extra
+  // person beyond density 1, from XR)
+  const gbOne = (i, spread, Rn, put) => {
+    // packed thickest in the middle of the stretch, thinning out towards its ends
+    const ii = clamp(i + (Rn.f() + Rn.f() - 1) * spread / DS, 2, N - 3), road = Rn.chance(0.8), sd = Rn.chance(0.5) ? 1 : -1;
+    const d = road ? Rn.range(0, half - 0.35) : half + Rn.range(0.3, 2.6), [x, z] = st.posAt(ii, sd, d);
+    if (!occFree(x, z, 0.32) || (!put && !xFree(x, z, 0.32)) || underWater(st.water, gy(x, z), -0.15, x, z) || spectSolid(W, x, z, gy(x, z), SPECT.r)) return null;
+    const p = st.project(x, z, Math.round(ii)); if (!p) return null;
+    if (!road && !sees(x, z, p)) return null;
+    const hh = p.heading, y = road ? st.heightAt(x, z, p.i) : gy(x, z), up = hh + Math.PI + Rn.range(-0.5, 0.5); // in the road they look up it, at the car coming
+    const one = { hx: x, hz: z, x, z, y, yaw: road ? up : Math.atan2(st.X[p.i] - x, st.Z[p.i] - z), face: 0, side: Math.sign(p.lat) || 1, i: p.i, state: 0, t: 0, ph: Rn.f() * 10, vx: 0, vz: 0,
+      col: Rn.pick(B.spect), skin: Rn.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0,
+      gb: true, s: p.s, lat: p.lat, cur: p.lat, nx: Math.cos(hh), nz: -Math.sin(hh), jit: Rn.range(0, 0.8), react: Rn.range(0.85, 1.15) };
+    one.face = one.yaw;
+    if (put) occAdd(x, z, 0.34); else xAdd(x, z, 0.34);
+    return one;
+  };
+  const gbCrowd = (i, count0, spread) => {
+    const count = Math.round(count0 * CROWD_K1 * GB_K); // as at density 1, whatever the setting (GR, its own numbers; it claims ground)
     for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
-      // packed thickest in the middle of the stretch, thinning out towards its ends
-      const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
-      const d = road ? R.range(0, half - 0.35) : half + R.range(0.3, 2.6), [x, z] = st.posAt(ii, sd, d);
-      if (!occFree(x, z, 0.32) || underWater(st.water, gy(x, z), -0.15, x, z) || spectSolid(W, x, z, gy(x, z), SPECT.r)) continue;
-      const p = st.project(x, z, Math.round(ii)); if (!p) continue;
-      if (!road && !sees(x, z, p)) continue;
-      const hh = p.heading, y = road ? st.heightAt(x, z, p.i) : gy(x, z), up = hh + Math.PI + R.range(-0.5, 0.5); // in the road they look up it, at the car coming
-      W.spect.push({ hx: x, hz: z, x, z, y, yaw: road ? up : Math.atan2(st.X[p.i] - x, st.Z[p.i] - z), face: 0, side: Math.sign(p.lat) || 1, i: p.i, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0,
-        col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0,
-        gb: true, s: p.s, lat: p.lat, cur: p.lat, nx: Math.cos(hh), nz: -Math.sin(hh), jit: R.range(0, 0.8), react: R.range(0.85, 1.15) });
-      W.spect[W.spect.length - 1].face = W.spect[W.spect.length - 1].yaw;
-      occAdd(x, z, 0.34); W.stats.spect++; W.gb = true; placed++;
+      const one = gbOne(i, spread, GR, true); if (!one) continue;
+      if (keepOne()) { W.spect.push(one); W.stats.spect++; W.gb = true; }
+      placed++;
+    }
+    const more = Math.round(count0 * CROWD_K1 * CROWD_MUL * GB_K) - count; // denser than 1: more people, from XR
+    for (let n = 0, placed = 0; n < more * 4 && placed < more; n++) {
+      const one = gbOne(i, spread, XR, false); if (!one) continue;
+      W.spect.push(one); W.stats.spect++; W.gb = true; placed++;
     }
   };
-  const CROWD_K = 2.5 * (typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1); // denser crowds than version 29, times the setting
-  const crowd = (i, side, dMin, dMax, count, spread) => {
-    let placed = 0; count = Math.round(count * CROWD_K); spread *= 1 + 0.25 * Math.max(0, CROWD_K - 1); dMax += Math.min(6, 1.2 * Math.max(0, CROWD_K - 1));
+  const CROWD_K1 = 2.5; // denser crowds than version 29, at density 1 (the setting thins them out or adds more: CROWD_MUL)
+  const crowd = (i, side, dMin, dMax0, count0, spread0) => {
+    const wide = (k) => [spread0 * (1 + 0.25 * Math.max(0, k - 1)), dMax0 + Math.min(6, 1.2 * Math.max(0, k - 1))];
+    // as at density 1, whatever the setting: these draw the stage's numbers and claim the ground
+    let placed = 0; const count = Math.round(count0 * CROWD_K1), [spread, dMax] = wide(CROWD_K1);
     for (let n = 0; n < count * 3 && placed < count; n++) {
       const ii = i + R.range(-spread, spread) / DS, d = R.range(dMin, dMax);
       const [x0, z0] = st.posAt(ii, side, d); if (!spotOK(x0, z0)) continue;
@@ -872,6 +901,13 @@ function buildWorld(st, weather) {
     // keep scenery out of the crowd area
     const [cx, cz] = st.posAt(i, side, (dMin + dMax) / 2);
     occAdd(cx, cz, Math.max(4, spread * 0.6));
+    // denser than 1: more people, a little wider, from XR; they claim nothing the scenery looks at
+    const more = Math.round(count0 * CROWD_K1 * CROWD_MUL) - count, [xs, xd] = wide(CROWD_K1 * CROWD_MUL);
+    for (let n = 0, put = 0; n < more * 3 && put < more; n++) {
+      const ii = i + XR.range(-xs, xs) / DS, d = XR.range(dMin, xd), [x, z] = st.posAt(ii, side, d);
+      if (!xFree(x, z, 0.6) || !spotOK(x, z) || !standOK(x, z)) continue;
+      xAdd(x, z, 0.7); W.spect.push(spectAt(x, z, XR)); W.stats.spect++; put++;
+    }
   };
 
   /* ---------- gates ---------- */
@@ -1718,6 +1754,7 @@ function attachWorldMethods(W, st) {
   W.dispose = () => {
     W.group.traverse(o => {
       if (o.geometry) o.geometry.dispose();
+      if (o.isInstancedMesh && o.dispose) o.dispose(); // its instance buffers too, not left to the garbage collector
       if (o.material && Array.isArray(o.material)) o.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
       else if (o.material && !Object.values(MAT).includes(o.material)) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
     });

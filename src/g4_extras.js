@@ -40,8 +40,8 @@ function ghostTimeOf(g, bk) { return !g ? null : g.time != null ? +g.time : stor
 function ghostOk(g, bk) { const t = ghostTimeOf(g, bk), m = medalBest(bk); return t != null && m != null && t >= m - 0.005; }
 function myGhost() { const g = store.get(ghostKey(), null); return ghostOk(g, bestKey()) ? g : null; }
 function ghostTime() { return ghostTimeOf(myGhost(), bestKey()); }
-// save this run as the ghost; false when there is nothing to save
-function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; store.set(ghostKey(), g); return true; }
+// save this run as the ghost; false when there is nothing to save or it couldn't be stored (`at`: when, for the boot's pruning in g_game)
+function ghostSave(carKey, time) { const g = ghostEncode(G.ghostRec, carKey); if (!g) return false; g.time = time; g.at = Date.now(); return store.set(ghostKey(), g) !== false; }
 // Reset campaign: no ghost (or its splits) on any campaign stage until you drive it again
 function ghostsResetCampaign() {
   try { for (const id of CAMPAIGN) { localStorage.removeItem('qg:ghost:' + id); localStorage.removeItem('qg:best:' + id + ':splits'); } } catch (e) { }
@@ -179,9 +179,20 @@ function rockfallStep(dt) {
 }
 function rockfallClear() { if (G.rocks) for (const r of G.rocks) GFX.scene.remove(r.m); G.rocks = []; G.rockT = 3; }
 
+// the water under (x, z), if any: a drawn map's sea or lake ({ y }), or a river ({ y } at that spot); null over dry ground
+function wetUnder(x, z) {
+  const st = G.st, S = st.sea || st.water;
+  if (S && underWater(S, st.terrainAt(x, z), 0.3, x, z)) return S;
+  for (const rv of st.rivers || []) { const t = st.riverT(rv, x, z); if (t > rv.tlo && t < rv.thi && Math.abs(st.riverAlong(rv, x, z)) < rv.w / 2) return { y: st.riverY(rv, t) }; }
+  return null;
+}
+// a fall that ends in water sinks with a splash when it reaches the surface (worksCheck does a drawn map's own water)
+function fallInto(c, Wt) { if (c.y > Wt.y + 0.3) return; c.lastHit = null; crash(Math.max(14, c.speed() + 8), { sink: Wt.y }); showMsg('Into the water', 2.5); }
+
 /* ---------- cliffs: going over the edge is a crash ---------- */
 function cliffCheck() {
   const c = G.car, st = G.st; if (!st.P || !st.P.cliff || !c.prog || c.onRoad) return;
+  { const Wt = wetUnder(c.x, c.z); if (Wt) { if (Wt !== (st.sea || st.water)) fallInto(c, Wt); return; } } // over the sea: in when it gets there
   if (c.y < c.prog.y - 3.2 && Math.abs(c.prog.lat) > st.half + 1) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
@@ -191,7 +202,9 @@ const inGap = (st, i) => st.gaps && st.gaps.find(g => i >= g.a && i < g.b);
 const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.fly && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight
 function canyonCheck() {
   const c = G.car, st = G.st; if (!st.gaps || !st.gaps.length || !c.prog || G.state !== 'run') return;
-  if (inGap(st, c.prog.i) && c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
+  if (!inGap(st, c.prog.i)) return;
+  const Wt = wetUnder(c.x, c.z); if (Wt) { if (Wt !== (st.sea || st.water)) fallInto(c, Wt); return; } // a river or the sea below: down into it, not a crash halfway
+  if (c.y < c.prog.y - 3.5) crash(Math.max(16, c.speed() + 10), { kind: 'ground' });
 }
 
 /* ---------- medals ---------- */
@@ -364,12 +377,14 @@ function worksCheck() {
   }
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
-  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { c.lastHit = null; crash(Math.max(16, c.speed() + 10), { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; }
+  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { const Sw = wetUnder(c.x, c.z); c.lastHit = null; crash(Math.max(16, c.speed() + 10), Sw ? { sink: Sw.y } : { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; } // over water it goes in
   if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, t); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
-  if (S && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
-    splash(c.x, S.y, c.z, c.vx, c.vz, 24, 1.4); AU.splash && AU.splash(1);
+  // (not a car landing over a road gap: its wheels are on the far side while its middle is still over the cut, and the
+  // landing dips it below 0.5 m over the water; before, a clean landing over the Everglades cut counted as a fall in)
+  const g0 = p && inGap(st, p.i), landing = S && g0 && c.grounded && c.y > S.y - 0.3;
+  if (S && !landing && c.y < S.y + 0.5 && underWater(S, st.terrainAt(c.x, c.z), 0.3, c.x, c.z)) {
     c.lastHit = null; crash(Math.max(14, c.speed() + 8), { sink: S.y }); showMsg(S.msg || 'Into the harbour', 2.5); // the car goes down, it doesn't bounce
   }
 }

@@ -76,6 +76,7 @@ const STAGES = [
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
         quay: { s0: 1470, s1: 2174, side: -1, apron: 3.5, y: -2.2 },
+        wide: [{ s0: 1245, s1: 1385, half: 6, rin: 20, rout: 20 }], // the flyover's bend over the tracks: 12 m between thin rails
         // four through tracks east-west (z metres), crossed by the flyover; trains meet a silver-pace driver at meetS
         yard: { tracks: [215, 220, 225, 230], x0: -120, x1: 720, bridge: [1225, 1405], trains: [
           { track: 0, dir: -1, v: 21, cars: ['box', 'box', 'tank', 'tank', 'tank', 'flat', 'flat', 'box', 'hopper', 'hopper'], meetS: 1120, lead: 60, period: 100, seed: 3 },
@@ -86,11 +87,14 @@ const STAGES = [
       } } },
   // two drawn maps of South Florida (c3_florida.js dresses them). x east, z south; the road sits 0.9 m above the water
   { id: 'everglades', name: 'Everglades', mode: 'rally', biome: 'glades', seed: 3030, tod: 1, weather: 'clear',
-    blurb: 'Out of the gator park on a limestone causeway with canals either side and alligators on every bank, race the airboats down the channel, jump the cut, then through the mangroves to the fish camp.',
+    blurb: 'Out of the gator park on a limestone causeway with canals either side and alligators on every bank, race the airboats down the channel, jump the cut, then a double hairpin and the mangroves to the fish camp.',
     gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
       path: [[0, 40, 0.9], [0, -90, 0.9], [8, -150, 0.9], [40, -190, 0.9], [95, -205, 0.9], [160, -200, 0.9], [215, -225, 0.9], [245, -275, 0.9], [250, -340, 0.9],
         [232, -395, 0.9], [240, -455, 0.9], [280, -495, 0.9], [335, -505, 0.9], [380, -540, 0.9], [385, -600, 0.9], [360, -645, 0.9], [370, -700, 0.9],
-        [415, -735, 0.9], [480, -745, 0.9], [560, -745, 0.9], [650, -742, 0.9], [740, -746, 0.9], [830, -744, 0.9], [900, -735, 0.9], [945, -705, 0.9],
+        [415, -735, 0.9], [480, -745, 0.9], [560, -745, 0.9], [650, -742, 0.9],
+        // the esses after the jump (room to brake after the landing): a hairpin left, a short leg back, a hairpin right (R ~15 m each), then on north of the old line
+        [740, -745, 0.9], [770, -745, 0.9], [792, -745, 0.9], [803.3, -749.7, 0.9], [808, -761, 0.9], [803.3, -772.3, 0.9], [782, -793.5, 0.9], [777.3, -804.8, 0.9],
+        [782, -816.1, 0.9], [793.3, -820.8, 0.9], [840, -821, 0.9], [892, -812, 0.9], [933, -776, 0.9], [957, -718, 0.9],
         [960, -650, 0.9], [962, -590, 0.9], [940, -540, 0.9], [955, -485, 0.9], [1000, -455, 0.9], [1060, -460, 0.9], [1110, -490, 0.9], [1150, -540, 0.9],
         [1210, -560, 0.9], [1280, -550, 0.9], [1330, -520, 0.9], [1360, -470, 0.9], [1400, -440, 0.9], [1470, -440, 0.9]],
       at: {
@@ -100,24 +104,8 @@ const STAGES = [
         gap: [{ s: GL_JUMP, len: 13 }],
         water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp',
           bands: [{ s0: 60, s1: 300, d: 30, side: -1 }, { s0: 300, s1: 1000, d: 8 }, { s0: 1000, s1: 1380, d: 9, side: 1 }, { s0: 1000, s1: 1380, d: 20, side: -1 },
-            { s0: GL_JUMP - 8, s1: GL_JUMP + 21, d: 0 }, { s0: 1380, s1: 1960, d: 7.5 }, { s0: 1960, s1: 3000, d: 11, side: -1 }],
+            { s0: GL_JUMP - 8, s1: GL_JUMP + 21, d: 0 }, { s0: 1380, s1: GL_CAMP, d: 7.5 }, { s0: GL_CAMP, s1: 3200, d: 11, side: -1 }],
           open: [[GL_JUMP - 1, GL_JUMP + 14]] },
-      } } },
-  { id: 'florida-keys', name: 'Florida Keys', mode: 'rally', biome: 'keys', seed: 5150, tod: 0, weather: 'clear',
-    blurb: 'Through Key Largo, then out along the Overseas Highway with a sea battle on both sides, shells screaming over the bridge, and on into Key West to Mile 0.',
-    gen: { landmarks: 'keys', setpieces: ['keyLargo', 'seaBattle', 'keyWest'], half: 4.4, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
-      path: [[0, 40, 0.9], [0, -80, 0.9], [10, -135, 0.9], [50, -160, 0.9], [110, -160, 0.9], [150, -185, 0.9], [160, -240, 0.9], [150, -300, 0.9], [175, -345, 0.9],
-        [230, -360, 0.9], [300, -365, 0.9], [380, -372, 0.9], [480, -385, 0.9], [600, -400, 0.9], [720, -400, 0.9], [840, -390, 0.9], [960, -372, 0.9],
-        [1080, -360, 0.9], [1200, -362, 0.9], [1310, -375, 0.9], [1360, -400, 0.9], [1385, -445, 0.9], [1380, -500, 0.9], [1410, -540, 0.9], [1470, -550, 0.9],
-        [1520, -580, 0.9], [1530, -640, 0.9], [1500, -690, 0.9], [1530, -735, 0.9], [1600, -745, 0.9], [1680, -745, 0.9]],
-      at: {
-        surf: [[0, 'tarmac']],
-        // the Overseas Highway: a bridge 3.2 m over open water from one key to the next
-        lift: [{ s0: KY_BRIDGE[0] - 45, s1: KY_BRIDGE[1] + 45, h: 3.2, rin: 45, rout: 45 }],
-        water: { y: 0, bed: 3, color: '#3aa9ad', spec: '#4f7f82', sheet: true, far: true, msg: 'Into the sea',
-          bands: [{ s0: 300, s1: 470, d: 30, side: -1 }, { s0: 560, s1: KY_BRIDGE[0], d: 9 }, { s0: KY_BRIDGE[0], s1: KY_BRIDGE[1], d: 0 }, { s0: KY_BRIDGE[1], s1: KY_KEY[1], d: 10, side: -1 },
-            { s0: 2050, s1: 3000, d: 34, side: 1 }],
-          open: [KY_BRIDGE] },
       } } },
   // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
   { id: 'sakura-pass', name: 'Sakura Pass', mode: 'rally', biome: 'sakura', seed: 3303, tod: 0, weather: 'clear',
@@ -148,17 +136,17 @@ const STAGES = [
         thinIce: { s0: FZ.thin[0], s1: FZ.thin[1] },
         water: { y: -0.5, bed: 3, sheet: true, strips: [{ s0: FZ.thin[0] + 6, s1: FZ.thin[1] - 6, w: ICE.wb + 1.5 }], color: '#24414f', spec: '#4d6d7c', msg: 'Through the ice' } } } },
   { id: 'dakar-dunes', name: 'Dakar Dunes', mode: 'rally', biome: 'desert', seed: 7070, tod: 0, weather: 'clear',
-    blurb: 'Out of the bivouac and across the gravel plain past the old fort, then into the dunes and the sandstorm, past the oasis and the Bedouin camp, and over the airliner half buried in the sand.',
-    gen: { landmarks: 'dakar', setpieces: ['wreckJump'], half: 4.4, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
-      // anchors from the first layout, with S-bends between them in the open (the jump run-ups, landings and the pond kept as they were)
-      path: [[0, 60, 5], [0, -40, 5], [4, -140, 5], [9, -185, 5.3], [0, -230, 5.5], [1, -277, 5.8], [20, -320, 6], [61, -352, 6], [80, -400, 6],
-        [117, -426, 6.3], [160, -440, 6.5], [206, -436, 6.8], [250, -450, 7], [297, -446, 7], [330, -480, 7], [348, -516, 7], [380, -540, 7], [397, -578, 7.5],
-        [400, -620, 8], [410, -690, 15], [420, -760, 7], [432, -799, 7.5], [460, -830, 8], [520, -870, 14], [590, -890, 8], [626, -885, 8.5], [660, -900, 9],
-        [720, -930, 16], [734, -950, 15], [746, -970, 12], [756, -990, 8.5], [766, -1012, 6.5], [763, -1036, 6.8], [770, -1060, 7], [750, -1130, 15], [738, -1145, 14],
-        [724, -1158, 11.5], [710, -1170, 9], [696, -1183, 7.5], [640, -1220, 8], [604, -1246, 7.5], [560, -1250, 7], [514, -1248, 6.5], [480, -1280, 6], [400, -1300, 6],
-        [320, -1330, 6], [260, -1390, 6.5], [240, -1470, 7], [250, -1550, 10], [270, -1610, 15], [285, -1660, 11.5], [292, -1690, 9], [300, -1720, 7.5], [340, -1800, 9],
-        [400, -1850, 12], [470, -1880, 8], [503, -1898, 8.5], [540, -1900, 9], [585, -1909, 8], [620, -1940, 7], [652, -1978, 6.5], [700, -1990, 6], [736, -2014, 6],
-        [760, -2050, 6]],
+    blurb: 'Out of the bivouac past the old fort and into the dunes and the sandstorm, past the oasis and the Bedouin camp, and over the airliner broken in two in the sand.',
+    gen: { landmarks: 'dakar', setpieces: ['wreckJump'], half: 4.4, callFloor: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+      // anchors from the first layout, with S-bends between them in the open (the jump run-ups, landings and the pond kept as they
+      // were). Version 3: the gravel plain went (everything after it moved up by (-372, 183) to meet the bivouac) and the
+      // last dunes end sooner: 2.5 km, from 3.2
+      path: [[0, 60, 5], [0, -40, 5], [4, -140, 5], [9, -185, 5.3], [0, -230, 5.5], [1, -277, 5.8], [4, -335, 6], [25, -395, 7.5],
+        [28, -437, 8], [38, -507, 15], [48, -577, 7], [60, -616, 7.5], [88, -647, 8], [148, -687, 14], [218, -707, 8], [254, -702, 8.5], [288, -717, 9],
+        [348, -747, 16], [362, -767, 15], [374, -787, 12], [384, -807, 8.5], [394, -829, 6.5], [391, -853, 6.8], [398, -877, 7], [378, -947, 15], [366, -962, 14],
+        [352, -975, 11.5], [338, -987, 9], [324, -1000, 7.5], [268, -1037, 8], [232, -1063, 7.5], [188, -1067, 7], [142, -1065, 6.5], [108, -1097, 6], [28, -1117, 6],
+        [-52, -1147, 6], [-112, -1207, 6.5], [-132, -1287, 7], [-122, -1367, 10], [-102, -1427, 15], [-87, -1477, 11.5], [-80, -1507, 9], [-72, -1537, 7.5],
+        [-32, -1617, 9], [28, -1667, 12], [98, -1697, 8], [131, -1715, 8.5], [168, -1717, 9]],
       at: { surf: [[0, 'gravel'], [DK.dunes[0] - 20, 'sand']],
         // dunes rise away from the road, but not over the bivouac, the plain or the oasis (c_world)
         dunes: { amp: 12, wave: 70, flat: [[-200, DK.plain[1] - 30], [DK.oasis[0] - 20, DK.camp[1] + 20]] },
@@ -248,14 +236,13 @@ const MEDALS = {
   'blind-crests': [95, 106, 127], // gold 1:35 (set by hand)
   'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
-  'quiet-park': [64, 71, 85],
-  'iron-works': [62, 69, 83], // autodrive Cuneo 82.7 s, scaled like the others
-  'everglades': [73, 81, 97], // autodrive Cuneo 96.9 s (crossing gator off), scaled like the others
-  'florida-keys': [60, 67, 80], // autodrive Cuneo 79.9 s, scaled like the others
+  'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
+  'iron-works': [73, 81, 97], // gold 1:13 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 82.7 s
+  'everglades': [81, 90, 108], // gold 1:21 (set by hand, Hanno), the others scaled with it; the esses after the jump (version 2; 3: its lip on a whole sample)
   'sakura-pass': [75, 83, 100], // gold 1:15 (set by hand, Hanno), the others scaled with it; longer straight after the torii jump (version 2)
   'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
   'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
-  'dakar-dunes': [114, 127, 152], // autodrive Cuneo 151.2 s (S-bends, version 2)
+  'dakar-dunes': [83, 92, 110], // autodrive Cuneo 109.1 s (2.5 km, version 3)
   'carrier-run': [162, 180, 216], // autodrive Cuneo 214 s, scaled like the others
   'alpine-lift': [120, 133, 160], // gold 2:00 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
@@ -266,8 +253,7 @@ const SEASONS = [
   { key: 'summer', name: 'Summer', stages: ['olive-terraces', 'vineyard-villages', 'coastal-tarmac', 'super-special', 'hairpin-ladder', 'blind-crests', 'pedal-to-the-metal'] },
   { key: 'autumn', name: 'Autumn', stages: ['autumn-ford', 'mud-valley', 'kuusi-jumps', 'harbour-gymkhana', 'marathon', 'raemistrasse'] },
   { key: 'winter', name: 'Winter', stages: ['snowbound', 'night-pines', 'frozen-lake', 'col-du-ciel', 'alpine-lift'] },
-  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run'] },
-  { key: 'florida', name: 'Florida', stages: ['everglades', 'florida-keys'] },
+  { key: 'spring', name: 'Spring', stages: ['sakura-pass', 'quiet-park', 'iron-works', 'carrier-run', 'everglades'] }, // Everglades joined spring when the Florida season went (2026-12-05)
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);
