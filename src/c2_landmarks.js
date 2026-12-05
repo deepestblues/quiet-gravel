@@ -1324,8 +1324,11 @@ SETPIECES.hangarHall = (c) => {
   // the side walls, the end walls either side of the doors and the arch's faces over them (in the fading group: they hang over the road)
   for (const sv of [-1, 1]) { slab(B, 0, L, sv * hw, sv * (hw + 0.8), -0.4, H0, HALL.wall); solid(L / 2, sv * (hw + 0.4), L / 2, 0.5); }
   for (const [u, du] of [[0, -0.8], [L, 0.8]]) for (const sv of [-1, 1]) { slab(B, u, u + du, sv * dw, sv * hw, -0.4, H0, HALL.wall); solid(u + du / 2, sv * (dw + hw) / 2, 0.5, (hw - dw) / 2); }
-  // the doors, slid aside outside each end
-  for (const u of [-1.2, L + 1.2]) for (const sv of [-1, 1]) slab(B, u - 0.4, u + 0.4, sv * (hw + 1), sv * (hw + 1 + 2 * dw * 0.55), -0.3, H0 + 0.3, '#6d7479');
+  // the doors, folded back inside against each end wall (outside, slid aside, they ran into the buildings beside the hangar)
+  for (const u of [0.6, L - 0.6]) for (const sv of [-1, 1]) { slab(B, u - 0.4, u + 0.4, sv * (dw + 0.3), sv * (hw - 0.3), -0.3, H0 - 0.2, '#6d7479'); solid(u, sv * (dw + hw) / 2, 0.5, (hw - dw) / 2); }
+  // an apron in front of the way in (HL.apron m out, the door's width and 2 m more each side), the hangar's own concrete,
+  // sloping on with the floor: the road came in between a bank and a dip. Drivable (gen.at.walks), level ground under it (gen.at.flats)
+  if (HL.apron) { slab(B, -HL.apron, -0.8, -(dw + 2), dw + 2, -0.4, 0.02, HALL.floor); for (const sv of [-1, 1]) slab(B, -HL.apron, -0.8, sv * (dw + 1.7), sv * (dw + 1.9), 0.02, 0.03, HALL.line); }
   const rb = new Batch(), arc = (k) => { const a = Math.PI * k / HALL.panels; return [-hw * Math.cos(a), H0 + HALL.arch * Math.sin(a)]; };
   for (let k = 0; k < HALL.panels; k++) { const [v0, h0] = arc(k), [v1, h1] = arc(k + 1); rb.add(dkSlab([P3(0, v0, h0), P3(0, v1, h1), P3(L, v1, h1), P3(L, v0, h0), P3(0, v0, h0 + 0.5), P3(0, v1, h1 + 0.5), P3(L, v1, h1 + 0.5), P3(L, v0, h0 + 0.5)]), new THREE.Matrix4(), col(k % 2 ? HALL.roof : '#6f767b')); }
   for (let k = 1; k < HALL.panels; k += 3) { const [v, h] = arc(k + 0.5); rb.add(dkSlab([P3(4, v - 0.8, h + 0.5), P3(4, v + 0.8, h + 0.5), P3(L - 4, v + 0.8, h + 0.5), P3(L - 4, v - 0.8, h + 0.5), P3(4, v - 0.8, h + 0.58), P3(4, v + 0.8, h + 0.58), P3(L - 4, v + 0.8, h + 0.58), P3(L - 4, v - 0.8, h + 0.58)]), new THREE.Matrix4(), col(IW.glass)); } // skylights
@@ -1339,6 +1342,11 @@ SETPIECES.hangarHall = (c) => {
   W.hall = { a: ia, b: ib }; // the engine echoes and the light dims inside, as in Col du Ciel's gallery (setpieceStep)
   // the fighters, parked across the taxiway (airJet: its nose along its +z), level across, rolled with the floor's slope
   const at = (x, z) => { const u = (x - ax) * ux + (z - az) * uz; return ya + (yb - ya) * (u / L); }, slope = (ya - yb) / L; // (rise per metre towards door a)
+  // a jet parked along the wall by the way in, out of the way (HL.props [[x, z, ry, type]]), and its collider
+  for (const [x, z, ry, type] of HL.props || []) {
+    const J = HALL_JET[type], j = airJet(c, type), y = at(x, z); j.position.set(x, y, z); j.rotation.set(Math.atan(slope * (Math.sin(ry) * ux + Math.cos(ry) * uz)), ry, 0); // (pitched with the floor: nose down where it points towards door b) j.matrixAutoUpdate = false; j.updateMatrix();
+    c.addBox(x, z, J.wing[1], J.len / 2, ry, 'jet', [y - 1, y + 3]);
+  }
   for (const [z, tip, dir, type] of HL.jets) {
     const J = HALL_JET[type], x = tip - dir * J.nose, ry = dir > 0 ? Math.PI / 2 : -Math.PI / 2, lx = Math.cos(ry), lz = -Math.sin(ry), roll = Math.atan(slope * -(lx * ux + lz * uz));
     const j = airJet(c, type); j.position.set(x, at(x, z), z); j.rotation.set(0, ry, roll); j.matrixAutoUpdate = false; j.updateMatrix();
@@ -1351,7 +1359,7 @@ SETPIECES.hangarHall = (c) => {
   }
   // along the walls, clear of the taxiway: tool chests, a tug, drums, a fire cart, stacked crates
   for (let u = 8; u < L - 8; u += 13) for (const sv of [-1, 1]) {
-    const [x, , z] = P3(u, sv * (hw - 2.2)); if (st.roadDist(x, z) < half + 4) continue;
+    const [x, , z] = P3(u, sv * (hw - 2.2)); if (st.roadDist(x, z) < half + 4 || (HL.props || []).some(q => Math.hypot(q[0] - x, q[1] - z) < 11) || HL.jets.some(([jz, tip, dir]) => Math.hypot(tip - dir * 7.6 - x, jz - z) < 11)) continue; // (clear of the jets)
     const kind = Math.floor(u / 13 + (sv > 0 ? 1 : 0)) % 3, y = at(x, z);
     if (kind === 0) { B.add(P.box, mkMat(x, y, z, yaw, 1.6, 1.1, 2.6), col(IW.yellow)); B.add(P.box, mkMat(x, y + 1.1, z, yaw, 1.4, 0.8, 1.2), col(HALL.dark)); } // a tug
     else if (kind === 1) for (let q = 0; q < 3; q++) B.add(P.box, mkMat(x, y + q * 1.1, z + q * 0.1, yaw + q * 0.1, 2.2, 1.1, 1.6), col('#b08a5a')); // crates
@@ -1362,7 +1370,8 @@ SETPIECES.hangarHall = (c) => {
 SETPIECES.hangarHall.reserve = (c) => {
   const { st, occAdd } = c, HL = st.P.at.hall; if (!HL || !HL.a) return;
   const [ax, az] = HL.a, [bx, bz] = HL.b, L = Math.hypot(bx - ax, bz - az);
-  for (let u = -8; u <= L + 8; u += 6) for (let v = -HL.w / 2 - 4; v <= HL.w / 2 + 4; v += 6) { const f = u / L; occAdd(ax + (bx - ax) * f + (bz - az) / L * v, az + (bz - az) * f - (bx - ax) / L * v, 4.5); }
+  for (let u = -8 - (HL.apron || 0); u <= L + 8; u += 6) for (let v = -HL.w / 2 - 4; v <= HL.w / 2 + 4; v += 6) { // (from the apron's far end)
+    const f = u / L; occAdd(ax + (bx - ax) * f + (bz - az) / L * v, az + (bz - az) * f - (bx - ax) / L * v, 4.5); }
 };
 
 // the harbour's edges: a quay wall wherever the road runs along the water (no barrier: the wall is below the road),
