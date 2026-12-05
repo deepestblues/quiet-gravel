@@ -1737,7 +1737,7 @@ const FS = {
     const d = document.documentElement, r = this.on() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' });
     if (r && r.catch) r.catch(() => {});
   },
-  sync() { const on = this.on(), b = $('fsBtn'); b.setAttribute('aria-label', b.title = on ? 'Exit full screen' : 'Full screen'); b.classList.toggle('on', on); $('pFull').textContent = on ? 'Exit full screen' : 'Full screen'; },
+  sync() { const on = this.on(), b = $('fsBtn'); b.setAttribute('aria-label', b.title = on ? 'Exit full screen' : 'Full screen'); b.classList.toggle('on', on); const pf = $('pFull'); pf.setAttribute('aria-label', pf.title = on ? 'Exit full screen' : 'Full screen'); pf.classList.toggle('on', on); }, // (the pause card's is the same icon, so its buttons fit on one line)
   wire() {
     const ok = this.ok(); document.documentElement.classList.toggle('fsok', ok); $('fsBtn').hidden = $('pFull').hidden = !ok; if (!ok) return;
     $('fsBtn').onclick = $('pFull').onclick = () => this.toggle();
