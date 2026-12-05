@@ -1244,7 +1244,7 @@ function loop(now) {
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
   AU.update({ rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: c.surface, grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0 });
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
-  AU.jets(jetVoices()); // Carrier Run's jets, each one's engine (g4_extras)
+  jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
   TUT.frame(dt); // the tutorial's lessons (g9x_tutorial)
   RV.frame(); // the full replay: recording an online race, its button (g9r_replay)
