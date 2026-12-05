@@ -60,9 +60,10 @@ function initRenderer(canvas) {
         vec3 c = mix(s,b,m);
         if (atm > 0.0) { // the replay's atmosphere: alpha is what neither the sky nor the haze covers
           float a = texture2D(tSharp,vUv).a; vec3 d = normalize(vec3((vUv*2.0-1.0)*tanH, -1.0)); float sd = max(dot(d, sunV), 0.0);
-          c += sunC*(1.0-a)*hazeK*(0.45*pow(sd, 10.0) + 0.16*pow(sd, 3.0));
+          float disc = 1.0 - 0.85*smoothstep(0.97, 0.9985, sd)*(1.0-a); // less of it on the sky right round the sun, so the sun's disc stays the brightest thing there (it melted into the glare)
+          c += sunC*(1.0-a)*hazeK*(0.45*pow(sd, 10.0) + 0.16*pow(sd, 3.0))*disc;
           c += texture2D(tBloom,vUv).rgb*bloomK;
-          vec3 R = clamp(sunC*texture2D(tRays,vUv).r*raysK*(0.3+0.7*a), 0.0, 1.0); c = 1.0-(1.0-clamp(c,0.0,1.0))*(1.0-R); } // the shafts screened over the scene, little over the sky (already bright)
+          vec3 R = clamp(sunC*texture2D(tRays,vUv).r*raysK*(0.3+0.7*a)*disc, 0.0, 1.0); c = 1.0-(1.0-clamp(c,0.0,1.0))*(1.0-R); } // the shafts screened over the scene, little over the sky (already bright)
         c = (c-0.5)*con+0.5; c = c*tint + lift;
         float l = dot(c, vec3(0.299,0.587,0.114)); c = mix(vec3(l), c, sat);
         vec2 q = vUv-0.5; q.x *= res.x/res.y*0.75; c *= 1.0 - vig*smoothstep(0.32, 0.95, length(q));
