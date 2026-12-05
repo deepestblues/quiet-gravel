@@ -1,6 +1,7 @@
 # These need Hanno's approval before they reach main (ruleset "main: pull requests with passing tests"): the workflows
 # (main's workflows run with the Cloudflare key, so a change to them must never merge on its own), the tests and what
-# runs them, and how the cars drive. Everything else only needs the tests to pass.
+# runs them, how the cars drive, and what the production deploy runs or installs beside the key (server/package.json and
+# its lockfile, server/stages.js, wrangler.jsonc). Everything else only needs the tests to pass.
 /.github/ @deepestblues
 /tools/ @deepestblues
 /build.sh @deepestblues
@@ -8,3 +9,7 @@
 /src/a2_tune.js @deepestblues
 /src/d_car.js @deepestblues
 /src/d3_cars.js @deepestblues
+/server/package.json @deepestblues
+/server/package-lock.json @deepestblues
+/server/stages.js @deepestblues
+/server/wrangler.jsonc @deepestblues
