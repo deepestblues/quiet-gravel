@@ -15,7 +15,7 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 // the jets' mix (AU.jets): loudness, the roar's low-pass (lp0 + lp1 near and at full power, Hz), the whine's pitch (Hz)
 // and level, the crackle, the rumble, a recording's speed (rate0 + rate1 at full power)
-const JET_MIX = { vol: 0.9, lp0: 300, lp1: 7500, whine0: 1500, whine1: 1700, whine: 0.035, crackle: 0.35, rumble: 0.8, rate0: 0.8, rate1: 0.3 };
+const JET_MIX = { vol: 1.5, lp0: 300, lp1: 7500, whine0: 1500, whine1: 1700, whine: 0.035, crackle: 0.35, rumble: 0.8, rate0: 0.8, rate1: 0.3 };
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 const AU = {
@@ -454,11 +454,14 @@ const AU = {
      has one) the recording loops in place of the roar and whine, pitched the same way. Made the first time a jet is
      near, then only steered */
   jets(list) {
-    if (!this.ready || (!list.length && !this.jv)) return; const c = this.ctx, t = c.currentTime, V = this.jv || (this.jv = []), K = JET_MIX;
-    if (!this.jetLoad && window.SFX && window.SFX.jet && c.decodeAudioData && typeof fetch === 'function') { this.jetLoad = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; for (const v of this.jv || []) if (v && !v.rec) v.stale = true; }).catch(() => { }); } // voices made before it decoded switch over to it
+    if (!this.ready) return; const c = this.ctx;
+    // the recording decodes as soon as sound is on (on any stage); until it has, no voice starts, so none has to switch
+    // over mid-pass (that cut it off with a click)
+    if (!this.jetLoad && window.SFX && window.SFX.jet && c.decodeAudioData && typeof fetch === 'function') { this.jetLoad = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; }).catch(() => { this.jetFail = true; }); }
+    if (this.jetLoad && !this.jetBuf && !this.jetFail) return;
+    if (!list.some(Boolean) && !this.jv) return; const t = c.currentTime, V = this.jv || (this.jv = []), K = JET_MIX;
     for (let n = 0; n < Math.max(list.length, V.length); n++) {
       const q = list[n]; let v = V[n];
-      if (v && v.stale) { for (const src of v.src) try { src.stop(); } catch (e) { } v.out.disconnect(); v = V[n] = null; }
       if (!v) { if (!q) continue; v = V[n] = this.jetVoice(); }
       v.out.gain.setTargetAtTime(q ? q.k * K.vol : 0, t, 0.08); if (!q) continue;
       if (v.pan) v.pan.pan.setTargetAtTime(q.pan, t, 0.1);
