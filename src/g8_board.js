@@ -104,10 +104,9 @@ const LB = {
 .lbfilter{display:flex;gap:4px 16px;flex-wrap:wrap}.lbfilter .choice{font-size:12.5px;padding:2px 0}
 .lbmine{font-size:12px;color:var(--ink-2)}
 .lbrows .nm{display:flex;align-items:center;gap:6px;min-width:0}.lbrows .nm>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lbplay{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:50%;border:1px solid var(--accent);background:none;color:var(--accent);cursor:pointer}
-.lbplay:hover,.lbplay:focus-visible{background:var(--accent);color:var(--paper)}.lbplay svg{width:10px;height:10px;margin-left:2px;fill:currentColor}
-.lbplay{position:relative}.lbplay::after{content:'';position:absolute;inset:-9px}
-#lbPanel.sect .lbplay{width:22px;height:22px}#lbPanel.sect .lbrows .nm{gap:4px}
+.lbplay{flex:none;position:relative;display:grid;place-items:center;width:14px;height:14px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer}
+.lbplay:hover,.lbplay:focus-visible{color:var(--accent)}.lbplay svg{width:9px;height:9px;fill:currentColor}
+.lbplay::after{content:'';position:absolute;inset:-12px}
 .lbnote{font-size:12px;color:var(--accent);min-height:1em}
 /* the leader's ghost: a switch at the panel's top, above the times. Narrow screens: the panel is a section of its own at the end of the stage details */
 #lbPanel.sect{flex:none;box-sizing:border-box;margin-top:14px;padding:16px 16px 12px;background:var(--paper);border:1px solid var(--hair);gap:12px}
