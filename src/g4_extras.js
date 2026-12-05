@@ -283,7 +283,14 @@ function setpieceStep(dt) {
     W.tunnelRoof.material.depthWrite = G.roofK < 0.05;
     GFX.dark = 1 - 0.32 * G.tunK;
     AU.setEcho && AU.setEcho(G.tunK);
-  } else { GFX.dark = 1; }
+  } else {
+    GFX.dark = 1;
+    // a hall the road runs through (Carrier Run's, W.hall): the gallery's echo, no gloom (its roof fades as a deck's)
+    const Hl = W.hall, fp = RV.on ? RV.fpos : G.carMesh && G.carMesh.root.position;
+    const i = !Hl ? -1 : G.state === 'replay' && G.rp ? (st.project(fp.x, fp.z, RV.on ? RV.fhint : undefined) || { i: -1 }).i : c.hint;
+    const inside = Hl && i > Hl.a && i < Hl.b && (G.state === 'replay' || Math.abs(c.lat) < st.half + 3) ? 1 : 0;
+    if (inside || G.tunK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.tunK); }
+  }
   worksStep(); // Iron Works: the yard's freight trains
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
@@ -529,16 +536,16 @@ function safeSpot(idx, t) {
   return { i: idx, lat: 0, safe: false, prot };
 }
 /* ---------- Carrier Run: jets in the air (W.air, built by SETPIECES.carrier) ----------
-   A pair flies over you startAt s after GO, along the road from behind, once you are driving. Within near m of the
+   A pair flies over you startAt s after GO, straight and level along the road from behind (its sound starts at GO). Within near m of the
    carrier a pair passes over the car every `every` s: planned lead s before, over the road lag m behind where the car
    will be then (the camera looks down from behind), in one of AIR.pats (an angle to the road: from behind, head on,
    across either way, diagonals; picked by the pass's number, so a replay sees the same), passH m up (passHigh within
    clear m of a building or a container stack, higher still near the carrier's island). Level flight, the wingman 16 m
-   back and 12 m out. Scenery only (they never touch anything). Each jet's engine is heard by jetVoices (every frame,
-   from the loop); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult
+   back and 12 m out. Scenery only (they never touch anything). Each pass, launch and landing is one sound (A.snd,
+   played by jetSounds); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult
    is launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
 // a pattern `bank: ±1` is a turn instead: the pair flies a curve of radius bankR (left +1, right -1) rolled bankRoll
-const AIR = { startAt: 1.5, startH: 16, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
+const AIR = { startAt: JET_MIX.peak, startH: 16, near: 450, every: 9, lead: 3, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
   pats: [0, Math.PI, Math.PI / 2, { a: 0.5, bank: 1 }, -Math.PI / 2, Math.PI - 0.7, 0.7, { a: Math.PI - 0.5, bank: -1 }] }, _airQ = [];
 // a pass: where the car will be lead s from now (lag m short of it), at angle `ang` to the road, h m up (or higher)
 function airPlan(A, pos, rp, ang, h, guard) {
@@ -549,14 +556,15 @@ function airPlan(A, pos, rp, ang, h, guard) {
     for (let d = -AIR.clear; d <= AIR.clear; d += 6) { const q = G.W.colliders.query(x + fx * d, z + fz * d, 8, _airQ); if (q.some(o => o.kind === 'house' || o.kind === 'container')) { y = st.Y[j] + AIR.passHigh; break; } }
     for (let d = -200; d <= 200; d += 4) if (Math.abs(x + fx * d - I.x) < I.hx && Math.abs(z + fz * d - I.z) < I.hz) { y = Math.max(y, I.top); break; }
   }
-  return { x, z, y, ry };
+  return { x, z, y, ry, yr: st.Y[j] };
 }
 function airStep() {
   const A = G.W && G.W.air; if (!A) return;
   const st = G.st, c = G.car, rp = G.state === 'replay' && G.rp, pos = rp ? flCarPos() : c, CR = A.CR;
   const t = G.state === 'countdown' ? -G.cd : worksTime();
-  if (t < A.lastT - 0.5) { A.ev = null; A.sev = null; A.heard.clear(); } // a restart or a replay: the clock went back
-  A.lastT = t;
+  if (t < A.lastT - 0.5) { A.ev = null; A.sev = null; A.heard.clear(); jetSoundsReset(A); } // a restart or a replay: the clock went back (it stops the sound too)
+  A.lastT = t; A.t = t;
+  const snd = A.snd || (A.snd = new Map()), want = (key, tc, m, gain) => { const e = snd.get(key); if (e) { e.tc = tc; e.m = m; } else snd.set(key, { tc, m, gain }); };
   for (const m of A.jets) m.visible = false;
   if (!rp && !['countdown', 'run', 'finish', 'crash'].includes(G.state)) return;
   const roar = (key, x, z) => { if (rp || A.heard.has(key)) return; A.heard.add(key); const d = Math.hypot(x - pos.x, z - pos.z); if (d < AIR.hear && AU.catapult) AU.catapult(clamp(1.1 - d / AIR.hear, 0.15, 1)); };
@@ -572,23 +580,30 @@ function airStep() {
       put(A.jets[n ? b : a], x, e.y + n * 1.5, z, h, -e.bank * AIR.bankRoll);
     }
   };
-  // as soon as you are driving: a pair over you in a banked turn
-  if (!A.sev && t >= AIR.startAt - AIR.lead) A.sev = Object.assign(airPlan(A, pos, rp, -0.35, AIR.startH, false), { bank: 1 });
-  if (A.sev) fly(A.sev, AIR.startAt, 0, 1);
+  // as you go: a pair over you, straight and level along the road from behind (the banked turns come later, by the carrier)
+  if (!A.sev && t >= AIR.startAt - AIR.lead) A.sev = Object.assign(airPlan(A, pos, rp, 0, AIR.startH, false), { bank: 0 });
+  if (A.sev) { fly(A.sev, AIR.startAt, 0, 1); want('S', AIR.startAt, A.jets[0], 1); }
   // near the carrier: a pass over the car, planned at the start of each `every` s
   const k = Math.floor(t / AIR.every);
   if (!A.ev || A.ev.k !== k) {
     A.ev = { k, none: true };
-    const pt = AIR.pats[(k * 3) % AIR.pats.length], pa = typeof pt === 'number' ? pt : pt.a;
+    const n = AIR.pats.length, pt = AIR.pats[((k * 3) % n + n) % n], // (k is negative in the countdown)
+      pa = typeof pt === 'number' ? pt : pt.a;
     if (t > AIR.startAt + 4 && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) A.ev = Object.assign({ k, bank: pt.bank || 0 }, airPlan(A, pos, rp, pa, AIR.passH, true));
   }
-  if (!A.ev.none) fly(A.ev, A.ev.k * AIR.every + AIR.lead, 2, 3);
+  if (!A.ev.none) { fly(A.ev, A.ev.k * AIR.every + AIR.lead, 2, 3); want('P' + A.ev.k, A.ev.k * AIR.every + AIR.lead, A.jets[2], A.ev.y - A.ev.yr > AIR.passH + 2 ? 0.75 : 1); }
   // the deck: the catapult's thud for each launch
   for (const m of G.W.movers || []) if (m.line) {
     const L = m.line;
-    if (L.own) { const r = L.own.at(t); if (r && t - r.t0 < 1.5) roar('own:' + r.t0.toFixed(2), L.own.xs, L.z); continue; }
-    const P = CR_AIR.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
-    if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - 50, L.z);
+    if (L.own) { // yours: overhead (beside you) as it passes the bow, D0 m on at the catapult's acceleration
+      const r = L.own.at(t); if (r && t - r.t0 < 1.5) roar('own:' + r.t0.toFixed(2), L.own.xs, L.z);
+      if (r && t - r.t0 < CR_AIR.tGone) want('O' + r.t0.toFixed(2), r.t0 + Math.sqrt(2 * (L.own.xs - L.own.x0) / CR_AIR.acc), m.mesh, 0);
+      continue;
+    }
+    const K = CR_AIR, P = K.per, t0 = L.t0(), cyc = Math.floor((t - t0) / P), ph = t - t0 - cyc * P;
+    if (ph < 1.5) roar('launch' + L.z + ':' + cyc, CR.x1 - K.stop, L.z);
+    want('L' + cyc, t0 + cyc * P + K.sndLaunch, m.mesh, 0); // a launch: loudest as it nears the bow
+    if (ph > K.tDown - K.tApp) want('D' + cyc, t0 + cyc * P + K.tDown, m.mesh, 0); // a landing: as it hits the wires
   }
 }
 /* Your jet (the carrier's port line, SETPIECES.carrier): parked on its catapult as you come aboard. Once you are
@@ -619,22 +634,21 @@ function ownJetStep(t) {
   if (eta != null) { const T = eta + O.lag, D = x1 - L.x0; v = clamp(T > 0.05 ? D / T - 0.5 * K.acc * T : 1e9, v1 + O.lo * K.acc * u, v1 + O.hi * K.acc * u); }
   S.push([t, x1 - (v1 + v) / 2 * u, v]);
 }
-/* The jets' engines (AU.jets), every frame: each jet in sight is a voice, loud and bright by how near it is to what the
-   camera follows, its pitch shifted by how fast it comes or goes (Doppler), panned to its side of the screen; its
-   thrust from its speed (parked it idles, a launch or a pass is full power). The JET_SND.voices loudest play */
-const JET_SND = { r0: 14, far: 420, c: 343, idle: 0.35, full: 55, voices: 3, ab0: 30, smooth: 6, pair: 1.4 }, _jv = []; // smooth: how fast a jet's measured velocity follows its moves (1/s) // ab0: a passing jet's afterburner from this speed (m/s)
-function jetVoices() {
-  const W = G.W, A = W && W.air, out = _jv; out.length = 0;
-  const cand = [];
-  if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return out;
-  const K = JET_SND, Lp = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw), now = G.time;
-  // a pair in the air is one sound (its lead, heard from between the two): two voices of the same recording a moment
-  // apart smeared and fluttered (the stutter); the wingman only burns its flame
-  const meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh)), air = new Set(A.jets), wing = new Set([A.jets[1], A.jets[3]]);
+/* The jets, every frame (from the loop): each one's afterburner, lit from its moves (jetFlames), and their sound
+   (jetSounds). A sound is the recording (sfx/jet.mp3) played once, start to end, per pass, launch or landing (A.snd:
+   key -> { tc, m, gain }, from airStep): started JET_MIX.peak s before tc (when the jet is overhead, or passes you), so
+   its own swell and fade are the approach and the going away. A pass over you plays at the gain it was planned with;
+   one on the deck by how near its jet is (JET_SND: full within r0 m, gone by far m). Its side follows its jet */
+const JET_SND = { r0: 45, far: 520, ex: 0.8, late: 1.5, ab0: 30, smooth: 6 }; // late: a pass is still started up to this long after tc // ab0: a passing jet's afterburner from this speed (m/s), smooth: how fast a jet's measured velocity follows its moves (1/s)
+function jetFrame() { jetFlames(); jetSounds(); }
+function jetFlames() {
+  const W = G.W, A = W && W.air;
+  if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return;
+  const now = G.time, meshes = A.jets.concat((W.movers || []).filter(m => m.jet).map(m => m.mesh)), air = new Set(A.jets);
   for (const m of meshes) {
     const p = m.position, u = m.userData, q = u.jp;
     if (!m.visible) { u.jp = null; u.ab = 0; continue; }
-    // its velocity from its moves, smoothed (frame to frame it jitters, and the Doppler shift and thrust follow it)
+    // its velocity from its moves, smoothed (frame to frame it jitters, and the flame follows it)
     let vx = q ? q.vx : 0, vy = q ? q.vy : 0, vz = q ? q.vz : 0, acc = q ? q.acc : 0;
     const dt = q ? clamp(now - q.t, 0, 0.1) : 0;
     if (q && now > q.t + 1e-4) {
@@ -650,21 +664,39 @@ function jetVoices() {
     const sp0 = Math.hypot(vx, vy, vz), want = air.has(m) ? clamp((sp0 - JET_SND.ab0) / 20, 0, 1) : clamp((acc - 4) / 10, 0, 1);
     u.ab = dt > 0 ? damp(u.ab || 0, want, want > (u.ab || 0) ? 14 : 4, dt) : u.ab || 0;
     if (u.flame) { const on = u.ab > 0.03; u.flame.visible = on; if (on) { const f = 0.85 + 0.15 * Math.random(); u.flame.scale.set(0.8 + 0.2 * u.ab * f, 0.8 + 0.2 * u.ab * f, JET_FLAME.len * u.ab * f); } }
-    if (wing.has(m)) continue;
-    const mate = air.has(m) ? A.jets[A.jets.indexOf(m) + 1] : null, mp = mate && mate.visible ? mate.position : p; // (the pair's middle)
-    const dx = Lp.x - (p.x + mp.x) / 2, dy = Lp.y - (p.y + mp.y) / 2, dz = Lp.z - (p.z + mp.z) / 2, d = Math.hypot(dx, dy, dz); if (d > K.far) continue;
-    const vr = (vx * dx + vy * dy + vz * dz) / Math.max(d, 1), sp = Math.hypot(vx, vy, vz), thr = clamp(K.idle + (1 - K.idle) * sp / K.full, K.idle, 1);
-    const near = K.r0 / Math.max(d, K.r0), k = thr * Math.pow(near, 1.1) * (1 - smoothstep(K.far * 0.7, K.far, d)) * (mate && mate.visible ? K.pair : 1);
-    cand.push({ m, k, thr, near, ab: u.ab, dop: clamp(K.c / (K.c - vr), 0.7, 1.45), pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) });
   }
-  // the loudest few, each keeping its voice while it stays among them: the two jets of a pair are about as loud, and
-  // handing the voices round by loudness every frame swapped their pitch and pan back and forth (a stutter)
-  cand.sort((a, b) => b.k - a.k); if (cand.length > K.voices) cand.length = K.voices;
-  const S = A.slots || (A.slots = new Array(K.voices).fill(null));
-  for (let n = 0; n < S.length; n++) if (S[n] && !cand.some(q => q.m === S[n])) S[n] = null;
-  for (const q of cand) if (!S.includes(q.m)) S[S.indexOf(null)] = q.m;
-  for (let n = 0; n < S.length; n++) out.push(cand.find(q => q.m === S[n]) || null);
-  return out;
+}
+// what is playing (shots: key -> AU.jetPlay handle) and what has been started, for one world (A); a new stage, a
+// restart or a replay's clock going back stops it all
+const _jet = { A: null, shots: new Map(), fired: new Set() };
+function jetSoundsReset(A) { for (const v of _jet.shots.values()) AU.jetStop(v); _jet.shots.clear(); _jet.fired.clear(); _jet.A = A || null; if (A) A.snd = new Map(); }
+function jetSounds() {
+  if (AU.jetLoad) AU.jetLoad(); // (decoded once sound is on, on any stage, so the first pass never waits for it)
+  const A = G.W && G.W.air;
+  if (A !== _jet.A) { const snd = A && A.snd; jetSoundsReset(A); if (A && snd) A.snd = snd; }
+  if (!A || !A.snd) return;
+  const S = _jet.shots, F = _jet.fired, K = JET_SND, peak = JET_MIX.peak;
+  if (!['countdown', 'run', 'finish', 'crash', 'replay', 'paused'].includes(G.state) || (RV.on && !RV.rate)) { for (const v of S.values()) AU.jetStop(v); S.clear(); return; }
+  const t = A.t, L = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw);
+  const hear = (e) => { // its loudness and side, from where its jet is (the last place it was seen, once gone)
+    const m = e.m; if (m && m.visible) e.p = { x: m.position.x, y: m.position.y, z: m.position.z };
+    if (!e.p) return null;
+    const dx = L.x - e.p.x, dy = L.y - e.p.y, dz = L.z - e.p.z, d = Math.hypot(dx, dy, dz);
+    const g = e.gain || Math.pow(K.r0 / Math.max(d, K.r0), K.ex) * (1 - smoothstep(K.far * 0.7, K.far, d));
+    return { g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 20), -0.85, 0.85) };
+  };
+  for (const [key, e] of A.snd) {
+    if (F.has(key)) continue;
+    if (t > e.tc + K.late) { A.snd.delete(key); continue; } // missed (it came and went while this wasn't running)
+    if (t < e.tc - peak) continue;
+    const h = hear(e); if (!h || h.g < 0.01) continue;
+    const v = AU.jetPlay(t - (e.tc - peak), h.g, h.pan, RV.on ? RV.rate : 1); if (!v) continue;
+    F.add(key); S.set(key, v);
+  }
+  for (const [key, v] of S) {
+    if (v.done) { S.delete(key); A.snd.delete(key); continue; }
+    const e = A.snd.get(key), h = e && hear(e); if (h) AU.jetSteer(v, h.g, h.pan);
+  }
 }
 // a deck (the road over another stretch of itself, W.decks) fades while the car is on the road beneath it, so the
 // camera above still sees the car
