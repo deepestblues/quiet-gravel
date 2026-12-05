@@ -1,5 +1,5 @@
 {
-  "about": "The stretches tools/zh2_survey.py builds from measured open data (src/c9_zurich2_sv.js). s0, s1: metres along the route; half: metres either side of it (the follow camera sees about 35); extra: more ground for the stretch (polygons, x z), e.g. what the camera sees past a corner. keep: areas already dressed by hand (finished work: ZH2P.box, the junction by the ASVZ), never touched. year: SWISSIMAGE for the paint (2025: spring, no leaves); greenYear: for the bushes (2022: summer). paintFix: what the picture shows on a carriageway that isn't paint, by hand. check: the scale check's buildings (OpenStreetMap's names).",
+  "about": "The stretches tools/zh2_survey.py builds from measured open data (src/c9_zurich2_sv.js). s0, s1: metres along the route; half: metres either side of it (the follow camera sees about 35); extra: more ground for the stretch (polygons, x z), e.g. what the camera sees past a corner. keep: areas already dressed by hand (finished work: ZH2P.box, the junction by the ASVZ), never touched. year: SWISSIMAGE for the paint (2025: spring, no leaves); greenYear: for the bushes (2022: summer). shadeYear: where the paint year's picture has a carriageway in a building's deep shadow and this one has it in sun, its marks are read from this one (2022: Tannenstrasse under the ETH). paintFix: what the picture shows on a carriageway that isn't paint, by hand. check: the scale check's buildings (OpenStreetMap's names).",
   "sections": [
     {
       "id": "A",
@@ -28,6 +28,13 @@
         ]
       ],
       "extraWhy": "the UZH's forecourt and Rämistrasse's west lanes south of the Gloriastrasse junction: the camera sees them through the turn"
+    },
+    {
+      "id": "B",
+      "name": "Rämistrasse past the ETH and the USZ, the Tannenstrasse corner, Tannenstrasse to the cut",
+      "s0": 720,
+      "s1": 1003,
+      "half": 40
     }
   ],
   "keep": [
@@ -48,10 +55,17 @@
         440,
         -150
       ]
+    },
+    {
+      "name": "the cut under the Polyterrasse (ZH2.LANES Leonhardstrasse: its floor and walls; its first wall stands at s 1002, the terrain's cut from 1004)",
+      "s0": 1001,
+      "s1": 1180,
+      "half": 6.5
     }
   ],
   "year": 2025,
   "greenYear": 2022,
+  "shadeYear": 2022,
   "paintFix": [
     {
       "why": "a tram's white roof on the carriageway (SWISSIMAGE 2025)",
@@ -94,6 +108,72 @@
         [
           337.5,
           -291.5
+        ]
+      ]
+    },
+    {
+      "why": "a tram's white roof on Rämistrasse by the ETH, a band along its track (SWISSIMAGE 2025)",
+      "colors": "w",
+      "poly": [
+        [
+          308.5,
+          -471.5
+        ],
+        [
+          314.5,
+          -471.5
+        ],
+        [
+          325,
+          -434.5
+        ],
+        [
+          319,
+          -434.5
+        ]
+      ]
+    },
+    {
+      "why": "the USZ's access road beside Rämistrasse: the facade's sunlit foot, a white car's edge and branch shadows in the 2025 photo; the photo shows no white or red paint there (its yellow bays and hatching stay)",
+      "colors": "wr",
+      "poly": [
+        [
+          352,
+          -422
+        ],
+        [
+          367,
+          -422
+        ],
+        [
+          367,
+          -358
+        ],
+        [
+          352,
+          -358
+        ]
+      ]
+    },
+    {
+      "why": "sunlit asphalt between a plane tree's branch shadows at the Tannenstrasse corner (2025), no paint there",
+      "colors": "w",
+      "poly": [
+        [
+          178,
+          -442
+        ],
+        [
+          188.5,
+          -442
+        ],
+        [
+          188.5,
+          -435.5
+        ],
+        [
+          178,
+          -435.5
         ]
       ]
     }

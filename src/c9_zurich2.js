@@ -1597,8 +1597,8 @@ function zh2Survey(c, H, SVZ, part) {
       const n = Math.ceil(L / 2); for (let k = 0; k < n; k++) { const a0 = [q0[0] + (q1[0] - q0[0]) * k / n, q0[1] + (q1[1] - q0[1]) * k / n], a1 = [q0[0] + (q1[0] - q0[0]) * (k + 1) / n, q0[1] + (q1[1] - q0[1]) * (k + 1) / n];
         const g0 = Math.min(gy(a0[0], a0[1]), gy(a1[0], a1[1])), g1 = Math.max(gy(a0[0], a0[1]), gy(a1[0], a1[1])), mx = (a0[0] + a1[0]) / 2, mz = (a0[1] + a1[1]) / 2;
         T.add(P.box, mx, g0 - 0.08, mz, Math.atan2(a1[0] - a0[0], a1[1] - a0[1]), K.w, g1 - g0 + 0.08 + (up ? K.up : 0.03), L / n + 0.03, K.col); } } }
-  // the tram rails, as the survey has them
-  { const rc = col(V.rail); for (const a of S.rails) { const p = pl(a); for (let i = 0; i + 1 < p.length; i++) strip('mark', p[i], p[i + 1], ZH2C.railW, rc); } }
+  // the tram rails: the survey gives each track's axis, the rails a metre apart either side of it (as OSM's below)
+  { const rc = col(V.rail); for (const a of S.rails) { const p = pl(a); for (let i = 0; i + 1 < p.length; i++) for (const s of [-1, 1]) strip('mark', p[i], p[i + 1], ZH2C.railW, rc, s * ZH2C.railGauge / 2); } }
   // the paint, as it lies in the orthophoto
   for (const [key, cl] of [['white', col(M.white)], ['yellow', col(M.yellow)], ['red', col(V.red)]]) for (const a of S[key]) fillPoly(key === 'red' ? 'red' : 'mark', a.map(pl), cl);
   // stairs: the flight in stone, a dark line at every step's edge

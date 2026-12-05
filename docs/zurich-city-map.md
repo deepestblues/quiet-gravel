@@ -479,6 +479,44 @@ in `c9_zurich2`). The views were only judged by eye; every line still comes from
 - **Checks:** no page errors; the start is unchanged (its built triangles hash the same); the scripted driver reaches
   Central in 81.07 s with no crash.
 
+**From measured open data: sections A and B (2026-12-05)** (`tools/zh2_survey.py`, `tools/zurich2/survey.json`,
+`src/c9_zurich2_sv.js`, `zh2Survey` in `c9_zurich2`). From here on the scene is measured, not matched by eye: Google Earth
+views are only a guide to what to include. Section A: Rämistrasse from Gloriastrasse past the UZH (580-720 m along the
+route, with the UZH's forecourt). Section B: Rämistrasse past the ETH and the USZ, round the Tannenstrasse corner and
+along Tannenstrasse to the mouth of the cut (720-1003 m). Both are 40 m either side of the route, the follow camera's view.
+- **Kept as built:** `ZH2P.box` (Gloriastrasse past the Careum and the Platte), the ASVZ junction (`ZH2SF` zebras and
+  walks), the cut under the Polyterrasse from s 1001 (its first wall stands at 1002). Inside the stretches, OSM's ground,
+  kerbs, rails, crossings, trees and walls give way; OSM's trees, hedges and walls there still draw their random numbers
+  (into nothing, `quiet` in `c_world`), and the woods and car parks plant by OSM's ground as it was, so nothing outside
+  moves (checked: a top-down render of the whole area before and after differs only inside the stretches and where a
+  measured tree's crown reaches past their edge).
+- **Ground:** every surface of the city's survey (carriageway, pavement, island, path, yard, garden, building).
+  Granite kerbs along the carriageway's edge, raised against a pavement, island or verge, lowered against a path, yard
+  or car park and at every crossing. The survey's stairs with their steps; its walls, their tops from swissSURFACE3D.
+- **Tram tracks:** the survey's `Bahngeleise` are the tracks' axes (measured in the photo: the grooves at -0.47 and
+  +0.52 m); the game lays a rail 0.5 m either side.
+- **Paint:** found in SWISSIMAGE 10 cm (2025, spring, no leaves): white lines, dashes, arrows and lettering ("30"),
+  Zürich's yellow (tram lanes, bike lanes, zebras, bays, hatching) and the faded red bike lane at the Tannenstrasse
+  corner. Straight strokes become clean rectangles. Where the 2025 picture has the carriageway in a building's deep
+  shadow (Tannenstrasse under the ETH), the marks come from the 2022 summer picture (`shadeYear`). Trams, a car's roof and
+  branch shadows that read as paint are taken out by hand (`paintFix`, each with its reason).
+- **Trees:** Grün Stadt Zürich's tree inventory (positions, species) and the tree register (crowns), heights and crowns
+  from swissSURFACE3D 2024 (a tree with nothing in the 2024 surface is left out and listed); autumn colours by genus,
+  conifers dark. Species the inventory doesn't know: evergreen or deciduous by the 2025 picture.
+- **Bushes and hedges:** from swissSURFACE3D minus swissALTI3D (0.35-3.2 m above the ground), green in the 2022 summer
+  picture, inside the survey's gardens; long and thin is a hedge, the rest a bed, at the 80th percentile of its height.
+- **Scale check** (`python3 tools/zh2_survey.py check`, the scene's OSM buildings against the survey's footprints):
+  ETH HG 150.77/116.92 m against 150.62/116.84 (+0.09 %, +0.07 %), ETH CLA +0.06 %/+0.58 %, ETH GLC -0.51 %/+0.34 %;
+  centres within 0.07-0.17 m.
+- **Not confirmed / left out:** zebra bars and dashes under shadow, trams or cars are found only in part; some bike
+  symbols are missed; walls under a crown have no height in the surface model (ground + 1 m); bushes under crowns
+  can't be seen; the yellow zebra at the cut's mouth is in the kept cut; the 3D model's buildings (swissBUILDINGS3D /
+  the city's LoD2) are not used here yet; no parked cars. Differences from what was built by eye before: the junction
+  zebra by the ASVZ at x 416-424 (`ZH2SF`) has no counterpart in the 2025 picture, OSM's green islands at that junction
+  don't match it (both kept as built), and the grid of small trees on the UZH forecourt is in neither the inventory nor
+  the register, so the stretch has none there.
+- **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
