@@ -1203,7 +1203,11 @@ function buildWorld(st, weather) {
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
 
   // drawn maps: their own buildings and track furniture (c2_landmarks.js)
-  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock };
+  // quiet(fn): fn's drawing goes nowhere and its colliders aren't added; the random numbers it draws and the ground it claims
+  // stay as they were (the Zürich city map's measured stretch, zh2Survey: OpenStreetMap's trees and walls there give way to
+  // the survey's, and everything placed after them stays where it was)
+  const quiet = (fn) => { const s0 = sink, ins = W.colliders.insert; sink = new Batch(); W.colliders.insert = () => {}; try { fn(); } finally { sink = s0; W.colliders.insert = ins; } };
+  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock, quiet };
   if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks](lmCtx);
   for (const sp of PP.setpieces || []) if (SETPIECES[sp]) SETPIECES[sp](lmCtx); // one signature moment per stage
 
