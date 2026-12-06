@@ -32,6 +32,43 @@
 // plaza's own height, thick m) fades while you drive through (layersStep). west and east: the hall's outer edges (the east one
 // stops at the ETH main building, its OSM ring 11.9 m from the line)
 const ZH2K = { s0: 1060, s1: 1118, hw: 11, low: 13.7, cut: 2.9, port: 6, open: 5.2, road: 3.5, bay: 7, bay0: 1072, bay1: 1106, platH: 0.25, top: 44.665, thick: 0.6, west: 15.5, east: -11.8, probe: [180, -360] };
+// the Polybahn (zh2Polybahn): its line from OpenStreetMap (the funicular from the Talstation in Central's building to the
+// Bergstation by the Polyterrasse; where the loop's two tracks run apart, the line between them), smoothed, in metres d from the
+// Talstation; the rail's height from Stadt Zürich's 3D model of the bridge (its slab) and the stations: g1 to dk, then g2 (eased
+// over ease m). The loop where the cars pass: out over loop[0]-[1], apart to [2], back in by [3], each track off m beside the
+// line (car 1 left, car 2 right going up). bridge: the truss from Central's east face (face: its x) to the abutment past
+// Seilergraben; hill: the track in its cut from there; top: the Bergstation's face. The cars: len m, their middles at lo and hi
+// at the stations, a trip of trip s (acc m/s², v m/s), dwell s at each end, phase: the time a trip up of car 1 starts, so car 1
+// is over the road, coming up, when a driver at the timetable's pace gets there
+const ZH2PB = {
+  pts: [[-8.7, -385.8], [11.8, -386.4], [43.9, -387.5], [65.3, -387.9], [77.3, -390.7], [87.55, -393.0], [97.25, -396.2], [112.1, -403.7], [153.1, -423.0]],
+  y0: 5.1, g1: 0.213, dk: 72.3, g2: 0.229, ease: 6,
+  loop: [72, 80, 116, 124], off: 1.5, gauge: 1.0,
+  face: 11.75, bridge: [20.4, 52.6], hill: 72.3, top: 160.4, end: 168,
+  car: { len: 9, lo: 10, hi: 164, acc: 0.5, v: 3, dwell: 15, phase: 67.3 },
+  init() {
+    if (this.S) return this; const P = this.pts, raw = [];
+    for (let k = 0; k + 1 < P.length; k++) { const [ax, az] = P[k], [bx, bz] = P[k + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L)); for (let q = 0; q < n; q++) raw.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
+    raw.push(P[P.length - 1].slice());
+    // a running mean over 13 m (less at the ends, which stay put), then the metres along it
+    const S = raw.map((p, k) => { const w = Math.min(6, k, raw.length - 1 - k); let x = 0, z = 0; for (let q = -w; q <= w; q++) { x += raw[k + q][0]; z += raw[k + q][1]; } return [x / (2 * w + 1), z / (2 * w + 1)]; });
+    const D = [0]; for (let k = 1; k < S.length; k++) D.push(D[k - 1] + Math.hypot(S[k][0] - S[k - 1][0], S[k][1] - S[k - 1][1]));
+    this.S = S; this.D = D; this.L = D[D.length - 1]; return this;
+  },
+  // the line's point and direction at d
+  at(d) { const S = this.init().S, D = this.D; d = Math.max(0, Math.min(this.L - 1e-6, d)); let lo = 0, hi = D.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= d) lo = m; else hi = m; }
+    const t = (d - D[lo]) / (D[hi] - D[lo]), dx = S[hi][0] - S[lo][0], dz = S[hi][1] - S[lo][1], L = Math.hypot(dx, dz); return [S[lo][0] + dx * t, S[lo][1] + dz * t, dx / L, dz / L]; },
+  // a point v m to the left of the line at d (going up), and the rail's height there
+  p(d, v) { const [x, z, dx, dz] = this.at(d); return [x + dz * v, z - dx * v]; },
+  y(d) { const { y0, g1, g2, dk, ease: w } = this, e = d - dk; return y0 + g1 * d + (g2 - g1) * (e <= -w ? 0 : e >= w ? e : (e + w) * (e + w) / (4 * w)); },
+  // how far apart the loop's tracks are at d (0 on the single track, 1 apart)
+  o(d) { const [a, b, c, e] = this.loop, u = d <= a || d >= e ? 0 : d < b ? (d - a) / (b - a) : d > c ? (e - d) / (e - c) : 1; return u * u * (3 - 2 * u); },
+  // where a point lies from the line: d along it, l to the left, on the nearest piece
+  near(x, z) { const S = this.init().S, D = this.D; let best = null;
+    for (let k = 0; k + 1 < S.length; k++) { const [ax, az] = S[k], dx = S[k + 1][0] - ax, dz = S[k + 1][1] - az, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, q = Math.hypot(x - px, z - pz);
+      if (!best || q < best.q) { const L = Math.sqrt(L2); best = { q, d: D[k] + t * L, l: ((x - ax) * dz - (z - az) * dx) / L }; } }
+    return best; },
+};
 const ZH2 = (() => {
   const D = ZH2_DEM, cs = D.cs, nx = D.nx, nz = D.nz, grid = new Float32Array(nx * nz).fill(NaN);
   // decode: rows of [row, first column, count], each run a 16-bit first value then byte deltas (128: a 16-bit one), in cm
@@ -166,6 +203,15 @@ const ZH2 = (() => {
       want(i, j); want(i + 1, j); want(i, j + 1); want(i + 1, j + 1); }
     for (const [id, r] of lo) if (grid[id] === grid[id]) grid[id] = Math.min(grid[id], r);
     F.lowered = lo.size; }
+  // the Polybahn's cut (ZH2PB): up the hill the ground within reach m of its track bed (wider round the loop) goes down to
+  // under m below the rail, so the ballast lies in it; where that is deep the steps are the cut's retaining walls (zh2Walls)
+  const PBCUT = { reach: 2.9, under: 0.55 };
+  { const B = ZH2PB.init(), xs = B.S.map(q => q[0]), zs = B.S.map(q => q[1]), r = PBCUT.reach + B.off + 2;
+    for (let j = Math.max(0, Math.floor((Math.min(...zs) - r - D.z0) / cs)); j <= Math.min(nz - 1, Math.ceil((Math.max(...zs) + r - D.z0) / cs)); j++)
+      for (let i = Math.max(0, Math.floor((Math.min(...xs) - r - D.x0) / cs)); i <= Math.min(nx - 1, Math.ceil((Math.max(...xs) + r - D.x0) / cs)); i++) {
+        const id = j * nx + i; if (grid[id] !== grid[id]) continue;
+        const q = B.near(D.x0 + i * cs, D.z0 + j * cs); if (q.d < B.bridge[1] || q.d > B.top + 2 || Math.abs(q.l) > PBCUT.reach + B.off * B.o(q.d)) continue;
+        grid[id] = Math.min(grid[id], B.y(q.d) - PBCUT.under); } }
   const at = (x, z) => bil(grid, x, z);
   // the start: the road begins at `at`, 5.4 m behind the traced line's first point along it (the forecourt, a metre short of the
   // wall), and the start line idx samples along it, so the car stands at idx - 3 (g_game), its tail a few metres off the wall
@@ -2052,6 +2098,141 @@ function zh2Bus(T, c, x, z, y, yaw, len) {
   const bu = -len / 2; for (const sd of [-1, 1]) box(bu + 0.03, sd * 0.95, 0.6, 0.25, 0.3, 0.08, '#c0281e'); // tail lights
   for (const [u] of secs) for (const d of [-0.3, 0.3]) box(u + d * 4, -(W / 2 + 0.007), 0.35, 0.02, 2.4, 1.2, '#3c4a52'); // doors (kerb side: right)
 }
+/* ---- the Polybahn (ZH2PB, after photos of it): a dark grey lattice truss from Central's east face over Seilergraben, its floor
+   of steel plate with the track and the service stair on it; a stone-walled embankment from its abutment to the hill; the track
+   up the hill in its cut (ballast, sleepers, metre-gauge rails, the haul cable on its rollers, the service stair and its rail),
+   splitting into the loop where the cars pass; the portals in Central's building and the Bergstation, their name boards; and
+   the two red cars, their three compartments stepped to keep level on the slope, on a timetable (worksTime). The truss and the
+   cars fade while the car drives under the bridge (a deck, layersStep) ---- */
+function zh2Polybahn(c, H) {
+  const B = ZH2PB.init(), { T, gy } = H, st = c.st, R = c.R, PI = Math.PI;
+  c.W.movers = c.W.movers || [];
+  const steel = '#474c50', steel2 = '#3b3f43', plate = '#3e4245', stone = '#a39a8a', cope = '#c3bcae', ballast = '#77695b', sleeper = '#5e4d3c', rail = ZHC.rail, cable = '#2a2a2b';
+  const mat = MAT.vc.clone(); mat.transparent = true; const FB = new Batch();
+  const ry = (d) => { const [, , dx, dz] = B.at(d); return Math.atan2(dx, dz); };
+  // a box along a line from a to b ([x, y, z]: its bottom's middle), w wide, h tall: into the fading truss (F) or the scenery
+  const bm = (F, a, b, w, h, cl, vary = 0) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], hl = Math.hypot(dx, dz), L = Math.hypot(hl, dy), yw = hl < 1e-6 ? 0 : Math.atan2(dx, dz), rx = -Math.atan2(dy, hl);
+    const m = mkMat((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, yw, w, h, L, rx, 0); if (F) FB.add(P.box, m, col(cl)); else T.add(P.box, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, yw, w, h, L, cl, vary, rx); };
+  const put = (F, pr, x, y, z, yw, sx, sy, sz, cl, rx = 0, rz = 0, vary = 0) => F ? FB.add(pr, mkMat(x, y, z, yw, sx, sy, sz, rx, rz), col(cl)) : T.add(pr, x, y, z, yw, sx, sy, sz, cl, vary, rx, rz);
+  const P3 = (d, v, dy) => { const [x, z] = B.p(d, v); return [x, B.y(d) + dy, z]; };
+  const tv = (d, sd) => sd * B.off * B.o(d); // the middle of car 1's (sd 1) or car 2's (-1) track
+  const [dA, dB] = B.bridge, top = B.top;
+  /* ---- the truss: two lattice girders (chords, posts, crossed diagonals), cross girders and bracing under the floor ---- */
+  const TW = 2.2, TH = 2.5, n = 12, pd = (dB - dA) / n, yb = -0.75, yt = yb + TH; // its half-width, height, panels; chords' bottoms from the rail
+  for (let k = 0; k < n; k++) {
+    const d0 = dA + k * pd, d1 = d0 + pd;
+    for (const v of [-TW, TW]) {
+      bm(1, P3(d0, v, yb), P3(d1, v, yb), 0.32, 0.36, steel); bm(1, P3(d0, v, yt), P3(d1, v, yt), 0.3, 0.26, steel); // the chords
+      bm(1, P3(d0, v, yb + 0.3), P3(d0, v, yt), 0.22, 0.2, steel2); // a post
+      bm(1, P3(d0, v, yb + 0.3), P3(d1, v, yt - 0.05), 0.08, 0.14, steel2); bm(1, P3(d0, v, yt - 0.05), P3(d1, v, yb + 0.3), 0.08, 0.14, steel2); // the lattice
+      bm(1, P3(d0 + pd / 2, v, yb + 0.3), P3(d0 + pd / 2, v, yt), 0.06, 0.1, steel2); // a light post between
+    }
+    bm(1, P3(d0, -TW, yb - 0.1), P3(d0, TW, yb - 0.1), 0.3, 0.42, steel2); // the cross girder
+    bm(1, P3(d0, -TW, yb), P3(d1, TW, yb), 0.06, 0.1, steel2); bm(1, P3(d0, TW, yb), P3(d1, -TW, yb), 0.06, 0.1, steel2); // bracing under the floor
+    bm(1, P3(d0, 0, -0.48), P3(d1, 0, -0.48), 2 * TW - 0.1, 0.12, plate); // the floor plate
+    for (const v of [-0.6, 0.6]) bm(1, P3(d0, v, -0.7), P3(d1, v, -0.7), 0.2, 0.34, steel2); // the stringers under the track
+  }
+  for (const v of [-TW, TW]) bm(1, P3(dB, v, yb + 0.3), P3(dB, v, yt), 0.22, 0.2, steel2); bm(1, P3(dB, -TW, yb - 0.1), P3(dB, TW, yb - 0.1), 0.3, 0.42, steel2);
+  // the service stair on the floor (right going up), its treads level
+  for (let d = dA + 0.3; d < dB - 0.2; d += 0.45) { const [x, z] = B.p(d, -1.62); FB.add(P.box, mkMat(x, B.y(d) - 0.5, z, ry(d), 0.78, 0.3, 0.46), col('#5a5f62')); }
+  // lamps on the girders' top chord
+  for (const d of [dA + pd * 3, dA + pd * 9]) for (const v of [-TW, TW]) { const [x, z] = B.p(d, v); FB.add(P.box, mkMat(x, B.y(d) + yt + 0.26, z, ry(d), 0.06, 0.7, 0.06), col(steel)); FB.add(P.box, mkMat(x, B.y(d) + yt + 0.9, z, ry(d), 0.24, 0.14, 0.32), col('#fff2cc')); }
+  /* ---- the abutment past Seilergraben and the stone-walled embankment up to the hill ---- */
+  { const [x, z] = B.p(dB + 0.9, 0), g = gy(x, z); T.add(P.box, x, g - 0.6, z, ry(dB), 5.4, B.y(dB) + yb - 0.12 - g + 0.6, 2.2, stone); T.add(P.box, x, B.y(dB) + yb - 0.2, z, ry(dB), 5.8, 0.2, 2.4, cope);
+    c.addBox(x, z, 2.7, 1.1, ry(dB), 'wall'); }
+  for (let d = dB + 2; d < B.hill + 6; d += 2) {
+    const d1 = Math.min(d + 2, B.hill + 6), dm = (d + d1) / 2, o = B.off * B.o(dm), wl = 2.0 + o, wr = 2.9 + o, lo = Math.min(...[d, d1].flatMap(q => [-wr, 0, wl].map(v => gy(...B.p(q, v))))), tp = -0.3;
+    if (B.y(dm) + tp - lo < 0.35) continue;
+    const h = Math.max(B.y(d), B.y(d1)) + tp - lo + 0.6, vm = (wl - wr) / 2; bm(0, P3(d, vm, tp - h), P3(d1, vm, tp - h), wl + wr, h, stone, 0.04);
+    for (const v of [-wr, wl]) { const vi = v - Math.sign(v) * 0.12; bm(0, P3(d, v - Math.sign(v) * 0.2, tp), P3(d1, v - Math.sign(v) * 0.2, tp), 0.55, 0.18, cope);
+      const [x, z] = B.p(d, vi); T.add(P.box, x, B.y(d) + tp + 0.18, z, ry(d), 0.06, 1.0, 0.06, steel); bm(0, P3(d, vi, tp + 1.12), P3(d1, vi, tp + 1.12), 0.05, 0.05, steel); bm(0, P3(d, vi, tp + 0.62), P3(d1, vi, tp + 0.62), 0.03, 0.03, steel); }
+    const [x, z] = B.p(dm, vm); c.addBox(x, z, (wl + wr) / 2, 1.05, ry(dm), 'wall');
+  }
+  /* ---- the track: from the Talstation over the truss (on its floor), the embankment and up the hill (on ballast, in the cut) ---- */
+  const d0 = 14, d1 = B.end;
+  for (let d = Math.max(dB, d0); d < top + 1; d += 2) { const e = Math.min(d + 2, top + 1), w = 1.5 + B.off * B.o((d + e) / 2); bm(0, P3(d, 0, -1.3), P3(e, 0, -1.3), 2 * w, 1.08, ballast, 0.06); }
+  for (let d = d0; d < d1; d += 0.75) { // sleepers: one across both tracks round the loop
+    const o = B.off * B.o(d), [x, z] = B.p(d, 0); put(d > dA && d < dB, P.box, x, B.y(d) - 0.27, z, ry(d), 2.0 + 2 * o, 0.15, 0.24, sleeper, 0, 0, 0.08);
+  }
+  for (const sd of [1, -1]) for (let d = d0; d < d1; d += 1.5) {
+    const e = Math.min(d + 1.5, d1); if (sd < 0 && B.o(d) < 0.01 && B.o(e) < 0.01) continue; // one track but round the loop
+    const F = d < dB && e > dA ? 1 : 0;
+    for (const g of [-B.gauge / 2, B.gauge / 2]) bm(F, P3(d, tv(d, sd) + g, -0.13), P3(e, tv(e, sd) + g, -0.13), 0.07, 0.13, rail);
+    bm(F, P3(d, tv(d, sd), -0.2), P3(e, tv(e, sd), -0.2), 0.05, 0.05, cable); // the haul cable
+  }
+  for (const sd of [1, -1]) for (let d = d0 + 3; d < d1 - 2; d += 6) { if (sd < 0 && B.o(d) < 0.01) continue; // its rollers
+    const [x, z] = B.p(d, tv(d, sd) - 0.17); put(d > dA && d < dB, P.cyl8, x, B.y(d) - 0.3, z, ry(d) + PI / 2, 0.11, 0.34, 0.11, '#7b7e80', PI / 2); }
+  // the service stair up the hill (right going up), its handrail on posts, lamps along it
+  for (let d = dB + 0.4; d < top - 1; d += 0.5) { const v = -(1.5 + B.off * B.o(d) + 0.6), [x, z] = B.p(d, v); T.add(P.box, x, B.y(d) - 0.75, z, ry(d), 0.8, 0.6, 0.52, '#a7a39b', 0.03); }
+  for (let d = B.hill + 6; d < top - 1; d += 2.5) { const v = -(1.5 + B.off * B.o(d) + 1.05), [x, z] = B.p(d, v); T.add(P.box, x, B.y(d) - 0.15, z, ry(d), 0.05, 1.05, 0.05, steel);
+    const e = Math.min(d + 2.5, top - 1), ve = -(1.5 + B.off * B.o(e) + 1.05); bm(0, P3(d, v, 0.88), P3(e, ve, 0.88), 0.05, 0.05, steel);
+    if (Math.round((d - B.hill - 6) / 2.5) % 7 === 3) { T.add(P.box, x, B.y(d) - 0.15, z, ry(d), 0.1, 3.2, 0.1, '#55595c'); T.add(P.box, x, B.y(d) + 3.0, z, ry(d), 0.3, 0.16, 0.36, '#fff2cc'); } }
+  // the ground they take, so nothing later stands on the track
+  for (let d = dB; d < top; d += 2) { const [x, z] = B.p(d, 0); c.occAdd(x, z, 2.6 + B.off * B.o(d)); }
+  /* ---- the portals: in Central's east face (the truss goes in at the first floor), the Bergstation's west face; the name
+     boards; and the way in at the street on Central's front ---- */
+  const portal = (x, z, yaw, y0, y1, w) => { const at = (u, v) => [x + Math.sin(yaw) * u + Math.cos(yaw) * v, z + Math.cos(yaw) * u - Math.sin(yaw) * v];
+    { const [a, b] = at(0.06, 0); T.add(P.box, a, y0, b, yaw, w, y1 - y0, 0.12, '#121518'); }
+    for (const s of [-1, 1]) { const [a, b] = at(0.2, s * (w / 2 + 0.25)); T.add(P.box, a, y0 - 0.3, b, yaw, 0.5, y1 - y0 + 0.3, 0.36, ZHC.stone2); }
+    { const [a, b] = at(0.2, 0); T.add(P.box, a, y1, b, yaw, w + 1.0, 0.7, 0.4, ZHC.stone2); T.add(P.box, a, y0 - 0.32, b, yaw, w + 1.0, 0.3, 0.4, ZHC.stone2); T.add(P.box, a, y1 + 0.05, b, yaw, 0.5, 0.75, 0.46, ZHC.stone); }
+    const [sx, sz] = at(0.44, 0); T.sign(sx, sz, yaw, Math.min(4.4, w), 0.8, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: y1 + 0.85, lift: 0, posts: false, weight: 600 }); };
+  { const [x, z] = B.p(dA, 0), fy = Math.atan2(0.998, -0.064); portal(x, z, fy, B.y(dA) + yb - 0.5, B.y(dA) + 3.75, 5.2); }
+  { const fy = Math.atan2(-0.906, 0.424), q = B.at(top), x = q[0], z = q[1]; portal(x, z, fy, B.y(top) - 0.45, B.y(top) + 3.7, 4.2); }
+  { const x = -16.1, z = -391, fy = -PI / 2 - 0.025, at = (u, v) => [x + Math.sin(fy) * u + Math.cos(fy) * v, z + Math.cos(fy) * u - Math.sin(fy) * v], g = gy(...at(1.2, 0));
+    { const [a, b] = at(0.05, 0); T.add(P.box, a, g, b, fy, 2.4, 2.6, 0.1, '#2a3036'); } // the door
+    { const [a, b] = at(1.0, 0); T.add(P.box, a, g + 2.9, b, fy, 3.4, 0.14, 2.0, '#2f3336'); } // its canopy
+    const [sx, sz] = at(0.3, 0); T.sign(sx, sz, fy, 3.4, 0.7, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: g + 3.1, lift: 0, posts: false, weight: 600 }); }
+  /* ---- the cars ---- */
+  const C = B.car, Lt = C.hi - C.lo, ta = C.v / C.acc, da = 0.5 * C.acc * ta * ta, Tt = 2 * ta + (Lt - 2 * da) / C.v, cyc = 2 * (Tt + C.dwell);
+  const trav = (t) => t <= 0 ? 0 : t >= Tt ? Lt : t < ta ? 0.5 * C.acc * t * t : t > Tt - ta ? Lt - 0.5 * C.acc * (Tt - t) * (Tt - t) : da + C.v * (t - ta);
+  const dOf = (t) => { const p = ((t - C.phase) % cyc + cyc) % cyc; return p < Tt ? C.lo + trav(p) : p < Tt + C.dwell ? C.hi : p < 2 * Tt + C.dwell ? C.hi - trav(p - Tt - C.dwell) : C.lo; };
+  const g = (B.y(C.hi) - B.y(C.lo)) / (C.hi - C.lo), geo = zh2PolyCar(C.len, g), mats = [mat];
+  for (const sd of [1, -1]) {
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true; c.W.group.add(mesh);
+    for (const s of [-1, 1]) { const m = zh2PolyName(); m.material.transparent = true; mats.push(m.material); m.position.set(s * 1.222, 1.42, 0.5 * Math.cos(Math.atan(g))); m.rotation.y = s * PI / 2; mesh.add(m); }
+    c.W.movers.push({ mesh, box: { hx: 1.25, hy: 1.75, hz: C.len / 2 }, msg: 'Hit by the Polybahn', pose(t) {
+      const d = sd > 0 ? dOf(t) : C.lo + C.hi - dOf(t), [x, z] = B.p(d, tv(d, sd)), [xa, za] = B.p(d - 0.5, tv(d - 0.5, sd)), [xb, zb] = B.p(d + 0.5, tv(d + 0.5, sd));
+      return { x, y: B.y(d), z, ry: Math.atan2(xb - xa, zb - za) };
+    } });
+  }
+  /* ---- the truss and the cars fade over the car under the bridge ---- */
+  const tm = new THREE.Mesh(FB.geometry(), mat); tm.castShadow = true; tm.receiveShadow = true; const group = new THREE.Group(); group.add(tm); c.W.group.add(group);
+  let best = null; for (let d = dA; d <= dB; d += 0.5) { const q = st.project(...B.p(d, 0)); if (q && (!best || Math.abs(q.lat) < Math.abs(best.q.lat))) best = { q, d }; }
+  if (best) { const i = best.q.i, ia = Math.floor(i - 3), ib = Math.ceil(i + 3); c.W.decks.push({ hall: true, group, mats, a: ia, b: ib, u0: ia, u1: ib, ymin: B.y(best.d) + yb - 0.2, k: 1 }); }
+}
+// a Polybahn car: len m long on a grade g, its middle at the rail's height, +z up the hill. Underframe and bogies follow the
+// slope; the three compartments are level, each a step up the hill: red sides, a white band under the windows, doors in their
+// middles, white roofs, windscreens and lights at both ends
+function zh2PolyCar(len, g) {
+  const b = new Batch(), th = Math.atan(g), cs = Math.cos(th), sn = Math.sin(th), red = '#c81f2a', red2 = '#a3161f', glass = '#25313a', wht = '#f2f2ee', dark = '#2b2e31';
+  const add = (pr, x, y, z, w, h, l, hex, rx = 0, ry = 0, rz = 0) => b.add(pr, mkMat(x, y, z, ry, w, h, l, rx, rz), col(hex));
+  add(P.box, 0, 0.55, 0, 2.2, 0.45, len - 0.2, dark, -th); // the underframe
+  for (const u of [-len / 3, len / 3]) { add(P.box, 0, u * sn + 0.12, u * cs, 1.3, 0.34, 1.7, '#202225', -th); // a bogie and its wheels
+    for (const du of [-0.55, 0.55]) for (const x of [-0.56, 0.44]) add(P.cyl8, x, (u + du) * sn + 0.3, (u + du) * cs, 0.3, 0.12, 0.3, '#1c1d1f', Math.PI / 2, Math.PI / 2); }
+  add(P.box, 0, -len / 2 * sn + 0.4, -len / 2 * cs + 0.2, 0.4, 0.3, 0.6, '#2a2a2b', -th); // the cable's clamp
+  const lc = len / 3 * cs;
+  for (let k = 0; k < 3; k++) {
+    const u = (k - 1) * len / 3, zc = u * cs, yf = u * sn + 1.0;
+    add(P.box, 0, yf - 0.42, zc, 2.36, 0.42, lc, dark); // the skirt down to the frame
+    add(P.box, 0, yf, zc, 2.4, 2.25, lc + 0.01, red); // the body
+    add(P.box, 0, yf + 0.86, zc, 2.425, 0.08, lc + 0.02, wht); // the band
+    for (const dz of [0.05, 0.95]) add(P.box, 0, yf + 1.0, zc + dz, 2.43, 1.05, 0.8, glass); // windows
+    add(P.box, 0, yf + 0.04, zc - 0.85, 2.43, 2.0, 0.92, red2); add(P.box, 0, yf + 0.95, zc - 0.85, 2.44, 0.95, 0.56, glass); add(P.box, 0, yf + 0.08, zc - 0.85, 2.445, 1.86, 0.03, '#6a6c6e'); // the door, its glass, the seam
+    add(P.box, 0, yf + 2.25, zc, 2.46, 0.16, lc + 0.06, wht); add(P.box, 0, yf + 2.41, zc, 2.1, 0.06, lc - 0.3, '#d9d9d4'); // the roof
+    if (k === 1) add(P.box, 0, yf + 2.45, zc, 1.0, 0.28, 1.4, '#b9bbbb'); // the roof's unit
+    for (const e of k === 0 ? [-1] : k === 2 ? [1] : []) { const ze = zc + e * (lc / 2 + 0.01); // the ends: windscreen, display, lights
+      add(P.box, 0, yf + 0.95, ze, 2.0, 1.2, 0.04, glass); add(P.box, 0, yf + 2.0, ze, 1.2, 0.2, 0.05, '#1b1d1f');
+      for (const x of [-0.8, 0.8]) add(P.box, x, yf + 0.38, ze, 0.3, 0.16, 0.05, '#fff3c8'); }
+    if (k < 2) add(P.box, 0, yf + 2.43, zc + lc / 2 - 0.03, 2.0, len / 3 * sn - 0.24, 0.04, glass); // a strip of glass on the step up to the next
+  }
+  return b.geometry();
+}
+// the name along a car's side: a canvas board, white on the car's red
+function zh2PolyName() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const x = cv.getContext('2d'); x.fillStyle = '#c81f2a'; x.fillRect(0, 0, 512, 96);
+  x.fillStyle = '#ffffff'; x.font = '600 62px Jost, Futura, "Helvetica Neue", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLYBAHN', 256, 52);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshLambertMaterial({ map: t }));
+}
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); return p; };
@@ -2353,6 +2534,7 @@ function zh2City(c, M) {
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); }); // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
+  zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
   /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
