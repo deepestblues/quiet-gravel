@@ -1,17 +1,18 @@
 // Builds src/c9_zurich2_dem.js (the Zürich city map's terrain and route, phase 1) from swisstopo's swissALTI3D and the
 // route traced in Google Earth (tools/zurich2/main2.kml):
-//   node tools/zh2_terrain.js <folder with the swissALTI3D tiles> [--to 1990]
+//   node tools/zh2_terrain.js <folder with the swissALTI3D tiles> [--to 2228]
 // The tiles: swissALTI3D, 0.5 m, Cloud Optimized GeoTIFF, LV95 (swissalti3d_<year>_<E>-<N>_0.5_2056_5728.tif, 1 x 1 km,
 // named by their south-west corner in km; download list from swisstopo.admin.ch, swissALTI3D, selection by rectangle).
-// Up to Central (1,990 m: the GLC, the ETH main building, the cut under the Polyterrasse, the Seilergraben, under the Polybahn)
-// it needs 2683-1247, 2683-1248, 2684-1247, 2684-1248.
+// Up to the Bahnhofbrücke (2,228 m: the GLC, the ETH main building, the cut under the Polyterrasse, the Seilergraben under the
+// Polybahn, Mühlegasse, Zähringerstrasse, round Central to the Limmatquai) it needs 2683-1247, 2683-1248, 2684-1247, 2684-1248.
 // --to: how far along the route (metres from the start) this build goes; the map's own run-out (RUNOUT) follows it.
 // The frame: Swiss coordinates in metres, x = E - E0 (east), z = N0 - N (south), y = H - Y0 (height above the lake).
 // The terrain: a grid of GRID m within REACH m of the route (and its run-out), each point the mean of the 0.5 m samples
 // round it (that mean is the only smoothing for now). Where the road dips under a structure (CUTS: the Polyterrasse) the
 // model is filled up to the structure's top, so the road is cut back down into it: an open cut, level between the floors
-// at its two ends (no roof for now).
+// at its two ends (roofed over in the game by zh2Link, c9_zurich2).
 // FLATTEN smooths the streets' ripples where they shook the car.
+// BRIDGES raise the river to a deck where a bridge the model has no deck for carries the road (the run-out's Bahnhofbrücke).
 // NUDGES move the traced line sideways onto the middle of the street where it runs beside it (in a cutting or a lane it
 // ran into the walls), easing in and out; the route's metres stay those of the traced line. Heights in cm, stored per row as runs of deltas (one byte each,
 // a two-byte escape for a bigger step), base64. No dependencies: the tiles' LZW is decoded here.
@@ -19,21 +20,24 @@
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), dir = args[0];
 if (!dir) { console.error('usage: node tools/zh2_terrain.js <tiles folder> [--to metres]'); process.exit(1); }
-const TO = args.includes('--to') ? +args[args.indexOf('--to') + 1] : 1990;
-// RUNOUT: the map's straight run-out past TO (at Central it stops short of the Limmat's bank)
+const TO = args.includes('--to') ? +args[args.indexOf('--to') + 1] : 2228;
+// RUNOUT: the map's straight run-out past TO (at the Limmat's bank it runs out onto the Bahnhofbrücke: BRIDGES)
 const E0 = 2683500, N0 = 1247500, Y0 = 406, GRID = 2, REACH = 150, RUNOUT = 50;
 // the line moved off m to the right (left if negative) from s0 to s1 metres along it, easing in over ease m either side;
 // measured from the 0.5 m data (the middle of the floor between the walls)
 const NUDGES = [
   { s0: 1015, s1: 1165, off: 2.25, ease: 10 }, // the cutting down under the Polyterrasse and up again
   { s0: 1300, s1: 1385, off: 2, ease: 12 }, // a narrow lane with walls on both sides
-  { s0: 1520, s1: 1915, off: -3, ease: 20 }, // the Seilergraben: off its retaining wall
 ];
 // open cuts on the route: from s0 to s1 metres along it, a floor w m either side of the (nudged) line; it follows the road's
 // own floor in the model (the middle of the cutting), except over level, where the model has the structure's top: there it
 // runs straight between the floor's heights at either end. A little wider than the real cutting (about 7.5 m): on the 2 m
 // grid the walls take a metre off each side.
 const CUTS = [{ name: 'Polyterrasse', s0: 1004, s1: 1172, w: 4, level: [1053, 1120] }];
+// bridges the model has no deck for (swissALTI3D is the bare ground: under a bridge, the river): from a to b (game frame), w m
+// either side of the line between them, the ground is raised to a deck running straight between the model's heights at a and
+// b (nothing is lowered). The Bahnhofbrücke, both carriageways: the map's run-out goes onto it.
+const BRIDGES = [{ name: 'Bahnhofbrücke', a: [-76, -419], b: [-166, -431], w: 15 }];
 // flattened streets: from s0 to s1 metres along the route, between l0 and l1 m beside it (negative: left), the ground is
 // a smooth surface: the street's own height and cross-fall (a straight line fitted across it every metre, kerbs and
 // islands averaged away), each smoothed along the road over SMOOTH m, so the real slopes stay and the ripples go (0.1-
@@ -204,6 +208,7 @@ const flatten = (x, z, h) => {
   }
   return h;
 };
+for (const B of BRIDGES) { B.ya = heightAt(B.a[0], B.a[1]); B.yb = heightAt(B.b[0], B.b[1]); }
 const rows = [], bytes = []; let count = 0, missing = 0, hmin = 1e9, hmax = -1e9;
 const push16 = (v) => { bytes.push(v & 255, (v >> 8) & 255); };
 for (let j = 0; j < nz; j++) {
@@ -213,6 +218,7 @@ for (let j = 0; j < nz; j++) {
     const x = x0 + i * GRID, inside = dist(x, z) <= REACH; let h = inside ? heightAt(x, z) : NaN;
     const tf = inside ? cutFloor(x, z) : NaN; if (tf === tf) h = tf;
     if (inside && h === h) h = flatten(x, z, h);
+    if (inside) for (const B of BRIDGES) { const dx = B.b[0] - B.a[0], dz = B.b[1] - B.a[1], L2 = dx * dx + dz * dz, u = ((x - B.a[0]) * dx + (z - B.a[1]) * dz) / L2; if (u < 0 || u > 1 || Math.abs((x - B.a[0]) * dz - (z - B.a[1]) * dx) / Math.sqrt(L2) > B.w) continue; const y = B.ya + (B.yb - B.ya) * u; if (!(h >= y)) h = y; }
     if (inside && h !== h) missing++;
     if (h === h) { const cm = Math.round((h - Y0) * 100); hmin = Math.min(hmin, h); hmax = Math.max(hmax, h); if (!run) run = { i0: i, vals: [] }; run.vals.push(cm); count++; } else close();
   }
@@ -226,7 +232,7 @@ const out = `// The Zürich city map's terrain and route (phase 1, up to ${TO} m
 // swisstopo's swissALTI3D (0.5 m, ${[...tiles.keys()].sort().join(', ')}) and tools/zurich2/main2.kml. Do not edit by hand.
 // Frame: x = E - ${E0} (east), z = ${N0} - N (south), y = H - ${Y0} m. Route: nudged onto the streets' middles where the traced
 // line ran beside them. Cuts: s0-s1 m along the route, the floor w m either side of it, level over level from y0 to y1.
-// Flattened: s0-s1 m along the route, l0-l1 m beside it. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
+// Flattened: s0-s1 m along the route, l0-l1 m beside it. Bridges (${BRIDGES.map(B => B.name).join(', ')}): the river raised to a deck. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
 // ${REACH} m of the route; heights in cm above ${Y0} m, rows as [row, first column, count], values as byte deltas (128 escapes a
 // two-byte one). Data © swisstopo (swissALTI3D).
 const ZH2_DEM = { E0: ${E0}, N0: ${N0}, Y0: ${Y0}, cs: ${GRID}, x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, to: ${TO}, runout: ${RUNOUT},

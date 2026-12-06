@@ -9,7 +9,7 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 
 | Builds | Command | Source |
 |---|---|---|
-| `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 1990` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
+| `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 2228` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --range 0-570 --range 860-1040` | `bld-route.gpkg.gz` (see below) |
 | `src/c9_zurich2_sv.js` (the measured stretches: ground, kerbs, rails, paint, stairs, walls, trees, bushes) | `python3 tools/zh2_survey.py build` | `av-route.json.gz`, `bauminventar/`, SWISSIMAGE, swissSURFACE3D, swissALTI3D; the stretches in `tools/zurich2/survey.json` |
@@ -32,7 +32,7 @@ the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
   each, so not in git: `fetch.sh` downloads them from data.geo.admin.ch). Open data: free use, source must be given
   ("© swisstopo").
 - **OpenStreetMap**: `osm-route.json.gz`, the extract of 2026-12-04 over bbox 8.5395,47.3715,8.5575,47.3810 (the route
-  from the GLC to Central with 150 m either side), from api.openstreetmap.org. Kept in git because OpenStreetMap keeps
+  from the GLC to Central with 150 m either side; it also covers the reroute to the Bahnhofbrücke), from api.openstreetmap.org. Kept in git because OpenStreetMap keeps
   changing: a new extract gives a different map. `fetch.sh --fresh-osm` downloads a new one as `raw/osm/route-fresh.json`;
   to use it, build from it, check the map (and the test driver) and then replace `osm-route.json.gz` with it
   (`gzip -9 -n -c raw/osm/route-fresh.json > osm-route.json.gz`). © OpenStreetMap contributors, ODbL.
