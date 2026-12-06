@@ -1,7 +1,7 @@
 # The Zürich city map's source data
 
-Everything the generated files `src/c9_zurich2_dem.js`, `src/c9_zurich2_osm.js` and `src/c9_zurich2_bld.js` are built
-from, so any session (a cloud one included, whose container starts empty) can rebuild them or build more of the route.
+Everything the generated files `src/c9_zurich2_dem.js`, `src/c9_zurich2_osm.js`, `src/c9_zurich2_bld.js` and
+`src/c9_zurich2_sv.js` are built from, so any session (a cloud one included, whose container starts empty) can rebuild them or build more of the route.
 
     sh data/zurich/fetch.sh
 
@@ -12,9 +12,19 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 | `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 1990` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
+| `src/c9_zurich2_sv.js` (the measured stretches: ground, kerbs, rails, paint, stairs, walls, trees, bushes) | `python3 tools/zh2_survey.py build` | `av-route.json.gz`, `bauminventar/`, SWISSIMAGE, swissSURFACE3D, swissALTI3D; the stretches in `tools/zurich2/survey.json` |
 
 Checked 2026-12-04: the first two rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
+
+**One frame for everything:** `tools/zurich2/frame.json` (LV95, EPSG:2056; x = E − 2683500, z = 1247500 − N,
+y = H − 406, scale 1). `tools/zh2_ortho.py` and `tools/zh2_survey.py` read it; the three older tools still have the same
+numbers written in. `python3 tools/zh2_survey.py check` measures the scale against the survey (2026-12-05: within
+0.6 %, see `docs/zurich-city-map.md`).
+
+**Google Earth** is only a guide to what to include: nothing is measured, traced or textured from it any more. Made
+from it before: the route line (`tools/zurich2/main2.kml`) and the dressing matched by eye at the start, the Platte and
+the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
 
 ## The sources
 
@@ -35,6 +45,20 @@ read the route from it.
   **Not in git yet:** that session's upload is gone. Upload the zip again to a session and have it saved here
   (`gzip -9 -n -c data/data.gpkg > data/zurich/bld-route.gpkg.gz`, then rebuild `src/c9_zurich2_bld.js` with the
   command above and check it is unchanged).
+
+- **Stadt Zürich's official survey** (amtliche Vermessung): `av-route.json.gz`, from the city's WFS
+  `Amtliche_Vermessung_Stadt_Zuerich` (layers `av_bo_boflaeche_a` surfaces, `av_ei_flaechenelement_a` walls and
+  stairs, `av_ei_linienelement` rails and steps) and the tree register `Baumkataster` (positions, crown diameters),
+  downloaded 2026-12-05 over LV95 E 2683400–2684400, N 1247300–1248150. `fetch.sh --fresh-av` downloads them again.
+  Open Government Data: "Quelle: Stadt Zürich".
+- **Grün Stadt Zürich's tree inventory** (Bauminventar): `bauminventar/` (see its README), data of 2022-12-15. CC0,
+  "Quelle: Stadt Zürich".
+- **SWISSIMAGE 10 cm** (swisstopo): the 2025 flight (spring, bare trees) for the paint and the 2022 flight (summer) for
+  the bushes and the paint in deep shadow. `tools/zh2_ortho.py` reads only the tiles it needs from data.geo.admin.ch
+  (cached in `raw/ortho/`). "© swisstopo".
+- **swissSURFACE3D Raster** (swisstopo), 0.5 m, the 2024 edition (`fetch.sh`): with swissALTI3D, the height above
+  ground of trees, bushes, hedges and walls. "© swisstopo".
+- **swissBUILDINGS3D** is not used yet; the buildings are the city's LoD2 model (above).
 
 The Rämistrasse stage's own Zürich data (`src/c8_zurich_data.js`, `src/c8_zurich_3d.js`, from `tools/zurich_osm.js` and
 `tools/zurich_3d.js`) came from other extracts and is not here.

@@ -185,7 +185,7 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .setbody{flex:1;overflow-y:auto;min-height:0;padding:6px 14px 18px 0;scrollbar-width:thin;display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-content:start;align-items:start;column-gap:44px}
 .setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 max(16px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
 .setfoot .danger{color:#a8442c}
-.setfoot{flex-wrap:wrap}.setfoot .credits{flex-basis:100%;margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.4}
+.setfoot{flex-wrap:wrap}.setfoot .credits{flex-basis:100%;margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.4}.setfoot .contact{color:var(--ink-2)}.setfoot .contact a{color:inherit;text-decoration:underline;text-underline-offset:2px;user-select:all}
 .setgrp{margin-top:18px}
 .setgrp>.kicker{margin-bottom:6px;font-weight:600;color:var(--ink);font-size:13px;padding-bottom:5px;border-bottom:1px solid var(--ink)}
 #setTabs .tab{flex:none;font-size:12px!important;letter-spacing:.14em}
@@ -957,7 +957,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div class="tkeys konly" id="titleKeys" aria-label="Keys"></div>
     <div class="tpanel">
       <header class="thead">
-        <div><div class="kicker" id="tKicker">A slow rally</div><h1>Quiet Gravel</h1></div>
+        <div><div class="kicker" id="tKicker">Student-made top-down rally</div><h1>Quiet Gravel</h1></div>
         <div id="tcorner"><button class="linkbtn" id="fsBtn" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="setBtn">Settings</button></div>
       </header>
       <div class="tcols">
@@ -1012,6 +1012,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <button class="primary" id="setResume" hidden>Keep driving</button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
       <button class="linkbtn danger" id="setResetCamp">Reset campaign</button>
+      <p class="credits contact">Questions, a bug or a forgotten password: <a href="mailto:support@quietgravel.com">support@quietgravel.com</a></p>
       <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC BY 3.0, via OpenGameArt (converted to mono); V8 engine by karlosdearma, crowd cheering by voicebosch and a jet overhead by freesound_community, via Pixabay. Piano: “Emotional cinematic piano music” by leberch and “Piano - gentle and reflective piano music” by AtlasAudio, via Pixabay.</p>
       <p class="credits">Rämistrasse’s buildings, streets and tram tracks: map data © OpenStreetMap contributors (ODbL); 3D buildings © Stadt Zürich (Open Government Data).</p>
       <p class="credits">The Zürich city map (being built): terrain © swisstopo (swissALTI3D); streets, buildings and trees: map data © OpenStreetMap contributors (ODbL).</p>

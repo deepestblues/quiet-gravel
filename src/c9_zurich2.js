@@ -1507,6 +1507,121 @@ function zh2Eth(c, M, T, outer) {
   ZH2.eth = { E, top, g0 };
   return true;
 }
+/* ---- The measured stretches (tools/zh2_survey.py, ZH2_SV in src/c9_zurich2_sv.js; docs/zurich-city-map.md): from the city's
+   official survey, its tree inventory and swisstopo's orthophoto and surface model, nothing from Google Earth. Inside them
+   (ZH2_SV.zone) OpenStreetMap's ground, kerbs, tram rails, crossings, trees and walls give way: its layers are cut out exactly
+   (zh2SvZone, in zh2City's tri), and its trees and walls there are built quietly (c.quiet: drawn nowhere, no colliders; their
+   random numbers and ground stay as they were, so nothing outside moves). zh2Survey lays the survey's surfaces (carriageway,
+   pavements and islands raised as the photos show them, paths, yards, car parks, lawns, verges), granite kerbs along every
+   edge of the carriageway (lowered at a crossing, a path, a yard), the tram rails, the paint the orthophoto shows (white,
+   yellow, red, as it lies), stairs step by step, walls to the surface model's height, the bushes and hedges it shows, and
+   every tree of the inventory at its height, its crown's width and its kind's shape and autumn colour ---- */
+const ZH2V = {
+  layer: { road: ['asphalt', 1], walk: ['side', 2], isle: ['side', 2], path: ['walk', 2], yard: ['paving', 2], park: ['asphalt', 1], bld: ['paving', 2], pool: ['conc', 2], lawn: ['lawn', 0], green: ['lawn', 0] },
+  rail: '#6c6f73', red: '#b5473b', stairs: '#c9c5bb', riser: '#8d8a84', wall: '#b9b2a4',
+  // trees: autumn by genus (ZH2_SV.genus; the inventory's species), conifers evergreen; a crown the register doesn't give: 0.55 x its height
+  autumn: { other: ['#b0913e', '#c08a3a', '#8f8a40', '#a6743a'], Acer: ['#c4552b', '#d9772f', '#b8452a', '#d38a2e'], Tilia: ['#d9b23a', '#c9a536', '#b8a03a'],
+    Platanus: ['#b99a4a', '#a88b44', '#9c8a4a'], Quercus: ['#8d7a3a', '#9a6f35', '#7f7a3c'], Fagus: ['#b8642e', '#a65a2a', '#c27434'], Betula: ['#e0c14a', '#d4b443'],
+    Aesculus: ['#b5702f', '#9d6a35', '#a87d3a'], Fraxinus: ['#a8a845', '#9aa04a'], Prunus: ['#b23a2e', '#c4552b', '#a8402f'], Carpinus: ['#c9a03a', '#b8923a'],
+    Ginkgo: ['#e8c53a', '#f0cf45'], Liquidambar: ['#a62a35', '#8d2440', '#b8452a'], Robinia: ['#c9b443', '#b5a83f'], Sophora: ['#b8b048'], Styphnolobium: ['#b8b048'],
+    Ulmus: ['#b39a3a'], Gleditsia: ['#d6bc3a'], Celtis: ['#b8a648'], Larix: ['#d19a3a'], Metasequoia: ['#c0703a'], Parrotia: ['#c44a2e', '#d77a2e'], Cercidiphyllum: ['#d49a3a'],
+    Sorbus: ['#c4552b'], Malus: ['#b8823a'], Pyrus: ['#a8402f'], Magnolia: ['#a89a4a'], Alnus: ['#7f8a3c'], Corylus: ['#b8a03a'], Zelkova: ['#b8642e'], Populus: ['#d4b443'], Salix: ['#a8b048'] },
+  conifer: { evergreen: '#34503a', Pinus: '#3f5a37', Picea: '#2f4a30', Abies: '#33502f', Taxus: '#2c4528', Thuja: '#3a5532', Cedrus: '#4d6449', Sequoiadendron: '#3a5232', Chamaecyparis: '#3d5735', Ilex: '#2f4a2c' },
+  unknown: ['Acer', // a species the inventory doesn't know: one of these, per tree
+    'Tilia', 'Fagus', 'Quercus', 'Carpinus', 'Aesculus', 'Fraxinus', 'Platanus', 'other'],
+  trunk: '#5a4636', crownK: 0.55, hedge: ['#3f5a32', '#46613a', '#4b6a3a'], bush: ['#4f6436', '#5c6e3a', '#6b7340', '#46592f', '#7a6a38', '#8a6a3a'],
+};
+// the stretches' triangles, their box, and the part of a polygon outside them (convex pieces)
+function zh2SvZone() {
+  if (typeof ZH2_SV === 'undefined') return null;
+  const tris = ZH2_SV.zone.map(a => { const p = [[a[0] / 10, a[1] / 10], [a[2] / 10, a[3] / 10], [a[4] / 10, a[5] / 10]]; if ((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]) < 0) p.reverse();
+    return { p, b: [Math.min(p[0][0], p[1][0], p[2][0]), Math.min(p[0][1], p[1][1], p[2][1]), Math.max(p[0][0], p[1][0], p[2][0]), Math.max(p[0][1], p[1][1], p[2][1])] }; });
+  const B = [Math.min(...tris.map(t => t.b[0])), Math.min(...tris.map(t => t.b[1])), Math.max(...tris.map(t => t.b[2])), Math.max(...tris.map(t => t.b[3]))];
+  const clip = (P, f) => { const out = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], fa = f(a), fb = f(b); if (fa >= 0) out.push(a); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return out; };
+  const side = (t, k) => { const a = t.p[k], b = t.p[(k + 1) % 3]; return (q) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]); }; // > 0: inside (ccw in x, z)
+  const bb = (P) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const q of P) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < z0) z0 = q[1]; if (q[1] > z1) z1 = q[1]; } return [x0, z0, x1, z1]; };
+  const over = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  return {
+    box: B,
+    inside: (x, z) => x > B[0] && x < B[2] && z > B[1] && z < B[3] && tris.some(t => x >= t.b[0] && x <= t.b[2] && z >= t.b[1] && z <= t.b[3] && [0, 1, 2].every(k => side(t, k)([x, z]) >= 0)),
+    near: (P) => over(bb(P), B),
+    outside: (P) => { let pieces = [P];
+      for (const t of tris) { const next = [];
+        for (const q of pieces) { if (!over(bb(q), t.b)) { next.push(q); continue; } let rem = q;
+          for (let k = 0; k < 3 && rem.length > 2; k++) { const f = side(t, k), o = clip(rem, p => -f(p)); if (o.length > 2) next.push(o); rem = clip(rem, f); } }
+        pieces = next; if (!pieces.length) break; }
+      return pieces; },
+  };
+}
+// a measured tree: trunk and crown at the surface model's height, the crown as wide as the register (or the surface model) gives it;
+// broad (lumps), columnar (a tall narrow stack) or a conifer (cones), in its genus's autumn colour
+function zh2SvTree(c, T, R, x, z, h, cw, gname, shape) {
+  const y = c.gy(x, z), rg = (a, b) => a + (b - a) * R(), V = ZH2V, con = V.conifer[gname], cols = V.autumn[gname] || V.autumn[V.unknown[Math.floor(R() * V.unknown.length) % V.unknown.length]], pk = () => cols[Math.floor(R() * cols.length) % cols.length];
+  h = clamp(h || 9, 3, 38); let r = clamp((cw || h * V.crownK) / 2, 1.0, 11);
+  const tr = clamp(h * 0.018, 0.12, 0.55);
+  if (con && gname !== 'Larix') { // a conifer: three cones (a yew or thuja: lower and rounder)
+    const low = gname === 'Taxus' || gname === 'Thuja' || gname === 'Ilex', base = low ? 0.25 : 0.12;
+    T.add(P.cyl5, x, y - 0.2, z, 0, tr, h * 0.3, tr, V.trunk);
+    for (let k = 0; k < 3; k++) { const f = k / 3, w = r * (low ? 1.0 - f * 0.35 : 1.05 - f * 0.4), ch = h * (low ? 0.6 : 0.5);
+      T.add(P.cone6, x, y + h * (base + f * (low ? 0.18 : 0.25)), z, R() * TAU, w, ch * (1 - f * 0.25), w, con, 0.06); }
+    c.addCircle(x, z, tr + 0.1, 'tree'); c.occAdd(x, z, r * 0.8); return;
+  }
+  if (shape === 2) { r = Math.min(r, h * 0.18); } // columnar
+  const bole = h * (shape === 2 ? 0.18 : 0.38), cy = bole + (h - bole) / 2, ry = (h - bole) / 2;
+  T.add(P.cyl5, x, y - 0.2, z, 0, tr, bole + ry * 0.5, tr, V.trunk);
+  const n = r > 5 ? 9 : r > 3 ? 7 : 5;
+  T.add(P.ico, x, y + cy, z, R() * TAU, r * 0.78, ry * 0.85, r * 0.78, pk(), 0.06);
+  for (let k = 0; k < n; k++) { const a = k / n * TAU + rg(-0.3, 0.3), d = r * rg(0.38, 0.55), lh = cy + ry * rg(-0.25, 0.45), lr = r * rg(0.42, 0.58);
+    T.add(P.ico, x + Math.cos(a) * d, y + lh, z + Math.sin(a) * d, R() * TAU, lr, Math.min(lr, ry * 0.7), lr, pk(), 0.08); }
+  c.addCircle(x, z, tr + 0.12, 'tree'); c.occAdd(x, z, Math.min(r, 3));
+}
+function zh2Survey(c, H, SVZ, part) {
+  if (!SVZ) return;
+  const S = ZH2_SV, V = ZH2V, { T, drape, strip, gy, ok } = H, R = c.R.f, K = ZH2S.kerb, M = ZH2S.mark;
+  const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); if (p.length > 2 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p.pop(); return p; };
+  const fillPoly = (k, rings, cl) => { const outer = rings[0], holes = rings.slice(1); let tris = [];
+    try { tris = THREE.ShapeUtils.triangulateShape(outer.map(q => new THREE.Vector2(q[0], q[1])), holes.map(h => h.map(q => new THREE.Vector2(q[0], q[1])))); } catch (e) { tris = []; }
+    const all = outer.concat(...holes); for (const [a, b, d] of tris) if (all[a] && all[b] && all[d]) drape(k, [all[a], all[b], all[d]], cl); };
+  if (part === 'ground') {
+  // the raster under the car: the stretches start empty, then each surface stamps its code
+  { const [x0, z0, x1, z1] = SVZ.box; for (let x = Math.floor(x0); x < x1; x++) for (let z = Math.floor(z0); z < z1; z++) if (SVZ.inside(x + 0.5, z + 0.5)) H.clearAt(x + 0.5, z + 0.5); }
+  // the ground: each surface on its layer (the carriageway drawn last of the paved ones, so it wins its edges)
+  for (const kind of ['bld', 'lawn', 'green', 'yard', 'park', 'path', 'pool', 'walk', 'isle', 'road']) for (const [n, a] of (S[kind] || []).entries()) {
+    const rings = a.map(pl), [k0, code] = V.layer[kind], k = kind === 'yard' && S.yardAsphalt[n] ? 'walk' : k0; fillPoly(k, rings);
+    const xs = rings[0].map(q => q[0]), zs = rings[0].map(q => q[1]);
+    for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++) for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z++) { const px = x + 0.5, pz = z + 0.5;
+      if (!zhIn(px, pz, rings[0]) || rings.slice(1).some(h => zhIn(px, pz, h)) || !SVZ.inside(px, pz)) continue; if (code) H.setAt(px, pz, code); else H.greenSet(px, pz); } }
+  // kerbs: granite along the carriageway's edge, up K.up where it meets a pavement, an island or a verge, 3 cm at a crossing, path or yard
+  for (const [up, a] of S.kerb) { const p = pl(a);
+    for (let i = 0; i + 1 < p.length; i++) { const q0 = p[i], q1 = p[i + 1], L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]); if (L < 0.05 || !ok(q0[0], q0[1]) || !ok(q1[0], q1[1])) continue;
+      const n = Math.ceil(L / 2); for (let k = 0; k < n; k++) { const a0 = [q0[0] + (q1[0] - q0[0]) * k / n, q0[1] + (q1[1] - q0[1]) * k / n], a1 = [q0[0] + (q1[0] - q0[0]) * (k + 1) / n, q0[1] + (q1[1] - q0[1]) * (k + 1) / n];
+        const g0 = Math.min(gy(a0[0], a0[1]), gy(a1[0], a1[1])), g1 = Math.max(gy(a0[0], a0[1]), gy(a1[0], a1[1])), mx = (a0[0] + a1[0]) / 2, mz = (a0[1] + a1[1]) / 2;
+        T.add(P.box, mx, g0 - 0.08, mz, Math.atan2(a1[0] - a0[0], a1[1] - a0[1]), K.w, g1 - g0 + 0.08 + (up ? K.up : 0.03), L / n + 0.03, K.col); } } }
+  // the tram rails: the survey gives each track's axis, the rails a metre apart either side of it (as OSM's below)
+  { const rc = col(V.rail); for (const a of S.rails) { const p = pl(a); for (let i = 0; i + 1 < p.length; i++) for (const s of [-1, 1]) strip('mark', p[i], p[i + 1], ZH2C.railW, rc, s * ZH2C.railGauge / 2); } }
+  // the paint, as it lies in the orthophoto
+  for (const [key, cl] of [['white', col(M.white)], ['yellow', col(M.yellow)], ['red', col(V.red)]]) for (const a of S[key]) fillPoly(key === 'red' ? 'red' : 'mark', a.map(pl), cl);
+  // stairs: the flight in stone, a dark line at every step's edge
+  for (const a of S.stairs) fillPoly('conc', a.map(pl), col(V.stairs));
+  { const sc = col(V.riser); for (const a of S.steps) { const p = pl(a); for (let i = 0; i + 1 < p.length; i++) strip('mark', p[i], p[i + 1], 0.06, sc); } }
+  return;
+  } // part 'objects': the rest
+  // walls: boxes from the ground to their top
+  for (const [x10, z10, yaw, len, wd, top] of S.walls) { const x = x10 / 10, z = z10 / 10, L = len / 10, w = wd / 10, yw = yaw / 1000; if (!ok(x, z)) continue;
+    const [ax, az] = [x - Math.sin(yw) * L / 2, z - Math.cos(yw) * L / 2], [bx, bz] = [x + Math.sin(yw) * L / 2, z + Math.cos(yw) * L / 2], g0 = Math.min(gy(x, z), ok(ax, az) ? gy(ax, az) : 1e9, ok(bx, bz) ? gy(bx, bz) : 1e9);
+    const y1 = Math.max(top / 10, g0 + 0.3); T.add(P.box, x, g0 - 0.3, z, yw, Math.max(0.2, w), y1 - g0 + 0.3, L + 0.04, V.wall, 0.04); if (c.st.roadDist(x, z) > c.half + 0.5) c.addBox(x, z, Math.max(0.1, w / 2), L / 2, yw, 'wall'); }
+  // bushes and hedges where the surface model and the photos show them: a hedge clipped (blocks on a 0.7 m grid), a bed in lumps
+  for (const [hedge, h10, a] of S.bushes) { const p = pl(a), h = clamp(h10 / 10, 0.5, 3), xs = p.map(q => q[0]), zs = p.map(q => q[1]), st = hedge ? 0.7 : 1.0;
+    for (let x = Math.min(...xs) + st / 2; x < Math.max(...xs); x += st) for (let z = Math.min(...zs) + st / 2; z < Math.max(...zs); z += st) {
+      const jx = x + (R() - 0.5) * (hedge ? 0.1 : 0.5), jz = z + (R() - 0.5) * (hedge ? 0.1 : 0.5); if (!zhIn(jx, jz, p) || !ok(jx, jz)) continue; const y = gy(jx, jz);
+      if (hedge) T.add(P.box, jx, y - 0.1, jz, 0, st + 0.05, h * (0.92 + R() * 0.1) + 0.1, st + 0.05, V.hedge[Math.floor(R() * 3)], 0.06);
+      else { const s = 0.55 + R() * 0.35; T.add(P.ico, jx, y + h * 0.45, jz, R() * 3, s, h * (0.45 + R() * 0.15), s, V.bush[Math.floor(R() * V.bush.length)], 0.07); }
+      if (c.st.roadDist(jx, jz) > c.half + 1) c.addCircle(jx, jz, st * 0.45, 'wall'); c.occAdd(jx, jz, st * 0.6); } }
+  // the trees
+  for (const [x10, z10, h10, c10, g, sh] of S.trees) { const x = x10 / 10, z = z10 / 10; if (!ok(x, z) || c.st.roadDist(x, z) < c.half + 0.8) continue; zh2SvTree(c, T, R, x, z, h10 / 10, c10 / 10, S.genus[g], sh); }
+  ZH2.sv = { trees: S.trees.length, bushes: S.bushes.length };
+}
+
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); return p; };
@@ -1520,7 +1635,13 @@ function zh2City(c, M) {
     for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) { const px = x + 0.5, pz = z + 0.5; let t = ((px - a[0]) * dx + (pz - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; if (Math.hypot(px - a[0] - t * dx, pz - a[1] - t * dz) <= r) stamp(px, pz, code); } };
   /* ---- draped layers: triangles on the terrain, one mesh per material ---- */
   const lay = {}, layer = (k, x, z) => { const key = k + ':' + Math.floor(x / ZH2C.chunk) + ':' + Math.floor(z / ZH2C.chunk); return lay[key] || (lay[key] = { k, pos: [], uv: [], col: [] }); };
+  // the measured stretches (zh2Survey): OpenStreetMap's layers are cut out of them exactly while svCut holds
+  const SVZ = zh2SvZone(); let svCut = !!SVZ;
   const tri = (k, a, b, d, cl) => {
+    if (svCut && SVZ.near([a, b, d])) { for (const q of SVZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) tri0(k, q[0], q[n], q[n + 1], cl); return; }
+    tri0(k, a, b, d, cl);
+  };
+  const tri0 = (k, a, b, d, cl) => {
     const A = layer(k, a[0], a[1]), lf = L[k] != null ? L[k] : L.mark, P3 = [a, b, d].map(q => [q[0], gy(q[0], q[1]) + lf, q[1]]);
     if (!ok(a[0], a[1]) || !ok(b[0], b[1]) || !ok(d[0], d[1])) return;
     if ((P3[1][2] - P3[0][2]) * (P3[2][0] - P3[0][0]) - (P3[1][0] - P3[0][0]) * (P3[2][2] - P3[0][2]) < 0) { const t = P3[1]; P3[1] = P3[2]; P3[2] = t; } // facing up
@@ -1644,11 +1765,18 @@ function zh2City(c, M) {
   }
   // the route's own road where OSM maps nothing paved (the start in front of the GLC, asphalt there): a strip along it over
   // every run of the route whose width crosses unpaved ground
-  const H = { M, T, Z, O, pl, ways, area, drape, strip, quad, disc, ribbon, stamp, surfAt, ok, gy, greenAt: (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); return i >= 0 && j >= 0 && i < GW && j < GH && green[j * GW + i] === 1; } };
+  const H = { M, T, Z, O, pl, ways, area, drape, strip, quad, disc, ribbon, stamp, surfAt, ok, gy,
+    clearAt: (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); if (i >= 0 && j >= 0 && i < GW && j < GH) { surf[j * GW + i] = 0; green[j * GW + i] = 0; } },
+    setAt: (x, z, code) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); if (i >= 0 && j >= 0 && i < GW && j < GH) surf[j * GW + i] = code; },
+    greenSet: (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); if (i >= 0 && j >= 0 && i < GW && j < GH) green[j * GW + i] = 1; },
+    greenAt: (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); return i >= 0 && j >= 0 && i < GW && j < GH && green[j * GW + i] === 1; } };
   const SF = zh2StreetFill(c, H); // the start's street from kerb to kerb, before the forecourts fill what is left
   const PF = zh2Platte(c, H, SF); // and on past Careum and the Platte to Rämistrasse
   zh2PlatteGround(c, H, PF); // Careum's forecourt, the unmapped ground beside the pavements there
   zh2Junction(c, H); // the junction on the right curve: its asphalt to the pavements, before the apron
+  // the raster as OpenStreetMap left it: the woods and the car parks plant by it, so their planting outside the stretches stays as it was
+  const surf0 = surf.slice(), surfAt0 = (x, z) => { const i = Math.floor(x - gx0), j = Math.floor(z - gz0); return i >= 0 && j >= 0 && i < GW && j < GH ? surf0[j * GW + i] : 0; };
+  svCut = false; zh2OwnR(c, 6153, () => zh2Survey(c, H, SVZ, 'ground')); svCut = !!SVZ; // the measured stretches (ZH2_SV): their ground (their trees, bushes and walls come last)
   { const hw = ZH2C.apron, bare = (i) => { if (i * DS <= ZH2C.court.s) return false; /* the forecourt there: concrete (below) */ for (let v = -hw; v <= hw; v += 1) { const [x, z] = st.posAt(i, 1, v); if (ok(x, z) && surfAt(x, z) === 0) return true; } return false; };
     let run = []; for (let i = 0; i < c.N; i++) { if (bare(i)) run.push([c.X[i], c.Z[i]]); else { if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); run = []; } } if (run.length > 1) ribbon('asphalt', run, 2 * hw, 1); }
   // the GLC's forecourt round the start: OSM maps nothing there (the terrain's lawn showed), the reference photos show asphalt.
@@ -1722,15 +1850,16 @@ function zh2City(c, M) {
     for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { const [x, z] = T.at(ob.x, ob.z, ob.yaw, u * (ob.len / 2 - 0.4), v * (ob.wid / 2 - 0.4)); if (!ok(x, z) || corridor(x, z, 0.4)) continue; T.add(P.cyl8, x, gy(x, z) - 0.1, z, 0, 0.09, y - gy(x, z) + 0.1, 0.09, '#6a6e70'); c.addCircle(x, z, 0.12, 'pole'); } }
 
   /* ---- walls, hedges, fences ---- */
+  const svQ = (x, z, f) => SVZ && SVZ.inside(x, z) ? c.quiet(f) : f(); // in a measured stretch: built quietly (zh2Survey has the survey's)
   for (const [kind, h10, a] of O.walls) {
     const p = pl(a), hh = h10 / 10;
     if (p.every(q => ZH2.FORE.sd(q[0], q[1]).d < 0.5)) continue; // the wall behind the start: zh2Garden builds it
-    if (kind === 'hedge') pieces(p, 2, (x, z, yaw, len, g0) => { T.add(P.box, x, g0 - 0.1, z, yaw, 0.9, (hh || 1.4) + 0.1, len * 1.05, ZH2C.hedge, 0.12); c.addBox(x, z, 0.45, len / 2, yaw, 'wall'); c.occAdd(x, z, 1); });
+    if (kind === 'hedge') pieces(p, 2, (x, z, yaw, len, g0) => svQ(x, z, () => { T.add(P.box, x, g0 - 0.1, z, yaw, 0.9, (hh || 1.4) + 0.1, len * 1.05, ZH2C.hedge, 0.12); c.addBox(x, z, 0.45, len / 2, yaw, 'wall'); c.occAdd(x, z, 1); }));
     else if (kind === 'fence' || kind === 'guard_rail') pieces(p, 2.5, (x, z, yaw, len, g0) => { const fh = hh || (kind === 'fence' ? 1.3 : 0.8); T.add(P.box, x, g0, z, yaw, 0.04, fh, len, ZH2C.fence); const [px, pz] = T.at(x, z, yaw, -len / 2, 0); T.add(P.cyl5, px, g0 - 0.1, pz, 0, 0.05, fh + 0.15, 0.05, ZH2C.fence); c.addBox(x, z, 0.06, len / 2, yaw, 'wall'); });
-    else pieces(p, 3, (x, z, yaw, len, g0, g1) => { const top = kind === 'retaining_wall' ? g1 + (hh || 0.7) : g0 + (hh || 1.1); T.add(P.box, x, g0 - 0.4, z, yaw, 0.35, top - g0 + 0.4, len * 1.02, kind === 'retaining_wall' ? ZH2C.retain : ZH2C.wall, 0.04); c.addBox(x, z, 0.2, len / 2, yaw, 'wall'); c.occAdd(x, z, 0.8); });
+    else pieces(p, 3, (x, z, yaw, len, g0, g1) => svQ(x, z, () => { const top = kind === 'retaining_wall' ? g1 + (hh || 0.7) : g0 + (hh || 1.1); T.add(P.box, x, g0 - 0.4, z, yaw, 0.35, top - g0 + 0.4, len * 1.02, kind === 'retaining_wall' ? ZH2C.retain : ZH2C.wall, 0.04); c.addBox(x, z, 0.2, len / 2, yaw, 'wall'); c.occAdd(x, z, 0.8); }));
   }
   /* ---- trees: every one OSM knows, sized by its height ---- */
-  for (let k = 0; k < O.trees.length; k += 3) { const x = O.trees[k] / 10, z = O.trees[k + 1] / 10, h = O.trees[k + 2] / 10 || ZH2C.tree.h; if (!ok(x, z) || corridor(x, z, 1.2)) continue; c.addTree(x, z, clamp(h / ZH2C.tree.k, ZH2C.tree.min, ZH2C.tree.max), 'tree'); }
+  for (let k = 0; k < O.trees.length; k += 3) { const x = O.trees[k] / 10, z = O.trees[k + 1] / 10, h = O.trees[k + 2] / 10 || ZH2C.tree.h; if (!ok(x, z) || corridor(x, z, 1.2)) continue; svQ(x, z, () => c.addTree(x, z, clamp(h / ZH2C.tree.k, ZH2C.tree.min, ZH2C.tree.max), 'tree')); }
   /* ---- street furniture ---- */
   const faceRoad = (x, z) => { const p = st.project(x, z); return p ? T.face(p.i, p.lat > 0 ? 1 : -1) : 0; };
   for (const [kind, x10, z10, dir, h10] of O.pts) {
@@ -1763,9 +1892,13 @@ function zh2City(c, M) {
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); }); // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite)); // the sports field by the junction (photos 22-23)
   /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
-  const lotGreen = zh2Lots(c, T, lots, ways, { ok, corridor, strip, disc, gy, surfAt });
-  zh2Woods(c, woods, { ok, rd, surfAt });
+  // (in a measured stretch a car park's cars and planting are built quietly, as OpenStreetMap's trees)
+  const cQ = Object.assign(Object.create(c), { addTree: (x, z, ...a) => svQ(x, z, () => c.addTree(x, z, ...a)), addBox: (x, z, ...a) => svQ(x, z, () => c.addBox(x, z, ...a)), addCircle: (x, z, ...a) => svQ(x, z, () => c.addCircle(x, z, ...a)) });
+  const TQ = Object.assign({}, T, { add: (pr, x, y, z, ...a) => svQ(x, z, () => T.add(pr, x, y, z, ...a)) });
+  const lotGreen = zh2Lots(cQ, TQ, lots, ways, { ok, corridor, strip, disc, gy, surfAt: surfAt0 });
+  zh2Woods(Object.assign(Object.create(c), { addTree: (x, z, s, k) => svQ(x, z, () => c.addTree(x, z, s, k)) }), woods, { ok, rd, surfAt: surfAt0 }); // the measured stretches have the inventory's trees
   lotGreen(); // the USZ car park's islands and the belt round it (ZH2C.lotGreen)
+  zh2OwnR(c, 6154, () => zh2Survey(c, H, SVZ, 'objects')); // the measured stretches' walls, bushes and trees: last, so the ground they claim moves nothing outside
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
   { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'court' || k === 'side' || k === 'pave' ? zh2AsphaltMat(ZH2S.col[k === 'pave' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));

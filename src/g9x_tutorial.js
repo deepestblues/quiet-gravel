@@ -48,7 +48,11 @@ const TUT_K = { hold: 0.03, down: 7, up: 14, held: 0.5, info: 6 }; // how slow w
 // the assist: hidden help through the corners, so that doing what the prompts say never ends in a crash. w: how much of the
 // steering is its own; v: the corner's speed (m/s); a: the braking it plans with (m/s²); slow: it keeps you at least at this
 // share of its speed on the brakes, so braking never stops the car short of the next prompt
-const TUT_A = { look: 5, lookV: 0.38, gain: 2.4, a: 5.5, slow: 0.8, out: 40, c1: { w: 0.85, v: 15 }, c2: { w: 0.9, v: 10.5 }, hp: { w: 1, v: 10.5 }, rest: { w: 0.45, v: 24 } };
+// steering: the road's own curve (over ±8 m, lead·speed m ahead: the car takes that long to turn in), as steering by the car's
+// gain (steering per 1/m by speed, kv: [m/s, gain], measured on the gravel: it understeers more the faster it goes), plus a gentle pull back to the line (kl per m
+// off it, kh per radian travelling across it); sm: how fast its steering follows (1/s). Feedback alone hunted: the nose rocked
+// in and out round an even bend
+const TUT_A = { lead: 0.45, kv: [[0, 5], [10, 5.3], [15, 6], [20, 7.6], [25, 10.4], [30, 16.3]], kl: 0.006, kh: 0.15, sm: 10, cap: 1.15, capAdd: 0.05, a: 5.5, slow: 0.8, out: 40, c1: { w: 0.85, v: 15 }, c2: { w: 0.9, v: 10.5 }, hp: { w: 1, v: 10.5 }, rest: { w: 0.45, v: 24 } };
 // the hairpin, as a perfect one: brakes from its prompt (m before it) to ve, then the car is led round: the way it travels follows the
 // road (kv, kl: how hard, how much for being off the middle), its nose points beta further in (up by u0, held to u1, gone by u2, of the bend's length), at v
 const TUT_HP = { brake: 32, a: 9, ve: 13.5, pull: 4, gas: 0.42, out: 0.8, beta: 0.72, u0: 0.28, u1: 0.5, u2: 1.12, kv: 9, kl: 0.09, kw: 7, hb: 0.22, v: 11.5, vmin: 10 };
@@ -380,7 +384,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
     const c = G.st.notes.filter(n => n.kind === 'corner'), hp = c.find(n => n.hairpin), q = c.filter(n => n !== hp), [c1, c2] = q; // c1 a left, c2 a tight right
     const lr = (n) => n.dir === 'L' ? 'left' : 'right', out = (n) => n.s + n.len;
     this.zones = [[c1, TUT_A.c1, 62, TUT_A.out], [c2, TUT_A.c2, 60, hp.s - TUT_HP.brake - out(c2)], [hp, TUT_A.hp, TUT_HP.brake, TUT_BOG.at]].map(([n, A, pre, post]) => ({ s0: n.s - pre, s: n.s, s1: out(n) + post, end: out(n), A, hp: n === hp, long: post > TUT_A.out, sg: n.dir === 'L' ? 1 : -1 }));
-    for (const n of q.slice(2)) this.zones.push({ s0: n.s - 30, s: n.s, s1: out(n) + 20, end: out(n), A: TUT_A.rest });
+    for (const n of q.slice(2)) this.zones.push({ s0: n.s - 30, s: n.s, s1: out(n) + TUT_A.out, end: out(n), A: TUT_A.rest }); // held on till the car is straight: at +20 m it was let go still turning, and ran off the road after
     return [
       { id: 'gas', s: 0, key: ['up'], hold: 1, head: 'Go', text: 'Hold it down to drive.' },
       { id: 'notes', s: c1.s - 66, info: true, at: () => $('notes').firstElementChild, head: 'The co-driver', text: 'These cards call what comes next.', parts: c1, wait: 20 },
@@ -475,11 +479,19 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
   // and the handbrake let go once the car has come round
   assist(inp) {
     const z = this.zone(), c = G.car, st = G.st; if (!z || !c.prog) return inp;
-    const o = Object.assign({}, inp), sp = c.speed(), at = c.hint * DS, A = TUT_A, j = clamp(c.hint + Math.round((A.look + A.lookV * sp) / DS), 0, st.N - 2);
+    const o = Object.assign({}, inp), sp = c.speed(), at = c.hint * DS, A = TUT_A;
     if (z.hp && at < z.s1 - 14 && this.hpDrive(z, o, at, sp)) return o;
-    const al = wrapA(Math.atan2(st.X[j] - c.x, st.Z[j] - c.z) - c.yaw), hold = !!this.cur && !this.cur.info;
-    const own = inp.steerAbs != null ? inp.steerAbs : (inp.left ? 1 : 0) - (inp.right ? 1 : 0), w = z.A.w * clamp((z.s1 - at) / (z.long ? 4 : 14), 0, 1) * (at > z.s - 14 ? 1 : 0.5);
-    o.steerAbs = lerp(own, clamp(al * A.gain, -1, 1), w);
+    const Hs = (m) => { const q = clamp(m / DS, 0, st.N - 1.001), i = Math.floor(q); return st.H[i] + wrapA(st.H[i + 1] - st.H[i]) * (q - i); }, s = c.prog.s, sl = s + sp * A.lead;
+    const line = wrapA(Hs(sl + 8) - Hs(sl - 8)) / 16 - A.kl * c.lat - A.kh * wrapA((sp > 3 ? Math.atan2(c.vx, c.vz) : c.yaw) - Hs(s)); // the curve to drive (1/m)
+    const own = inp.steerAbs != null ? inp.steerAbs : (inp.left ? 1 : 0) - (inp.right ? 1 : 0), ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+    const fade = 1 - ss(z.s1 - (z.long ? 4 : 14), z.s1, at), w = z.A.w * fade * (0.5 + 0.5 * ss(z.s - 30, z.s - 10, at)); // half its share on the way in, all of it from the turn-in, gone by the zone's end
+    if (this.smZ !== z) { this.smZ = z; this.sm = c.steer; } // from where the wheel already is
+    // a key held the line's way asks to follow the road, not for full lock: it counts as up to what the line needs (cap), else its share alone
+    // (a full lock's 15 % is the whole of an easy bend) turned the car in too hard and the help pulled it back out, and the nose rocked.
+    // With no steering key the help steers alone (a corner with no prompt, the fast right, ran wide on its share)
+    const kv = A.kv, ki = clamp(kv.findIndex(p => p[0] > sp), 1, kv.length - 1), gain = lerp(kv[ki - 1][1], kv[ki][1], clamp((sp - kv[ki - 1][0]) / (kv[ki][0] - kv[ki - 1][0]), 0, 1.5));
+    const tgt = clamp(line * gain, -1, 1), mine = !own ? tgt * fade : own * tgt > 0 ? Math.sign(own) * Math.min(Math.abs(own), Math.abs(tgt) * A.cap + A.capAdd) : own; // no key: it steers alone
+    this.sm = damp(this.sm, lerp(mine, tgt, w), A.sm, DT); o.steerAbs = this.sm;
     const v = at < z.s ? Math.sqrt(z.A.v * z.A.v + 2 * A.a * (z.s - at)) : at < z.end ? z.A.v : Math.sqrt(z.A.v * z.A.v + 2 * 7 * (at - z.end));
     if (sp > v) { o.up = false; o.thrAbs = 0; if (sp > v + 1) { o.down = true; o.brkAbs = Math.max(inp.down && inp.brkAbs != null ? inp.brkAbs : inp.down ? 1 : 0, clamp((sp - v - 1) * 0.25, 0, 0.9)); } }
     else if (inp.down && sp < v * A.slow && sp < 14) { o.down = false; if (sp < z.A.v * A.slow) { o.up = true; o.thrAbs = 0.6; } }
