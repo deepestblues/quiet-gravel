@@ -1,6 +1,6 @@
 # Quiet Gravel
 
-> Quiet Gravel is a free, stylised low-poly, top-down rally game that runs in the web browser with nothing to install, at https://quietgravel.com. {{N_STAGES}} stages across five seasons, {{N_CARS}} cars, a co-driver calling pace notes, ghosts to race, live online races with friends or a public room of up to 12 drivers, a new stage every day, a traffic mode and leaderboards. It plays with a keyboard or gamepad, and on phones and tablets held sideways.
+> Quiet Gravel is a free, student-made, stylised low-poly, top-down rally game that runs in the web browser with nothing to install, at https://quietgravel.com. {{N_STAGES}} stages across five seasons, {{N_CARS}} cars, a co-driver calling pace notes, ghosts to race, live online races with friends or a public room of up to 12 drivers, a new stage every day, a traffic mode and leaderboards. It plays with a keyboard or gamepad, and on phones and tablets held sideways.
 
 - Play: https://quietgravel.com (the game itself: one WebGL page, about 6 MB)
 - About the game, with every stage, car, the controls and common questions: https://quietgravel.com/about
