@@ -114,7 +114,7 @@ function tutBog(c) {
 const TUT = {
   k: 1, cur: null, seen: new Set(), touring: false, choosing: false, sink: 0,
   active() { return !!(G.st && G.st.def && G.st.def.tutorial); },
-  invited() { return new URLSearchParams(location.search).has('room'); },
+  invited() { return new URLSearchParams(location.search).has('room') || !!(typeof CH !== 'undefined' && CH.id); }, // a room's invite, or a "Beat my ghost" link (g8c_challenge)
   // the very first opening: nothing of this player's on the device yet, or the tutorial cut short ('first')
   isNew() { const t = store.get('qg:tut', null); return !this.invited() && (t === 'first' || t == null && !store.get('qg:nick', '') && !store.get('qg:acct', null)); },
   // it goes from the intro straight onto the road (boot in g_game has built the stage behind it)
