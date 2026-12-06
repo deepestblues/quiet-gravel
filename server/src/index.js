@@ -161,14 +161,22 @@ async function nameOf(v, dev, env, acc) {
 const boards = new Map(), BOARDS_MAX = 200;
 // the public room's card, the same for everyone: asked of the room at most every 2 s per isolate, so a loop on /api/room
 // can't run up Durable Object requests
-// It shows the first public room with space (i: which, full: all of them are), with the day's players of them all
+// The game shows a card per public room in `rooms` (Hanno: the next one appears below a full one, nobody is moved into it):
+// every full one from the first, then the first with space, then the ones after it as long as players are in them (a room
+// that filled up earlier and still races). The top level is the first room's, with the day's players of them all; i and
+// full say where there is space (for games from before the cards)
 let card = null;
 async function roomCard(env) {
   if (!card || Date.now() - card.at > 2000) {
-    const get = async (i) => (await env.ROOMS.getByName(pubName(i)).fetch(new Request('https://room/status'))).json();
-    const first = await get(0); let out = { ...first, i: 0, full: false };
-    for (let i = 0; out.n >= ROOM_MAX; ) { if (++i >= PUB_ROOMS) { out = { ...out, full: true }; break; } out = { ...(await get(i)), today: first.today, i, full: false }; }
-    card = { at: Date.now(), body: JSON.stringify(out) };
+    const get = async (i) => { const { today, max, ...r } = await (await env.ROOMS.getByName(pubName(i)).fetch(new Request('https://room/status'))).json(); return { ...r, i, today }; };
+    const rooms = [await get(0)]; let space = rooms[0].n < ROOM_MAX ? 0 : -1;
+    for (let i = 1; i < PUB_ROOMS; i++) {
+      if (space >= 0 && !rooms[rooms.length - 1].n) break; // past the one with space: on only while rooms have players
+      const r = await get(i); if (space >= 0 && !r.n) break;
+      rooms.push(r); if (space < 0 && r.n < ROOM_MAX) space = i;
+    }
+    const first = rooms[0], today = first.today;
+    card = { at: Date.now(), body: JSON.stringify({ ...first, max: ROOM_MAX, today, i: space < 0 ? PUB_ROOMS - 1 : space, full: space < 0, rooms: rooms.map(({ today, ...r }) => r) }) };
   }
   return new Response(card.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
