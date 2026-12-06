@@ -70,12 +70,13 @@ const adopt = (env, set, id, dev, acc, nk) => env.DB.prepare(`UPDATE times SET $
 // a device without an account is called name now: its rows and the ghosts it left
 export async function rename(env, name, dev) {
   const { results } = await env.DB.prepare('SELECT DISTINCT lower(trim(name)) AS nk FROM times WHERE dev = ? AND acc IS NULL AND name <> ?').bind(dev, name).all();
-  if (!results.length) return;
+  if (!results.length) return false;
   await env.DB.batch([
     ...results.filter(r => r.nk !== nkOf(name)).map(r => adopt(env, 'dev = ?1', dev, dev, null, r.nk)),
     env.DB.prepare('UPDATE times SET name = ?1 WHERE dev = ?2 AND acc IS NULL AND name <> ?1').bind(name, dev),
     ghostNames(env, name, 't.dev = ?2 AND t.acc IS NULL', dev),
   ]);
+  return true; // its rows on the boards have a new name (index.js then forgets the boards it keeps)
 }
 // at most max tries in min minutes under each key; counts this one
 async function limited(env, keys) {

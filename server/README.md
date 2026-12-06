@@ -120,7 +120,7 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
   Car settings are sent.
 - A room holds 12 players, from any number of addresses (friends on ETH's wifi share one). Other players' cars have no collisions: positions arrive a few dozen milliseconds late.
 - Free plan: 100,000 requests a day, which a bot can use up however we answer, because a request the Worker refuses still
-  counts. Then the API stops until midnight UTC; the game itself still loads (static files are free). Stopping a bot before
+  counts. Then the API stops until midnight UTC, and most likely the page too: every request runs the Worker first (`LIMITS.md`). Stopping a bot before
   the Worker takes a domain of our own with a Cloudflare rate limiting rule.
 
 ## Trolls
