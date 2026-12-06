@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>About Quiet Gravel – a free browser rally game: stages, cars, controls</title>
+<!-- written into server/public by tools/seo_pages.js: the {{…}} come from the game's source -->
+<meta name="description" content="Everything about Quiet Gravel, a free low-poly, top-down rally game in the browser: the {{N_STAGES}} stages and five seasons, the {{N_CARS}} cars, online races, the daily stage, Traffic mode, controls and common questions.">
+<link rel="canonical" href="https://quietgravel.com/about">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<link rel="alternate" type="text/plain" href="https://quietgravel.com/llms.txt" title="Quiet Gravel for language models">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Quiet Gravel">
+<meta property="og:title" content="About Quiet Gravel – a slow rally, seen from above">
+<meta property="og:description" content="A free low-poly rally game that plays in your browser: {{N_STAGES}} stages, {{N_CARS}} cars, ghosts, online races and a daily stage.">
+<meta property="og:url" content="https://quietgravel.com/about">
+<meta property="og:image" content="https://quietgravel.com/banner.jpg">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="520">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400&family=Jost:wght@300;400;500;600&display=swap">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"AboutPage","@id":"https://quietgravel.com/about","url":"https://quietgravel.com/about","name":"About Quiet Gravel","inLanguage":"en","isPartOf":{"@id":"https://quietgravel.com/#website"},"about":{"@id":"https://quietgravel.com/#game"},"primaryImageOfPage":"https://quietgravel.com/banner.jpg",
+ "breadcrumb":{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Quiet Gravel","item":"https://quietgravel.com/"},{"@type":"ListItem","position":2,"name":"About","item":"https://quietgravel.com/about"}]}},
+{"@type":"WebSite","@id":"https://quietgravel.com/#website","url":"https://quietgravel.com/","name":"Quiet Gravel","alternateName":["quietgravel.com","Quiet Gravel rally game"]},
+{"@type":["VideoGame","WebApplication"],"@id":"https://quietgravel.com/#game","name":"Quiet Gravel","url":"https://quietgravel.com/","description":"A free, stylised low-poly, top-down rally game that runs in the web browser with nothing to install: {{N_STAGES}} stages across five seasons, {{N_CARS}} cars, a co-driver calling pace notes, ghosts, live online races, a daily stage, a traffic mode and leaderboards.","genre":["Racing","Rally","Driving"],"gamePlatform":["Web browser","Windows","macOS","Linux","iOS","Android"],"applicationCategory":"GameApplication","operatingSystem":"Any (runs in a web browser)","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":12},"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"image":"https://quietgravel.com/banner.jpg","author":{"@type":"Person","name":"deepestblues","url":"https://github.com/deepestblues"},"sameAs":["https://github.com/deepestblues/quiet-gravel"]},
+{"@type":"FAQPage","mainEntity":[
+ {"@type":"Question","name":"What is Quiet Gravel?","acceptedAnswer":{"@type":"Answer","text":"Quiet Gravel is a free, stylised low-poly rally game seen from above that runs in your web browser. You drive {{N_STAGES}} stages across five seasons against the clock, with a co-driver calling the pace notes, ghosts of your best runs and online races."}},
+ {"@type":"Question","name":"Is Quiet Gravel free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Quiet Gravel is free to play at quietgravel.com. There is nothing to buy and nothing to install."}},
+ {"@type":"Question","name":"Do I need to download anything?","acceptedAnswer":{"@type":"Answer","text":"No. It runs in a modern web browser with WebGL (Chrome, Edge, Firefox or Safari). On a phone or tablet you can add it to the home screen and it runs full screen like an app."}},
+ {"@type":"Question","name":"Can I play Quiet Gravel on a phone or tablet?","acceptedAnswer":{"@type":"Answer","text":"Yes. Turn the phone or tablet sideways: the left thumb steers with arrow buttons or a joystick, the right thumb has gas, brake and the handbrake."}},
+ {"@type":"Question","name":"Can I race my friends online?","acceptedAnswer":{"@type":"Answer","text":"Yes. Make a room in the Multiplayer tab and send your friends the invite link, or join the public room, where up to 12 drivers race and vote on the next stage, the weather and the hour after each race."}},
+ {"@type":"Question","name":"Does Quiet Gravel work with a gamepad?","acceptedAnswer":{"@type":"Answer","text":"Yes. A gamepad works alongside the keyboard, and every key can be rebound in Settings, Controls."}},
+ {"@type":"Question","name":"Who made Quiet Gravel?","acceptedAnswer":{"@type":"Answer","text":"Quiet Gravel is made by deepestblues, with help from Uziton and theBigC07. It is built with three.js, and its source code is public on GitHub at github.com/deepestblues/quiet-gravel."}}
+]}
+]}
+</script>
+<style>
+:root{ --ink:#2a2824; --ink-2:rgba(42,40,36,.68); --hair:rgba(42,40,36,.16); --paper:#f6f2ea; --accent:#b5653f;
+  --sans:'Jost','Futura','Avenir Next','Helvetica Neue',Arial,sans-serif; --mono:'DM Mono',ui-monospace,'SF Mono',Menlo,monospace; }
+*{ box-sizing:border-box }
+html{ background:var(--paper); color:var(--ink); font:300 18px/1.6 var(--sans); -webkit-text-size-adjust:100% }
+body{ margin:0 }
+img{ display:block; width:100%; height:auto }
+a{ color:var(--accent) }
+.banner{ aspect-ratio:1600/520; background:#2f4a36 }
+.banner img{ height:100%; object-fit:cover }
+main{ max-width:52rem; margin:0 auto; padding:2.2rem 1.4rem 4rem }
+.kicker{ font:400 .78rem var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--ink-2) }
+h1{ font-weight:400; font-size:clamp(2.1rem,6vw,3.2rem); line-height:1.1; margin:.2rem 0 1rem }
+h2{ font-weight:500; font-size:1.45rem; margin:3rem 0 .7rem; padding-top:1.2rem; border-top:1px solid var(--hair) }
+h3{ font-weight:500; font-size:1.08rem; margin:1.6rem 0 .4rem }
+.lead{ font-size:1.15rem }
+.play{ display:inline-block; margin:.6rem 0 0; padding:.7rem 1.6rem; background:var(--ink); color:var(--paper); text-decoration:none; font:500 1rem var(--sans); letter-spacing:.04em; border-radius:3px }
+.play:hover{ background:var(--accent) }
+.shots{ display:grid; grid-template-columns:1fr 1fr; gap:.8rem; margin:1.4rem 0 0 }
+.shots figure{ margin:0 }
+.shots figcaption{ font:400 .74rem/1.4 var(--mono); color:var(--ink-2); margin-top:.3rem }
+dl.stages{ margin:0; display:grid; grid-template-columns:minmax(9rem,max-content) 1fr; gap:.35rem 1.2rem }
+dl.stages dt{ font-weight:500 } dl.stages dd{ margin:0 }
+ul{ padding-left:1.2rem } li{ margin:.25rem 0 }
+ul.cars{ list-style:none; padding:0 } ul.cars span{ color:var(--ink-2) }
+table{ border-collapse:collapse; width:100% }
+td{ padding:.35rem .6rem .35rem 0; border-bottom:1px solid var(--hair); vertical-align:top }
+td:first-child{ font:400 .86rem/1.9 var(--mono); white-space:nowrap }
+.faq h3{ margin-top:1.3rem }
+.faq p{ margin:.2rem 0 }
+footer{ margin-top:3rem; padding-top:1.2rem; border-top:1px solid var(--hair); font-size:.86rem; color:var(--ink-2) }
+@media (max-width:560px){ .shots{ grid-template-columns:1fr } dl.stages{ grid-template-columns:1fr; gap:0 } dl.stages dd{ margin-bottom:.6rem } }
+</style>
+</head>
+<body>
+<div class="banner"><img src="/banner.jpg" alt="Quiet Gravel: a rally car drifting a gravel corner, seen from above" width="1600" height="520"></div>
+<main>
+<nav class="kicker" aria-label="Breadcrumb"><a href="/">Quiet Gravel</a> / About</nav>
+<h1>Quiet Gravel: a slow rally, seen from above</h1>
+<p class="lead">Quiet Gravel is a free, student-made, stylised low-poly, top-down rally game that runs in your browser, with nothing to install.
+{{N_STAGES}} stages across five seasons, {{N_CARS}} cars, a co-driver calling the pace notes, ghosts to race, live online races with friends
+or the public room, a new stage every day and leaderboards. It plays on a laptop or desktop with a keyboard or gamepad, and on
+phones and tablets held sideways.</p>
+<a class="play" href="/">Play Quiet Gravel</a>
+
+<div class="shots">
+<figure><img src="/screens/sakura-pass-hairpin-drift.jpg" alt="Sakura Pass: a rally car sideways through a hairpin at golden hour" width="1600" height="900" loading="lazy"><figcaption>Sakura Pass: sideways through a hairpin at golden hour</figcaption></figure>
+<figure><img src="/screens/carrier-run-jet-launch.jpg" alt="Carrier Run: a fighter jet launches as the rally car flies off the aircraft carrier's bow" width="1600" height="900" loading="lazy"><figcaption>Carrier Run: your jet launches as you fly off the bow</figcaption></figure>
+<figure><img src="/screens/dakar-dunes-airliner-jump.jpg" alt="Dakar Dunes: a rally car jumping over a broken airliner in the desert" width="1600" height="900" loading="lazy"><figcaption>Dakar Dunes: over the broken airliner, into the sun</figcaption></figure>
+<figure><img src="/screens/raemistrasse-tram.jpg" alt="Rämistrasse in Zürich: a blue and white tram coming the other way" width="1600" height="900" loading="lazy"><figcaption>Rämistrasse: a VBZ tram coming the other way</figcaption></figure>
+<figure><img src="/screens/alpine-lift-helicopter.jpg" alt="Alpine Lift: a helicopter carries the rally car up to a ski-flying hill" width="1600" height="900" loading="lazy"><figcaption>Alpine Lift: flown up to the ski-flying hill</figcaption></figure>
+<figure><img src="/screens/sakura-pass-torii-tunnel.jpg" alt="Sakura Pass: driving through a tunnel of red torii gates to a shrine" width="1600" height="900" loading="lazy"><figcaption>Sakura Pass: the tunnel of torii gates to the shrine</figcaption></figure>
+</div>
+
+<h2>Ways to play</h2>
+<ul>
+<li><b>Campaign:</b> the seasons in order. Bronze on a stage opens the next one, bronze on a few of them wins a new car, and gold on a stage wins a paint job with a look of its own. Gold everywhere wins Solid Gold.</li>
+<li><b>Multiplayer:</b> race friends in a room of your own (send them the invite link), or join the public room: up to 12 drivers, the next stage, weather and hour voted on after each race. Everyone starts together on a grid.</li>
+<li><b>Daily:</b> one new generated stage a day, the same for everyone, with its own leaderboard. Set the fastest time before midnight (UTC).</li>
+<li><b>Traffic:</b> a six-lane highway full of traffic and a clock. Weave through it, one way or both ways, in five levels of traffic, and see how far you get. Flash your lights and the cars ahead move over; catch a car transporter with its ramp down and you can jump the traffic.</li>
+<li><b>Tutorial:</b> a short stage that slows down to teach the controls, from braking late to catching a slide.</li>
+</ul>
+<p>Your best run on each stage comes back as a ghost to race, and the fastest player's ghost can join you in gold. Every stage has a public leaderboard, and the leader's run can be watched as a replay.</p>
+
+<h2>The {{N_STAGES}} stages</h2>
+<p>Gravel, tarmac, snow, mud, ice and sand, by day, at golden hour and at night, in clear weather, rain or snow. Each stage has a moment of its own.</p>
+{{STAGES}}
+
+<h2>The cars</h2>
+<p>Each car is a homage to a famous rally or racing car, under a name of its own, with its own power, weight, grip and handling. The first is open from the start; the campaign wins the rest. In Multiplayer every car is open.</p>
+{{CARS}}
+
+<h2>Controls</h2>
+<table>
+<tr><td>W A S D / arrows</td><td>drive</td></tr>
+<tr><td>Space</td><td>handbrake</td></tr>
+<tr><td>T</td><td>back on the road</td></tr>
+<tr><td>R</td><td>restart the stage</td></tr>
+<tr><td>Enter</td><td>start</td></tr>
+<tr><td>C</td><td>garage: cars and paints</td></tr>
+<tr><td>O</td><td>settings: physics, camera, sound, graphics, keys, presets</td></tr>
+<tr><td>G · P · M</td><td>ghost · photo mode · sound</td></tr>
+<tr><td>F</td><td>flash your headlights (Traffic)</td></tr>
+<tr><td>Esc</td><td>pause</td></tr>
+</table>
+<p>Every key can be rebound, and a gamepad works too. On a phone or tablet, turn it sideways: the left thumb steers, the right has gas, brake and the handbrake.</p>
+
+<h2>Questions</h2>
+<div class="faq">
+<h3>What is Quiet Gravel?</h3>
+<p>A free, stylised low-poly rally game seen from above that runs in your web browser. You drive {{N_STAGES}} stages across five seasons against the clock, with a co-driver calling the pace notes, ghosts of your best runs and online races.</p>
+<h3>Is it free?</h3>
+<p>Yes. It is free to play at <a href="/">quietgravel.com</a>. There is nothing to buy and nothing to install.</p>
+<h3>Do I need to download anything?</h3>
+<p>No. It runs in a modern web browser with WebGL (Chrome, Edge, Firefox or Safari). On a phone or tablet you can add it to the home screen (Safari: Share, Add to Home Screen; Chrome: Install) and it runs full screen like an app.</p>
+<h3>Can I play it on a phone or tablet?</h3>
+<p>Yes. Turn it sideways: the left thumb steers with arrow buttons or a joystick, the right thumb has gas, brake and the handbrake.</p>
+<h3>Can I race my friends online?</h3>
+<p>Yes. Make a room in the Multiplayer tab and send your friends the invite link, or join the public room, where up to 12 drivers race and vote on the next stage, the weather and the hour after each race.</p>
+<h3>Can I keep my progress on another device?</h3>
+<p>Yes. Give your username a password in Settings, Account, and sign in on the other device: medals, times, paints and ghosts come with you.</p>
+<h3>It runs slowly. What can I do?</h3>
+<p>Turn on Auto resolution, or lower the Resolution limit and the shadows, in Settings, Graphics.</p>
+<h3>Who made it?</h3>
+<p>Quiet Gravel is made by <a href="https://github.com/deepestblues">deepestblues</a>, with help from <a href="https://github.com/Uziton">Uziton</a> and <a href="https://github.com/theBigC07">theBigC07</a>. It is built with three.js, and its source code is public <a href="https://github.com/deepestblues/quiet-gravel">on GitHub</a>. Questions, a bug or a forgotten password: <a href="mailto:support@quietgravel.com">support@quietgravel.com</a>.</p>
+</div>
+
+<a class="play" href="/">Play Quiet Gravel</a>
+
+<footer>
+<p>Built with three.js. Rämistrasse's streets and buildings: map data © OpenStreetMap contributors (ODbL); 3D buildings © Stadt Zürich, Open Government Data. Sounds and music via OpenGameArt and Pixabay; full credits in the game's Settings and <a href="https://github.com/deepestblues/quiet-gravel#credits">on GitHub</a>.</p>
+</footer>
+</main>
+</body>
+</html>

@@ -10,7 +10,7 @@
      the keys into the new address's storage, hands the session to /move/session (same origin, which sets it as this
      address's cookie) and goes on to the same path, query and hash (?room= invite links keep working). Nothing saved and
      not signed in: straight on, no post.
-   - The old address's other pages the Worker answers (the manifest, the icon): 301 to the new one. Its /api/* and /ws/* keep working, so a
+   - The old address's other pages (the manifest, the icon, /about, /robots.txt...): 301 to the new one. Its /api/* and /ws/* keep working, so a
      tab still open on it isn't thrown out of a race.
    /move takes posts only from the old address's page itself (the browser's Origin header, which a page can't fake), so
    another site can't write into a player's storage, and it writes once: a storage that has taken a move before
@@ -29,6 +29,7 @@ export async function move(req, url, env) {
   if (olds(env).includes(url.host)) {
     if (path === '/api/move' && req.method === 'GET') return json({ s: sessionToken(req) || '' }); // (same origin only: no CORS)
     if (path.startsWith('/api/') || path.startsWith('/ws/')) return null; // open tabs keep working
+    if (get && (path === '/' || path === '/index.html')) return null; // the page itself: its first script moves the player's progress (head.html)
     return get ? Response.redirect(site.origin + path + url.search, 301) : null;
   }
   if (url.host === site.host && path === '/move/session' && req.method === 'POST') {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- written into server/public by tools/seo_pages.js -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://quietgravel.com/</loc>
+    <image:image><image:loc>https://quietgravel.com/banner.jpg</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://quietgravel.com/about</loc>
+    <image:image><image:loc>https://quietgravel.com/screens/sakura-pass-hairpin-drift.jpg</image:loc></image:image>
+    <image:image><image:loc>https://quietgravel.com/screens/carrier-run-jet-launch.jpg</image:loc></image:image>
+    <image:image><image:loc>https://quietgravel.com/screens/dakar-dunes-airliner-jump.jpg</image:loc></image:image>
+    <image:image><image:loc>https://quietgravel.com/screens/raemistrasse-tram.jpg</image:loc></image:image>
+    <image:image><image:loc>https://quietgravel.com/screens/alpine-lift-helicopter.jpg</image:loc></image:image>
+    <image:image><image:loc>https://quietgravel.com/screens/sakura-pass-torii-tunnel.jpg</image:loc></image:image>
+  </url>
+</urlset>
