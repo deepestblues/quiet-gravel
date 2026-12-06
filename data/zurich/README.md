@@ -13,7 +13,7 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
 
-Checked 2026-12-04: the first two rebuild the committed files byte for byte. Rebuild the terrain first: the other two
+Checked 2026-12-04 (the buildings 2026-12-06): all three rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
 
 ## The sources
@@ -31,10 +31,10 @@ read the route from it.
   the extent LV95 E 2682061–2684739, N 1246201–1248839 (the whole route), 8,486 buildings; it comes as a zip by
   e-mail (`data/data.gpkg`, `metadata/metadaten.pdf`, `bestellung.txt`). Open Government Data: free use, source must be
   given ("© Stadt Zürich"). The shop needs an order and an e-mail address, and its hosts are not reachable from the
-  cloud sessions, so it goes into git as `bld-route.gpkg.gz` (the GeoPackage as ordered, gzipped).
-  **Not in git yet:** that session's upload is gone. Upload the zip again to a session and have it saved here
-  (`gzip -9 -n -c data/data.gpkg > data/zurich/bld-route.gpkg.gz`, then rebuild `src/c9_zurich2_bld.js` with the
-  command above and check it is unchanged).
+  cloud sessions, so it is in git: `bld-route.gpkg.gz` (the GeoPackage as ordered, gzipped), `bld-metadaten.pdf` (the
+  city's documentation of the data set: contents, attributes, the building kinds, licence) and `bld-bestellung.txt`
+  (the order: data set, extent, time). Checked 2026-12-06: `src/c9_zurich2_bld.js` rebuilds from it byte for byte.
+- `alti-tiles.csv`: swisstopo's download list for the four swissALTI3D tiles (the same URLs `fetch.sh` uses).
 
 The Rämistrasse stage's own Zürich data (`src/c8_zurich_data.js`, `src/c8_zurich_3d.js`, from `tools/zurich_osm.js` and
 `tools/zurich_3d.js`) came from other extracts and is not here.
