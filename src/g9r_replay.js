@@ -9,11 +9,12 @@
    time, since the others drive on. Beside the cars it keeps the clock the set pieces run on, crashes, crane lifts,
    knocked cones and knocked people.
 
-   Playing: the state is 'replay' with G.rp.full set, and G.rpEndTime is kept so that worksTime() gives the recorded
-   clock: trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
+   Playing: the state is 'replay' with G.rp.full set, and G.rpEndTime and G.rpOwnEnd are kept so that worksTime() and
+   ownTime() give the recorded clocks (online the set pieces' is the race's, which ran on through anyone's crash; your
+   own stands still in yours): trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
    G.car is never touched, so leaving it changes nothing about the run.
    ============================================================ */
-const RV_F = 15, RV_S = 4; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint; shared: t, the set pieces' clock, the traffic's, the run's time
+const RV_F = 15, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint; shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
 const RV = {
@@ -52,8 +53,9 @@ const RV = {
     if (R.n >= R.cap) { R.cap *= 2; const g = (a, f) => { const b = new Float32Array(R.cap * f); b.set(a); return b; }; R.S = g(R.S, RV_S); for (const T of R.cars.values()) { const n0 = T.b.length; T.b = g(T.b, RV_F); T.b.fill(NaN, n0); } }
     const n = R.n++, o = n * RV_S, t = this.now(), after = R.wall && MP.myFin != null && !live;
     R.S[o] = t;
-    R.S[o + 1] = after && n ? R.S[o - 3] + (t - R.S[o - 4]) : G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0); // online the trams run on for those still driving
-    R.S[o + 2] = TRAFFIC.active() && TRAFFIC.sim ? TRAFFIC.clock() : 0; R.S[o + 3] = G.runTime;
+    const own = G.runTime + (G.state === 'crash' && c.tumble ? c.tumble.t : 0), rt = R.wall ? raceTime() : null;
+    R.S[o + 1] = rt != null ? rt : after && n ? R.S[o - RV_S + 1] + (t - R.S[o - RV_S]) : own; // online the race's clock (g4_extras): the trams run on for those still driving
+    R.S[o + 2] = TRAFFIC.active() && TRAFFIC.sim ? TRAFFIC.clock() : 0; R.S[o + 3] = G.runTime; R.S[o + 4] = own;
     const put = (id, meta, f) => { let T = R.cars.get(id); if (!T) { if (R.cars.size > 30) return; // (someone joining over and over)
       T = Object.assign({ id, b: new Float32Array(R.cap * RV_F).fill(NaN) }, meta()); R.cars.set(id, T); } f(T.b, n * RV_F, T); };
     const car = (q) => (b, p) => {
@@ -109,6 +111,36 @@ const RV = {
     const R = this.rec; R.done = !G.st.loop || !!R.wall || R.done; // a circuit's recording goes on if you drive on
     for (const e of $('results').querySelectorAll('.pre')) { e.classList.remove('pre'); e.classList.add('rise'); } // the results' show, if it was still going
     if (!$('resUnl').hidden) $('resUnl').classList.add('show');
+    this.lead = null; this.begin();
+  },
+  /* the leaderboard's leader, watched from the title (LB.watch in g8_board): their ghost (g4_extras: a pose at GHOST_HZ,
+     on their run's own clock) made into a recording of one car. What a ghost doesn't keep is worked out from it: the
+     speed, the wheels' turn, the steering from the turn rate, the brake from slowing, the revs from the speed. The set
+     pieces run on that clock as in your own replay; what was timed to the leader's own run (a train, a landing jet)
+     runs as it does when nobody comes for it. Back goes to the title */
+  watch(j, name) {
+    if (this.on || !G.st) return false;
+    const d = ghostDecode(j), n = d.n, f = d.f, st = G.st; if (n < 10) return false;
+    resetRun();
+    const R = this.rec = { n, cap: n, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
+    const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
+    const dt = 1 / GHOST_HZ, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
+    for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
+    for (let i = 0; i < n; i++) {
+      const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F;
+      R.S[o] = R.S[o + 1] = R.S[o + 3] = R.S[o + 4] = t;
+      const q = st.project(f[a], f[a + 2], hint); if (q) hint = q.i;
+      const on = q && Math.abs(q.lat) < (st.edge ? st.edge(q.i) : st.half) + 1.5, sf = on ? SURF_IDX[st.surf[q.i]] : 'off';
+      const yr = wrapA(f[k + 3] - f[h + 3]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt), sp = v[i], acc = i ? (v[i] - v[i - 1]) / dt : 0;
+      if (i) wheel += sp * dt / 0.33;
+      b[p] = f[a]; b[p + 1] = f[a + 1]; b[p + 2] = f[a + 2]; b[p + 3] = f[a + 3]; b[p + 4] = f[a + 4]; b[p + 5] = f[a + 5];
+      b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
+      b[p + 11] = sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13); b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+    }
+    this.lead = T; this.begin(); return true;
+  },
+  begin() {
+    const R = this.rec;
     this.from = G.state; this.on = true; this.playing = true; this.speed = 0; this.focus = 0; this.snap = true; this.tv = new Map(); this.log = G.W.knockLog; this.ends = new Map();
     for (const k of G.W.knock) if (k.state) this.ends.set(k, { x: k.x, y: k.y, z: k.z, q: k.q.clone() });
     this.list = [...R.cars.values()];
@@ -124,13 +156,13 @@ const RV = {
     RVL.on(); // its own light (g9r_light)
     const any = document.activeElement; if (any && any.blur) any.blur();
     breakSkid(); setState('replay');
-    $('rvCar').hidden = this.list.length < 2; $('rvSlide').max = String(this.t1() - this.t0());
+    $('rvCar').hidden = this.list.length < 2 && !this.lead; $('rvSlide').max = String(this.t1() - this.t0()); // (rvCar: the leader's name, watching them)
     this.seek(this.t0()); this.ui();
   },
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
   close(back) {
     if (!this.on) return;
-    RVL.off(); this.on = false; document.body.classList.remove('rv');
+    RVL.off(); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
     for (const T of this.list) {
       if (T.id === 'me' || T.own) DAMAGE.restore(T.mesh);
       if (T.crane) { CRANE.drop(T.crane); T.crane = null; }
@@ -141,6 +173,7 @@ const RV = {
     if (G.W) { G.W.resetDynamic(); G.W.knockLog = this.log; if (this.rec) this.rec.logN = this.log.length; }
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = true;
     G.rp = null; GFX.bars = 0; G.camDist = null; G.camT.set(G.car.x, G.car.y, G.car.z); G.camYaw = G.car.yaw; resetFx();
+    if (this.lead) { this.lead = null; this.rec = null; G.carMesh.root.visible = true; if (back) { toTitle(); renderTitle(); } return; } // back to the title it came from
     if (back) { setState(this.from); setTimeout(() => { const b = $(this.from === 'results' ? 'resReplay' : 'pReplay'); if (b && !b.hidden) b.focus({ preventScroll: true }); }, 50); }
   },
 
@@ -172,7 +205,7 @@ const RV = {
     if (t >= t1) { t = t1; this.playing = false; }
     this.t = t = Math.max(this.t0(), t);
     const [i, u] = this.at(t), S = R.S, o = i * RV_S, e = Math.min(i + 1, R.n - 1) * RV_S, cv = (k) => { const a = S[o + k], b = S[e + k]; return Math.abs(b - a) > 0.5 || b < a ? a : lerp(a, b, u); };
-    const clk = cv(1); G.rpEndTime = clk; G.rp.rate = this.rate; this.trk = cv(2); this.runT = cv(3);
+    const clk = cv(4); G.rpEndTime = cv(1); G.rpOwnEnd = clk; G.rp.rate = this.rate; this.trk = cv(2); this.runT = cv(3); // clk: my own clock, which the ice runs on
     const seek = jump || Math.abs(clk - (this.clk == null ? clk : this.clk)) > 1.2 || clk < (this.clk || 0) - 0.02; this.clk = clk;
     for (const T of this.list) { const had = T.here; T.here = this.pose(T, t, T.s); if (T.here && (!had || jump)) T.fresh = true; }
     const F = this.list[this.focus]; if (F && !F.here) { const k = this.list.findIndex(T => T.here); if (k >= 0) { this.focus = k; this.snap = true; } }
@@ -183,7 +216,7 @@ const RV = {
     if (Math.hypot(f.x - this.lastX, f.z - this.lastZ) > 25) this.snap = true;
     this.lastX = f.x; this.lastZ = f.z;
     this.ui();
-    const me = this.list.find(T => T.id === 'me').s; return me;
+    return (this.list.find(T => T.id === 'me') || this.list[this.focus]).s; // (watching the leader: theirs, and G.carMesh is hidden in others)
   },
   put(T, p) {
     const cm = T.mesh; cm.root.position.set(p.x, p.y, p.z); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); cm.root.rotation.copy(_e);
@@ -192,6 +225,7 @@ const RV = {
   },
   // everyone but me (poseCar draws mine), and the cranes; after the game has posed its own
   others(dt) {
+    if (this.lead) G.carMesh.root.visible = false; // poseCar put your car on the leader's line
     for (const T of this.list) {
       if (T.id !== 'me') { T.mesh.root.visible = !!T.here; if (T.here) this.put(T, T.s); }
       let L = null; for (const q of this.rec.lifts) if (q.id === T.id && this.t >= q.t && this.t < q.t + CRANE_T) L = q;
@@ -210,8 +244,9 @@ const RV = {
       // at the crash's own spot, then on to now: the parts fly the same way every time (the crash's seed)
       const age = this.t - c.t, live = !jump && age < 0.5, o = {};
       if (this.pose(T, c.t, o)) this.put(T, o);
-      const go = () => { DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
-      if (live) { go(); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) AU.crash(c.imp || 15, c.info.sev, c.mat || null); } else this.quiet(go);
+      const wet = c.mat === 'water'; // a car that went into the water sank whole (crash in g_game)
+      const go = () => { if (wet) return; DAMAGE.apply(T.mesh, c.info, 1); DAMAGE.shatter(T.mesh, c.info, { x: c.info.vx, z: c.info.vz }, GFX.scene); const sm = T.mesh.dmg.smoke; T.mesh.dmg.smoke = 0; for (let s = Math.min(age, 6); s > 0; s -= 1 / 30) DAMAGE.update(T.mesh, Math.min(s, 1 / 30), G.st); T.mesh.dmg.smoke = Math.max(0, sm - age); };
+      if (live) { go(); if (wet) splash(o.x, o.y, o.z, 0, 0, 30, 1.6); if (this.playing && Math.hypot(o.x - this.fpos.x, o.z - this.fpos.z) < 120) { if (wet) AU.splash && AU.splash(1); else AU.crash(c.imp || 15, c.info.sev, c.mat || null); } } else this.quiet(go);
     }
   },
   // cones, hay and people: on cue, or after a jump as they were by then
@@ -237,12 +272,12 @@ const RV = {
     const ti = G.st.thinIce; iceStep.lastT = clk; if (!(ti && ti.S) && !G.W.iceCracks) return;
     iceReplayStart(ti); if (!ti || !ti.S) return;
     ti.tEnter = null; ti.tCaught = null;
-    const R = this.rec, T = this.list.find(q => q.id === 'me'), [i0] = this.at(this.t), sAt = (i) => T.b[i * RV_F + 14] * DS;
+    const R = this.rec, T = this.list.find(q => q.id === 'me') || this.list[this.focus], [i0] = this.at(this.t), sAt = (i) => T.b[i * RV_F + 14] * DS;
     if (!(sAt(i0) > ti.s0 + 1) || sAt(i0) > ti.s1 + 60) return;
-    let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 1] <= R.S[i * RV_S + 1] + 0.02) i--;
+    let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 4] <= R.S[i * RV_S + 4] + 0.02) i--;
     const back = sAt(i) > ti.s0 + 12; // put back on the ice, not driven onto it
-    ti.tEnter = R.S[i * RV_S + 1] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
-    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * this.HZ)); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 1], sAt(k));
+    ti.tEnter = R.S[i * RV_S + 4] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
+    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * this.HZ)); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 4], sAt(k));
     ti.lastS = sAt(i0);
   },
   dust(T, dt) {
@@ -268,6 +303,20 @@ const RV = {
     }
     const out = { p: best, s: bs }; this.tv.set(seg, out); return out;
   },
+  /* The bonnet camera (car coordinates: y up from the ground, z forward): on the bonnet just ahead of the windscreen's
+     foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
+     lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
+     height 14 m ahead. Cars with a lamp pod on the nose sit higher, so the pod stays low in the picture (BONNET);
+     the F1 has no bonnet and gets the camera over its airbox, behind the driver. NEAR is the camera's near plane
+     meanwhile: the game's 1 m cut the bonnet away, and the old spot (the same for every car) was inside the cabin. */
+  NEAR: 0.05,
+  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { up: 0.24 } },
+  bonnetSpot(mesh) {
+    const S = mesh.shape || {}, o = Object.assign({ up: 0.2, dip: 0.15 }, this.BONNET[mesh.key]);
+    if (!S.deck) return { z: -0.3, y: (S.bodyY || 0.42) + 0.62, dip: 0.5 };
+    const [h, m, sl] = S.deck, z = m - 0.45;
+    return { z, y: h + (m - z) * Math.tan(sl) + o.up, dip: o.dip };
+  },
   cam(dt) {
     const p = this.fpose, cam = GFX.cam, st = G.st, TV = TUNE.v, snap = this.snap; this.snap = false;
     let kind = RV_CAMS[this.camK][0];
@@ -277,7 +326,7 @@ const RV = {
     const sp = p.speed, vl = Math.hypot(p.vx, p.vz), k = (r) => snap ? 1 : 1 - Math.exp(-dt * Math.max(0.25, this.rate) * r);
     const vf = p.vx * Math.sin(p.yaw) + p.vz * Math.cos(p.yaw), dir = vl > 3 && vf > -1 ? Math.atan2(p.vx, p.vz) : p.yaw;
     this.yaw = snap ? dir : this.yaw + wrapA(dir - this.yaw) * k(kind === 'drive' ? TV.camYawSmooth : 5);
-    let fov = TV.fov, blur = 0.35; const look = _v;
+    let fov = TV.fov, blur = 0.35, near = 1; const look = _v;
     if (kind === 'drive') { // the driving camera's own numbers
       const lead = clamp(sp * TV.camLead, 0, TV.camLeadMax), hx = vl > 1 ? p.vx / vl : Math.sin(p.yaw), hz = vl > 1 ? p.vz / vl : Math.cos(p.yaw), T = this.ct || (this.ct = new THREE.Vector3());
       const tx = p.x + hx * lead, ty = p.y + TV.camLift, tz = p.z + hz * lead, kk = k(TV.camSmooth); T.x += (tx - T.x) * kk; T.z += (tz - T.z) * kk; T.y += (ty - T.y) * k(TV.camSmoothY);
@@ -288,12 +337,12 @@ const RV = {
     else if (kind === 'orbit') { const a = this.t * 0.35; cam.position.set(p.x + Math.sin(a) * 10, p.y + 3.4, p.z + Math.cos(a) * 10); fov = 40; look.set(p.x, p.y + 0.6, p.z); }
     else if (kind === 'heli') { const a = this.yaw + 2.6 + Math.sin(this.t * 0.2) * 0.4; cam.position.set(p.x + Math.sin(a) * 26, p.y + 20, p.z + Math.cos(a) * 26); fov = 32; look.set(p.x, p.y + 0.6, p.z); }
     else if (kind === 'bonnet') { // fixed to the car
-      const S = (this.list[this.focus].mesh.shape) || { bodyY: 0.62 }; _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); const q = this.q || (this.q = new THREE.Quaternion()); q.setFromEuler(_e);
-      cam.position.set(0, S.bodyY + 0.68, 0.75).applyQuaternion(q); cam.position.x += p.x; cam.position.y += p.y; cam.position.z += p.z; look.set(0, S.bodyY + 0.1, 14).applyQuaternion(q); look.x += p.x; look.y += p.y; look.z += p.z; fov = 62; blur = 0.15;
+      const B = this.bonnetSpot(this.list[this.focus].mesh); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); const q = this.q || (this.q = new THREE.Quaternion()); q.setFromEuler(_e);
+      cam.position.set(0, B.y, B.z).applyQuaternion(q); cam.position.x += p.x; cam.position.y += p.y; cam.position.z += p.z; look.set(0, B.y - B.dip, B.z + 14).applyQuaternion(q); look.x += p.x; look.y += p.y; look.z += p.z; fov = 62; blur = 0.15; near = this.NEAR;
     } else { cam.position.set(p.x - Math.sin(this.yaw) * 7.2, p.y + 2.5, p.z - Math.cos(this.yaw) * 7.2); fov = 52; look.set(p.x + Math.sin(this.yaw) * 4, p.y + 1, p.z + Math.cos(this.yaw) * 4); }
     if (kind !== 'drive' && kind !== 'bonnet') { const g = st.terrainAt(cam.position.x, cam.position.z) + 0.6; if (cam.position.y < g) cam.position.y = g; }
     if (cam.fov !== fov && GFX.dust) GFX.dust.material.uniforms.uScale.value = (GFX.H || 600) / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
-    cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(look);
+    cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); cam.lookAt(look);
     RVL.k = RVL.K[kind] != null ? RVL.K[kind] : 1;
     G.camT.copy(this.fpos); G.camLook = 0;
     GFX.post.strength = damp(GFX.post.strength, blur * TV.tiltShift, 4, dt); GFX.post.width = damp(GFX.post.width, 0.17, 2, dt);

@@ -107,7 +107,7 @@ road_ang = math.degrees(math.atan2(ty, tx))
 DRIFT = 40                       # a right-hander: nose turned in to the right of the road, the tail hung out left
 car_ang = road_ang + DRIFT
 cx0 += 6; cy0 -= 8              # a little to the outside of the line
-Lc, BW = 118, 60
+Lc, BW = 134, 66
 
 # tyre marks: the rear wheels' arcs, following the road and swinging out to where the wheels are now
 ra = math.radians(car_ang)
@@ -151,26 +151,118 @@ for n in range(14):
     y = rear[1] + back[1] * (20 + u * 150) + right[1] * (20 + u * 110)
     svg.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{30 + u * 50:.1f}" fill="#e6c49b" fill-opacity="{.22 * (1 - u) + .04:.2f}" filter="url(#soft)"/>')
 
-# the car itself, drawn as the intro draws it (src/shell.html, drawCar): cream body, two orange stripes
+# the car itself: the intro's cream rally car with its two orange stripes (src/shell.html, drawCar), drawn in more
+# detail: a body with flared arches, shaded from the top left, glass, a light pod, bonnet vents, mirrors and a wing
 L, B = Lc, BW
-car = [f'<g transform="translate({cx0:.1f} {cy0:.1f}) rotate({car_ang:.1f})">']
-car.append(f'<rect x="{-L/2 + 8}" y="{-B/2 + 10}" width="{L}" height="{B}" rx="9" fill="#000" fill-opacity=".38" filter="url(#blur2)"/>')
-steer = -22   # front wheels countersteered, pointing where the car is going
-for a, b, st in ((.31, .27, 1), (.31, -.27, 1), (-.32, .27, 0), (-.32, -.27, 0)):
-    rot = f' rotate({steer if st else 0})'
-    car.append(f'<g transform="translate({a*L:.1f} {b*L:.1f}){rot}"><rect x="{-L*.09:.1f}" y="{-L*.05:.1f}" width="{L*.18:.1f}" height="{L*.1:.1f}" rx="2" fill="#161718"/></g>')
-car.append(f'<rect x="{-L/2}" y="{-B/2}" width="{L}" height="{B}" rx="{L*.07:.1f}" fill="#f2eee4"/>')
-car.append(f'<rect x="{-L/2}" y="{-B*.13:.1f}" width="{L}" height="{B*.08:.1f}" fill="#e07a3c"/><rect x="{-L/2}" y="{B*.05:.1f}" width="{L}" height="{B*.08:.1f}" fill="#e07a3c"/>')
-car.append(f'<polygon points="{L*.08:.1f},{-B*.38:.1f} {L*.2:.1f},{-B*.3:.1f} {L*.2:.1f},{B*.3:.1f} {L*.08:.1f},{B*.38:.1f}" fill="#1d2126"/>')
-car.append(f'<polygon points="{-L*.24:.1f},{-B*.34:.1f} {-L*.3:.1f},{-B*.3:.1f} {-L*.3:.1f},{B*.3:.1f} {-L*.24:.1f},{B*.34:.1f}" fill="#1d2126"/>')
-car.append(f'<rect x="{-L*.24:.1f}" y="{-B*.36:.1f}" width="{L*.32:.1f}" height="{B*.72:.1f}" fill="#e8e2d4"/>')
-car.append(f'<rect x="{-L*.24:.1f}" y="{-B*.13:.1f}" width="{L*.32:.1f}" height="{B*.08:.1f}" fill="#e07a3c"/><rect x="{-L*.24:.1f}" y="{B*.05:.1f}" width="{L*.32:.1f}" height="{B*.08:.1f}" fill="#e07a3c"/>')
-car.append(f'<rect x="{-L*.52:.1f}" y="{-B*.55:.1f}" width="{L*.08:.1f}" height="{B*1.1:.1f}" fill="#1d2126"/>')   # the wing
-car.append(f'<rect x="{L*.36:.1f}" y="{-B*.3:.1f}" width="{L*.05:.1f}" height="{B*.6:.1f}" fill="#1d2126"/>')
-for q in (-.22, -.07, .07, .22):
-    car.append(f'<circle cx="{L*.385:.1f}" cy="{q*B:.1f}" r="{L*.017:.1f}" fill="#ffe7a8"/>')
-car.append(f'<rect x="{L*.47:.1f}" y="{-B*.42:.1f}" width="{L*.03:.1f}" height="{B*.16:.1f}" fill="#fff3cf"/><rect x="{L*.47:.1f}" y="{B*.26:.1f}" width="{L*.03:.1f}" height="{B*.16:.1f}" fill="#fff3cf"/>')
-car.append(f'<rect x="{-L*.5:.1f}" y="{-B*.42:.1f}" width="{L*.025:.1f}" height="{B*.14:.1f}" fill="#c0392b"/><rect x="{-L*.5:.1f}" y="{B*.28:.1f}" width="{L*.025:.1f}" height="{B*.14:.1f}" fill="#c0392b"/>')
+hl, hw = L / 2, B / 2
+
+
+def smooth_closed(pts):
+    """A closed Catmull-Rom curve through pts, as an SVG path."""
+    n = len(pts)
+    d = f'M{pts[0][0]:.1f},{pts[0][1]:.1f}'
+    for i in range(n):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
+        d += f' C{c1[0]:.1f},{c1[1]:.1f} {c2[0]:.1f},{c2[1]:.1f} {p2[0]:.1f},{p2[1]:.1f}'
+    return d + 'Z'
+
+
+# half the outline, nose to tail (x along the car, y out to its side), in fractions of its length and width
+HALF = [(.5, .30), (.485, .62), (.45, .86), (.40, .99), (.31, 1.04), (.22, .99), (.14, .93), (-.10, .93),
+        (-.20, .99), (-.30, 1.05), (-.40, 1.0), (-.465, .86), (-.5, .62), (-.505, .3)]
+right = [(x * L, y * hw) for x, y in HALF]
+outline = smooth_closed(right + [(x, -y) for x, y in reversed(right)])
+inner = smooth_closed([(x * .97, y * .9) for x, y in right] + [(x * .97, -y * .9) for x, y in reversed(right)])
+
+svg.append('<defs>'
+           f'<linearGradient id="carBody" gradientUnits="userSpaceOnUse" x1="0" y1="{-hw}" x2="0" y2="{hw}">'
+           '<stop offset="0" stop-color="#d8d1c2"/><stop offset=".22" stop-color="#fbf8f1"/><stop offset=".55" stop-color="#f0ebe0"/>'
+           '<stop offset="1" stop-color="#bdb5a5"/></linearGradient>'
+           f'<linearGradient id="carSheen" gradientUnits="userSpaceOnUse" x1="{hl}" y1="0" x2="{-hl}" y2="0">'
+           '<stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".35" stop-color="#fff" stop-opacity=".22"/>'
+           '<stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>'
+           f'<linearGradient id="carStripe" gradientUnits="userSpaceOnUse" x1="0" y1="{-hw}" x2="0" y2="{hw}">'
+           '<stop offset="0" stop-color="#f08a48"/><stop offset=".5" stop-color="#e07a3c"/><stop offset="1" stop-color="#b85d27"/></linearGradient>'
+           f'<linearGradient id="carGlass" gradientUnits="userSpaceOnUse" x1="{L*.18}" y1="{-hw}" x2="{-L*.05}" y2="{hw}">'
+           '<stop offset="0" stop-color="#7d8fa0"/><stop offset=".3" stop-color="#2b343e"/><stop offset=".7" stop-color="#151a1f"/><stop offset="1" stop-color="#0b0d10"/></linearGradient>'
+           '<radialGradient id="carMud" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7a5232" stop-opacity=".55"/>'
+           '<stop offset="1" stop-color="#7a5232" stop-opacity="0"/></radialGradient>'
+           f'<clipPath id="carClip"><path d="{outline}"/></clipPath>'
+           '</defs>')
+
+# its shadow, cast down and to the right of the page whichever way the car points
+car = [f'<g transform="translate({cx0 + 9:.1f} {cy0 + 12:.1f}) rotate({car_ang:.1f})"><path d="{outline}" transform="scale(1.04)" fill="#000" fill-opacity=".42" filter="url(#blur2)"/>'
+       f'<rect x="{-hl - 4}" y="{-hw * 1.12:.1f}" width="{L * .1:.1f}" height="{B * 1.12:.1f}" fill="#000" fill-opacity=".3" filter="url(#blur2)"/></g>']
+car.append(f'<g transform="translate({cx0:.1f} {cy0:.1f}) rotate({car_ang:.1f})">')
+
+# wheels: under the body, only their outer shoulders show past the arches; the fronts countersteered
+steer = -22
+for a, side, st_ in ((.31, 1, 1), (.31, -1, 1), (-.30, 1, 0), (-.30, -1, 0)):
+    rot = f' rotate({steer if st_ else 0})'
+    w, h = L * .19, L * .105
+    car.append(f'<g transform="translate({a * L:.1f} {side * hw * .93:.1f}){rot}">'
+               f'<rect x="{-w / 2:.1f}" y="{-h / 2:.1f}" width="{w:.1f}" height="{h:.1f}" rx="3" fill="#121314"/>'
+               + ''.join(f'<rect x="{-w / 2 + k * w / 6 + 1:.1f}" y="{-h / 2:.1f}" width="1.6" height="{h:.1f}" fill="#2a2c2f"/>' for k in range(6))
+               + '</g>')
+
+# the body
+car.append(f'<path d="{outline}" fill="url(#carBody)" stroke="#8d8576" stroke-width="1"/>')
+car.append(f'<g clip-path="url(#carClip)">')
+# the stripes, nose to tail, each with a thin dark edge
+for y0 in (-B * .14, B * .045):
+    car.append(f'<rect x="{-hl - 2}" y="{y0:.1f}" width="{L + 4}" height="{B * .095:.1f}" fill="url(#carStripe)"/>')
+    car.append(f'<rect x="{-hl - 2}" y="{y0 - .8:.1f}" width="{L + 4}" height=".8" fill="#5a3a22" fill-opacity=".5"/>'
+               f'<rect x="{-hl - 2}" y="{y0 + B * .095:.1f}" width="{L + 4}" height=".8" fill="#5a3a22" fill-opacity=".5"/>')
+# mud thrown up behind the wheels, thickest at the back
+for a, s, r in ((-.44, 1, 16), (-.44, -1, 16), (-.52, 0, 20)):
+    car.append(f'<ellipse cx="{a * L:.1f}" cy="{s * hw:.1f}" rx="{r * 1.4:.1f}" ry="{r * .7:.1f}" fill="url(#carMud)"/>')
+car.append('</g>')
+# panel lines: the bonnet's and the boot's shut lines, the doors
+car.append(f'<path d="M{L * .2:.1f},{-hw * .86:.1f} Q{L * .23:.1f},0 {L * .2:.1f},{hw * .86:.1f}" fill="none" stroke="#8d8576" stroke-width=".9" stroke-opacity=".8"/>')
+car.append(f'<path d="M{-L * .33:.1f},{-hw * .84:.1f} Q{-L * .35:.1f},0 {-L * .33:.1f},{hw * .84:.1f}" fill="none" stroke="#8d8576" stroke-width=".9" stroke-opacity=".8"/>')
+for s in (1, -1):
+    car.append(f'<line x1="{L * .02:.1f}" y1="{s * hw * .9:.1f}" x2="{L * .02:.1f}" y2="{s * hw * .78:.1f}" stroke="#8d8576" stroke-width=".9"/>')
+# bonnet vents and the roof scoop
+for s in (1, -1):
+    for k in range(3):
+        car.append(f'<rect x="{L * (.25 + k * .035):.1f}" y="{s * B * .25 - B * .05:.1f}" width="{L * .022:.1f}" height="{B * .1:.1f}" rx="1" fill="#1d2126" fill-opacity=".85"/>')
+# the glasshouse: windscreen, side glass, roof, rear window
+ws = f'M{L * .19:.1f},{-hw * .8:.1f} Q{L * .215:.1f},0 {L * .19:.1f},{hw * .8:.1f} L{L * .06:.1f},{hw * .69:.1f} Q{L * .07:.1f},0 {L * .06:.1f},{-hw * .69:.1f} Z'
+car.append(f'<path d="{ws}" fill="url(#carGlass)"/>')
+car.append(f'<path d="M{L * .17:.1f},{-hw * .62:.1f} L{L * .12:.1f},{-hw * .66:.1f} L{L * .09:.1f},{-hw * .1:.1f} L{L * .13:.1f},{-hw * .05:.1f} Z" fill="#fff" fill-opacity=".28"/>')
+for s in (1, -1):
+    car.append(f'<path d="M{L * .06:.1f},{s * hw * .7:.1f} L{-L * .23:.1f},{s * hw * .68:.1f} L{-L * .25:.1f},{s * hw * .8:.1f} L{L * .07:.1f},{s * hw * .83:.1f} Z" fill="#20262c"/>')
+rw = f'M{-L * .24:.1f},{-hw * .66:.1f} L{-L * .24:.1f},{hw * .66:.1f} L{-L * .31:.1f},{hw * .56:.1f} Q{-L * .325:.1f},0 {-L * .31:.1f},{-hw * .56:.1f} Z'
+car.append(f'<path d="{rw}" fill="url(#carGlass)"/>')
+car.append(f'<rect x="{-L * .225:.1f}" y="{-hw * .64:.1f}" width="{L * .28:.1f}" height="{B * .64:.1f}" rx="5" fill="url(#carBody)" stroke="#a49c8c" stroke-width=".7"/>')
+for y0 in (-B * .14, B * .045):
+    car.append(f'<rect x="{-L * .225:.1f}" y="{y0:.1f}" width="{L * .28:.1f}" height="{B * .095:.1f}" fill="url(#carStripe)"/>')
+car.append(f'<rect x="{L * .015:.1f}" y="{-B * .07:.1f}" width="{L * .04:.1f}" height="{B * .14:.1f}" rx="2" fill="#2a2f35"/>')            # the roof scoop
+car.append(f'<rect x="{L * .02:.1f}" y="{-B * .05:.1f}" width="{L * .012:.1f}" height="{B * .1:.1f}" fill="#0d0f11"/>')
+car.append(f'<circle cx="{-L * .18:.1f}" cy="{hw * .45:.1f}" r="1.3" fill="#1d2126"/>')                                                    # the aerial
+# mirrors
+for s in (1, -1):
+    car.append(f'<path d="M{L * .15:.1f},{s * hw * .9:.1f} L{L * .12:.1f},{s * hw * 1.14:.1f} L{L * .085:.1f},{s * hw * 1.12:.1f} L{L * .1:.1f},{s * hw * .9:.1f} Z" fill="#2a2f35"/>')
+# the nose: a light pod with four lamps, headlights in the corners, a splitter
+car.append(f'<rect x="{L * .385:.1f}" y="{-B * .3:.1f}" width="{L * .05:.1f}" height="{B * .6:.1f}" rx="2.5" fill="#1d2126"/>')
+for q in (-.22, -.075, .075, .22):
+    car.append(f'<circle cx="{L * .41:.1f}" cy="{q * B:.1f}" r="{L * .021:.1f}" fill="#ffe7a8" stroke="#c9a85e" stroke-width=".8"/>'
+               f'<circle cx="{L * .405:.1f}" cy="{q * B - 1:.1f}" r="{L * .007:.1f}" fill="#fff"/>')
+for s in (1, -1):
+    car.append(f'<path d="M{L * .455:.1f},{s * hw * .5:.1f} L{L * .49:.1f},{s * hw * .45:.1f} L{L * .475:.1f},{s * hw * .8:.1f} L{L * .44:.1f},{s * hw * .82:.1f} Z" fill="#fff3cf" stroke="#b9ab8a" stroke-width=".7"/>')
+car.append(f'<path d="M{L * .5 + 1:.1f},{-hw * .55:.1f} Q{L * .515:.1f},0 {L * .5 + 1:.1f},{hw * .55:.1f}" fill="none" stroke="#1d2126" stroke-width="2.4"/>')
+# the tail: lamps and the wing on its two struts, wider than the car
+for s in (1, -1):
+    car.append(f'<rect x="{-L * .505:.1f}" y="{s * hw * .78 - (B * .07 if s > 0 else 0):.1f}" width="{L * .02:.1f}" height="{B * .07:.1f}" fill="#c0392b"/>')
+    car.append(f'<rect x="{-L * .47:.1f}" y="{s * hw * .5 - 1.5:.1f}" width="{L * .06:.1f}" height="3" fill="#15181b"/>')
+car.append(f'<rect x="{-L * .545:.1f}" y="{-hw * 1.1:.1f}" width="{L * .085:.1f}" height="{B * 1.1:.1f}" rx="2" fill="#22272c"/>')
+car.append(f'<rect x="{-L * .545:.1f}" y="{-hw * 1.1:.1f}" width="{L * .025:.1f}" height="{B * 1.1:.1f}" rx="1.5" fill="#3b434b"/>')
+for s in (1, -1):
+    car.append(f'<rect x="{-L * .555:.1f}" y="{s * hw * 1.1 - (2.4 if s > 0 else 0):.1f}" width="{L * .1:.1f}" height="2.4" fill="#111315"/>')
+# a sheen over the whole body, the light from the top left
+car.append(f'<path d="{outline}" fill="url(#carSheen)"/>')
 car.append('</g>')
 
 # low-poly trees, kept off the road, mostly on the right half
@@ -208,7 +300,7 @@ x0 = 120
 svg.append(f'<text x="{x0}" y="228" {font} font-weight="200" font-size="128" letter-spacing="26" fill="#f1ede4">{TOP}</text>')
 svg.append(f'<text x="{x0}" y="370" {font} font-weight="600" font-size="128" letter-spacing="26" fill="#f1ede4">{BOTTOM}</text>')
 svg.append(f'<rect x="{x0 + 4}" y="262" width="120" height="3" fill="#e07a3c"/>')
-svg.append(f'<text x="{x0 + 4}" y="430" {font} font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">25 STAGES · SIX CARS · PLAYS IN YOUR BROWSER</text>')
+svg.append(f'<text x="{x0 + 4}" y="430" {font} font-weight="400" font-size="19" letter-spacing="7" fill="#d8d2c4" fill-opacity=".75">24 STAGES · LIVE EVENTS · PLAYS IN YOUR BROWSER</text>')
 svg.append('</svg>')
 
 os.makedirs(OUT, exist_ok=True)

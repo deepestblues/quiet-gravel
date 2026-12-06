@@ -1,17 +1,30 @@
 <img src="docs/banner.jpg" alt="Quiet Gravel: a rally car drifting a gravel corner, seen from above" width="100%">
 
-A slow rally, seen from above. Quiet Gravel is a stylised low-poly, top-down rally game that runs in your browser,
-with nothing to install: 25 stages across six seasons, from olive terraces and blind crests to a frozen lake that
-breaks up behind you, a helicopter drop onto an alpine ski-flying hill, trams on Zürich's Rämistrasse and a jump over
-an airliner in the Dakar dunes. Eight cars, a co-driver calling the pace notes, ghosts to race, online races with
-friends and leaderboards.
+Student-made top-down rally in your browser. Multiplayer, no download.
 
-### **▶ Play it: [rally.fstudents.workers.dev](https://rally.fstudents.workers.dev)**
+Quiet Gravel is a stylised low-poly rally game: 24 stages across five seasons, from olive terraces and blind crests to a frozen lake that
+breaks up behind you, a helicopter lift onto an alpine ski-flying hill, trams on Zürich's Rämistrasse, a jump off an
+aircraft carrier beside a launching jet and another over an airliner in the Dakar dunes. Eight cars, a co-driver calling
+the pace notes, ghosts to race, live online races with friends or the public room, a new stage every day and leaderboards.
 
-| | |
-|---|---|
-| ![Rämistrasse: a VBZ tram coming the other way](docs/screens/raemistrasse-tram.jpg) | ![Dakar Dunes: the jump over the buried airliner](docs/screens/dakar-dunes-airliner-jump.jpg) |
-| ![The campaign: an island per season, a medal per stage](docs/screens/campaign-world-map.jpg) | ![The results screen: gold on Rämistrasse wins the ETH paint](docs/screens/results-new-paint.jpg) |
+### **▶ Play it: [quietgravel.com](https://quietgravel.com)**
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/sakura-pass-hairpin-drift.jpg" alt="Sakura Pass: sideways through a hairpin at golden hour"><br><sub>Sakura Pass: sideways through a hairpin at golden hour</sub></td>
+    <td width="50%"><img src="docs/screens/carrier-run-jet-launch.jpg" alt="Carrier Run: your jet launches as you fly off the bow"><br><sub>Carrier Run: your jet launches as you fly off the bow</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/dakar-dunes-airliner-jump.jpg" alt="Dakar Dunes: over the broken airliner, into the sun"><br><sub>Dakar Dunes: over the broken airliner, into the sun</sub></td>
+    <td width="50%"><img src="docs/screens/raemistrasse-tram.jpg" alt="Rämistrasse: a VBZ tram coming the other way"><br><sub>Rämistrasse: a VBZ tram coming the other way</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/alpine-lift-helicopter.jpg" alt="Alpine Lift: flown up to the ski-flying hill"><br><sub>Alpine Lift: flown up to the ski-flying hill</sub></td>
+    <td width="50%"><img src="docs/screens/sakura-pass-torii-tunnel.jpg" alt="Sakura Pass: the tunnel of torii gates to the shrine"><br><sub>Sakura Pass: the tunnel of torii gates to the shrine</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Shot in the game's replay mode.</sub></p>
 
 ## Ways to play
 
@@ -22,7 +35,8 @@ friends and leaderboards.
 - **Multiplayer:** jump into the public room (up to 12 drivers, the next stage, weather and hour voted on after each race), or race friends in a room of your own: send them the invite link. Every car is open there.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
-  way or both ways, alone or with a room, and see how far you get. Flash your lights and the cars ahead move over;
+  way or both ways, in five levels of traffic, alone or with a room, and see how far you get: every setting has its
+  own leaderboard. Flash your lights and the cars ahead move over;
   catch a car transporter with its ramp down and you can jump the traffic.
 
 Your best run on each stage comes back as a ghost to race, and the fastest player's ghost can join you in gold.
@@ -53,6 +67,10 @@ thumb has gas, brake and the handbrake (and in Traffic a Flash button). Pressing
 
 **If it runs slowly**, turn on Auto resolution or lower the Resolution limit and the shadows in Settings → Graphics.
 
+## Support
+
+Questions, a bug or a forgotten password: write to [support@quietgravel.com](mailto:support@quietgravel.com).
+
 ## Credits
 
 Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton](https://github.com/Uziton) and
@@ -66,8 +84,8 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
   buildings and trees: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
 - Sounds: tyre squeal "Car tire squeal skid loop" by audible-edge (Tom Haigh),
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), via
-  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma and crowd cheering
-  by voicebosch, via Pixabay (Pixabay Content License).
+  [OpenGameArt](https://opengameart.org/content/car-tire-squeal-skid-loop) (converted to mono MP3); V8 engine by karlosdearma, crowd cheering
+  by voicebosch and a jet overhead by freesound_community, via Pixabay (Pixabay Content License).
 - Music: the Piano style plays "Emotional cinematic piano music" by leberch and "Piano - gentle and reflective piano
   music" by AtlasAudio, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
 - Fonts: Jost and DM Mono, via Google Fonts.

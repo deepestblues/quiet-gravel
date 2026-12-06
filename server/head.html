@@ -1,11 +1,30 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="description" content="A slow rally, seen from above. A low-poly rally game that plays in your browser.">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>/* Quiet Gravel moved to quietgravel.com. On the old address this stops the page and hands the player's saved
+   progress (local storage belongs to an address) and session over to the new one, then goes on there: src/move.js */
+(function () {
+  if (location.host !== 'rally.fstudents.workers.dev') return;
+  try { window.stop(); } catch (e) { }
+  document.documentElement.style.background = '#000';
+  var SITE = 'https://quietgravel.com', to = location.pathname + location.search + location.hash, d = {}, k = 0, done = false;
+  try { for (var i = 0; i < localStorage.length; i++) { var key = localStorage.key(i); if (key && key.indexOf('qg:') === 0) { d[key] = localStorage.getItem(key); k++; } } } catch (e) { }
+  function go(s) {
+    if (done) return; done = true;
+    if (!k && !s) return location.replace(SITE + to);
+    var f = document.createElement('form'); f.method = 'post'; f.action = SITE + '/move'; f.enctype = 'multipart/form-data'; f.style.display = 'none';
+    [['d', JSON.stringify(d)], ['to', to], ['s', s || '']].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
+    document.documentElement.appendChild(f); f.submit();
+  }
+  if (!window.fetch) return go('');
+  setTimeout(function () { go(''); }, 4000);
+  fetch('/api/move', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { go(j && j.s || ''); }, function () { go(''); });
+})();
+</script><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Student-made top-down rally in your browser. Multiplayer, no download.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Quiet Gravel">
 <meta property="og:title" content="Quiet Gravel">
-<meta property="og:description" content="A slow rally, seen from above. A low-poly rally game that plays in your browser.">
-<meta property="og:url" content="https://rally.fstudents.workers.dev/">
-<meta property="og:image" content="https://rally.fstudents.workers.dev/banner.jpg">
+<meta property="og:description" content="Student-made top-down rally in your browser. Multiplayer, no download.">
+<meta property="og:url" content="https://quietgravel.com/">
+<meta property="og:image" content="https://quietgravel.com/banner.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="520">
