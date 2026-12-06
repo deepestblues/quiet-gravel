@@ -397,30 +397,59 @@ function worksCheck() {
 }
 
 /* ---------- back on the road by crane (T) ----------
-   A mobile crane beside the road hooks the car, lifts it, swings it back over the road and sets it down. The clock
-   runs on while it works, so a reset costs CRANE_T seconds. A fixed number, not a setting: it is part of the time. The
-   crane uses the land's own vertex-colour material, so its first appearance compiles no new shader (no stutter). */
+   A recovery truck beside the road (a rally service truck with a crane on its back: outriggers down, a turret with
+   its counterweight and the operator's cab, a telescopic boom on a ram) hooks the car, lifts it, swings it back over the
+   road and sets it down. The clock runs on while it works, so a reset costs CRANE_T seconds. A fixed number, not a
+   setting: it is part of the time. The truck uses the land's own vertex-colour material, so its first appearance
+   compiles no new shader (no stutter), and each part that moves is one merged mesh (8 draw calls in all). */
 const CRANE_T = 5;
+// the truck's spot (CRANE.spot): its footprint's points ([x, z], truck-local m; the four feet first), the steepest ground it
+// stands on (rise over run), the most it stands below or above the road (m), how far it keeps from the lift's path (m), and
+// what each choice costs: per m the ground strays from its plane, per unit of slope, the other side, per m further out,
+// per m along, the road
+const CRANE_SPOT = { pts: [[2.8, 3.2], [-2.8, 3.2], [2.8, -3.2], [-2.8, -3.2], [1.3, 3.8], [-1.3, 3.8], [1.3, -3.8], [-1.3, -3.8], [1.27, 0], [-1.27, 0], [0, 0]],
+  slope: 0.25, drop: 4, clear: 4.5, level: 4, tilt: 1.5, side: 0.3, out: 0.06, along: 0.04, onRoad: 1.2, road: [12, 20] };
 const CRANE = {
-  mine: null, // my crane; other players' cranes hang off their remote cars (g7_multi)
-  // a new crane, hidden, not yet in the scene
+  mine: null, // my truck; other players' trucks hang off their remote cars (g7_multi)
+  // pieces ([geometry, colour]) merged into one mesh of MAT.vc in parent, at (x, y, z)
+  part(pieces, parent, x = 0, y = 0, z = 0) {
+    const geos = pieces.map(([q, hex]) => { const n = q.index ? q.toNonIndexed() : q; if (n !== q) q.dispose(); return [n, new THREE.Color(hex)]; });
+    let n = 0; for (const [q] of geos) n += q.attributes.position.count;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
+    for (const [q, c] of geos) {
+      const k = q.attributes.position.count; P.set(q.attributes.position.array, o * 3); N.set(q.attributes.normal.array, o * 3);
+      for (let i = o; i < o + k; i++) { C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; }
+      o += k; q.dispose();
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, MAT.vc); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+  },
+  // a new truck, hidden, not yet in the scene
   build() {
-    const g = new THREE.Group(), box = (w, h, l, hex, x, y, z, parent) => {
-      const geo = new THREE.BoxGeometry(w, h, l).toNonIndexed(), c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-      geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
-      const m = new THREE.Mesh(geo, MAT.vc); m.position.set(x, y, z); m.castShadow = true; (parent || g).add(m); return m;
-    };
-    const Y = '#e2b53e', D = '#3b3a37', W = '#2a2a2a';
-    box(2.5, 1.0, 7.2, Y, 0, 1.2, 0); box(2.5, 1.3, 1.8, D, 0, 2.2, 2.9); // chassis and cab
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { box(0.5, 0.9, 0.5, W, sx * 1.3, 0.45, sz * 2.4); box(1.6, 0.25, 0.3, Y, sx * 2.0, 0.9, sz * 3.0); box(0.4, 0.9, 0.4, D, sx * 2.7, 0.45, sz * 3.0); } // wheels, outriggers, feet
-    const turret = new THREE.Group(); turret.position.set(0, 1.7, -1.2); g.add(turret);
-    box(2.2, 1.2, 2.6, Y, 0, 0.6, 0, turret); box(2.0, 0.9, 1.0, D, 0, 0.5, -1.6, turret); // turret and counterweight
-    const boom = new THREE.Group(); boom.position.set(0, 1.4, 0.4); turret.add(boom);
-    box(0.7, 0.7, 1, Y, 0, 0, 0.5, boom); // unit length along +z, scaled per frame
-    const cable = new THREE.Group(); g.add(cable); box(0.06, 1, 0.06, W, 0, -0.5, 0, cable);
-    const hook = box(0.5, 0.45, 0.5, D, 0, 0, 0); box(0.9, 0.12, 0.9, Y, 0, -0.3, 0, hook);
-    g.visible = false; return { g, turret, boom, cable, hook };
+    const g = new THREE.Group(), O = '#e07a2e', O2 = '#e99a54', W = '#efe6d2', D = '#33322f', G = '#5b7e9c', T = '#1f1f1f', S = '#8b8a84', R = '#c8382c';
+    const B = (w, h, l, hex, x, y, z) => [new THREE.BoxGeometry(w, h, l).translate(x, y, z), hex];
+    const wheel = (x, y, z) => [new THREE.CylinderGeometry(0.56, 0.56, 0.48, 12).rotateZ(Math.PI / 2).translate(x, y, z), T];
+    // the truck: chassis, white stripe, sills, six wheels, the cab (windscreen, side windows) and its beacon, four outriggers with feet
+    const chassis = [B(2.5, 0.9, 7.6, O, 0, 1.15, 0), B(2.56, 0.18, 7.0, W, 0, 1.3, 0), B(2.6, 0.3, 7.2, D, 0, 0.62, 0),
+      B(2.5, 1.55, 1.9, O, 0, 2.3, 2.95), B(2.3, 0.7, 0.06, G, 0, 2.55, 3.91), B(2.52, 0.55, 1.2, G, 0, 2.6, 3.05), B(2.5, 0.12, 1.9, W, 0, 1.62, 2.95),
+      B(0.5, 0.18, 0.25, '#7a4a10', 0, 3.16, 2.95)];
+    for (const z of [-2.5, -1.1, 2.4]) for (const sx of [-1, 1]) chassis.push(wheel(sx * 1.27, 0.56, z));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) chassis.push(B(1.7, 0.3, 0.36, O, sx * 2.1, 1.0, sz * 3.2), B(0.36, 1.0, 0.36, D, sx * 2.8, 0.5, sz * 3.2), B(0.9, 0.12, 0.9, S, sx * 2.8, 0.06, sz * 3.2));
+    this.part(chassis, g);
+    const beacon = this.part([B(0.54, 0.2, 0.29, '#ffb020', 0, 0, 0)], g, 0, 3.16, 2.95); // lit, flashing over the dark one
+    // the turret: slewing ring, body, the operator's cab, the counterweight striped red and white
+    const turret = new THREE.Group(); turret.position.set(0, 1.6, -1.6); g.add(turret);
+    const tur = [B(2.3, 0.5, 2.3, D, 0, 0.25, 0), B(2.0, 1.1, 2.8, O, 0, 1.05, -0.2), B(0.8, 1.0, 1.4, O, -1.35, 1.0, 0.7), B(0.82, 0.5, 1.0, G, -1.35, 1.2, 0.85), B(2.2, 1.0, 1.0, D, 0, 1.0, -1.95)];
+    for (let i = 0; i < 5; i++) tur.push(B(0.44, 0.9, 0.04, i % 2 ? W : R, -0.88 + i * 0.44, 1.0, -2.46));
+    this.part(tur, turret);
+    // the boom: four telescopic sections along +z, unit length in all, scaled per frame; its head stays a cube at the end
+    const boom = new THREE.Group(); boom.position.set(0, 1.55, 0.7); turret.add(boom);
+    this.part([0, 1, 2, 3].map(i => B(0.78 - 0.13 * i, 0.78 - 0.13 * i, 0.27, i % 2 ? O2 : O, 0, 0, 0.135 + i / 4)), boom);
+    const head = this.part([B(0.6, 0.6, 0.6, D, 0, 0, 0)], boom, 0, 0, 1);
+    const ram = this.part([B(0.32, 0.32, 1, '#5d5c58', 0, 0, 0)], g); // the boom's hydraulic ram, placed per frame
+    const cable = new THREE.Group(); g.add(cable); this.part([B(0.06, 1, 0.06, '#222', 0, -0.5, 0)], cable);
+    const hook = this.part([B(0.55, 0.6, 0.4, O, 0, 0, 0), B(0.6, 0.12, 0.45, D, 0, -0.36, 0)], g);
+    g.visible = false; return { g, turret, boom, head, ram, cable, hook, beacon };
   },
   start() {
     const st = G.st, c = G.car;
@@ -428,18 +457,56 @@ const CRANE = {
     if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
     const sp = safeSpot(idx, worldNow() + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
-    // the crane stands 8 m to one side of the lift's path (the side ahead, where the camera sees it); for a car
-    // that is stuck on the road itself, beside the road
-    const Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
-    let px = Math.cos(to.yaw), pz = -Math.sin(to.yaw), reach = st.half + 6;
-    if (d > 3) { px = -dz / d; pz = dx / d; reach = 8; if (px * Fx + pz * Fz < 0) { px = -px; pz = -pz; } }
-    const bx = (from.x + to.x) / 2 + px * reach, bz = (from.z + to.z) / 2 + pz * reach;
-    const base = { x: bx, y: st.terrainAt(bx, bz), z: bz, ry: Math.atan2(px, pz) };
+    const base = this.spot(from, to);
     if (!this.mine) this.mine = this.build();
     this.place(this.mine, base);
     G.lift = { t: 0, idx: to.i, lat: sp.lat, prot: sp.prot, from, to, top: Math.max(from.y, to.y) + 5.5, down: false, base };
     G.stuckT = 0; G.offT = 0; showMsg('');
     if (AU.beep) AU.beep(520, 0.12, 0.06);
+  },
+  /* Where the truck stands: on solid ground beside the lift's path, tilted to it like a real one on its outriggers
+     (CRANE.fit). Tried first where the old crane stood (8 m to the side ahead of the path's middle, or beside the road
+     for a car stuck on it), then further out, along the path, the other side, and last on the road itself CRANE_SPOT.road m
+     either way from where the car is set down. Each spot is scored by how far the ground under its feet, wheels and
+     middle strays from the plane its feet stand on (st.heightAt: ground, road, pads) and how steep that plane is, and
+     refused if any of those points is in water or a collider (a wall, a house, a tree), if it is under the hanging car,
+     steeper than CRANE_SPOT.slope, or more than CRANE_SPOT.drop below or above the road. */
+  spot(from, to) {
+    const st = G.st, K = CRANE_SPOT, Fx = Math.sin(to.yaw), Fz = Math.cos(to.yaw), dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
+    let px = Math.cos(to.yaw), pz = -Math.sin(to.yaw), ax = Fx, az = Fz, reach = st.half + 6;
+    if (d > 3) { px = -dz / d; pz = dx / d; ax = dx / d; az = dz / d; reach = 8; if (px * Fx + pz * Fz < 0) { px = -px; pz = -pz; } }
+    const mx = (from.x + to.x) / 2, mz = (from.z + to.z) / 2, cands = [];
+    for (const sd of [1, -1]) for (const r of [0, 3, -2, 6, 10]) for (const a of [0, 4, -4, 8, -8]) {
+      if (reach + r < 5) continue;
+      cands.push({ x: mx + sd * px * (reach + r) + ax * a, z: mz + sd * pz * (reach + r) + az * a, ry: Math.atan2(sd * px, sd * pz), pen: (sd < 0 ? K.side : 0) + K.out * Math.abs(r) + K.along * Math.abs(a) });
+    }
+    for (const m of K.road) for (const k of [1, -1]) { const i = clamp(gapSafeIdx(st, to.i + k * Math.round(m / DS)), 2, st.N - 3), [x, z] = st.posAt(i, 1, 0); cands.push({ x, z, ry: st.H[i], pen: K.onRoad + K.along * m, road: true }); }
+    const seg = (x, z) => { const L = Math.max(1e-6, d * d), u = clamp(((x - from.x) * dx + (z - from.z) * dz) / L, 0, 1); return Math.hypot(x - from.x - dx * u, z - from.z - dz * u); };
+    let best = null, road = null;
+    for (const c of cands) {
+      if (seg(c.x, c.z) < K.clear) continue;
+      const f = this.fit(c.x, c.z, c.ry, true), cost = f && f.res * K.level + f.slope * K.tilt + c.pen;
+      if (f && f.slope <= K.slope && Math.abs(f.y - to.y) <= K.drop && (!best || cost < best.cost)) best = { cost, x: c.x, y: f.y, z: c.z, ry: c.ry };
+      if (c.road) { const g = this.fit(c.x, c.z, c.ry), rc = g.res * K.level + g.slope * K.tilt + c.pen; if (!road || rc < road.cost) road = { cost: rc, x: c.x, y: g.y, z: c.z, ry: c.ry }; }
+    }
+    // nowhere passed (a frozen lake, which is water under its ice; a city street; a bridge; a ski slope): the road,
+    // which is always solid
+    const b = best || road; return { x: b.x, y: b.y, z: b.z, ry: b.ry };
+  },
+  /* The plane the truck's four feet stand on at (x, z) facing ry: its height at the middle (y), its tilts (rx, rz, for
+     the group's rotation), how steep it is (slope, rise over run) and the most the ground under any point of the
+     footprint strays from it (res, m). check: null if a point is in water or a collider */
+  fit(x, z, ry, check) {
+    const st = G.st, cs = Math.cos(ry), sn = Math.sin(ry), pts = CRANE_SPOT.pts, h = [];
+    for (const [lx, lz] of pts) {
+      const wx = x + lx * cs + lz * sn, wz = z - lx * sn + lz * cs, y = st.heightAt(wx, wz);
+      if (check && (!(y === y) || wetUnder(wx, wz) || (G.W && spectSolid(G.W, wx, wz, y + 1, 0.6)))) return null;
+      h.push(y);
+    }
+    // the feet are the first four points (front right, front left, back right, back left)
+    const y = (h[0] + h[1] + h[2] + h[3]) / 4, gz = (h[0] + h[1] - h[2] - h[3]) / (4 * pts[0][1]), gx = (h[0] - h[1] + h[2] - h[3]) / (4 * pts[0][0]);
+    let res = 0; for (let k = 0; k < pts.length; k++) res = Math.max(res, Math.abs(h[k] - (y + gx * pts[k][0] + gz * pts[k][1])));
+    return { y, rx: -Math.atan(gz), rz: Math.atan(gx), slope: Math.hypot(gx, gz), res };
   },
   // one physics step while the crane works: the car follows the hook, the clock runs on
   step() {
@@ -459,10 +526,16 @@ const CRANE = {
       G.camYaw = G.car.yaw; showMsg('Back on the road', 1.2);
     }
   },
-  // per frame: the crane points its boom at the car and lowers the hook onto it
-  place(C, b) { if (C.g.parent !== GFX.scene) GFX.scene.add(C.g); C.g.position.set(b.x, b.y, b.z); C.g.rotation.y = b.ry; C.g.visible = true; },
+  // per frame: the truck slews its boom over the car and lowers the hook onto it
+  // the truck at base b, tilted to the ground under its feet (worked out again only when b moves: every screen and the
+  // replay get the same tilt from the same stage, so it needs no place in the replay's record or in presence)
+  place(C, b) {
+    if (C.g.parent !== GFX.scene) GFX.scene.add(C.g);
+    const key = b.x + ',' + b.z + ',' + b.ry; if (C.at !== key) { C.at = key; const f = this.fit(b.x, b.z, b.ry); C.rx = clamp(f.rx, -0.8, 0.8); C.rz = clamp(f.rz, -0.8, 0.8); }
+    C.g.position.set(b.x, b.y, b.z); C.g.rotation.set(C.rx, b.ry, C.rz, 'YXZ'); C.g.visible = true;
+  },
   pose(pose) { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, pose); },
-  // crane C, t seconds into its lift (top: the lift height), the car at `pose`
+  // truck C, t seconds into its lift (top: the lift height), the car at `pose`
   draw(C, t, top0, pose) {
     const g = C.g, roofY = pose.y + 1.9, top = top0 + 8;
     const hookY = t < 0.9 ? lerp(top - 1, roofY, clamp(t / 0.9, 0, 1)) : t > 4.4 ? lerp(roofY, top - 1, clamp((t - 4.4) / 0.6, 0, 1)) : roofY;
@@ -474,13 +547,18 @@ const CRANE = {
     C.turret.updateMatrixWorld(true);
     const bp = C.boom.getWorldPosition(_cb); const len = bp.distanceTo(_cr);
     C.boom.lookAt(_cr); C.boom.scale.set(1, 1, len / g.scale.x);
+    C.head.scale.set(1, 1, 1 / C.boom.scale.z);
+    // the ram: from low on the turret's front to a third of the way up the boom
+    C.turret.localToWorld(_ca.set(0, 1.0, 1.2)); _cb.lerp(_cr, 0.32);
+    C.ram.position.copy(g.worldToLocal(_cm.copy(_ca).lerp(_cb, 0.5))); C.ram.scale.z = _ca.distanceTo(_cb) / g.scale.x; C.ram.lookAt(_cb);
+    C.beacon.visible = Math.floor(t * 6) % 2 === 1;
     C.cable.position.copy(g.worldToLocal(_cr.clone())); C.cable.scale.y = Math.max(0.1, (top - hookY)) / g.scale.x;
     C.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z)));
   },
   clear() { G.lift = null; if (this.mine) this.mine.g.visible = false; },
   drop(C) { GFX.scene.remove(C.g); C.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
 };
-const _cr = new THREE.Vector3(), _cb = new THREE.Vector3();
+const _cr = new THREE.Vector3(), _cb = new THREE.Vector3(), _ca = new THREE.Vector3(), _cm = new THREE.Vector3();
 
 /* ---------- drawn maps: timed movers, and decks that fade over the car ---------- */
 // when a silver-pace driver reaches s metres along the stage: set pieces time their movers against it
