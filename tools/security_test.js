@@ -51,11 +51,11 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
   { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); all.forEach(r => r && r.ws.close()); }
   { const ip = addr(), mine = []; for (let i = 0; i < 6; i++) mine.push(await room('public', ip)); const other = await room('public');
     ok(mine.filter(Boolean).length === 6 && !!other, 'the public room takes six friends on one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
-  // a full public room isn't a locked door: the card points to the next one, which takes the thirteenth player
+  // a full public room isn't a locked door: the next one is listed under it (its own card in the game), and takes the thirteenth player
   { const card = async () => (await (await fetch(BASE + '/api/room')).json());
     const fill = []; for (let i = 0; i < 12; i++) { const r = await room('public'); if (r) { r.send({ nick: 'Fill' + i }); fill.push(r); } }
     await wait(2300); const c = await card();
-    ok(c.i === 1 && !c.full && typeof c.today === 'number', 'a full public room: the card points to the next one: ' + JSON.stringify({ i: c.i, full: c.full, n: c.n }));
+    ok(c.i === 1 && !c.full && typeof c.today === 'number' && c.rooms.length === 2 && c.rooms[0].n === 12 && c.rooms[1].i === 1, 'a full public room: the next one is listed below it: ' + JSON.stringify(c.rooms.map(r => [r.i, r.n])));
     const next = await room('public-2'); ok(!!next, 'and it takes the thirteenth player');
     [...fill, next].forEach(r => r && r.ws.close()); await wait(500); }
   // connections that never say anything are closed (Room.alarm), so idle sockets can't hold a room full; a heartbeat keeps a quiet player in
