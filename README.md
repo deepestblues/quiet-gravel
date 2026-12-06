@@ -66,6 +66,10 @@ thumb has gas, brake and the handbrake (and in Traffic a Flash button). Pressing
 
 **If it runs slowly**, turn on Auto resolution or lower the Resolution limit and the shadows in Settings → Graphics.
 
+## Support
+
+Questions, a bug or a forgotten password: write to [support@quietgravel.com](mailto:support@quietgravel.com).
+
 ## Credits
 
 Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton](https://github.com/Uziton) and
