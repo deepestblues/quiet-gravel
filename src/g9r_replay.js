@@ -162,7 +162,7 @@ const RV = {
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
   close(back) {
     if (!this.on) return;
-    RVL.off(); this.on = false; document.body.classList.remove('rv');
+    RVL.off(); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
     for (const T of this.list) {
       if (T.id === 'me' || T.own) DAMAGE.restore(T.mesh);
       if (T.crane) { CRANE.drop(T.crane); T.crane = null; }
@@ -303,6 +303,20 @@ const RV = {
     }
     const out = { p: best, s: bs }; this.tv.set(seg, out); return out;
   },
+  /* The bonnet camera (car coordinates: y up from the ground, z forward): on the bonnet just ahead of the windscreen's
+     foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
+     lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
+     height 14 m ahead. Cars with a lamp pod on the nose sit higher, so the pod stays low in the picture (BONNET);
+     the F1 has no bonnet and gets the camera over its airbox, behind the driver. NEAR is the camera's near plane
+     meanwhile: the game's 1 m cut the bonnet away, and the old spot (the same for every car) was inside the cabin. */
+  NEAR: 0.05,
+  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { up: 0.24 } },
+  bonnetSpot(mesh) {
+    const S = mesh.shape || {}, o = Object.assign({ up: 0.2, dip: 0.15 }, this.BONNET[mesh.key]);
+    if (!S.deck) return { z: -0.3, y: (S.bodyY || 0.42) + 0.62, dip: 0.5 };
+    const [h, m, sl] = S.deck, z = m - 0.45;
+    return { z, y: h + (m - z) * Math.tan(sl) + o.up, dip: o.dip };
+  },
   cam(dt) {
     const p = this.fpose, cam = GFX.cam, st = G.st, TV = TUNE.v, snap = this.snap; this.snap = false;
     let kind = RV_CAMS[this.camK][0];
@@ -312,7 +326,7 @@ const RV = {
     const sp = p.speed, vl = Math.hypot(p.vx, p.vz), k = (r) => snap ? 1 : 1 - Math.exp(-dt * Math.max(0.25, this.rate) * r);
     const vf = p.vx * Math.sin(p.yaw) + p.vz * Math.cos(p.yaw), dir = vl > 3 && vf > -1 ? Math.atan2(p.vx, p.vz) : p.yaw;
     this.yaw = snap ? dir : this.yaw + wrapA(dir - this.yaw) * k(kind === 'drive' ? TV.camYawSmooth : 5);
-    let fov = TV.fov, blur = 0.35; const look = _v;
+    let fov = TV.fov, blur = 0.35, near = 1; const look = _v;
     if (kind === 'drive') { // the driving camera's own numbers
       const lead = clamp(sp * TV.camLead, 0, TV.camLeadMax), hx = vl > 1 ? p.vx / vl : Math.sin(p.yaw), hz = vl > 1 ? p.vz / vl : Math.cos(p.yaw), T = this.ct || (this.ct = new THREE.Vector3());
       const tx = p.x + hx * lead, ty = p.y + TV.camLift, tz = p.z + hz * lead, kk = k(TV.camSmooth); T.x += (tx - T.x) * kk; T.z += (tz - T.z) * kk; T.y += (ty - T.y) * k(TV.camSmoothY);
@@ -323,12 +337,12 @@ const RV = {
     else if (kind === 'orbit') { const a = this.t * 0.35; cam.position.set(p.x + Math.sin(a) * 10, p.y + 3.4, p.z + Math.cos(a) * 10); fov = 40; look.set(p.x, p.y + 0.6, p.z); }
     else if (kind === 'heli') { const a = this.yaw + 2.6 + Math.sin(this.t * 0.2) * 0.4; cam.position.set(p.x + Math.sin(a) * 26, p.y + 20, p.z + Math.cos(a) * 26); fov = 32; look.set(p.x, p.y + 0.6, p.z); }
     else if (kind === 'bonnet') { // fixed to the car
-      const S = (this.list[this.focus].mesh.shape) || { bodyY: 0.62 }; _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); const q = this.q || (this.q = new THREE.Quaternion()); q.setFromEuler(_e);
-      cam.position.set(0, S.bodyY + 0.68, 0.75).applyQuaternion(q); cam.position.x += p.x; cam.position.y += p.y; cam.position.z += p.z; look.set(0, S.bodyY + 0.1, 14).applyQuaternion(q); look.x += p.x; look.y += p.y; look.z += p.z; fov = 62; blur = 0.15;
+      const B = this.bonnetSpot(this.list[this.focus].mesh); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); const q = this.q || (this.q = new THREE.Quaternion()); q.setFromEuler(_e);
+      cam.position.set(0, B.y, B.z).applyQuaternion(q); cam.position.x += p.x; cam.position.y += p.y; cam.position.z += p.z; look.set(0, B.y - B.dip, B.z + 14).applyQuaternion(q); look.x += p.x; look.y += p.y; look.z += p.z; fov = 62; blur = 0.15; near = this.NEAR;
     } else { cam.position.set(p.x - Math.sin(this.yaw) * 7.2, p.y + 2.5, p.z - Math.cos(this.yaw) * 7.2); fov = 52; look.set(p.x + Math.sin(this.yaw) * 4, p.y + 1, p.z + Math.cos(this.yaw) * 4); }
     if (kind !== 'drive' && kind !== 'bonnet') { const g = st.terrainAt(cam.position.x, cam.position.z) + 0.6; if (cam.position.y < g) cam.position.y = g; }
     if (cam.fov !== fov && GFX.dust) GFX.dust.material.uniforms.uScale.value = (GFX.H || 600) / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
-    cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(look);
+    cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); cam.lookAt(look);
     RVL.k = RVL.K[kind] != null ? RVL.K[kind] : 1;
     G.camT.copy(this.fpos); G.camLook = 0;
     GFX.post.strength = damp(GFX.post.strength, blur * TV.tiltShift, 4, dt); GFX.post.width = damp(GFX.post.width, 0.17, 2, dt);

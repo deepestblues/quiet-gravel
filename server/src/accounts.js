@@ -38,6 +38,15 @@ function withCookie(req, res, token, age) {
   return res;
 }
 
+// the move to another address (move.js): the session this request's cookie holds, and taking one over as this address's
+// cookie (a session that is valid at all; it then counts from now, under the new name, as /me does)
+export const sessionToken = (req) => tokenOf(req);
+export async function takeSession(req, env, token, res) {
+  if (!HEX64.test(token)) return false;
+  const h = await sha(token), r = await env.DB.prepare('UPDATE sessions SET created = ?1, host = COALESCE(?2, host) WHERE token = ?3 AND created > ?4').bind(Date.now(), https(req) ? 1 : null, h, Date.now() - 400 * 86400e3).run();
+  if (!(r.meta && r.meta.changes)) return false;
+  withCookie(req, res, token, YEAR); return true;
+}
 // the account the request's cookie is logged in to, or null
 export async function accountOf(req, env) {
   const s = sessionOf(req); if (!s) return null;

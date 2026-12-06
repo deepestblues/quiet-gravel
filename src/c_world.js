@@ -363,7 +363,7 @@ function buildWorld(st, weather) {
     // a drawn map can name its own verge colour (P.at.verge) and have its steep faces bare rock (P.at.rockFaces: { from,
     // full, cols }: from that steepness (the face normal's y) on, all rock at full, in bands of cols across the face)
     const PA = (st.P && st.P.at) || {}, rockF = PA.rockFaces, rockC = rockF ? (rockF.cols || B.rock).map(c => col(c)) : null;
-    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
+    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).clone().multiplyScalar(0.92) : col(B.shoulder); // col() is a shared cache: never change what it returns
     const c0 = new THREE.Color();
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     // colour is worked out per corner and blended across each triangle, so colour changes (ground shades, the pale
@@ -412,7 +412,7 @@ function buildWorld(st, weather) {
     const pos = [], cols = [];
     const surfCols = SURF_IDX.map(s => col(B.surf[s] || (s === 'ice' ? '#cfe1ea' : '#888888')));
     const wetDark = weather === 'rain' ? 0.86 : 1;
-    const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
+    const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).clone().multiplyScalar(0.92) : col(B.shoulder);
     const ring = [];
     // a drawn map's decks (roofs, a flyover) stand clear of the ground: the ribbon's outer edge stays just under the
     // road there instead of reaching down to the ground (it would hang like a curtain over the tracks below)
@@ -493,7 +493,7 @@ function buildWorld(st, weather) {
       const A = ring[k]; if (!A) continue;
       for (let o = 0; o < A.length - 1; o++) {
         const a = A[o], b = A[o + 1], lo = (v) => [v[0], Math.min(v[1], terrainAt(v[0], v[2])) - 2.5, v[2]];
-        const c = lo(b), d = lo(a), face = RS && RS.on(st, k) && RS.face ? RS.face(st, k) : col(B.shoulder).multiplyScalar(0.7);
+        const c = lo(b), d = lo(a), face = RS && RS.on(st, k) && RS.face ? RS.face(st, k) : col(B.shoulder).clone().multiplyScalar(0.7); // a copy: darkening the cached colour itself turned it black, gap after gap
         const quad = [a, b, c, a, c, d, a, c, b, a, d, c]; // both windings: seen from the canyon whichever way the ribbon faces
         for (const v of quad) { pos.push(v[0], v[1], v[2]); cols.push(face.r, face.g, face.b); }
       }
@@ -1268,7 +1268,11 @@ function buildWorld(st, weather) {
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
 
   // drawn maps: their own buildings and track furniture (c2_landmarks.js)
-  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock };
+  // quiet(fn): fn's drawing goes nowhere and its colliders aren't added; the random numbers it draws and the ground it claims
+  // stay as they were (the Zürich city map's measured stretch, zh2Survey: OpenStreetMap's trees and walls there give way to
+  // the survey's, and everything placed after them stays where it was)
+  const quiet = (fn) => { const s0 = sink, ins = W.colliders.insert; sink = new Batch(); W.colliders.insert = () => {}; try { fn(); } finally { sink = s0; W.colliders.insert = ins; } };
+  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock, quiet };
   if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks](lmCtx);
   for (const sp of PP.setpieces || []) if (SETPIECES[sp]) SETPIECES[sp](lmCtx); // one signature moment per stage
 
