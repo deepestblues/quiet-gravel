@@ -19,8 +19,8 @@
    Streets, pavements, squares, trees, street furniture and the buildings the 3D model doesn't reach yet: OpenStreetMap
    (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js), laid on the terrain by zh2City below; its paved ground drives
    as tarmac (st.sideRoadAt). Where the 3D model has a building, OSM's is left out (ZH2.bldFoot).
-   The ETH main building is built by hand on OSM's outline (zh2Eth, ZH2E: sandstone walls, slate mansards with dormers,
-   flat tops, glazed courtyards, the rotunda, drum, dome and lantern), since the 3D model doesn't reach it yet.
+   The ETH main building is the 3D model's too (ZH2_BLD.eth), dressed face by face (zh2Eth, ZH2E: sandstone walls over a
+   rusticated base, slate mansards with dormers, flat tops, glazed courtyards, the drum, dome and lantern).
    Frame: x = E - ZH2_DEM.E0 (east), z = ZH2_DEM.N0 - N (south), y = H - ZH2_DEM.Y0 (metres above the lake).
    ============================================================ */
 const ZH2 = (() => {
@@ -257,6 +257,32 @@ function zh2Lanes(c) {
   }
   ZH2.laneWalls = n;
 }
+// a building of ZH2_BLD's packed form at v16[p]: its origin, points, faces (rings of points) and footprint, and where the next one starts
+function zh2BldRead(v16, p) {
+  const x0 = v16[p++], z0 = v16[p++], y0 = v16[p++] / 10, np = v16[p++], P = [];
+  for (let k = 0; k < np; k++) { P.push([x0 + v16[p] / 10, y0 + v16[p + 1] / 10, z0 + v16[p + 2] / 10]); p += 3; }
+  const nf = v16[p++], F = [];
+  for (let f = 0; f < nf; f++) { const nr = v16[p++], rings = []; for (let r = 0; r < nr; r++) { const n = v16[p++], ring = []; for (let k = 0; k < n; k++) ring.push(P[v16[p++]]); rings.push(ring); } F.push(rings); }
+  const nfp = v16[p++], fp = []; for (let k = 0; k < nfp; k++) fp.push(P[v16[p++]]);
+  return { x0, z0, y0, P, F, fp, p };
+}
+const zh2B64 = (s) => { const d = atob(s), n = d.length >> 1, v = new Int16Array(n); for (let k = 0; k < n; k++) { const u = d.charCodeAt(2 * k) | (d.charCodeAt(2 * k + 1) << 8); v[k] = u > 32767 ? u - 65536 : u; } return v; };
+// a face's rings as triangles wound to face along its Newell normal N (unit, THREE.Vector3)
+function zh2Tris(rings) {
+  const V3 = THREE.Vector3, V2 = THREE.Vector2, o = rings[0]; let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+  const N = new V3(nx, ny, nz), A = N.length() / 2; if (N.lengthSq() < 1e-8) return null; N.normalize();
+  const U = Math.abs(N.y) < 0.9 ? new V3(0, 1, 0).cross(N).normalize() : new V3(1, 0, 0).cross(N).normalize(), Vv = new V3().crossVectors(N, U);
+  const to2 = (q) => new V2(q[0] * U.x + q[1] * U.y + q[2] * U.z, q[0] * Vv.x + q[1] * Vv.y + q[2] * Vv.z);
+  const all = rings.flat(), tris = [];
+  for (const t of THREE.ShapeUtils.triangulateShape(o.map(to2), rings.slice(1).map(h => h.map(to2)))) {
+    let [a, b, e] = t.map(i => all[i]);
+    const cx = (b[1] - a[1]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[1] - a[1]), cy = (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]), cz = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
+    if (cx * N.x + cy * N.y + cz * N.z < 0) { const t2 = b; b = e; e = t2; }
+    tris.push([a, b, e]);
+  }
+  return { N, A, tris };
+}
 
 // the buildings: every face of the model triangulated in its own plane (holes kept); points at the building's foot go down
 // to sink m under the ground there (or its own base, beyond the terrain) (the terrain's 2 m grid is not the city's ground);
@@ -264,38 +290,18 @@ function zh2Lanes(c) {
 // floor, flat roofs, slopes and a tower's high roof each their own cell. Each footprint edge a box collider just inside the
 // wall, so a car on a roof at street level still drives over it
 function zh2Buildings(c, M) {
-  const { st } = c, BL = ZH2.BLD, d = atob(ZH2_BLD.data), n16 = d.length >> 1;
-  const v16 = new Int16Array(n16); for (let k = 0; k < n16; k++) { const u = d.charCodeAt(2 * k) | (d.charCodeAt(2 * k + 1) << 8); v16[k] = u > 32767 ? u - 65536 : u; }
-  const V3 = THREE.Vector3, V2 = THREE.Vector2, CM = CITY.M, T = flTools(c), PR = P; // PR: the shapes (P is each building's points below)
+  const BL = ZH2.BLD, v16 = zh2B64(ZH2_BLD.data), n16 = v16.length;
+  const CM = CITY.M, T = flTools(c), PR = P; // PR: the shapes (P is each building's points below)
   let p = 0, nb = 0, nt = 0; ZH2.terrace = [];
   const foot = ZH2.bldFoot = [], named = ZH2.bldNames = []; // the footprints, so OpenStreetMap's buildings stay off them (zh2City); what each was taken for
   while (p < n16) {
-    const x0 = v16[p++], z0 = v16[p++], y0 = v16[p++] / 10, np = v16[p++], P = [];
-    for (let k = 0; k < np; k++) { P.push([x0 + v16[p] / 10, y0 + v16[p + 1] / 10, z0 + v16[p + 2] / 10]); p += 3; }
+    const B = zh2BldRead(v16, p), { y0, P, fp } = B; p = B.p;
     let top = -1e9; for (const q of P) top = Math.max(top, q[1]);
     // the foot: points within 5 cm of the building's base, lowered under the ground
     for (const q of P) if (q[1] < y0 + 0.05) { const h = ZH2.at(q[0], q[2]); q[1] = (h === h ? Math.min(y0, h) : y0) - BL.sink; } // beyond the terrain: its own base
-    const nf = v16[p++], tris = [];
-    for (let f = 0; f < nf; f++) {
-      const nr = v16[p++], rings = [];
-      for (let r = 0; r < nr; r++) { const n = v16[p++], ring = []; for (let k = 0; k < n; k++) ring.push(P[v16[p++]]); rings.push(ring); }
-      // Newell normal of the outline, and its plane's two axes
-      let nx = 0, ny = 0, nz = 0; const o = rings[0];
-      for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
-      const N = new V3(nx, ny, nz); if (N.lengthSq() < 1e-8) continue; N.normalize();
-      const U = Math.abs(N.y) < 0.9 ? new V3(0, 1, 0).cross(N).normalize() : new V3(1, 0, 0).cross(N).normalize(), Vv = new V3().crossVectors(N, U);
-      const to2 = (q) => new V2(q[0] * U.x + q[1] * U.y + q[2] * U.z, q[0] * Vv.x + q[1] * Vv.y + q[2] * Vv.z);
-      const all = rings.flat(), tr = THREE.ShapeUtils.triangulateShape(rings[0].map(to2), rings.slice(1).map(h => h.map(to2)));
-      for (const t of tr) {
-        let [a, b, e] = t.map(i => all[i]);
-        // wound to face outwards (the model's outline is)
-        const cx = (b[1] - a[1]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[1] - a[1]), cy = (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]), cz = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
-        if (cx * N.x + cy * N.y + cz * N.z < 0) { const t2 = b; b = e; e = t2; }
-        tris.push([a, b, e, N]);
-      }
-    }
+    const tris = [];
+    for (const rings of B.F) { const F = zh2Tris(rings); if (F) for (const t of F.tris) tris.push([...t, F.N]); }
     // the footprint's edges: colliders just inside the walls
-    const nfp = v16[p++], fp = []; for (let k = 0; k < nfp; k++) fp.push(P[v16[p++]]);
     const f2 = fp.map(q => [q[0], q[2]]);
     { const xs = f2.map(q => q[0]), zs = f2.map(q => q[1]); foot.push({ f: f2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); } // for zh2City
     let area = 0; for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length]; area += a[0] * b[2] - b[0] * a[2]; }
@@ -1337,178 +1343,100 @@ function zh2SlabMat() {
   return new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 }
 /* ---- The ETH main building (Semper, 1858-64; Gull's east front, rotunda and dome, 1915-25; docs/zurich-refs 07-09).
-   OpenStreetMap maps it as one ring at four levels (its two courtyards are glazed over, so they count as inside) and the
-   3D model doesn't reach it yet, so its roofs are laid on that ring from a plan of its wings (ZH2E), in the ring's own
-   box frame (zhOBB): u along it from its north end, v across it from the west front (the Polyterrasse), in metres. The
-   plan's lines are the ring's own walls and the rotunda's arc; the wings' depths and the heights are the building's.
-   Every wing is a mansard, dark slate rising from each outer wall to a flat grey top (the reference photos); the west
-   front's corner pavilions are hipped higher; the courtyards' sides go straight down to their glass roofs; on the
-   rotunda the drum, the slate dome and its copper lantern. Overlapping roof pieces show their upper envelope, so where
-   two meet at the same slope the hips and valleys come out by themselves. Walls along the ring in sandstone over a
-   rusticated base. All of it in the city atlas (one CityMesh); dormers, columns and the lantern in the scenery batches. ---- */
+   Its walls and roofs are Stadt Zürich's 3D model, face for face (ZH2_BLD.eth, from tools/zh2_buildings.js): the slate
+   mansards round every wing, the hipped corner pavilions, the flat tops at their own heights, the raised roof over the
+   main hall, the courtyards' glass roofs, the drum, the dome and the lantern. OSM's ring matches the model's footprint to
+   0.4 m, so its edges stay the colliders (zh2City). zh2Eth only dresses the faces, by what each one is (its slope, its
+   height, where it stands), coloured from a Google Earth view of the roofs (2026-12-06; looked at, never traced):
+   sandstone over a rusticated base, dark slate slopes, light grey flat tops, a lighter hall roof, the courtyards' walls in
+   white plaster down to their glass, a near-black dome under a copper lantern. Dormers on the slopes, the cornice along
+   the eaves, the copper flashing round the courtyards' glass and the rotunda's giant columns are scenery, set on the
+   model's faces. ---- */
 const ZH2E = {
   name: /ETH Hauptgebäude/,
-  frame: { yaw: 0.3148, len: 150.8 }, // the ring's box (zhOBB): the plan is used only while OSM's ring still gives this one
-  eave: 21, at: [75.4, 100], // the main cornice, m over the ground at this point of the plan (the forecourt: Rämistrasse's level)
-  gf: 5.5, fh: 5.2, bay: 4.6, sink: 0.6, // the rusticated base's top over that ground, a floor's height and a window bay's width; walls go sink m into the ground
-  s: 5, r: 4.5, // the mansard: slate rising r m over the first s m in from each outer wall, then flat
-  // the wings [u0, u1, v0, v1], each a mansard on the sides that face out of the ring (most of the side 0.7 m beyond it
-  // outside); the west and the side wings reach s m into the pavilions, where the pavilions' hips rise over their tops
-  wings: [
-    [20.6, 130.1, 5.6, 22.7], // the west front (the Polyterrasse)
-    [11.4, 28.4, 17.7, 76.7], [122.3, 139.3, 17.7, 76.8], // the north and south wings
-    [60.4, 90.4, 22.7, 62.4], // the middle wing between the courtyards, over the main hall
-    [28.4, 57.8, 62.4, 79.4], [57.8, 93.1, 62.4, 79.4], [93.1, 122.3, 62.4, 79.4], // the east wing either side of the rotunda
-    [16, 33.5, 76.7, 88.9], [11.7, 33.3, 88.9, 116.8], [0.2, 16, 89, 111.5], // Gull's north-east wing (FIM's is the south-east)
-    [117.2, 134.8, 76.7, 88.9], [117.3, 139.2, 88.9, 116.9], [134.8, 150.6, 89, 111.4],
-  ],
-  pav: [[11.4, 25.6, 0, 22.7], [125.1, 139.3, 0, 22.7]], // the west front's corner pavilions: hipped, ridges over the wings
-  attic: [[60.6, 90.1, 1.5, 12]], // the west front's middle: an attic storey over the cornice, flat on top
-  courts: [[28.4, 60.4, 22.7, 62.4], [90.4, 122.3, 22.7, 62.4]], // the two courtyards
-  glass: { h: 13, rise: 1.8 }, // their glass roofs: m over the ground at `at`, the ridge's rise
-  hall: { box: [65.4, 85.4, 26.5, 58.5], h: 1.2, glass: [72.4, 78.4], rise: 1.4 }, // the main hall's roof on the middle wing: raised h m, light grey, a glass ridge along its middle (u) rising
-  rot: { u: 75.45, v: 77.8, r: 17.3 }, // the rotunda: the centre and radius of its arc in OSM's ring
-  drum: { r: 13.5, h: 9 }, dome: { r: 13.8, h: 15.5 }, lantern: { r: 3.4, h: 4.2, cap: 2.6 }, // m
-  dormer: 8.5, // a dormer every this many m along a slope
-  col: { wall: '#e6d9bf', gf: '#d9cab0', slate: '#5b5958', flat: '#a09d97', ledge: '#dcd0b6', court: '#f2efe8', glass: '#c3d0cd', hall: '#c9c8c2', copper: '#76a08e', dormer: '#d9d6cf' },
+  gf: 5.5, fh: 5.2, bay: 4.6, sink: 0.6, // the rusticated base's top over the ground under a wall, a floor's height and a window bay's width (m); the base goes sink m into the ground
+  court: { y: 60.49, tol: 0.4, min: 150 }, // the courtyards' glass roofs in the model: their height (m over the lake's level, the map's y) and least area (m²)
+  flash: { w: 0.45, h: 0.18 }, // the copper flashing round their edges (m)
+  dome: { r: 15.5, low: 25 }, // faces within r m of the lantern's axis and more than low m over the base are the drum, the dome and the lantern
+  lantern: 4.2, cap: 2.6, // within this many m of the axis: the lantern; its top cap m: copper
+  rot: { reach: 21, out: 1.0, n: 13, arc: Math.PI - 0.24, cr: 0.75, under: 1.4 }, // the rotunda: facade within reach m of the axis; its columns out m beyond its wall, n over arc, radius cr, up to under m below its top
+  box: 30, // flat faces smaller than this (m²) standing over the roofs: plant rooms and stair heads, darker
+  dormer: { gap: 8.5, min: 0.3, max: 0.92, len: 6, inset: 2.2 }, // a dormer every gap m along a slope's eaves (slopes of ny min-max, eaves at least len m), inset m up the slope
+  ledge: { min: 3, out: 0.55, h: 0.7 }, // the cornice: along every facade's top edge longer than min m, out m proud, h m deep
+  col: { wall: '#e6d9bf', gf: '#d9cab0', slate: '#555456', flat: '#a6a39d', hall: '#c8c7c1', box: '#6e6f70', ledge: '#dcd0b6', court: '#f2efe8', glass: '#b9c9c6', dome: '#424245', drum: '#ddd0b5', copper: '#76a08e', dormer: '#d9d6cf', step: '#8f8c87' },
 };
 function zh2Eth(c, M, T, outer) {
-  const Z = ZH2E, ob = zhOBB(outer); if (Math.abs(ob.yaw - Z.frame.yaw) > 0.01 || Math.abs(ob.len - Z.frame.len) > 1) return false; // OSM's ring changed: the plain building instead
-  const s = Math.sin(ob.yaw), co = Math.cos(ob.yaw), gy = c.gy, CM = CITY.M, cl = {};
-  let U0 = 1e9, V0 = 1e9; for (const q of outer) { U0 = Math.min(U0, q[0] * s + q[1] * co); V0 = Math.min(V0, q[0] * co - q[1] * s); }
+  if (!ZH2_BLD.eth) return false;
+  const Z = ZH2E, B = zh2BldRead(zh2B64(ZH2_BLD.eth), 0), gy = c.gy, CM = CITY.M, cl = {};
   for (const k in Z.col) cl[k] = col(Z.col[k]);
-  const xz = (u, v) => [(u + U0) * s + (v + V0) * co, (u + U0) * co - (v + V0) * s], P3 = (u, v, y) => { const q = xz(u, v); return [q[0], y, q[1]]; };
-  const dir = (du, dv) => [du * s + dv * co, du * co - dv * s], inRing = (u, v) => { const q = xz(u, v); return zhIn(q[0], q[1], outer); };
-  const g0 = gy(...xz(...Z.at)), E = g0 + Z.eave, top = E + Z.r, k = Z.r / Z.s, R = mulberry32(1864);
-  // a convex polygon into the city mesh, turned to face along out; its uvs by kind: flat (the pattern along the building),
-  // slope (courses along the contour, v up the slope), wall (bays of `bay` m along it, floors of fh m up from y0)
-  const face = (P, cell, tint, kind, out, y0 = 0, fh = Z.fh, bay = Z.bay) => {
-    if (P.length < 3) return;
-    let nx = 0, ny = 0, nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
-    const L = Math.hypot(nx, ny, nz); if (L < 1e-6) return;
-    if (nx * out[0] + ny * out[1] + nz * out[2] < 0) { P = P.slice().reverse(); nx = -nx; ny = -ny; nz = -nz; }
-    nx /= L; ny /= L; nz /= L;
-    const hl = Math.hypot(nx, nz) || 1;
-    const uv = kind === 'flat' ? (q) => [(q[0] * co - q[2] * s) / CM, (q[0] * s + q[2] * co) / CM]
-      : kind === 'slope' ? (q) => [(q[0] * -nz + q[2] * nx) / hl / CM, -(q[0] * nx + q[2] * nz) / hl / (Math.max(ny, 0.2) * CM)]
-      : (q) => [(q[0] * -nz + q[2] * nx) / hl / (2 * bay), (q[1] - y0) / (2 * fh)];
-    M.poly(P, P.map(uv), cell, tint);
-  };
-  // clip a polygon in (t, y) to t0 <= t <= t1
-  const clipT = (Pl, t0, t1) => { let out = Pl; for (const [f] of [[(p) => p[0] - t0], [(p) => t1 - p[0]]]) { const res = []; for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length], fa = f(a), fb = f(b); if (fa >= 0) res.push(a); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); res.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } out = res; } return out; };
-
-  /* the walls along OSM's ring: sandstone floors over the rusticated base, from the ground up to the main cornice */
-  const yP = g0 + Z.gf, cw = zhArea(outer) > 0 ? 1 : -1;
-  for (let i = 0; i < outer.length; i++) {
-    const a = outer[i], b = outer[(i + 1) % outer.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
-    let nx = dz / L * cw, nz = -dx / L * cw; if (zhIn((a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + nz * 0.3, outer)) { nx = -nx; nz = -nz; } // outwards
-    const yb = Math.min(gy(a[0], a[1]), gy(b[0], b[1])) - Z.sink, W2 = [[0, yb], [L, yb], [L, E], [0, E]], to3 = (Pl) => Pl.map(([t, y]) => [a[0] + dx * t / L, y, a[1] + dz * t / L]);
-    face(to3(clipY(W2, yP, -1)), 'plinth', cl.gf, 'wall', [nx, 0, nz], yP - Z.gf, CM * Z.gf / 8);
-    face(to3(clipY(W2, yP, 1)), 'sand', cl.wall, 'wall', [nx, 0, nz], yP);
-  }
-  /* the main cornice: a ledge over the whole ring at the eaves (the courtyards open), under the roofs */
-  { const hole = (q) => [xz(q[0], q[2]), xz(q[1], q[2]), xz(q[1], q[3]), xz(q[0], q[3])], holes = Z.courts.map(hole), all = outer.concat(...holes);
-    let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(outer.map(q => new THREE.Vector2(q[0], q[1])), holes.map(h => h.map(q => new THREE.Vector2(q[0], q[1])))); } catch (e) { tris = []; }
-    for (const t of tris) face(t.map(i => [all[i][0], E, all[i][1]]), 'flat', cl.ledge, 'flat', [0, 1, 0]); }
-
-  /* the wings: mansards. Sides n: 0 at u0, 1 at u1, 2 at v0, 3 at v1; corners C[0..3] (u0 v0, u1 v0, u1 v1, u0 v1) */
-  const OUT = [[-1, 0], [1, 0], [0, -1], [0, 1]], SIDE = [[3, 0], [1, 2], [0, 1], [2, 3]];
-  const probe = (q, n, t) => { const [u0, u1, v0, v1] = q; return n < 2 ? [n ? u1 + 0.7 : u0 - 0.7, v0 + t] : [u0 + t, n === 3 ? v1 + 0.7 : v0 - 0.7]; };
-  const faces = (q, n) => { const L = n < 2 ? q[3] - q[2] : q[1] - q[0]; let o = 0, m = 0; for (let t = 0.5; t < L; t += 1) { m++; if (!inRing(...probe(q, n, t))) o++; } return o > m / 2; };
-  const dormers = (C0, C1, n) => { // dormers along a slope from corner C0 to C1, set into it 2.2 m in from the eaves
-    const du = C1[0] - C0[0], dv = C1[1] - C0[1], L = Math.hypot(du, dv), m = Math.floor((L - 3) / Z.dormer); if (m < 1) return;
-    const inn = dir(-OUT[n][0], -OUT[n][1]), yaw = Math.atan2(inn[0], inn[1]);
-    for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, u = C0[0] + du * t - OUT[n][0] * 2.2, v = C0[1] + dv * t - OUT[n][1] * 2.2, [x, z] = xz(u, v), y = E + k * 1.1 - 0.25;
-      T.add(P.box, x, y, z, yaw, 1.3, 1.4, 2.2, Z.col.dormer); const [fx, fz] = [x - inn[0] * 1.12, z - inn[1] * 1.12]; T.add(P.box, fx, y + 0.3, fz, yaw, 0.75, 0.85, 0.06, '#3c454d'); } };
-  const mansard = (q, plain) => {
-    const [u0, u1, v0, v1] = q, S = [0, 1, 2, 3].map(n => !plain && faces(q, n));
-    const I = [u0 + (S[0] ? Z.s : 0), u1 - (S[1] ? Z.s : 0), v0 + (S[2] ? Z.s : 0), v1 - (S[3] ? Z.s : 0)];
-    const C = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], Ci = [[I[0], I[2]], [I[1], I[2]], [I[1], I[3]], [I[0], I[3]]];
-    face(Ci.map(p => P3(p[0], p[1], top)), 'flat', cl.flat, 'flat', [0, 1, 0]);
-    for (let n = 0; n < 4; n++) {
-      const [i, j] = SIDE[n], o = dir(...OUT[n]);
-      if (S[n]) { face([P3(...C[i], E), P3(...C[j], E), P3(...Ci[j], top), P3(...Ci[i], top)], 'slate', cl.slate, 'slope', [o[0], 1, o[1]]); dormers(C[i], C[j], n); continue; }
-      // a side with no slope: its end of the roof stands up straight over the cornice (a re-entrant corner, the rotunda's
-      // terrace, a step where a neighbour's slope runs down beside this one's top; inside the building a neighbour's top
-      // hides it), except where it faces a courtyard: the courtyard's own walls rise to the top there
-      const ax = n < 2 ? 1 : 0, p = C[i], qq = C[j], L = Math.abs(qq[ax] - p[ax]), sg = Math.sign(qq[ax] - p[ax]) || 1, tOf = (pt) => (pt[ax] - p[ax]) * sg;
-      const Pl = [[0, E], [tOf(Ci[i]), top], [tOf(Ci[j]), top], [L, E]];
-      let t0 = -1; const flush = (t1) => { if (t0 < 0) return; const cut = clipT(Pl, t0, t1); face(cut.map(([t, y]) => { const pt = p.slice(); pt[ax] += t * sg; return P3(pt[0], pt[1], y); }), 'slate', cl.slate, 'wall', [o[0], 0, o[1]], 0, CM / 2, CM / 2); t0 = -1; };
-      for (let t = 0; t < L; t += 1) { const pt = p.slice(); pt[ax] += (t + 0.5) * sg; const pr = probe(n < 2 ? [pt[0], pt[0], pt[1] - 0.5, pt[1] + 0.5] : [pt[0] - 0.5, pt[0] + 0.5, pt[1], pt[1]], n, 0.5);
-        const open = !Z.courts.some(([a0, a1, b0, b1]) => pr[0] > a0 && pr[0] < a1 && pr[1] > b0 && pr[1] < b1);
-        if (open && t0 < 0) t0 = t; else if (!open) flush(t); }
-      flush(L);
+  const base = B.y0, yaw = zhOBB(outer).yaw, s = Math.sin(yaw), co = Math.cos(yaw);
+  // the foot: points on the model's base go down into the ground (the base is the lowest ground round the building)
+  for (const q of B.P) if (q[1] < base + 0.05) { const h = gy(q[0], q[2]); q[1] = (h === h ? Math.min(base, h) : base) - Z.sink; }
+  // the lantern's axis: the model's highest point
+  let ax = 0, az = 0, top = -1e9; for (const q of B.P) if (q[1] > top) { top = q[1]; ax = q[0]; az = q[2]; }
+  const fp = B.fp.map(q => [q[0], q[2]]);
+  let nt = 0;
+  const emit = (Pl, uv, cell, tint) => { if (Pl.length >= 3) { M.poly(Pl, Pl.map(uv), cell, tint); nt += Pl.length - 2; } };
+  const clipY = (Pl, g, sg) => { const out = []; for (let i = 0; i < Pl.length; i++) { const a = Pl[i], b = Pl[(i + 1) % Pl.length], ia = sg < 0 ? a[1] <= g : a[1] >= g, ib = sg < 0 ? b[1] <= g : b[1] >= g; if (ia) out.push(a); if (ia !== ib) { const t = (g - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, g, a[2] + (b[2] - a[2]) * t]); } } return out; };
+  const flatUV = (q) => [(q[0] * co - q[2] * s) / CM, (q[0] * s + q[2] * co) / CM]; // flat roofs: the pattern along the building
+  const slopeUV = (N) => { const hl = Math.hypot(N.x, N.z) || 1, sx = N.x / hl, sz = N.z / hl; return (q) => [(q[0] * -sz + q[2] * sx) / CM, -(q[0] * sx + q[2] * sz) / (Math.max(N.y, 0.2) * CM)]; };
+  const wallUV = (N, y0, fh, bay) => { const hl = Math.hypot(N.x, N.z) || 1, tx = -N.z / hl, tz = N.x / hl; return (q) => [(q[0] * tx + q[2] * tz) / (2 * bay), (q[1] - y0) / (2 * fh)]; };
+  const ledges = [], slopes = [], rot = { r: 0, top: -1e9 };
+  for (const rings of B.F) {
+    const F = zh2Tris(rings); if (!F) continue;
+    const { N, A, tris } = F, o = rings[0];
+    let y0 = 1e9, y1 = -1e9, mx = 0, mz = 0; for (const q of o) { y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); mx += q[0] / o.length; mz += q[2] / o.length; }
+    const rAx = Math.hypot(mx - ax, mz - az), dome = rAx < Z.dome.r && y0 > base + Z.dome.low, lantern = dome && rAx < Z.lantern;
+    const cap = lantern && y0 > top - Z.cap; // the lantern's copper cap
+    if (N.y < -0.2) { for (const t of tris) emit(t, wallUV(N, 0, CM / 2, CM / 2), 'blank', cl.ledge); continue; } // an overhang's underside
+    if (N.y < 0.2) { // a wall
+      if (dome) { for (const t of tris) emit(t, wallUV(N, y0, lantern ? 1.2 : 4.5, lantern ? 0.8 : 2.7), 'sand', lantern ? cl.ledge : cl.drum); continue; } // the drum's arched windows, the lantern's columns
+      if (y0 < base) { // a facade from the ground: the rusticated base up to Z.gf over the ground under it, sandstone floors over it
+        let g = 1e9; for (const q of o) if (q[1] < base) { const h = gy(q[0], q[2]); if (h === h) g = Math.min(g, h); }
+        const yP = (g < 1e9 ? g : base) + Z.gf;
+        for (const t of tris) { emit(clipY(t, yP, -1), wallUV(N, yP - Z.gf, CM * Z.gf / 8, Z.bay), 'plinth', cl.gf); emit(clipY(t, yP, 1), wallUV(N, yP, Z.fh, Z.bay), 'sand', cl.wall); }
+        if (rAx < Z.rot.reach) for (const q of o) { const d = Math.hypot(q[0] - ax, q[2] - az); if (d < Z.rot.reach) { rot.r = Math.max(rot.r, d); rot.top = Math.max(rot.top, q[1]); } } // the rotunda
+        for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; if (Math.abs(a[1] - b[1]) < 0.05 && a[1] > yP + Z.fh && a[1] > y1 - 0.05 && Math.hypot(b[0] - a[0], b[2] - a[2]) > Z.ledge.min) ledges.push([a, b, N]); }
+        continue;
+      }
+      if (Math.abs(y0 - Z.court.y) < Z.court.tol) { for (const t of tris) emit(t, wallUV(N, y0, 3.9, 3.0), 'old_b', cl.court); continue; } // a courtyard's wall, rows of windows down to its glass roof
+      for (const t of tris) emit(t, wallUV(N, y0, CM / 2, CM / 2), 'flat', cl.step); continue; // a step between two roofs
     }
-    return Ci;
-  };
-  // flat roofs' plant: vents and boxes here and there, off the edges
-  const plant = (Ci) => { const A = Math.abs((Ci[1][0] - Ci[0][0]) * (Ci[3][1] - Ci[0][1])), m = Math.floor(A / 260 + R());
-    for (let j = 0; j < m; j++) { const u = Ci[0][0] + 1.5 + R() * Math.max(0, Ci[1][0] - Ci[0][0] - 3), v = Ci[0][1] + 1.5 + R() * Math.max(0, Ci[3][1] - Ci[0][1] - 3), [x, z] = xz(u, v);
-      if (R() < 0.6) T.add(P.box, x, top, z, ob.yaw, 1.2 + R() * 1.5, 0.7 + R() * 0.8, 1.5 + R() * 2.5, ZH2.ROOF.cols[Math.floor(R() * ZH2.ROOF.cols.length)]); else T.add(P.cyl8, x, top, z, 0, 0.3, 0.9, 0.3, '#9da2a4'); } };
-  for (const q of Z.wings) plant(mansard(q));
-  for (const q of Z.attic) { const Ci = mansard(q, true); for (const n of [0, 1, 2]) { const [i, j] = SIDE[n], C = [[q[0], q[2]], [q[1], q[2]], [q[1], q[3]], [q[0], q[3]]], o = dir(...OUT[n]); face([P3(...C[i], E), P3(...C[j], E), P3(...C[j], top), P3(...C[i], top)], 'sand', cl.wall, 'wall', [o[0], 0, o[1]], E - Z.fh * 2 + Z.r); } }
-  /* the corner pavilions: hip roofs at the same pitch, their ridges along the longer side */
-  for (const [u0, u1, v0, v1] of Z.pav) {
-    const w2 = Math.min(u1 - u0, v1 - v0) / 2, h = E + w2 * k, um = (u0 + u1) / 2, vm = (v0 + v1) / 2, alongV = v1 - v0 >= u1 - u0;
-    const r0 = alongV ? [um, v0 + w2] : [u0 + w2, vm], r1 = alongV ? [um, v1 - w2] : [u1 - w2, vm], C = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    // each side's face: its two corners at the eaves, then the ridge's end nearest each (one point on a hip's end)
-    const ne = (pt) => Math.hypot(pt[0] - r0[0], pt[1] - r0[1]) <= Math.hypot(pt[0] - r1[0], pt[1] - r1[1]) ? r0 : r1;
-    for (let n = 0; n < 4; n++) { const [i, j] = SIDE[n], o = dir(...OUT[n]), a = ne(C[j]), b = ne(C[i]);
-      face([P3(...C[i], E), P3(...C[j], E), ...(a === b ? [a] : [a, b]).map(p => P3(p[0], p[1], h))], 'slate', cl.slate, 'slope', [o[0], 1, o[1]]); if (faces([u0, u1, v0, v1], n)) dormers(C[i], C[j], n); }
+    if (N.y > 0.96) { // a flat roof
+      const glass = Math.abs(y0 - Z.court.y) < Z.court.tol && A > Z.court.min;
+      const tint = cap ? cl.copper : glass ? cl.glass : dome ? cl.ledge : A < Z.box ? cl.box : y0 > base + 34 ? cl.hall : cl.flat;
+      for (const t of tris) emit(t, flatUV, cap ? 'copper' : glass ? 'glassroof' : 'flat', tint);
+      if (glass) for (const r of rings) for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[2] - a[2]); // its copper flashing
+        if (L > 0.3) T.add(P.box, (a[0] + b[0]) / 2, y0, (a[2] + b[2]) / 2, Math.atan2(b[0] - a[0], b[2] - a[2]), Z.flash.w, Z.flash.h, L + Z.flash.w, Z.col.copper); }
+      continue;
+    }
+    // a slope: the dome, the lantern's cap, or slate
+    const uv = slopeUV(N);
+    for (const t of tris) emit(t, uv, cap ? 'copper' : 'slate', cap ? cl.copper : dome ? cl.dome : cl.slate);
+    if (!dome && N.y > Z.dormer.min && N.y < Z.dormer.max) slopes.push([o, N, y0]);
   }
-  /* the courtyards: their walls (light plaster, rows of windows) from the glass roofs up to the roofs' tops; the glass roofs */
-  const G = g0 + Z.glass.h;
-  for (const [u0, u1, v0, v1] of Z.courts) {
-    const C = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-    for (let n = 0; n < 4; n++) { const a = C[n], b = C[(n + 1) % 4], inw = dir(um - (a[0] + b[0]) / 2, vm - (a[1] + b[1]) / 2), L = Math.hypot(inw[0], inw[1]);
-      face([P3(...a, G - 0.5), P3(...b, G - 0.5), P3(...b, top), P3(...a, top)], 'old_b', cl.court, 'wall', [inw[0] / L, 0, inw[1] / L], G, 3.9, 3.0); }
-    const alongV = v1 - v0 >= u1 - u0, gh = G + Z.glass.rise;
-    if (alongV) { for (const [ue, o] of [[u0, -1], [u1, 1]]) { const d = dir(o, 0); face([P3(ue, v0, G), P3(ue, v1, G), P3(um, v1, gh), P3(um, v0, gh)], 'glassroof', cl.glass, 'slope', [d[0], 1, d[1]]); }
-      for (const [ve, o] of [[v0, -1], [v1, 1]]) { const d = dir(0, o); face([P3(u0, ve, G), P3(u1, ve, G), P3(um, ve, gh)], 'glassroof', cl.glass, 'wall', [d[0], 0, d[1]], G, CM / 2, CM / 2); } }
-    else { for (const [ve, o] of [[v0, -1], [v1, 1]]) { const d = dir(0, o); face([P3(u0, ve, G), P3(u1, ve, G), P3(u1, vm, gh), P3(u0, vm, gh)], 'glassroof', cl.glass, 'slope', [d[0], 1, d[1]]); }
-      for (const [ue, o] of [[u0, -1], [u1, 1]]) { const d = dir(o, 0); face([P3(ue, v0, G), P3(ue, v1, G), P3(ue, vm, gh)], 'glassroof', cl.glass, 'wall', [d[0], 0, d[1]], G, CM / 2, CM / 2); } }
+  /* the cornice: a ledge along the top of every facade, under the slopes */
+  for (const [a, b, N] of ledges) { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), hl = Math.hypot(N.x, N.z) || 1, ox = N.x / hl * Z.ledge.out / 2, oz = N.z / hl * Z.ledge.out / 2;
+    T.add(P.box, (a[0] + b[0]) / 2 + ox, a[1] - Z.ledge.h, (a[2] + b[2]) / 2 + oz, Math.atan2(b[0] - a[0], b[2] - a[2]), Z.ledge.out + 0.2, Z.ledge.h, L + Z.ledge.out, Z.col.ledge); }
+  /* the rotunda: its giant columns round the front that faces away from the building (the forecourt) */
+  if (rot.r > 0) { let cx = 0, cz = 0; for (const q of fp) { cx += q[0] / fp.length; cz += q[1] / fp.length; }
+    const th = Math.atan2(az - cz, ax - cx), RT = Z.rot, rr = rot.r + RT.out;
+    for (let j = 0; j < RT.n; j++) { const a = th - RT.arc / 2 + RT.arc * j / (RT.n - 1), x = ax + Math.cos(a) * rr, z = az + Math.sin(a) * rr, g = gy(x, z); if (g !== g) continue;
+      const y0 = g + Z.gf, y1 = rot.top - RT.under; if (y1 - y0 < 4) continue;
+      T.add(P.cyl8, x, y0, z, 0, RT.cr, y1 - y0, RT.cr, '#e9dfc8'); T.add(P.box, x, y1, z, a, 1.8, 0.5, 1.8, '#efe6d2'); } }
+  /* dormers: along each slope's eaves (its lowest edge), set into the slope, a window in their face */
+  let nd = 0;
+  for (const [o, N, y0] of slopes) {
+    const hl = Math.hypot(N.x, N.z), ox = N.x / hl, oz = N.z / hl, rise = hl / N.y, yawD = Math.atan2(-ox, -oz);
+    for (let i = 0; i < o.length; i++) {
+      const a = o[i], b = o[(i + 1) % o.length]; if (Math.abs(a[1] - y0) > 0.1 || Math.abs(b[1] - y0) > 0.1) continue;
+      const L = Math.hypot(b[0] - a[0], b[2] - a[2]), m = Math.floor((L - 3) / Z.dormer.gap); if (L < Z.dormer.len || m < 1) continue;
+      for (let j = 0; j < m; j++) { const t = (j + 0.5) / m, x = a[0] + (b[0] - a[0]) * t - ox * Z.dormer.inset, z = a[2] + (b[2] - a[2]) * t - oz * Z.dormer.inset, y = y0 + rise * (Z.dormer.inset - 1.1) - 0.25;
+        if (!zhIn(x, z, fp)) continue;
+        T.add(P.box, x, y, z, yawD, 1.3, 1.4, 2.2, Z.col.dormer); T.add(P.box, x + ox * 1.12, y + 0.3, z + oz * 1.12, yawD, 0.75, 0.85, 0.06, '#3c454d'); nd++; }
+    }
   }
-  /* the main hall's roof on the middle wing: raised, light grey, a glass ridge along its middle */
-  { const [u0, u1, v0, v1] = Z.hall.box, [g0u, g1u] = Z.hall.glass, y1 = top + Z.hall.h, gh = y1 + Z.hall.rise, um = (g0u + g1u) / 2, C = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    for (let n = 0; n < 4; n++) { const [i, j] = SIDE[n], o = dir(...OUT[n]); face([P3(...C[i], top), P3(...C[j], top), P3(...C[j], y1), P3(...C[i], y1)], 'flat', cl.hall, 'wall', [o[0], 0, o[1]], top, CM / 2, CM / 2); }
-    for (const [a, b] of [[u0, g0u], [g1u, u1]]) face([P3(a, v0, y1), P3(b, v0, y1), P3(b, v1, y1), P3(a, v1, y1)], 'flat', cl.hall, 'flat', [0, 1, 0]);
-    for (const [ue, o] of [[g0u, -1], [g1u, 1]]) { const d = dir(o, 0); face([P3(ue, v0, y1), P3(ue, v1, y1), P3(um, v1, gh), P3(um, v0, gh)], 'glassroof', cl.glass, 'slope', [d[0], 1, d[1]]); }
-    for (const [ve, o] of [[v0, -1], [v1, 1]]) { const d = dir(0, o); face([P3(g0u, ve, y1), P3(g1u, ve, y1), P3(um, ve, gh)], 'flat', cl.hall, 'wall', [d[0], 0, d[1]], y1, CM / 2, CM / 2); } }
-
-  /* the rotunda: giant columns round its front, a balustrade round its terrace; over it the drum, the dome, the lantern */
-  const [rx, rz] = xz(Z.rot.u, Z.rot.v), RT = Z.rot;
-  { const n = 13; for (let j = 0; j < n; j++) { const a = 0.12 + (Math.PI - 0.24) * j / (n - 1), [x, z] = xz(RT.u + Math.cos(a) * (RT.r + 1.0), RT.v + Math.sin(a) * (RT.r + 1.0));
-      T.add(P.cyl8, x, yP, z, 0, 0.75, E - 1.4 - yP, 0.75, '#e9dfc8'); T.add(P.box, x, E - 1.4, z, ob.yaw, 1.8, 0.5, 1.8, '#efe6d2'); }
-    for (let i = 0; i < outer.length; i++) { const a = outer[i], b = outer[(i + 1) % outer.length], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, uu = mx * s + mz * co - U0, vv = mx * co - mz * s - V0;
-      if (vv < RT.v + 1.2 || Math.hypot(uu - RT.u, vv - RT.v) > RT.r + 1) continue; T.add(P.box, mx, E, mz, Math.atan2(b[0] - a[0], b[1] - a[1]), 0.45, 1.1, Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.1, '#e4d8c0'); } }
-  // a ring of n faces round the rotunda's centre between radius r0 (at y0) and r1 (at y1); uv round it in bays, up in floors
-  const ringF = (r0, r1, y0, y1, n, cell, tint, fh, bay, up) => {
-    for (let i = 0; i < n; i++) { const a0 = i / n * TAU, a1 = (i + 1) / n * TAU, am = (a0 + a1) / 2;
-      const p = (r, a, y) => [rx + Math.cos(a) * r, y, rz + Math.sin(a) * r], P = [p(r0, a0, y0), p(r0, a1, y0), p(r1, a1, y1), p(r1, a0, y1)], U = [[a0 * r0 / (2 * bay), 0], [a1 * r0 / (2 * bay), 0], [a1 * r1 / (2 * bay), (y1 - y0) / (2 * fh)], [a0 * r1 / (2 * bay), (y1 - y0) / (2 * fh)]];
-      const out = [Math.cos(am), up || 0, Math.sin(am)], ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2], vx = P[3][0] - P[0][0], vy = P[3][1] - P[0][1], vz = P[3][2] - P[0][2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (nx * out[0] + ny * out[1] + nz * out[2] < 0) { P.reverse(); U.reverse(); }
-      M.poly(P, U, cell, tint); } };
-  const D = Z.drum, DM = Z.dome, LT = Z.lantern, y0 = E + D.h;
-  ringF(D.r, D.r, E - 0.5, y0, 48, 'sand', cl.wall, D.h / 2, 2.7);                       // the drum: arched windows between pilasters
-  ringF(D.r + 0.9, D.r + 0.9, y0, y0 + 1, 48, 'flat', cl.ledge, CM / 2, CM / 2);          // its cornice
-  ringF(D.r + 0.9, DM.r, y0 + 1, y0 + 1, 48, 'flat', cl.ledge, CM / 2, CM / 2, 1);        // the ledge round the dome's foot
-  // the dome: an ellipsoid's cap in slate up to the lantern's foot
-  { const yb = y0 + 1, n = 48, K = 10, pTop = Math.acos((LT.r + 0.3) / DM.r);
-    for (let j = 0; j < K; j++) { const p0 = pTop * j / K, p1 = pTop * (j + 1) / K; ringF(DM.r * Math.cos(p0), DM.r * Math.cos(p1), yb + DM.h * Math.sin(p0), yb + DM.h * Math.sin(p1), n, 'slate', cl.slate, CM / 2, CM / 4, 1); }
-    // ribs: lighter lines down the dome, 16 of them
-    const yT = yb + DM.h * Math.sin(pTop);
-    for (let q = 0; q < 16; q++) { const a = q / 16 * TAU; for (let j = 0; j < K; j++) { const p0 = pTop * j / K, p1 = pTop * (j + 1) / K, r0 = DM.r * Math.cos(p0) + 0.06, r1 = DM.r * Math.cos(p1) + 0.06, h0 = yb + DM.h * Math.sin(p0) + 0.05, h1 = yb + DM.h * Math.sin(p1) + 0.05, w = 0.22;
-      const pt = (r, h, sg) => [rx + Math.cos(a) * r - Math.sin(a) * w * sg, h, rz + Math.sin(a) * r + Math.cos(a) * w * sg];
-      face([pt(r0, h0, -1), pt(r0, h0, 1), pt(r1, h1, 1), pt(r1, h1, -1)], 'flat', cl.flat, 'flat', [Math.cos(a), 1, Math.sin(a)]); } }
-    // the lantern: a ring of columns round a dark core, its entablature, a copper cap and a finial
-    ringF(LT.r + 0.3, LT.r + 0.3, yT - 0.2, yT + 0.9, 24, 'flat', cl.ledge, CM / 2, CM / 2); ringF(0, LT.r + 0.3, yT + 0.9, yT + 0.9, 24, 'flat', cl.ledge, CM / 2, CM / 2, 1);
-    T.add(P.cyl8, rx, yT + 0.9, rz, 0, LT.r - 1.0, LT.h, LT.r - 1.0, '#3e464d');
-    for (let q = 0; q < 12; q++) { const a = q / 12 * TAU; T.add(P.cyl8, rx + Math.cos(a) * (LT.r - 0.3), yT + 0.9, rz + Math.sin(a) * (LT.r - 0.3), 0, 0.24, LT.h, 0.24, '#ece3cf'); }
-    const yC = yT + 0.9 + LT.h; ringF(LT.r + 0.2, LT.r + 0.2, yC, yC + 0.7, 24, 'flat', cl.ledge, CM / 2, CM / 2); ringF(0, LT.r + 0.2, yC + 0.7, yC + 0.7, 24, 'flat', cl.ledge, CM / 2, CM / 2, 1);
-    for (let j = 0; j < 5; j++) { const p0 = Math.PI / 2 * j / 5, p1 = Math.PI / 2 * (j + 1) / 5; ringF(LT.r * Math.cos(p0), LT.r * Math.cos(p1), yC + 0.7 + LT.cap * Math.sin(p0), yC + 0.7 + LT.cap * Math.sin(p1), 24, 'copper', cl.copper, CM / 2, CM / 4, 1); }
-    T.add(P.cyl8, rx, yC + 0.7 + LT.cap - 0.1, rz, 0, 0.35, 1.4, 0.35, Z.col.copper); T.add(P.cyl8, rx, yC + 0.7 + LT.cap + 1.3, rz, 0, 0.08, 1.6, 0.08, '#3a3836'); }
-  ZH2.eth = { E, top, g0 };
+  ZH2.eth = { base, top, axis: [ax, az], tris: nt, dormers: nd, ledges: ledges.length };
   return true;
 }
 /* ---- The measured stretches (tools/zh2_survey.py, ZH2_SV in src/c9_zurich2_sv.js; docs/zurich-city-map.md): from the city's
@@ -1953,7 +1881,7 @@ function zh2City(c, M) {
     const g = outer.map(q => gy(q[0], q[1]));
     const r = mulberry32(n * 7919 + 13), gMin = Math.min(...g), gMax = Math.max(...g), ob = zhOBB(outer), fill = Math.abs(zhArea(outer)) / ob.A;
     const pitched = /hipped|gabled|pyramidal|half-hip|mansard|gambrel|skillion/.test(roofShape) && fill > 0.78 && !holes.length;
-    if (!(ZH2E.name.test(name) && zh2Eth(c, M, T, outer))) { // the ETH main building has its own roofs (zh2Eth)
+    if (!(ZH2E.name.test(name) && zh2Eth(c, M, T, outer))) { // the ETH main building: the 3D model's, dressed (zh2Eth)
       const st2 = style(kind, !pitched, h, name, r), y1 = Math.max(gMin + h, gMax + 3);
       let faces;
       if (pitched) { const rise = Math.min(7, Math.min(ob.len, ob.wid) * 0.36), eave = Math.max(y1 - rise, gMax + 2.6); faces = ob.len >= ob.wid ? cityHipRoof(ob.x, ob.z, ob.yaw, ob.len, ob.wid, eave, rise) : cityHipRoof(ob.x, ob.z, ob.yaw + Math.PI / 2, ob.wid, ob.len, eave, rise); }
