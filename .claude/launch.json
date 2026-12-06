@@ -16,7 +16,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "cd server && npm run site --silent && npx wrangler d1 migrations apply quiet-gravel --local && npx wrangler dev --port 8787 --ip 127.0.0.1 --var TEST_STAGES:1"
+        "cd server && npm run site --silent && npx wrangler d1 migrations apply quiet-gravel --local && npx wrangler dev --infer-origin-from-routes=false --port 8787 --ip 127.0.0.1 --var TEST_STAGES:1"
       ],
       "port": 8787
     }
