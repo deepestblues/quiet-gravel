@@ -321,9 +321,9 @@ function zh2Buildings(c, M) {
       c.addBox((a[0] + b[0]) / 2 + ix, (a[2] + b[2]) / 2 + iz, BL.thick, L / 2, Math.atan2(dx, dz), 'house', [Math.min(a[1], b[1]) - 1, top - BL.clear]);
     }
     // its look, from the OpenStreetMap building it stands on
-    const osm = zh2OsmAt(f2), lk = zh2Look(osm.name, osm.kind, top - y0, nb);
+    const osm = zh2OsmAt(f2), lk = zh2Look(osm.name, osm.kind, top - y0, nb, f2);
     named.push(osm.name || '?');
-    const tint = col(lk.tint), gfTint = col(lk.gfTint || lk.tint), roofTint = col(lk.roofTint || '#a9a69e'), pitchTint = col(lk.pitchTint || '#9a5a44'), highTint = col(lk.highTint || lk.pitchTint || '#76a08e');
+    const tint = col(lk.tint), upTint = col(lk.upper ? lk.upper[2] : '#ffffff'), glassTint = col(lk.glassTint || '#ffffff'), gfTint = col(lk.gfTint || lk.tint), roofTint = col(lk.roofTint || '#a9a69e'), pitchTint = col(lk.pitchTint || '#9a5a44'), highTint = col(lk.highTint || lk.pitchTint || '#76a08e');
     const base = y0, gy0 = base + CITY.GF, fh = lk.fh || CITY.floor;
     const oy = zhOBB(f2).yaw, os = Math.sin(oy), oc = Math.cos(oy); // the footprint's long side: flat roofs' panels and strips run along it
     const clipT = (Pl, g, sg) => { const out = []; for (let i = 0; i < Pl.length; i++) { const a = Pl[i], b = Pl[(i + 1) % Pl.length], ia = sg < 0 ? a[1] <= g : a[1] >= g, ib = sg < 0 ? b[1] <= g : b[1] >= g; if (ia) out.push(a); if (ia !== ib) { const t = (g - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, g, a[2] + (b[2] - a[2]) * t]); } } return out; };
@@ -333,9 +333,11 @@ function zh2Buildings(c, M) {
       if (N.y < 0.2) { // a wall (or an overhang's underside): floors over the ground floor, the cell's bays along the wall
         const hl = Math.hypot(N.x, N.z), tx = hl > 1e-3 ? -N.z / hl : 1, tz = hl > 1e-3 ? N.x / hl : 0, u = (q) => (q[0] * tx + q[2] * tz) / CM;
         if (N.y < -0.2) { emit([a, b, e], q => [u(q), q[1] / CM], 'blank', tint); continue; }
+        if (lk.upper && Math.min(a[1], b[1], e[1]) > base + lk.upper[0]) { emit([a, b, e], q => [u(q), (q[1] - base) / (2 * fh)], lk.upper[1], upTint); continue; } // rooftop boxes, a tower's top
         emit(clipT([a, b, e], gy0, -1), q => [u(q), (q[1] - base) / CM], lk.gf, gfTint);
         emit(clipT([a, b, e], gy0, 1), q => [u(q), (q[1] - gy0) / (2 * fh)], lk.wall, tint);
-      } else if (N.y > 0.96) { emit([a, b, e], q => [(q[0] * oc - q[2] * os) / CM, (q[0] * os + q[2] * oc) / CM], lk.roof, roofTint); // a flat roof, its pattern along the building
+      } else if (N.y > 0.96) { const gl = lk.glass && Math.abs((a[1] + b[1] + e[1]) / 3 - base - lk.glass[0]) < lk.glass[1]; // a hall's glass roof
+        emit([a, b, e], q => [(q[0] * oc - q[2] * os) / CM, (q[0] * os + q[2] * oc) / CM], gl ? 'glassroof' : lk.roof, gl ? glassTint : roofTint); if (gl) continue; // a flat roof, its pattern along the building
         if (zh2Terrace(a, b, e, base)) (ZH2.terrace || (ZH2.terrace = [])).push([a, b, e]); else flats.push([a, b, e]); } // the ETZ's terrace by the statue: paved and planted (zh2StartDress), no roof plant
       else { // a slope: its courses along the contour, v up the slope
         const hl = Math.hypot(N.x, N.z), sx = N.x / hl, sz = N.z / hl, uv = (q) => [(q[0] * -sz + q[2] * sx) / CM, -(q[0] * sx + q[2] * sz) / (N.y * CM)];
@@ -368,8 +370,17 @@ function zh2OsmAt(f2) {
 }
 /* What a building looks like (the reference photos in docs/zurich-refs): by its OpenStreetMap name or address first, else by its
    kind. wall/gf: the atlas cells (c8_city) for its floors and its ground floor; tint, gfTint; roof (flat roofs), roofTint;
-   pitch (slopes), pitchTint; high, highCell, highTint: slopes more than high m over its base (a tower's roof); fh: floor height */
+   pitch (slopes), pitchTint; high, highCell, highTint: slopes more than high m over its base (a tower's roof); fh: floor height;
+   upper: [m, cell, tint], walls wholly more than m over the base (rooftop boxes, a tower); glass: [m, ±m], glassTint, flat roofs
+   at that height over the base under glass (a hall). A third element [x, z]: only for the building whose footprint holds it */
 const ZH2_LOOKS = [
+  // around the ML on Tannenstrasse (the Google Earth view): the ML's front of rust-brown fins between cream bands, its main
+  // block light grey with the white tower and the glass hall, CLA and LEO blue-grey with punched windows, the TAN villa
+  // cream under dark slate; roofs of brown moss, white boxes on them
+  [/ETH ML/, { wall: 'fins', gf: 'lobby', tint: '#ffffff', gfTint: '#6c7378', roof: 'green', roofTint: '#d4ae8c', upper: [36.5, 'blank', '#f2f2ee'], fh: 3.6 }, [253, -494]],
+  [/ETH ML/, { wall: 'post', gf: 'lobby', tint: '#dadbd6', gfTint: '#7d858a', roof: 'green', roofTint: '#d4ae8c', upper: [31.5, 'blank', '#f4f4f0'], glass: [16, 0.6], glassTint: '#e4e6e6', pitch: 'panel', pitchTint: '#c2c7c9', fh: 3.6 }],
+  [/ETH (CLA|LEO)/, { wall: 'punch', gf: 'plinth', tint: '#ffffff', gfTint: '#9aa2a8', roof: 'green', roofTint: '#d4ae8c', upper: [38.5, 'blank', '#f0f0ec'], pitch: 'panel', pitchTint: '#a6aeb4', fh: 3.4 }],
+  [/ETH TAN/, { wall: 'sand', gf: 'plinth', tint: '#efe6d2', roof: 'flat', roofTint: '#9a9a96', pitch: 'slate', pitchTint: '#6a6c72', fh: 3.8 }],
   [/ETH GLC/, { wall: 'grid', gf: 'lobby', tint: '#ffffff', gfTint: '#8a9298', roof: 'sedsol', roofTint: '#ffffff', fh: 3.8 }],
   [/ETH (ETZ|ETF|ETA)|Scherrer/, { wall: 'band', gf: 'band', tint: '#e2e1dc', roof: 'flat', roofTint: '#a5a29a', pitch: 'copper', pitchTint: '#76a08e', fh: 3.4 }],
   [/ASVZ|Gloriastrasse 32\b/, { wall: 'slats', gf: 'slats', tint: '#ffffff', roof: 'solar', roofTint: '#ffffff', fh: 3.6 }],
@@ -385,8 +396,8 @@ const ZH2_LOOKS = [
   [/KOL|Universität Zürich|Rämistrasse 71\b|built 1[89]\d\d|built 19[01]\d/, { wall: 'sand', gf: 'plinth', tint: '#e8dcc6', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#7f5e52', high: 40, highCell: 'copper', highTint: '#76a08e', fh: 4.2 }],
   [/ETH HA[AC]|Häldeliweg|Voltastrasse|Gloriastrasse 54/, { wall: 'old_b', gf: 'plinth', tint: '#efe0c4', roof: 'flat', roofTint: '#a9a69e', pitch: 'tile', pitchTint: '#9a5a44' }],
 ];
-function zh2Look(name, kind, h, n) {
-  for (const [re, lk] of ZH2_LOOKS) if (re.test(name || '')) return lk;
+function zh2Look(name, kind, h, n, f2) {
+  for (const [re, lk, at] of ZH2_LOOKS) if (re.test(name || '') && (!at || f2 && zhIn(at[0], at[1], f2))) return lk;
   const r = mulberry32(n * 7919 + 29), pick = (a) => a[Math.floor(r() * a.length) % a.length];
   if (kind === 'home') return { wall: pick(['old_a', 'old_b', 'post']), gf: 'plinth', tint: pick(CITY.plaster), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
   if (kind === 'shed') return { wall: 'blank', gf: 'blank', tint: pick(CITY.modern), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
