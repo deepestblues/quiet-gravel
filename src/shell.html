@@ -186,8 +186,9 @@ kbd{font-family:var(--f-mono);font-size:11px;border:1px solid var(--hair);paddin
 .setbody{flex:1;overflow-y:auto;min-height:0;padding:6px 14px 18px 0;scrollbar-width:thin;display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-content:start;align-items:start;column-gap:44px}
 .setfoot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 max(16px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--hair)}
 .setfoot .danger{color:#a8442c}
-.setfoot{flex-wrap:wrap}.setfoot .credits{flex-basis:100%;margin:0;font-size:10.5px;color:var(--ink-3);line-height:1.4}.setfoot .contact{color:var(--ink-2)}.setfoot .contact a{color:inherit;text-decoration:underline;text-underline-offset:2px;user-select:all}
+.setfoot{flex-wrap:wrap}.setfoot .credits{flex-basis:100%;margin:0;font-size:12.5px;color:var(--ink-3);line-height:1.5}.setfoot .contact{color:var(--ink-2)}.setfoot .contact a{color:inherit;text-decoration:underline;text-underline-offset:2px;user-select:all}
 .setgrp{margin-top:18px}
+.setgrp>.khead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.khead .acout{font-weight:400}.khead .acout:disabled{opacity:.45;pointer-events:none}
 .setgrp>.kicker{margin-bottom:6px;font-weight:600;color:var(--ink);font-size:13px;padding-bottom:5px;border-bottom:1px solid var(--ink)}
 #setTabs .tab{flex:none;font-size:12px!important;letter-spacing:.14em}
 .settabs .tab{font-weight:600;color:var(--ink-2)}.settabs .tab[aria-selected="true"]{color:var(--ink);border-bottom-width:3px}
@@ -629,7 +630,7 @@ body.nogl #noGL{display:flex}
   .csstats{overflow:visible}
   .csskrow{gap:6px}
   .csskin{width:44px;height:44px}
-  .trow .td,.setfoot .credits,.pnote,.hint,.csrow small,.bar .bl{font-size:11px}
+  .trow .td,.pnote,.hint,.csrow small,.bar .bl{font-size:11px}.setfoot .credits{font-size:12px}
   #carsel .startrow{position:fixed;left:0;right:0;bottom:0;z-index:3;margin:0;background:var(--paper-solid);border-top:1px solid var(--hair);
     padding:10px max(16px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
   #carsel .startrow .primary{flex:1;min-height:48px}
@@ -734,7 +735,8 @@ body.touch .hud-links{gap:8px}
 body.touch #settings input[type=range]{touch-action:pan-y}
 body.touch .setgrp .choice,body.touch .prow .linkbtn,body.touch .pline .linkbtn,body.touch .prow .primary{min-width:44px;justify-content:center}
 body.touch .pinput{min-height:44px;font-size:16px}
-body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body.touch .trow .td,body.touch .setfoot .credits{font-size:11px}
+body.touch .tpad,body.touch .speed small,body.touch .gear,body.touch .ticks,body.touch .trow .td{font-size:11px}body.touch .setfoot .credits{font-size:12px}
+body.touch .khead .acout{min-height:44px;box-sizing:border-box}
 .csrow b{white-space:nowrap}
 @media (max-height:400px){ .sethead h2{display:none} .sethead{padding-top:max(4px,env(safe-area-inset-top,0px))} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
