@@ -6,7 +6,7 @@ breaks up behind you, a helicopter lift onto an alpine ski-flying hill, trams on
 aircraft carrier beside a launching jet and another over an airliner in the Dakar dunes. Eight cars, a co-driver calling
 the pace notes, ghosts to race, live online races with friends or the public room, a new stage every day and leaderboards.
 
-### **▶ Play it: [rally.fstudents.workers.dev](https://rally.fstudents.workers.dev)**
+### **▶ Play it: [quietgravel.com](https://quietgravel.com)**
 
 <table>
   <tr>
