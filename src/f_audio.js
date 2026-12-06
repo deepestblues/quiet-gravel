@@ -17,6 +17,11 @@ const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
+// misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s the
+// exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
+// double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
+// vol: loudness on the engine's slider
+const POP = { thr: 0.8, t0: 0.25, ramp: 0.5, gap: [0.05, 0.24], dbl: 0.3, lift: 0.3, over: [2, 5], overT: 0.7, vol: 0.55 };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -179,6 +184,44 @@ const AU = {
     const go = on || (this.revHold > 0 && c.throttle > REV.gas && live);
     this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
     return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
+  },
+  /* misfires on the limiter: hard on it the ignition cut lets unburnt fuel into a hot exhaust, where it goes off. Sound
+     and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
+  popStep(dt, rpm, thr, live) {
+    const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr;
+    if (on) this.limT = (this.limT || 0) + dt;
+    else {
+      if (live && this.limT > POP.t0 + POP.ramp * 0.5 && thr < POP.lift) { this.overN = Math.round(lerp(POP.over[0], POP.over[1], Math.random())); this.overEnd = POP.overT; } // lifted off: crackle on the overrun
+      this.limT = 0;
+    }
+    if (!live) this.overN = 0;
+    if (this.overN > 0) this.overEnd -= dt;
+    const k = on ? clamp((this.limT - POP.t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
+    this.popT = (this.popT || 0) - dt;
+    if (k <= 0 || this.popT > 0) return 0;
+    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random());
+    if (!on) this.overN--;
+    const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
+    this.pop(p); if (Math.random() < POP.dbl * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
+    return p;
+  },
+  // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
+  pop(p, dl = 0) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime + dl, v = POP.vol * TUNE.v.volEngine * p;
+    if (v <= 0) return;
+    const bus = c.createGain(); bus.gain.value = v; bus.connect(this.sfx);
+    if (!this._popGrit) { const cv = new Float32Array(256); for (let i = 0; i < 256; i++) cv[i] = Math.tanh((i / 127.5 - 1) * 4); this._popGrit = cv; }
+    const ws = c.createWaveShaper(); ws.curve = this._popGrit; ws.connect(bus);
+    { const n = this.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.setValueAtTime(700 + Math.random() * 700, t); bp.frequency.exponentialRampToValueAtTime(260, t + 0.06);
+      const g = c.createGain(); this.env1(g, t, 0.0015, 0.9, 0.05 + Math.random() * 0.04); n.connect(bp); bp.connect(g); g.connect(ws); n.start(t, Math.random() * 1.5); n.stop(t + 0.16); }
+    { const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.08);
+      const g = c.createGain(); this.env1(g, t, 0.002, 0.7, 0.09); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.14); }
+    const nc = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nc; i++) {
+      const tt = t + 0.015 + Math.random() * 0.07, n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.5; hp.frequency.value = 1800 + Math.random() * 3200;
+      const g = c.createGain(); this.env1(g, tt, 0.0008, 0.25 + Math.random() * 0.25, 0.006 + Math.random() * 0.012); n.connect(hp); hp.connect(g); g.connect(bus); n.start(tt, Math.random() * 1.5); n.stop(tt + 0.04);
+    }
+    setTimeout(() => bus.disconnect(), (dl + 0.4) * 1000);
   },
   /* per-frame update */
   update(s) {
