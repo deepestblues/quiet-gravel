@@ -153,15 +153,12 @@ async function nameOf(v, dev, env, acc) {
 // Times from before devices (dev NULL) are grouped by their name, ignoring case and spaces, and join the device that
 // used that name on this stage, if exactly one did. ?car= limits it to one car. The x-qg-dev header says who is asking:
 // that device's row comes back with me: true. Device ids themselves never leave the server
-const boards = new Map(); // stage -> its rows for 10 s, so a busy board isn't read again for every visitor (fresh=1: someone who just sent a time)
-// fresh=1 skips that, so an address may ask for it only so often (in this isolate: enough for a player sending times, not
-// for a loop reading the database dry)
-const freshAsk = new Map(), FRESH_MAX = 20;
-function freshOk(ip) {
-  const now = Date.now(), f = freshAsk.get(ip);
-  if (!f || now - f.at > 60000) { if (freshAsk.size > 5000) freshAsk.clear(); freshAsk.set(ip, { at: now, n: 1 }); return true; }
-  return ++f.n <= FRESH_MAX;
-}
+// stage -> its rows as the query in rowsOf gives them, for 10 s, so a busy board isn't read again for every visitor or
+// every time sent: a time sent through this isolate is put into them (place), and its sender gets the board in the answer
+// (submit), so nobody reads the whole board again after a run (that grew with players times runs, and ran out the free
+// plan's daily reads first). Another isolate's copy shows the time within 10 s. At most BOARDS_MAX stages (24 stages, 20
+// highway boards, the daily stage and whatever comes: at 60 the whole map was emptied again and again)
+const boards = new Map(), BOARDS_MAX = 200;
 // the public room's card, the same for everyone: asked of the room at most every 2 s per isolate, so a loop on /api/room
 // can't run up Durable Object requests
 let card = null;
@@ -169,16 +166,25 @@ async function roomCard(env) {
   if (!card || Date.now() - card.at > 2000) { const r = await env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); card = { at: Date.now(), body: await r.text(), status: r.status }; }
   return new Response(card.body, { status: card.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
-async function board(req, url, env) {
-  const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
-  if (!stageOk(stage, env) || (car && !CARS.includes(car))) return json({ error: 'bad query' }, 400);
-  const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
-  // each device's best per name and car, and each name's best per car among the runs without a device (a handful of
-  // rows per player); which device used which name counts over every car
-  const c = boards.get(stage), hit = c && Date.now() - c.at < 10000 && !(url.searchParams.has('fresh') && freshOk(ipOf(req))), far = further(stage); // far: a distance, the further the better
+// each device's best per name and car, and each name's best per car among the runs without a device (a handful of rows
+// per player); which device used which name counts over every car
+async function rowsOf(env, stage) {
+  const c = boards.get(stage); if (c && Date.now() - c.at < 10000) return c.rows;
+  const rows = (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${further(stage) ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
+  if (boards.size >= BOARDS_MAX) boards.clear();
+  boards.set(stage, { at: Date.now(), rows }); return rows;
+}
+// a time just written (better than any of that player's with that car) into this isolate's copy of its board, as rowsOf
+// would read it now: an account's row by the account, else the device's
+function place(stage, p) {
+  const c = boards.get(stage); if (!c) return;
+  const row = { dev: p.dev, acc: p.acc, an: p.an, nk: p.name.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (x) => x.toLowerCase()), name: p.name, car: p.car, time: p.time }; // (SQLite's lower and trim)
+  const i = c.rows.findIndex(r => r.car === p.car && (p.acc ? r.acc === p.acc : r.dev === p.dev && !r.acc));
+  if (i >= 0) c.rows[i] = row; else c.rows.push(row);
+}
+// the board from those rows: all cars or one (car), mine the player asking ('a:<account>' or 'd:<device>')
+function view(results, far, car, mine) {
   const better = far ? (x, y) => x > y : (x, y) => x < y;
-  const results = hit ? c.rows : (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${far ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
-  if (!hit) { if (boards.size > 60) boards.clear(); boards.set(stage, { at: Date.now(), rows: results }); }
   const groups = new Map(), owners = new Map(); // group key -> best row; name key -> players that used it
   const who = (r) => r.acc ? 'a:' + r.acc : r.dev ? 'd:' + r.dev : null;
   for (const r of results) if (who(r)) (owners.get(r.nk) || owners.set(r.nk, new Set()).get(r.nk)).add(who(r));
@@ -188,11 +194,16 @@ async function board(req, url, env) {
     const o = !who(r) && owners.get(r.nk), p = who(r) || (o && o.size === 1 ? [...o][0] : null), k = p || 'n:' + r.nk, g = groups.get(k);
     if (!g || better(r.time, g.time)) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
-  const mine = acc ? 'a:' + acc.id : me ? 'd:' + me : null;
   const all = [...groups.values()].sort((a, b) => far ? b.time - a.time : a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
-  const rows = all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p }));
-  const out = { stage, rows, total: all.length };
+  const out = { rows: all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p })), total: all.length };
   if (at >= 0) out.you = { rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
+  return out;
+}
+async function board(req, url, env) {
+  const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
+  if (!stageOk(stage, env) || (car && !CARS.includes(car))) return json({ error: 'bad query' }, 400);
+  const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
+  const out = Object.assign({ stage }, view(await rowsOf(env, stage), further(stage), car, acc ? 'a:' + acc.id : me ? 'd:' + me : null));
   // a device that was given another name: the game takes it over once (g8_board)
   const rn = me && !acc ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(me).first() : null;
   if (rn) out.rename = rn.name;
@@ -210,18 +221,20 @@ async function submit(req, env) {
   if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
   const name = await nameOf(b.name, dev, env, acc); if (!name) return json({ error: 'rejected' }, 400);
   const now = Date.now(), t = Math.round(time * 100) / 100;
-  boards.clear();
-  if (dev && !acc) await rename(env, name, dev); // a name changed since (an old copy of the game doesn't say so)
+  if (dev && !acc && await rename(env, name, dev)) boards.clear(); // a name changed since (an old copy of the game doesn't say so): on every board
+  // the answer carries the board as it is now, all cars and this car, so the game needn't read it again (rowsOf)
+  const mine = acc ? 'a:' + acc.id : 'd:' + dev, answer = async (o) => { const rows = await rowsOf(env, stage); return json(Object.assign(o, { board: view(rows, far, null, mine), carBoard: view(rows, far, car, mine) })); };
   // the player's best row with this car: a faster run (on the highway: a further one) takes its place, a worse one isn't kept
   const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
   const top = far ? { t: 0 } : await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first(); // (only a time's lead sends a ghost)
   const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time ' + (far ? 'DESC' : '') + ' LIMIT 1').bind(stage, car, id).first();
-  if (best && (far ? best.time >= t : best.time <= t)) return json({ ok: true, kept: false, lead: false });
+  if (best && (far ? best.time >= t : best.time <= t)) return answer({ ok: true, kept: false, lead: false });
   // made-up devices can't fill the boards: so many new rows a day from one address (a university's worth)
   if (!best && await count(env, 'new:' + ip, 86400e3) > 6000) return json({ error: 'slow down' }, 429);
   if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time ' + (far ? '<' : '>') + ' ?').bind(name, t, now, ip, dev, best.id, t).run();
   else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
-  return json({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
+  place(stage, { dev, acc: acc ? acc.id : null, an: acc ? acc.name : null, name, car, time: t });
+  return answer({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
 }
 // more than 12 a minute from one device
 async function flooded(req, env, dev) {
