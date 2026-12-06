@@ -16,9 +16,11 @@
 const LB_ENABLED = true;
 const LB = {
   on: false, cache: new Map(), ghosts: new Map(), car: 'all', panel: null, TOP: 10, SEE: 5, // TOP: how many are listed (SEE of them in view, scroll for the rest), and your own row below them
+  // the site that linked here (its host only, never the page), for where new players come from (server/src/stats.js)
+  ref() { try { const h = new URL(document.referrer).host; return h && h !== location.host ? { 'x-qg-ref': h } : {}; } catch (e) { return {}; } },
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
-    try { const r = await fetch('/api/health', { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
+    try { const r = await fetch('/api/health', { cache: 'no-store', headers: Object.assign({ 'x-qg-dev': this.dev() }, this.ref()) }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
     if (!this.on) return;
     this.buildUI();
     // hook in without touching g_game.js
