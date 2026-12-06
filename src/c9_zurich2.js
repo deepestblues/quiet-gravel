@@ -408,9 +408,12 @@ const ZH2_LOOKS = [
   [/ETH (ETZ|ETF|ETA)|Scherrer/, { wall: 'band', gf: 'band', tint: '#e2e1dc', roof: 'flat', roofTint: '#a5a29a', pitch: 'copper', pitchTint: '#76a08e', fh: 3.4 }],
   [/ASVZ|Gloriastrasse 32\b/, { wall: 'slats', gf: 'slats', tint: '#ffffff', roof: 'solar', roofTint: '#ffffff', fh: 3.6 }],
   [/UZH-GLL/, { wall: 'panel', gf: 'panel', tint: '#a7b2b8', roof: 'flat', roofTint: '#a08676' }],
-  [/UZH-HA[HL]/, { wall: 'post', gf: 'post', tint: '#cec7ba', roof: 'green', roofTint: '#ffffff' }],
+  [/UZH-HA[HL]/, { wall: 'post', gf: 'post', tint: '#cec7ba', roof: 'moss', roofTint: '#ffffff' }],
   [/Careum Hochhaus/, { wall: 'panel', gf: 'panel', tint: '#e8e6e0', roof: 'flat', roofTint: '#a9a69e', fh: 3.0 }], // wrapped in scaffolding (photo 22)
-  [/Careum|UZH-C\dR|Pestalozzistrasse [357]\b/, { wall: 'brick', gf: 'brick', tint: '#ffffff', roof: 'green', roofTint: '#ffffff' }],
+  // the Careum (the Google Earth view): red-brown brick, the Bildungszentrum's windows in bands along each floor, its two
+  // skylights glazed, the others' tall narrow windows; roofs of olive and brown moss
+  [/Careum Bildungszentrum/, { wall: 'brickrib', gf: 'lobby', tint: '#ffffff', gfTint: '#7a6a64', roof: 'moss', roofTint: '#ffffff', glass: [20.85, 0.2], glassTint: '#dfe6e8', fh: 3.4 }],
+  [/Careum|UZH-C\dR|Pestalozzistrasse [357]\b/, { wall: 'brick', gf: 'brick', tint: '#ffffff', roof: 'moss', roofTint: '#ffffff', fh: 3.4 }],
   [/USZ RAE84/, { wall: 'old_b', gf: 'plinth', tint: '#eea392', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#7a5a4e' }], // the pink house at the University junction (photo 06)
   [/USZ/, { wall: 'band', gf: 'band', tint: '#f4f2ec', roof: 'flat', roofTint: '#a08676', fh: 3.6 }],
   [/UZH-GLM/, { wall: 'band', gf: 'band', tint: '#dcd6ca', roof: 'flat', roofTint: '#a29e95' }],
@@ -436,8 +439,8 @@ function zh2Look(name, kind, h, n, f2) {
    (st.sideRoadAt), and buildings, walls, hedges, fences, trees and poles are walls for the car. Nothing stands on the
    route's own road (the tool leaves it out). ---- */
 const ZH2C = {
-  lift: { pave: 0.07, red: 0.105, turf: 0.112, court: 0.02, grass: 0.04, lawn: 0.045, plant: 0.05, dirt: 0.1, gravel: 0.06, paving: 0.06, walk: 0.06, conc: 0.06, asphalt: 0.09, plat: 0.24, mark: 0.12, side: 0.14, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap)
-  offset: { pave: 2.5, red: 3.5, turf: 3.8, court: 0.5, grass: 1, lawn: 1.2, plant: 1.5, dirt: 1, gravel: 2, paving: 2, walk: 2, conc: 2, plat: 2, asphalt: 3, mark: 4, side: 3, bed: 3 }, // side: the start's raised pavements (ZH2S), bed: its planted island // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
+  lift: { pave: 0.07, red: 0.105, turf: 0.112, court: 0.02, grass: 0.04, lawn: 0.045, plant: 0.05, dirt: 0.1, gravel: 0.06, paving: 0.06, walk: 0.06, conc: 0.06, slab: 0.065, asphalt: 0.09, plat: 0.24, mark: 0.12, side: 0.14, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap)
+  offset: { pave: 2.5, red: 3.5, turf: 3.8, court: 0.5, grass: 1, lawn: 1.2, plant: 1.5, dirt: 1, gravel: 2, paving: 2, walk: 2, conc: 2, slab: 2.2, plat: 2, asphalt: 3, mark: 4, side: 3, bed: 3 }, // side: the start's raised pavements (ZH2S), bed: its planted island // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
   foot: 2, // the grid zh2InModel tests an OSM building's footprint on (m)
   coarse: 4, // lawns: their triangles' longest side (m)
   chunk: 160, // the layers' meshes are cut into squares this size, so the ones off screen aren't drawn
@@ -1089,7 +1092,16 @@ const ZH2P = {
   platform: { w: 3.6, in: 0.2, clear: 1.7, min: 2.0 },
   shelters: [[[622.75, -223.3], [629.9, -229.95], 1.55], [[635.45, -223.4], [641.85, -230.65], 1.55]], shelterCol: ['#8fa6b2', '#6f8590', '#5a5f62'],
   // Careum's forecourt (photo 20): big grey concrete slabs on every unmapped metre between its west front, Careum 2 and the pavement
-  court: [[668.8, -262.3], [704.5, -291.3], [700.5, -306.0], [693.6, -314.7], [689.1, -316.3], [674.2, -286.8], [665.6, -270.2], [664.9, -266.8], [665.7, -262.0]],
+  court: [[668.8, -262.3], [704.5, -291.3], [700.5, -306.0], [693.6, -314.7], [689.1, -316.3], [674.2, -286.8], [665.6, -270.2], [664.9, -266.8], [665.7, -262.0]], slab: '#b3b1aa', // laid as 'slab': 2.5 m slabs, a mid grey
+  // its dressing (the Google Earth view, zh2CareumDress): along the Bildungszentrum's front (face: from, to; the plaza on its left)
+  // a planted strip at its foot (bed: from m out, w wide, gaps along it for the doors), young honey locusts in grates in two staggered
+  // rows (trees: [m along, m out]), concrete benches with wooden tops between them, bins; bicycles along Careum 2's end (racks:
+  // [x, z, yaw]); the lawn on the corner by the side street planted with big trees and bushes, a row of trees along that street
+  careumFace: [[668.8, -262.3], [704.5, -291.3]], bed: { out: 0.3, w: 1.6, gaps: [[13, 17], [27, 31]] },
+  trees: [[6, 6.5], [12, 11.5], [18, 6.5], [24, 11.5], [30, 6.5], [36, 11.5], [9, 18], [21, 18.5], [33, 18]],
+  benches: [[9, 9, 0], [21, 9, 0], [33, 9, 0], [15, 15, 1], [27, 15, 1]], bins: [[3, 4], [39, 4]], honey: ['#a9b44a', '#bcc15a', '#97a640', '#c6c46a'],
+  racks: { edge: [[704.5, -291.3], [700.5, -306.0]], out: 2.0, s0: 1.5, s1: 13, step: 0.75 },
+  corner: [[684.0, -334.0], [716.0, -334.0], [716.0, -312.0], [684.0, -312.0]], street: [[709.0, -326.0], [748.0, -309.0]],
   // Pestalozzistrasse's sides between the GLT's pavement and Careum (photo 21): paved, every unmapped metre
   pesta: [[654.7, -248.0], [676.86, -228.44], [690.08, -243.46], [667.9, -262.95]],
   // the pavement along the USZ site's hoarding (OSM's fence 1103578105) out siteW m towards the street (photos 20-22): paved
@@ -1139,7 +1151,7 @@ function zh2Pave(H, cells, code) { for (const [x, z] of cells) H.stamp(x, z, cod
 // carriageway's kerb out to ZH2P.verge.d m, through paving, stopping at anything else
 function zh2PlatteGround(c, H, FS) {
   const Z = ZH2P, { surfAt, greenAt, ok } = H, inB = zh2Blds(H, Z.box), bed = (x, z) => zhIn(x, z, Z.glt.bed) || Z.noVerge.some(p => zhIn(x, z, p));
-  zh2Pave(H, zh2Cells(H, 'conc', Z.court, (x, z) => !surfAt(x, z) && !greenAt(x, z) && !inB(x, z)), 2);
+  H.area('slab', Z.court, [], 2); // the whole forecourt, under the walls' feet and over its footway (the photo shows one plaza)
   for (const poly of [Z.pesta, Z.site.concat(zh2Offset(Z.site, Z.siteW).reverse())]) zh2Pave(H, zh2Cells(H, 'pave', poly, (x, z) => !surfAt(x, z) && !greenAt(x, z) && !inB(x, z) && !bed(x, z)), 2);
   const want = new Map();
   for (const F of Object.values(FS)) { if (!F) continue; const { pts, out, inn } = F;
@@ -1162,6 +1174,42 @@ function zh2PlatteGreen(c, H) {
   for (const [x, z] of G.pale) if (ok(x, z) && c.occFree(x, z, 0.6)) { const y = gy(x, z); for (let k = 0; k < 3; k++) T.add(P.ico, x + rg(-0.3, 0.3), y + 0.4, z + rg(-0.3, 0.3), R() * 3, rg(0.6, 0.8), rg(0.55, 0.7), rg(0.6, 0.8), ['#c9cdb5', '#d6d8c4', '#b9c0a0'][k], 0.05); c.occAdd(x, z, 0.9); }
   for (let k = 0, t = 0; k < G.shrubs && t < 600 && cells.length; t++) { const [x0, z0] = cells[Math.floor(R() * cells.length)], x = x0 + rg(-0.4, 0.4), z = z0 + rg(-0.4, 0.4); if (!c.occFree(x, z, 1.0)) continue; PL.shrub(x, gy(x, z), z, rg(0.9, 1.4)); k++; }
   for (const [x, z] of cells) if (R() < 0.2 && c.occFree(x, z, 0.3)) PL.tuft(x, gy(x, z), z, rg(0.8, 1.1));
+}
+
+// Careum's forecourt dressed (ZH2P.careumFace and after): the bed at the Bildungszentrum's foot, honey locusts in grates, concrete
+// benches, bins, bicycles at Careum 2's end; big trees and bushes on the corner lawn, a row of trees along the side street
+function zh2CareumDress(c, H) {
+  const Z = ZH2P, { T, gy, ok, surfAt } = H, R = mulberry32(6363), rg = (a, b) => a + (b - a) * R(), PL = zh2Plants(c, T, R), inB = zh2Blds(H, [640, -340, 760, -240]);
+  const rd = (x, z) => c.st.roadDist(x, z), clear = (x, z, r) => ok(x, z) && !inB(x, z) && rd(x, z) > c.half + 3 && c.occFree(x, z, r);
+  const [A, B] = Z.careumFace, L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, nx = uz, nz = -ux, yaw = Math.atan2(ux, uz);
+  const on = (s, o) => [A[0] + ux * s + nx * o, A[1] + uz * s + nz * o], inCourt = (x, z) => zhIn(x, z, Z.court);
+  // the bed: a strip of planting with a low concrete edge, shrubs and tufts, open at the doors
+  const bd = Z.bed; let runs = [[0, L]]; for (const [g0, g1] of bd.gaps) runs = runs.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]]).filter(([a, b]) => b - a > 1);
+  for (const [s0, s1] of runs) for (let s = s0; s < s1 - 0.01; s += 1) { const l = Math.min(1, s1 - s), [x, z] = on(s + l / 2, bd.out + bd.w / 2); if (!ok(x, z) || inB(x, z)) continue;
+    H.strip('plant', on(s, bd.out + bd.w / 2), on(s + l, bd.out + bd.w / 2), bd.w); const y = gy(x, z), [ex, ez] = on(s + l / 2, bd.out + bd.w);
+    T.add(P.box, ex, gy(ex, ez) - 0.1, ez, yaw, 0.18, 0.32, l + 0.02, '#a9a69e'); c.occAdd(x, z, 0.8);
+    if (R() < 0.55) PL.shrub(x + rg(-0.2, 0.2) * nx, y, z + rg(-0.2, 0.2) * nz, rg(0.7, 1.05)); else PL.tuft(x, y, z, rg(0.9, 1.2)); }
+  // a young honey locust in its grate: a slim trunk, an airy crown of yellow-green lumps
+  const locust = (x, z, s) => { const y = gy(x, z); T.add(P.box, x, y + 0.04, z, yaw, 1.5, 0.05, 1.5, '#3d3c38'); T.add(P.cyl8, x, y - 0.2, z, 0, 0.13 * s, 3.4 * s + 0.2, 0.13 * s, '#4e4034');
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + rg(-0.4, 0.4), r = k ? rg(0.9, 1.8) * s : 0, h = (k ? rg(3.6, 5.2) : 5.8) * s;
+      T.add(P.dodec, x + Math.cos(a) * r, y + h, z + Math.sin(a) * r, R() * 3, rg(1.0, 1.5) * s, rg(0.8, 1.2) * s, rg(1.0, 1.5) * s, Z.honey[k % Z.honey.length], 0.05); }
+    c.addCircle(x, z, 0.25, 'tree'); c.occAdd(x, z, 1.6); };
+  for (const [s, o] of Z.trees) { const [x, z] = on(s, o); if (inCourt(x, z) && clear(x, z, 1.6)) locust(x, z, rg(0.95, 1.15)); }
+  // concrete benches with a wooden top, along the front (0) or across it (1)
+  for (const [s, o, q] of Z.benches) { const [x, z] = on(s, o), by = q ? yaw + Math.PI / 2 : yaw; if (!inCourt(x, z) || !clear(x, z, 1.4)) continue; const y = gy(x, z);
+    T.add(P.box, x, y - 0.1, z, by, 0.6, 0.52, 3.0, '#bcb9b1'); T.add(P.box, x, y + 0.42, z, by, 0.64, 0.06, 3.04, '#8a6a48'); c.addBox(x, z, 0.32, 1.52, by, 'wall'); c.occAdd(x, z, 1.6); }
+  for (const [s, o] of Z.bins) { const [x, z] = on(s, o); if (inCourt(x, z) && clear(x, z, 0.5)) H.Z.bin(x, z); }
+  // bicycles side by side along Careum 2's end
+  { const { edge: [a, b], out, s0, s1, step } = Z.racks, l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, by = Math.atan2(dz, -dx);
+    for (let s = s0; s <= s1; s += step) { const x = a[0] + dx * s + dz * out, z = a[1] + dz * s - dx * out; if (R() < 0.25 || !ok(x, z) || inB(x, z)) continue; zhBike(T, c, x, z, by); }
+    c.occAdd(a[0] + dx * (s0 + s1) / 2 + dz * out, a[1] + dz * (s0 + s1) / 2 - dx * out, (s1 - s0) / 2); }
+  // the corner lawn: big trees, then bushes between them
+  const lawn = (x, z) => !surfAt(x, z); // open ground (the city's lawns, and the green the terrain model leaves)
+  zh2Scatter(Z.corner, 400, R, (x, z) => lawn(x, z) && clear(x, z, 4.2), (x, z) => PL.tree(x, gy(x, z), z, rg(1.7, 2.2)));
+  zh2Scatter(Z.corner, 300, R, (x, z) => lawn(x, z) && clear(x, z, 1.6), (x, z) => R() < 0.5 ? PL.bush(x, gy(x, z), z, rg(0.9, 1.3)) : PL.shrub(x, gy(x, z), z, rg(1.0, 1.4)));
+  // the side street's trees, every 8 m on the green beside it
+  { const [a, b] = Z.street, l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+    for (let s = 2; s < l; s += 8) for (const o of [0, 1.5, -1.5, 3, -3]) { const x = a[0] + dx * s - dz * o, z = a[1] + dz * s + dx * o; if (!lawn(x, z) || !clear(x, z, 2.6)) continue; PL.tree(x, gy(x, z), z, rg(1.5, 1.9)); break; } }
 }
 
 // the carriageways from kerb to kerb (before the forecourts fill what is left); returns each one's samples and kerbs for zh2PlatteDress
@@ -1833,7 +1881,7 @@ function zh2City(c, M) {
     const A = layer(k, a[0], a[1]), lf = L[k] != null ? L[k] : L.mark, P3 = [a, b, d].map(q => [q[0], gy(q[0], q[1]) + lf, q[1]]);
     if (!ok(a[0], a[1]) || !ok(b[0], b[1]) || !ok(d[0], d[1])) return;
     if ((P3[1][2] - P3[0][2]) * (P3[2][0] - P3[0][0]) - (P3[1][0] - P3[0][0]) * (P3[2][2] - P3[0][2]) < 0) { const t = P3[1]; P3[1] = P3[2]; P3[2] = t; } // facing up
-    for (const q of P3) { A.pos.push(q[0], q[1], q[2]); const us = k === 'asphalt' || k === 'side' || k === 'pave' || k === 'walk' || k === 'court' ? 6 : 7; A.uv.push(q[0] / us, q[2] / us); if (cl) A.col.push(cl.r, cl.g, cl.b); }
+    for (const q of P3) { A.pos.push(q[0], q[1], q[2]); const us = k === 'asphalt' || k === 'side' || k === 'pave' || k === 'walk' || k === 'court' ? 6 : k === 'slab' ? 10 : 7; A.uv.push(q[0] / us, q[2] / us); if (cl) A.col.push(cl.r, cl.g, cl.b); }
   };
   /* a convex polygon in plan laid on the ground, flush with it and its edges exact: split in halves along the terrain
      model's 2 m grid until the ground under each piece is one plane (down to one cell, cut along its diagonal as
@@ -1933,6 +1981,7 @@ function zh2City(c, M) {
     if (kind === 'f' && zh2InBox(p, ZH2S.junction.box)) { const M = ZH2S.junction.mouth, runs = [[p[0]]]; // the pavement across Häldeliweg's mouth is left out, the rest drawn in runs
       for (let i = 0; i + 1 < p.length; i++) { if (zhIn((p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2, M)) runs.push([p[i + 1]]); else runs[runs.length - 1].push(p[i + 1]); }
       if (runs.length > 1) { for (const r of runs) if (r.length > 1) { ways.push([kind, r, w]); ribbon('side', r, w, code); } continue; } }
+    if (kind === 'f' && zh2InBox(p, ZH2P.box) && (() => { const q = zh2Samples(p); return q.filter(o => zhIn(o.x, o.z, ZH2P.court)).length > 0.6 * q.length; })()) continue; // a footway across Careum's forecourt: the slabs run on (zh2PlatteGround)
     if ((kind === 'f' || kind === 'p') && zh2InBox(p, ZH2P.box)) { const runs = [[p[0]]], over = (x, z) => carSeg.some(([a, b, r]) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < r; });
       for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
         for (let q = 0; q < n; q++) { const u0 = q / n, u1 = (q + 1) / n, m = [a[0] + (b[0] - a[0]) * (u0 + u1) / 2, a[1] + (b[1] - a[1]) * (u0 + u1) / 2], e = [a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1];
@@ -2096,6 +2145,7 @@ function zh2City(c, M) {
   zh2Garden(c, H); // behind the start: the wall, the garden over it, the path's railing, the planting
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); }); // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
+  zh2OwnR(c, 6153, () => zh2CareumDress(c, H)); // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
   /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
   // (in a measured stretch a car park's cars and planting are built quietly, as OpenStreetMap's trees)
@@ -2106,7 +2156,7 @@ function zh2City(c, M) {
   lotGreen(); // the USZ car park's islands and the belt round it (ZH2C.lotGreen)
   zh2OwnR(c, 6154, () => zh2Survey(c, H, SVZ, 'objects')); // the measured stretches' walls, bushes and trees: last, so the ground they claim moves nothing outside
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
-  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'court' || k === 'side' || k === 'pave' ? zh2AsphaltMat(ZH2S.col[k === 'pave' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
+  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' ? zh2AsphaltMat(ZH2S.col[k === 'pave' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'plat' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
       if (A.k === 'mark' || A.k === 'red' || A.k === 'turf') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat(A.k)); m.receiveShadow = true; W.group.add(m); } }

@@ -14,7 +14,7 @@
 const CITY = { M: 6.4, cell: 256, pad: 16, cols: 8, rows: 4, GF: 4.0, floor: 3.2,
   // the last ten are the Zürich city map's (c9_zurich2: the buildings round the GLC and the Gloriarank, the ETH's roofs)
   cells: ['old_a', 'old_b', 'sand', 'post', 'ribbon', 'glass', 'shop', 'cafe', 'plinth', 'lobby', 'blank', 'plank', 'tile', 'flat', 'copper', 'green',
-    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol', 'slate', 'glassroof', 'fins', 'punch'],
+    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol', 'slate', 'glassroof', 'fins', 'punch', 'moss', 'brickrib'],
   // building colours: plaster, sandstone, modern; roofs
   plaster: ['#f3ead8', '#efe0c4', '#ead6bb', '#f2ecdf', '#e9e4da', '#f0d9cc', '#e2e6dc', '#f1e5c6', '#e8dccb', '#f4efe6', '#e6d2b4', '#dfe3e4'],
   sandstone: ['#efe7d8', '#e8dcc6', '#f2ead9', '#e4d8c0'], modern: ['#f2f1ee', '#e6e6e3', '#ecebe6', '#dcdcd8', '#e9e3d9'],
@@ -42,6 +42,8 @@ function cityAtlas() {
     if (o.shut) for (const s of [-1, 1]) { const sx = cx + s * (w / 2 + 0.3) - 0.27; rect(o.shut, sx, y0, 0.54, h); for (let k = 0.12; k < h; k += 0.14) rect('rgba(0,0,0,0.18)', sx + 0.05, y0 + k, 0.44, 0.03); }
     if (o.box && R() < 0.5) { rect('#7a5a44', cx - w / 2, y0 - 0.05, w, 0.22); for (let k = 0; k < 6; k++) rect(['#d8382c', '#e88aa8', '#f2f2ee', '#6f9450'][k % 4], cx - w / 2 + 0.08 + k * w / 6.2, y0 + 0.15, 0.13, 0.12); } // geraniums
   };
+  // brick in courses (the Careum's): stretchers on mortar, some bricks darker or lighter
+  const brickBase = () => { rect('#93493b', 0, 0, 6.4, 6.4); for (let r = 0; r < 6.4 / 0.0875; r++) { const y0 = r * 0.0875; rect('rgba(215,200,180,0.28)', 0, y0, 6.4, 0.012); for (let m = (r % 2) * 0.12; m < 6.4; m += 0.24) { rect('rgba(215,200,180,0.18)', m, y0, 0.012, 0.0875); if (R() < 0.18) rect(`rgba(${R() < 0.5 ? '60,20,12' : '200,120,95'},${0.12 + R() * 0.18})`, m + 0.012, y0 + 0.012, 0.228, 0.075); } } };
   const cells = {
     // the old town: plaster, green shutters, geraniums in the window boxes
     old_a() { rect('#f6f3ec', 0, 0, 6.4, 6.4); noise(900, 0.05); for (const f of [0, 1]) for (const b of [0, 1]) win(1.6 + 3.2 * b, f * 3.2 + 0.85, 1.0, 1.55, { frame: '#dcd5c6', sill: '#cfc7b6', shut: '#4e6e4a', box: true }); rect('rgba(0,0,0,0.05)', 0, 3.1, 6.4, 0.1); },
@@ -84,6 +86,10 @@ function cityAtlas() {
     copper() { rect('#eef4f0', 0, 0, 6.4, 6.4); noise(800, 0.06, 5); for (let m = 0; m < 6.4; m += 0.53) { rect('rgba(255,255,255,0.5)', m, 0, 0.05, 6.4); rect('rgba(0,0,0,0.12)', m + 0.05, 0, 0.04, 6.4); } },
     // a sedum roof: gravel with patches of green, ochre and rust, the gravel strip round its edge
     green() { rect('#c9c4b4', 0, 0, 6.4, 6.4); noise(1500, 0.12, 2); for (let k = 0; k < 420; k++) { x.fillStyle = ['rgba(120,150,80,0.45)', 'rgba(150,160,100,0.4)', 'rgba(150,120,80,0.3)', 'rgba(110,135,75,0.45)'][Math.floor(R() * 4)]; const r0 = 2 + R() * 5; x.beginPath(); x.arc(R() * Pp, R() * Pp, r0, 0, TAU); x.fill(); } },
+    // a mossy flat roof (the Careum's, the UZH's beside it): olive and brown sedum, ochre, rust and green patches, bare gravel between
+    moss() { rect('#7d7149', 0, 0, 6.4, 6.4); noise(3000, 0.12, 2);
+      for (let k = 0; k < 340; k++) { x.fillStyle = ['rgba(98,98,52,0.5)', 'rgba(160,136,78,0.45)', 'rgba(132,92,60,0.4)', 'rgba(76,80,44,0.5)', 'rgba(112,128,62,0.45)', 'rgba(170,160,135,0.35)'][Math.floor(R() * 6)]; x.beginPath(); x.arc(R() * Pp, R() * Pp, 3 + R() * 14, 0, TAU); x.fill(); }
+      for (let k = 0; k < 1600; k++) { x.fillStyle = `rgba(${['60,64,34', '150,140,90', '120,85,55'][Math.floor(R() * 3)]},${0.2 + R() * 0.3})`; x.fillRect(R() * Pp, R() * Pp, 1 + R() * 2, 1 + R() * 2); } },
     /* the Zürich city map's (c9_zurich2), painted in their own colours (tint them near white) */
     // the ETH GLC: an anthracite grid of slabs and fins, deep glass between, the sky in the upper panes
     grid() { rect('#2f3338', 0, 0, 6.4, 6.4); for (const f of [0, 1]) for (let m = 0; m < 6.4; m += 1.6) { const g = ['#27313a', '#2c3740', '#33404a'][Math.floor(R() * 3)]; rect(g, m + 0.2, f * 3.2 + 0.5, 1.2, 2.3); x.fillStyle = 'rgba(190,210,225,0.16)'; x.fillRect(X(m + 0.2), Y(f * 3.2 + 2.8), 1.2 * S, 0.8 * S); if (R() < 0.3) rect('rgba(220,215,200,0.25)', m + 0.25, f * 3.2 + 1.7, 1.1, 1.05); }
@@ -92,9 +98,11 @@ function cityAtlas() {
     slats() { rect('#6b3a24', 0, 0, 6.4, 6.4); for (const f of [0, 1]) rect('#2c2a28', 0, f * 3.2 + 0.9, 6.4, 1.7);
       for (let m = 0; m < 6.4; m += 0.2) { const c = ['#a85a32', '#b4663c', '#9a512d', '#bf7046'][Math.floor(R() * 4)]; rect(c, m + 0.02, 0, 0.12, 6.4); rect('rgba(0,0,0,0.25)', m + 0.14, 0, 0.03, 6.4); }
       for (const f of [0, 1]) rect('rgba(30,20,15,0.35)', 0, f * 3.2, 6.4, 0.08); noise(600, 0.06); },
-    // Careum: dark red brick, punched windows in deep reveals
-    brick() { rect('#7a3b30', 0, 0, 6.4, 6.4); for (let r = 0; r < 6.4 / 0.08; r++) { rect('rgba(205,190,170,0.22)', 0, r * 0.08, 6.4, 0.012); } for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '40,10,5' : '190,110,90'},${0.08 + R() * 0.12})`; x.fillRect(R() * Pp, R() * Pp, 4 + R() * 4, 2); }
-      for (const f of [0, 1]) for (const b of [0, 1]) { const cx = 1.6 + 3.2 * b, y0 = f * 3.2 + 0.7; rect('#3d2a25', cx - 0.85, y0 - 0.05, 1.7, 2.05); win(cx, y0 + 0.08, 1.45, 1.8, { cross: false, sill: '#5a4a44' }); rect('#2c2522', cx - 0.03, y0 + 0.08, 0.06, 1.8); } },
+    // Careum: red-brown brick in courses, tall narrow windows in deep reveals, three to a cell
+    brick() { brickBase(); for (const f of [0, 1]) for (const b of [0, 1, 2]) { const cx = 1.07 + 2.133 * b, y0 = f * 3.2 + 0.75; rect('#4a2c25', cx - 0.56, y0 - 0.06, 1.12, 2.04); win(cx, y0 + 0.06, 0.9, 1.85, { cross: false, sill: '#6e5a52', glass: ['#58646c', '#4e5a62', '#66717a'][Math.floor(R() * 3)] }); rect('#3a2e2a', cx - 0.03, y0 + 0.06, 0.06, 1.85); } },
+    // the Careum Bildungszentrum: the same brick, a band of grey-framed windows along each floor
+    brickrib() { brickBase(); for (const f of [0, 1]) { const y0 = f * 3.2 + 0.95, h = 1.65; rect('#5a5f63', 0, y0 - 0.08, 6.4, h + 0.16); rect('#68737a', 0, y0, 6.4, h); x.fillStyle = 'rgba(210,222,230,0.22)'; x.fillRect(0, Y(y0 + h), Pp, 0.55 * S);
+      for (let m = 0; m < 6.4; m += 0.8) { if (R() < 0.3) rect('rgba(225,220,205,0.35)', m + 0.05, y0 + 0.75, 0.7, 0.85); rect('#9ba1a4', m - 0.03, y0, 0.06, h); } rect('#8c9296', 0, y0 + h * 0.7, 6.4, 0.04); rect('rgba(0,0,0,0.3)', 0, y0 + h - 0.05, 6.4, 0.05); } },
     // a concrete panel block (UZH GLL): large grey panels, narrow tall windows
     panel() { rect('#d9dcdc', 0, 0, 6.4, 6.4); noise(1500, 0.07, 3); for (const f of [0, 1]) rect('rgba(0,0,0,0.18)', 0, f * 3.2, 6.4, 0.04); for (const m of [0, 3.2]) rect('rgba(0,0,0,0.16)', m, 0, 0.04, 6.4);
       for (const f of [0, 1]) for (const m of [0.55, 2.0, 3.75, 5.2]) win(m + 0.3, f * 3.2 + 0.6, 0.55, 2.1, { cross: false }); for (let k = 0; k < 12; k++) rect('rgba(60,60,60,0.05)', R() * 6.4, 0, 0.15 + R() * 0.3, 6.4); },
