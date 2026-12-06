@@ -10,12 +10,14 @@
    /api/account/  accounts and saves across devices (accounts.js)
    /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
+   /move, /move/session  the move from the old address, which redirects here (move.js)
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
 import { seen, stats, dayOf } from './stats.js';
+import { move } from './move.js';
 import { CARS, stageOk, floorOf, further, distOk } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -40,6 +42,7 @@ async function route(req, env, ctx) {
     if ((ws || post) && foreign(req, url)) return json({ error: 'forbidden' }, 403);
     if (post && req.method !== 'POST') return json({ error: 'bad request' }, 405);
   }
+  const moved = await move(req, url, env); if (moved) return moved; // www. and the old address (move.js)
   if (ws) {
     let name = ''; try { name = decodeURIComponent(path.slice(4)); } catch (e) { }
     if (!ROOM_RE.test(name)) return json({ error: 'bad room name' }, 400);
