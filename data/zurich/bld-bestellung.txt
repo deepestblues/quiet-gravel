@@ -1,0 +1,6 @@
+﻿Sie haben folgende Bestellung aufgegeben: 
+Name des Geodatensatzes: Bauten - Kombinierte Darstellung heute 
+Name des Ausschnittes: bbox
+Ausschnitt (falls definiert): 2682061.275940382, 1246200.8838309674, 2684739.08479109,1248838.9501492379 
+Zeitpunkt der Bearbeitung: 04.12.2026 - 18:16 
+
