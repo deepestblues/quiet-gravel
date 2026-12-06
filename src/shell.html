@@ -58,9 +58,10 @@ body.night .tpanel{background:linear-gradient(90deg,var(--paper) 0%,var(--paper)
 /* the title's top right corner: full screen (where the browser allows it, FS in g_game) and settings */
 #tcorner{position:fixed;top:max(18px,env(safe-area-inset-top,0px));right:max(22px,env(safe-area-inset-right,0px));z-index:4;display:flex;gap:8px}
 #pFull svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;vertical-align:-.2em}
+#privBtn{display:flex;align-items:center;text-decoration:none}#privBtn[hidden]{display:none}
 #fsBtn{display:flex;align-items:center;justify-content:center;padding:0 10px}#fsBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}#fsBtn[hidden]{display:none}
-#setBtn,#fsBtn{background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-#setBtn:hover,#fsBtn:hover{border-color:var(--ink)}
+#setBtn,#fsBtn,#privBtn{background:var(--paper);border:1px solid var(--hair);padding:9px 16px 8px;color:var(--ink);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#setBtn:hover,#fsBtn:hover,#privBtn:hover{border-color:var(--ink)}
 .tpanel h1{font-weight:200;font-size:clamp(38px,5vw,54px);line-height:.95;margin:8px 0 0;letter-spacing:-.005em}
 .tcols{display:grid;grid-template-columns:minmax(250px,390px) minmax(0,1fr);gap:34px;flex:1;min-height:0;max-width:880px}
 .tlist{display:flex;flex-direction:column;min-height:0}
@@ -448,7 +449,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;backg
 #notice{z-index:40;pointer-events:auto;background:rgba(20,18,14,.45)}#notice[hidden]{display:none}#notice .card{background:var(--paper-solid);margin:auto;max-width:440px}#notice h2{font-size:30px;margin-bottom:12px}#notice p{margin:0 0 18px;font-size:15px;line-height:1.5;color:var(--ink-2)}
 #askName .card{background:var(--paper-solid);margin:auto}#askName h2{font-size:30px;margin-bottom:12px}#askName p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--ink-2)}
 #askName input{width:100%;box-sizing:border-box;font:inherit;font-size:20px;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--ink-3);border-radius:0;padding:8px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto}
-#anPwBox{margin-top:10px}#anPwBox[hidden],#askName .linkbtn[hidden]{display:none}#askName .linkbtn{min-height:44px}
+#askName .anlegal{margin:14px 0 0;font-size:12px}#askName .anlegal[hidden]{display:none}#askName .anlegal a{color:inherit}#anPwBox{margin-top:10px}#anPwBox[hidden],#askName .linkbtn[hidden]{display:none}#askName .linkbtn{min-height:44px}
 #askName input:focus{border-color:var(--accent)}.anerr{min-height:1.5em;margin:6px 0 10px;font-size:13px;color:var(--accent)}
 @media (max-height:520px){#askName{align-items:flex-start}#askName .card{padding:14px 24px;margin:0 auto}#askName h2{font-size:26px;margin:2px 0 6px}#askName p{margin-bottom:4px;font-size:13px}.anerr{margin:2px 0 4px}}
 .card h2{font-weight:200;font-size:40px;margin:8px 0 22px;letter-spacing:.005em}
@@ -578,7 +579,7 @@ body.nogl #noGL{display:flex}
   .thead{align-items:center;min-height:44px;padding-right:118px}
   #tKicker{display:none}
   .tpanel h1{font-size:clamp(24px,7vw,30px);margin:0;line-height:1}
-  #tcorner{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px))}#setBtn,#fsBtn{min-height:44px;min-width:44px}
+  #tcorner{top:max(10px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px))}#setBtn,#fsBtn,#privBtn{min-height:44px;min-width:44px}
   html.fsok .thead,html.fsok body.wmap .thead{padding-right:170px}
   .tabs{gap:0;margin-bottom:6px}
   .tab{flex:1 1 auto;min-height:44px;padding:0 3px;text-align:center;font-size:11px;letter-spacing:.12em} /* each as wide as its name needs: equal shares ran Multiplayer into its neighbours */
@@ -702,7 +703,7 @@ body.touch input[type=range]::-moz-range-thumb{width:22px;height:22px}
 body.touch .cardbtns .linkbtn,body.touch .cardbtns .primary{min-height:44px;min-width:44px;padding-top:0;padding-bottom:0}
 body.touch .tpad small,body.touch .tcap{font-size:11px}
 /* touch on a tablet (the desktop layout): the same 44 px targets as on a phone */
-body.touch .tab,body.touch #setBtn,body.touch #fsBtn,body.touch #setClose,body.touch #csBack,body.touch .garagebtn,body.touch .setfoot .linkbtn{min-height:44px;box-sizing:border-box}
+body.touch .tab,body.touch #setBtn,body.touch #fsBtn,body.touch #privBtn,body.touch #setClose,body.touch #csBack,body.touch .garagebtn,body.touch .setfoot .linkbtn{min-height:44px;box-sizing:border-box}
 body.touch #setClose,body.touch #csBack{min-width:56px}
 body.touch .tab{min-width:44px;text-align:center}
 body.touch .settabs .tab{padding:0 8px}
@@ -956,7 +957,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div class="tpanel">
       <header class="thead">
         <div><div class="kicker" id="tKicker">Student-made top-down rally</div><h1>Quiet Gravel</h1></div>
-        <div id="tcorner"><button class="linkbtn" id="fsBtn" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="setBtn">Settings</button></div>
+        <div id="tcorner"><a class="linkbtn" id="privBtn" target="_blank" rel="noopener" hidden>Privacy</a><button class="linkbtn" id="fsBtn" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5.5V1h4.5M10.5 1H15v4.5M15 10.5V15h-4.5M5.5 15H1v-4.5"/></svg></button><button class="linkbtn" id="setBtn">Settings</button></div>
       </header>
       <div class="tcols">
         <div class="tlist">
@@ -1010,9 +1011,10 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <button class="primary" id="setResume" hidden>Keep driving</button>
       <button class="linkbtn danger" id="setResetAll">Reset all to defaults</button>
       <button class="linkbtn danger" id="setResetCamp">Reset campaign</button>
-      <p class="credits contact">Questions, a bug or a forgotten password: <a href="mailto:support@quietgravel.com">support@quietgravel.com</a></p>
+      <p class="credits contact">Questions, a bug or a forgotten password: <a href="mailto:support@quietgravel.com">support@quietgravel.com</a><span id="setLegal"></span></p>
       <p class="credits">Sounds: tyre squeal by audible-edge (Tom Haigh), CC BY 3.0, via OpenGameArt (converted to mono); V8 engine by karlosdearma, crowd cheering by voicebosch and a jet overhead by freesound_community, via Pixabay. Piano: “Emotional cinematic piano music” by leberch and “Piano - gentle and reflective piano music” by AtlasAudio, via Pixabay.</p>
       <p class="credits">Rämistrasse’s buildings, streets and tram tracks: map data © OpenStreetMap contributors (ODbL); 3D buildings © Stadt Zürich (Open Government Data).</p>
+      <p class="credits">Fonts: Jost and DM Mono, SIL Open Font License.</p>
     </footer>
    </div>
   </aside>
@@ -1083,6 +1085,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       <div id="anPwBox" hidden><input id="anPw" type="password" maxlength="72" enterkeyhint="done" autocomplete="current-password" placeholder="Password" aria-label="Password" aria-describedby="anErr"></div>
       <div class="anerr" id="anErr" role="alert"></div>
       <div class="cardbtns"><button class="primary" type="submit" id="anGo">Continue</button><button class="linkbtn" type="button" id="anSwap" hidden>I have an account</button><button class="linkbtn" type="button" id="anLater" hidden>Not now</button></div>
+      <p class="anlegal" id="anLegal" hidden>Your username is shown on the leaderboards and in online races. <a id="anPriv" target="_blank" rel="noopener">Privacy policy</a></p>
     </form>
   </section>
   <section id="notice" class="overlay" hidden>
