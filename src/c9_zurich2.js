@@ -1242,7 +1242,7 @@ function zh2Gable(x, z, yaw, len, wid, y, rise) {
   const s = Math.sin(yaw), cs = Math.cos(yaw), at = (u, v, h) => [x + s * u + cs * v, h, z + cs * u - s * v], L2 = len / 2, W2 = wid / 2;
   return [[[at(-L2, -W2, y), at(L2, -W2, y), at(L2, 0, y + rise), at(-L2, 0, y + rise)]], [[at(L2, W2, y), at(-L2, W2, y), at(-L2, 0, y + rise), at(L2, 0, y + rise)]]];
 }
-function zh2Sports(c, H, outer) {
+function zh2Sports(c, H, outer, SVZ) {
   const { T, strip, drape, area, gy, ok, stamp } = H, S = ZH2SF, yaw = S.yaw, F = (u, v) => T.at(S.o[0], S.o[1], yaw, u, v), FP = (p) => p.map(([u, v]) => F(u, v));
   const lc = col(S.line), tc = col(S.tartan), rd = (x, z) => c.st.roadDist(x, z), inSite = (x, z) => zhIn(x, z, outer);
   const dWalk = (x, z) => { let m = 1e9; for (const q of S.walks) for (let i = 0; i + 1 < q.length; i++) { const a = q[i], b = q[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; m = Math.min(m, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)); } return m; };
@@ -1309,11 +1309,12 @@ function zh2Sports(c, H, outer) {
   { const [x, z] = F(...S.container), y = gy(x, z); T.add(P.box, x, y, z, yaw, 2.45, 2.6, 6, '#3d6b56'); T.add(P.box, x, y + 2.6, z, yaw, 2.5, 0.08, 6.05, '#2f5545'); c.addBox(x, z, 1.25, 3, yaw, 'wall'); c.occAdd(x, z, 3.4); }
   { const [x, z] = F(...S.car); T.car(x, z, yaw + Math.PI / 2, '#d9dcde'); }
   /* trees: a row along Gloriastrasse's pavement, along Rämistrasse's, by the block and round the field; every one off the pavements and the route */
-  const tree = (u, v, s, placed) => { const [x, z] = F(u, v); if (!ok(x, z) || rd(x, z) < c.half + 1.2 || dWalk(x, z) < 1.8 || (!placed && !c.occFree(x, z, 1.2))) return; /* placed: by hand off the photos */ c.addTree(x, z, s, 'tree'); c.occAdd(x, z, 1.5); };
+  const tree = (u, v, s, placed) => { const [x, z] = F(u, v); if (!ok(x, z) || rd(x, z) < c.half + 1.2 || dWalk(x, z) < 1.8 || (!placed && !c.occFree(x, z, 1.2))) return; /* placed: by hand off the photos */
+    if (SVZ && SVZ.inside(x, z)) { c.quiet(() => c.addTree(x, z, s, 'tree')); return; } c.addTree(x, z, s, 'tree'); c.occAdd(x, z, 1.5); }; // in a measured stretch the survey's trees stand (its random numbers still drawn)
   { const R = mulberry32(5153), [u, v0, v1, dv] = S.trees.road; for (let v = v0; v <= v1; v += dv) tree(u + (R() - 0.5) * 0.6, v + (R() - 0.5) * 1.2, 0.95 + R() * 0.35, true);
     for (const [u, v] of S.trees.walk) tree(u, v, 1.25 + R() * 0.25, true); for (const [u, v] of S.trees.more) tree(u, v, 1.0 + R() * 0.4, true); }
   /* the crossings OSM doesn't mark (ZH2SF.zebras): yellow bars on the asphalt */
-  { const zc = col(ZH2C.zebra); for (const [p0, p1] of S.zebras) { const Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
+  { const zc = col(ZH2C.zebra); for (const [p0, p1] of S.zebras) { if (SVZ && SVZ.inside((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)) continue; /* the junction's: ZH2L */ const Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
     for (let s = 0.25; s < Ls; s += 1.0) { const x = p0[0] + ux * s, z = p0[1] + uz * s; if (H.surfAt(x, z) !== 1) continue; strip('mark', [x - uz * 1.6, z + ux * 1.6], [x + uz * 1.6, z - ux * 1.6], 0.5, zc); } } }
 }
 function zh2LawnMat() {
@@ -1513,7 +1514,8 @@ function zh2SvTree(c, T, R, x, z, h, cw, gname, shape) {
 // an arrow and the red bike lane. refs: R Rämistrasse from the Tannenstrasse corner south to Gloriastrasse (off > 0: west),
 // T Tannenstrasse from Universitätstrasse east to the corner (off > 0: south); s in metres along them (beyond an end, straight on)
 const ZH2L = {
-  refs: { R: [[319.95, -449.6], [330.3, -417.6], [343.41, -373.78], [349.41, -355.17], [366.7, -302.19], [370.33, -290.75], [377.1, -268.59], [382.65, -251], [392.19, -221.28]],
+  refs: { R: [[319.95, -449.6], [330.3, -417.6], [343.41, -373.78], [349.41, -355.17], [366.7, -302.19], [370.33, -290.75], [377.1, -268.59], [382.65, -251], [392.19, -221.28],
+      [395.15, -212], [416.8, -144.4], [419.2, -136.9], [423.3, -124], [427.0, -112], [429.65, -103]], // on past the Gloriastrasse junction and the UZH (2026-12-06)
     T: [[153.75, -476.03], [158.78, -465.12], [162.25, -458.08], [164.57, -453.71], [165.65, -451.95], [166.97, -450.28], [168.15, -448.95], [169.81, -447.46], [171.35, -446.35], [172.97, -445.44], [174.85, -444.6], [176.85, -443.95], [178.76, -443.56], [180.55, -443.4], [182.3, -443.4], [183.9, -443.5], [185.1, -443.65], [188.8, -444.46], [191.35, -445.1], [200.67, -447.87], [225.4, -455.88], [231.28, -457.76], [235.11, -458.91], [242.83, -461.09], [257.8, -464.95], [262.11, -466.14], [277.7, -470.93]] },
   dash: { bike: [3, 6], lane: [3, 6] }, smooth: 4, // dashes [dash, period]; offsets eased over ±smooth m
   // [ref, s0, s1, off (m, or [[s, off], ...]), w(hite) | y(ellow), dash]
@@ -1523,6 +1525,9 @@ const ZH2L = {
     ['R', 1, 52.5, [[1, 9.6], [25, 9.4], [52, 9.05]], 'y', 'bike'], ['R', 59.5, 132.5, [[60, 8.7], [75, 8.3], [132, 8.2]], 'y', 'bike'], // west bike lane
     ['R', 0.5, 53, [[0.5, -4.7], [10, -4.0], [20, -3.45], [30, -3.1], [42, -2.95], [53, -2.9]], 'w'], ['R', 59, 132.5, [[59, 5.45], [93, 4.6], [132, 4.6]], 'w'], // beside the tracks
     ['R', 145, 160, -2.9, 'w'], ['R', 172, 240, [[172, -4.6], [180, -4.2], [195, -3.0], [205, -2.9], [240, -2.85]], 'w', 'lane'], ['R', 174, 240, 2.9, 'w', 'lane'],
+    // the Gloriastrasse junction and Rämistrasse past the UZH: the west line runs on through the junction (nothing turns across
+    // it), the east one stops where Gloriastrasse's tracks come in and starts again beside them after the zebra
+    ['R', 246, 276, 2.9, 'w', 'lane'], ['R', 288, 360, 2.9, 'w', 'lane'], ['R', 288, 360, [[288, -6.3], [300, -6.2], [312, -4.6], [322, -3.0], [330, -2.9]], 'w', 'lane'],
     ['T', 2, 44, 0, 'w', 'lane'], ['T', 47, 81.5, 0, 'w'], // the middle
     ['T', 2, 26, 3.4, 'y', 'bike'], ['T', 27.5, 42.5, 5.05, 'y', 'bike'], ['T', 52, 81.5, [[52, 3.3], [81, 3.2]], 'y', 'bike'], ['T', 88.5, 118, [[88.5, 3.2], [100, 3.2], [112, 2.85], [118, 2.6]], 'y', 'bike'], // south bike lane
     ['T', 103, 142, [[103, -8.7], [115, -9.5], [128, -10.2], [142, -10.45]], 'y', 'bike'], // the north carriageway's bike lane
@@ -1539,11 +1544,13 @@ const ZH2L = {
     { a: [313.0, -504.2], b: [290.8, -497.3], w: 5.2, gap: [5.6, 17.4] }, // Universitätstrasse, north of the corner
     { a: [329.1, -454.4], b: [307.0, -446.9], w: 5.2, gap: [5.6, 16.6] }, // Rämistrasse's north end
     { a: [289.3, -488.3], b: [292.2, -481.3], w: 4.2 },
+    { ref: 'R', a: [282, 9], b: [282, -13], w: 5 }, // across Rämistrasse south of the junction, by the islands (bars only on the carriageway)
+    { a: [417.9, -194.6], b: [416.4, -185.6], w: 4.6 }, // across Gloriastrasse's mouth
   ],
   // give-way teeth: [ref, from [s, off], to [s, off], point (+1: towards off > 0)]
   teeth: [['R', [2, -8.9], [21.5, -8.1], -1]],
   // lettering: [ref, s, off, reading along +s (1) or -s (-1), text]; arrows: [ref, s, off, dir]
-  text: [['R', 5.5, 7.4, 1, '30'], ['R', 107, 6.7, 1, '30'], ['R', 116, -4.8, -1, '30']], arrows: [['R', 224, 4.2, 1]],
+  text: [['R', 5.5, 7.4, 1, '30'], ['R', 107, 6.7, 1, '30'], ['R', 116, -4.8, -1, '30'], ['R', 300, 4.6, -1, '30'], ['R', 345, -4.6, 1, '30']], arrows: [['R', 224, 4.2, 1]],
 };
 // a point s m along a reference line, off m to its right, and its direction there (straight on beyond either end)
 function zh2Ref(p, s, off = 0) {
@@ -1585,6 +1592,9 @@ function zh2SvPaint(c, H) {
   for (const [k, s, o, d] of Z.arrows) { const q = zh2Ref(ref(k), s, o), dx = q.ux * d, dz = q.uz * d, at = (u, v) => [q.x + dx * u - dz * v, q.z + dz * u + dx * v];
     strip('mark', at(-2.5, 0), at(1.2, 0), 0.18, wc); drape('mark', [at(1.0, -0.42), at(2.5, 0), at(1.0, 0.42)], wc); }
 }
+// by hand in the measured stretches, what the open data doesn't have: the grid of trees on the UZH's forecourt (its middle at s
+// along ZH2L's R, off m west of the tracks' middle; nu along the street du m apart, nv across it dv m apart)
+const ZH2U = { grid: { s: 265, off: 27, nu: 4, nv: 3, du: 5.4, dv: 5, h: 7.5, cw: 5.2, g: 'Platanus', clear: 3.2 } };
 function zh2Survey(c, H, SVZ, part) {
   if (!SVZ) return;
   const S = ZH2_SV, V = ZH2V, { T, drape, strip, gy, ok } = H, R = c.R.f, K = ZH2S.kerb, M = ZH2S.mark;
@@ -1667,6 +1677,13 @@ function zh2Survey(c, H, SVZ, part) {
   const pit = (x, z) => { const y = gy(x, z) + ZH2C.lift.side; T.add(P.box, x, y - 0.05, z, 0, 1.6, 0.065, 1.6, '#a9a59b'); T.add(P.box, x, y - 0.04, z, 0, 1.3, 0.065, 1.3, '#4e4034'); };
   for (const t of TR) { if (!ok(t.x, t.z) || c.st.roadDist(t.x, t.z) < c.half + 0.8 || inK(roadP, t.x, t.z)) continue;
     if (paved.some(L => inK(L, t.x, t.z))) pit(t.x, t.z); zh2SvTree(c, T, R, t.x, t.z, t.h, t.cw, t.g, t.sh); }
+  // the UZH's forecourt: its grid of clipped plane trees (in neither the inventory nor the register), square to Rämistrasse, each
+  // in its pit; one that would stand on a measured tree's foot, a building or the carriageway is left out
+  { const U = ZH2U.grid, q0 = zh2Ref(ZH2L.refs.R, U.s, U.off), ux = q0.ux, uz = q0.uz; let n = 0;
+    for (let i = 0; i < U.nu; i++) for (let j = 0; j < U.nv; j++) { const u = (i - (U.nu - 1) / 2) * U.du, v = (j - (U.nv - 1) / 2) * U.dv, x = q0.x + ux * u + uz * v, z = q0.z + uz * u - ux * v;
+      if (!ok(x, z) || inK(roadP, x, z) || inK(polys('bld'), x, z) || TR.some(t => Math.hypot(t.x - x, t.z - z) < U.clear)) continue;
+      pit(x, z); zh2SvTree(c, T, R, x, z, U.h * (0.94 + R() * 0.12), U.cw, U.g, 0); n++; }
+    ZH2U.n = n; }
   ZH2.sv = { trees: S.trees.length, bushes: S.bushes.length };
 }
 
@@ -1938,7 +1955,7 @@ function zh2City(c, M) {
   zh2Garden(c, H); // behind the start: the wall, the garden over it, the path's railing, the planting
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); }); // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
-  if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite)); // the sports field by the junction (photos 22-23)
+  if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
   /* ---- last, once everything else has claimed its ground: the car parks' cars and the parks planted as woods ---- */
   // (in a measured stretch a car park's cars and planting are built quietly, as OpenStreetMap's trees)
   const cQ = Object.assign(Object.create(c), { addTree: (x, z, ...a) => svQ(x, z, () => c.addTree(x, z, ...a)), addBox: (x, z, ...a) => svQ(x, z, () => c.addBox(x, z, ...a)), addCircle: (x, z, ...a) => svQ(x, z, () => c.addCircle(x, z, ...a)) });

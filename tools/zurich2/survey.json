@@ -19,15 +19,15 @@
           ],
           [
             440,
-            -150
+            -105
           ],
           [
             330,
-            -150
+            -105
           ]
         ]
       ],
-      "extraWhy": "the UZH's forecourt and Rämistrasse's west lanes south of the Gloriastrasse junction: the camera sees them through the turn"
+      "extraWhy": "the UZH's forecourt, the Gloriastrasse junction in front of it and Rämistrasse's south arm past the UZH main building: the camera sees them through the turn"
     },
     {
       "id": "B",
@@ -48,10 +48,10 @@
       ]
     },
     {
-      "name": "the junction by the ASVZ (ZH2SF zebras and walks: the crossings of Rämistrasse and Gloriastrasse and the pavement south along the sports field)",
+      "name": "the ASVZ end block's forecourt by the junction (ZH2SF: its paving; the junction itself is measured since 2026-12-06)",
       "box": [
-        395,
-        -205,
+        428,
+        -182,
         440,
         -150
       ]

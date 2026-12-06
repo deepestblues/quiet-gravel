@@ -553,6 +553,25 @@ first: the traced paint, inventory and surface model are only the guide to what 
   (the row's line, even spacing); none on the carriageway; one on a pavement stands in a tree pit.
 - **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
 
+**The Gloriastrasse junction in front of the UZH, drawn clean (2026-12-06)**
+- **Measured now:** section A's extra ground reaches south to z -105 (Rämistrasse's south arm past the UZH main building),
+  and the junction is no longer kept as built by eye: only the ASVZ end block's forecourt is (`keep` box 428..440,
+  -182..-150). So its ground, kerbs, islands, paths, pavements, beds and the inventory's trees come from the survey like
+  the rest of the stretch. `zh2Sports` leaves its junction zebras out inside a measured stretch and builds its trees
+  there quietly (their random numbers still drawn, so nothing outside moves).
+- **Lining** (not traced: drawn to look clean, like the rest of the stretch): `ZH2L`'s R runs on along the tracks' middle
+  past the UZH (to z -103; the existing lines move by less than a millimetre). Dashed lane lines 2.9 m either side of the
+  tracks: the west one runs on through the junction (nothing turns across it); the east one stops where Gloriastrasse's
+  tracks come in and starts again beside them after the zebra, easing in to 2.9 m. A zebra square to Rämistrasse
+  across the south arm by the islands (whole bars only, so it stops at the islands), one across Gloriastrasse's mouth,
+  and a "30" each way on the south arm.
+- **The UZH's forecourt:** a grid of clipped plane trees, 4 by 3, square to Rämistrasse, each in its pit (`ZH2U.grid`;
+  the open data has none there). One that would stand on a measured tree, a building or the carriageway is left out
+  (11 stand).
+- **Checks:** `python3 tools/zh2_survey.py build` rebuilt the committed file byte for byte before the change; no page
+  errors; the scripted driver reaches Central in 81.07 s with no crash (as before); screenshots from above and from the
+  game camera through the junction.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
