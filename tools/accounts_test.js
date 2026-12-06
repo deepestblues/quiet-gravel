@@ -47,11 +47,10 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
     ok((await E.req('/api/lb/name', { name: dn + 'x', dev: E.dev })).j.error === 'board', 'not a name that is someone else’s');
     ok((await E.req('/api/lb/name', { name: 'hitler', dev: E.dev })).s === 400, 'nor a bad one');
     await E.drive(en + 'y', 90, st); x = await b(E); ok(x.rows[1].name === en + 'y' && x.rows[1].time === 80, 'a run under a new name renames too');
-    // times from before devices follow a rename only if nobody else drove under that name
-    const L = device(), M = device(), ln = 'Le' + rnd(4), s2 = 'old-' + rnd(4) + '@1', s3 = 'old-' + rnd(4) + '@1', bd = async (s) => (await L.req('/api/lb?stage=' + s)).j.rows;
-    const old = (s, name) => L.req('/api/lb', { stage: s, car: 'cuneo', name, time: 50 });
-    await old(s2, ln); await L.drive(ln, 60, s3); await L.req('/api/lb/name', { name: ln + 'z', dev: L.dev });
-    ok((await bd(s2))[0].name === ln + 'z', 'an old time follows its only driver');
+    // a time without a device is refused: it would join another player's row by its name (times from before devices,
+    // already on the boards, still follow their only driver: server/src/index.js, board)
+    const L = device(), M = device(), ln = 'Le' + rnd(4), s3 = 'old-' + rnd(4) + '@1', bd = async (s) => (await L.req('/api/lb?stage=' + s)).j.rows;
+    ok((await L.req('/api/lb', { stage: s3, car: 'cuneo', name: ln, time: 50 })).s === 400, 'a time without a device is refused');
     const mn = 'Mn' + rnd(4); await M.drive(mn, 60, s3); await L.drive(mn, 59, s3); ok((await bd(s3)).some(x => x.name === mn + ' (2)'), 'a second guest under a name shows as (2)');
     let last; for (let i = 0; i < 13; i++) last = await E.drive(en, 95, st); ok(last.s === 429, 'floods are stopped'); }
   // saves
@@ -83,5 +82,24 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
     for (let i = 0; i < 31; i++) { const X = device(); X.ip = '2001:db8:' + rnd(2) + ':' + i.toString(16) + '::1'; for (const r of await Promise.all(Array.from({ length: 10 }, () => X.a('login', { name: ln, key: rnd(32) })))) c[r.s] = (c[r.s] || 0) + 1; }
     const W = device(), Y = device(); let y; for (let i = 0; i < 4; i++) y = await Y.a('login', { name: ln, key: rnd(32) });
     ok((await W.a('login', { name: ln, key: lk, dev: W.dev })).s === 200 && y.s === 429, 'after 310 wrong tries from 31 addresses the owner still signs in, a new address gets 3 tries: ' + JSON.stringify(c)); }
+  // Delete my data: an account needs its password again; afterwards the account, its sessions and its times are gone
+  { const fn = 'Fg' + rnd(4), fk = rnd(32), F = device(), G2 = device(), st = 'old-' + rnd(4) + '@1';
+    await F.a('create', { name: fn, salt: rnd(16), key: fk, dev: F.dev }); await F.drive(fn, 70, st);
+    ok((await F.a('forget', { dev: F.dev })).j.error === 'wrong' && (await F.a('forget', { dev: F.dev, key: rnd(32) })).j.error === 'wrong', 'deleting an account asks for its password');
+    ok((await F.a('forget', { dev: F.dev, key: fk })).s === 200 && (await F.a('me')).j.none && (await G2.a('login', { name: fn, key: fk })).j.error === 'wrong', 'then the account is gone');
+    ok(!(await F.req('/api/lb?stage=' + st)).j.rows.some(x => x.name === fn), 'and its times');
+    const H = device(), hn = 'Gu' + rnd(4); await H.drive(hn, 71, st);
+    ok((await H.a('forget', { dev: H.dev })).s === 200 && !(await H.req('/api/lb?stage=' + st)).j.rows.some(x => x.name === hn), 'a guest’s device forgets its times'); }
+  // online rooms: a signed-in player is shown as their username whatever the game sends; a guest can't borrow an account's name
+  { const an = 'Rm' + rnd(3), R = device(), room = 'names-' + rnd(3), W = BASE.replace(/^http/, 'ws') + '/ws/' + room;
+    await R.a('create', { name: an, salt: rnd(16), key: rnd(32), dev: R.dev });
+    const open = (headers) => new Promise((res, rej) => { const ws = new WebSocket(W, { headers }); ws.seen = []; ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'p' && m.presence.nick) ws.seen.push(m.presence.nick); }; ws.onopen = () => res(ws); ws.onerror = rej; });
+    const watch = await open({}), A = await open({ cookie: R.jar }), C = await open({}), E2 = await open({});
+    const send = (ws, nick) => ws.send(JSON.stringify({ t: 'p', p: { nick } }));
+    for (let i = 0; i < 4; i++) { send(A, 'Hanno'); send(C, an); send(E2, 'Fr' + an); await new Promise(r => setTimeout(r, 150)); }
+    await new Promise(r => setTimeout(r, 400)); const seen = new Set(watch.seen);
+    ok(seen.has(an) && !seen.has('Hanno'), 'in a room, a signed-in player is their username');
+    ok(seen.has(an + ' (2)') && seen.has('Fr' + an), 'a guest using an account’s name shows as (2); a free name stays');
+    for (const ws of [watch, A, C, E2]) ws.close(); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

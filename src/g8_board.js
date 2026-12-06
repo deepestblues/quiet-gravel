@@ -20,7 +20,7 @@ const LB = {
   ref() { try { const h = new URL(document.referrer).host; return h && h !== location.host ? { 'x-qg-ref': h } : {}; } catch (e) { return {}; } },
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
-    try { const r = await fetch('/api/health', { cache: 'no-store', headers: Object.assign({ 'x-qg-dev': this.dev() }, this.ref()) }); const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
+    try { const r = await fetch('/api/health', { cache: 'no-store', headers: ACCT.counted() ? Object.assign({ 'x-qg-dev': this.dev() }, this.ref()) : {} }); /* not in the player count (Settings, Account): no device, no referrer (g8a_account) */ const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
     if (!this.on) return;
     this.buildUI();
     // hook in without touching g_game.js
@@ -60,7 +60,9 @@ const LB = {
       const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
       if (r.ok) {
         for (const k of [...this.cache.keys()]) if (k.startsWith(key + '|')) this.cache.delete(k);
-        const a = await r.json(); this.fresh = key; this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
+        const a = await r.json(); // the board as it is now comes with the answer, all cars and this car: not read again (server: rowsOf)
+        if (a.board) this.keep(key + '|', a.board); if (a.carBoard) this.keep(key + '|' + G.carKey, a.carBoard);
+        this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
         // the fastest run on the board: its ghost becomes the one everyone races
         if (rec && a.lead) {
           const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
@@ -74,9 +76,12 @@ const LB = {
   async rows(key, car) {
     const ck = key + '|' + (car || ''), c = this.cache.get(ck);
     if (c && performance.now() - c.t < 20000) return c.rows; // rows.you: your place on the whole board, if you have one
-    const fresh = this.fresh === key; if (fresh) this.fresh = null; // right after a time was sent: not the server's 10 s old copy
-    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (fresh ? '&fresh=1' : '') + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
-    const j = await r.json(); this.renamed(j.rename); const rows = Array.isArray(j.rows) ? j.rows : []; rows.you = j.you || null; rows.total = j.total || rows.length;
+    const r = await fetch('/api/lb?stage=' + encodeURIComponent(key) + (car ? '&car=' + encodeURIComponent(car) : ''), { cache: 'no-store', headers: { 'x-qg-dev': this.dev() } }); if (!r.ok) throw new Error('lb ' + r.status);
+    const j = await r.json(); this.renamed(j.rename); return this.keep(ck, j);
+  },
+  // a board the server sent (rows, total, you) into the cache under ck ('<key>|<car or nothing>')
+  keep(ck, j) {
+    const rows = Array.isArray(j.rows) ? j.rows : []; rows.you = j.you || null; rows.total = j.total || rows.length;
     this.cache.set(ck, { t: performance.now(), rows }); return rows;
   },
   // a new username without an account: your rows on the boards and the ghosts you left take it
