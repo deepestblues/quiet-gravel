@@ -18,7 +18,7 @@
    everything else   the game itself (static assets)
    Daily (cron, wrangler.jsonc): sweep.js deletes what the privacy policy says is kept only for a while */
 import { DurableObject } from 'cloudflare:workers';
-import { account, accountOf, claimWhy, rename } from './accounts.js';
+import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
 import { seen, stats, dayOf } from './stats.js';
@@ -81,8 +81,10 @@ async function route(req, env, ctx) {
     let name = ''; try { name = decodeURIComponent(path.slice(4)); } catch (e) { }
     if (!ROOM_RE.test(name)) return json({ error: 'bad room name' }, 400);
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a WebSocket' }, 426);
-    if (await banned(env, ipOf(req), devOf(url.searchParams.get('d')))) return json({ error: 'forbidden' }, 403);
+    const acc = await accountOf(req, env); // the sign-in cookie comes with the WebSocket's upgrade
+    if (await banned(env, ipOf(req), devOf(url.searchParams.get('d')), acc && acc.id)) return json({ error: 'forbidden' }, 403);
     const h = new Headers(req.headers); h.set('x-qg-room', name); // the room tells the public one apart by it
+    h.delete('x-qg-name'); if (acc) h.set('x-qg-name', encodeURIComponent(acc.name)); // signed in: the room shows the account's name, whatever the game sends (Room.nickOf)
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
   if (path === '/api/room' && req.method === 'GET') return roomCard(env); // the public room's card on the title
@@ -303,7 +305,8 @@ export class Room extends DurableObject {
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12), j = Date.now();
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out
-    server.serializeAttachment({ peer, j, presence: { j } });
+    let name = null; try { name = decodeURIComponent(req.headers.get('x-qg-name') || '') || null; } catch (e) { } // a signed-in player's account name (set by the Worker, never by the player)
+    server.serializeAttachment({ peer, j, name, presence: { j } });
     const peers = sockets.map(ws => ws.deserializeAttachment()).filter(Boolean).map(a => ({ peer: a.peer, presence: a.presence }));
     server.send(JSON.stringify({ t: 'hello', you: peer, j, peers }));
     this.broadcast({ t: 'p', peer, presence: { j } }, server);
@@ -338,17 +341,24 @@ export class Room extends DurableObject {
     if (r.n > 75 || typeof raw !== 'string' || raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
-    const p = clean(m.p); if (p.nick != null) p.nick = this.nickOf(p.nick, att.peer);
+    const p = clean(m.p); if (p.nick != null || att.name) p.nick = await this.nickOf(p.nick, att);
     p.j = att.j; // when they joined: the room's, not theirs to say
     att.presence = p; try { ws.serializeAttachment(att); } catch (e) { return; }
     this.broadcast({ t: 'p', peer: att.peer, presence: p }, ws);
   }
   out(ws) { try { ws.close(1008, 'too many messages'); } catch (e) { } }
-  // a player's name, checked once per name (presence comes ~50 times a second)
-  nickOf(n, peer) {
-    const k = peer + ' ' + n; let v = this.nicks.get(k);
-    if (v == null) { if (this.nicks.size > 200) this.nicks.clear(); this.nicks.set(k, v = NAMES.clean(NAMES.tidy(n) || 'Driver', peer)); }
-    return v;
+  /* A player's name in the room. Signed in: always the account's username, so nobody can race as someone else. A guest:
+     the name they send, tidied and allowed, but not an account's name: that shows as "name (2)", as on the leaderboards.
+     Each guest name is looked up once (presence comes ~50 times a second): the first message with it waits for the
+     answer, every later one takes it from memory (a string, so their order is kept) */
+  nickOf(n, att) {
+    if (att.name) return att.name;
+    const t = NAMES.clean(NAMES.tidy(n) || 'Driver', att.peer), k = att.peer + ' ' + t, v = this.nicks.get(k);
+    if (v !== undefined) return v;
+    if (this.nicks.size > 400) this.nicks.clear();
+    const q = accountNamed(this.env, t).then(a => a ? Array.from(t).slice(0, 14).join('').trim() + ' (2)' : t, () => t);
+    this.nicks.set(k, q); q.then(x => { if (this.nicks.get(k) === q) this.nicks.set(k, x); });
+    return q;
   }
   webSocketClose(ws) { this.gone(ws); }
   webSocketError(ws) { this.gone(ws); }

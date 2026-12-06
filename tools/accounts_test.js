@@ -90,5 +90,16 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
     ok(!(await F.req('/api/lb?stage=' + st)).j.rows.some(x => x.name === fn), 'and its times');
     const H = device(), hn = 'Gu' + rnd(4); await H.drive(hn, 71, st);
     ok((await H.a('forget', { dev: H.dev })).s === 200 && !(await H.req('/api/lb?stage=' + st)).j.rows.some(x => x.name === hn), 'a guest’s device forgets its times'); }
+  // online rooms: a signed-in player is shown as their username whatever the game sends; a guest can't borrow an account's name
+  { const an = 'Rm' + rnd(3), R = device(), room = 'names-' + rnd(3), W = BASE.replace(/^http/, 'ws') + '/ws/' + room;
+    await R.a('create', { name: an, salt: rnd(16), key: rnd(32), dev: R.dev });
+    const open = (headers) => new Promise((res, rej) => { const ws = new WebSocket(W, { headers }); ws.seen = []; ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'p' && m.presence.nick) ws.seen.push(m.presence.nick); }; ws.onopen = () => res(ws); ws.onerror = rej; });
+    const watch = await open({}), A = await open({ cookie: R.jar }), C = await open({}), E2 = await open({});
+    const send = (ws, nick) => ws.send(JSON.stringify({ t: 'p', p: { nick } }));
+    for (let i = 0; i < 4; i++) { send(A, 'Hanno'); send(C, an); send(E2, 'Fr' + an); await new Promise(r => setTimeout(r, 150)); }
+    await new Promise(r => setTimeout(r, 400)); const seen = new Set(watch.seen);
+    ok(seen.has(an) && !seen.has('Hanno'), 'in a room, a signed-in player is their username');
+    ok(seen.has(an + ' (2)') && seen.has('Fr' + an), 'a guest using an account’s name shows as (2); a free name stays');
+    for (const ws of [watch, A, C, E2]) ws.close(); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();
