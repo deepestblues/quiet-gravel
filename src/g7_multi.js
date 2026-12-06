@@ -57,10 +57,13 @@ function wsLobby() {
           onPeers(f) { subs.push(f); setTimeout(() => f({ peers: all(), joined: all(), left: [], updated: [] }), 0); return () => { const i = subs.indexOf(f); if (i >= 0) subs.splice(i, 1); }; },
           onConnection(f) { conn.push(f); return () => { const i = conn.indexOf(f); if (i >= 0) conn.splice(i, 1); }; },
           connected: () => ok,
-          leave() { left = true; try { ws && ws.close(1000); } catch (e) { } return Promise.resolve(); },
+          leave() { left = true; clearInterval(hb); try { ws && ws.close(1000); } catch (e) { } return Promise.resolve(); },
         };
+        // still here: a player sitting in the menu sends nothing for minutes, and the room closes connections that stay silent
+        // (server/src/index.js, Room.alarm); every 30 s a tiny message says otherwise (timers run in background tabs too, at worst once a minute)
+        const hb = setInterval(() => { if (left) { clearInterval(hb); return; } if (ws && ws.readyState === 1) ws.send('{"t":"k"}'); }, 30000);
         const open = () => {
-          const dev = name === MP_PUB ? store.get('qg:device', '') : ''; // the public room counts its players a day
+          const dev = mpIsPub(name) ? store.get('qg:device', '') : ''; // the public rooms count their players a day
           ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name) + (/^[0-9a-f]{32}$/.test(dev) && ACCT.counted() ? '?d=' + dev : ''));
           ws.onmessage = (e) => {
             let m; try { m = JSON.parse(e.data); } catch (x) { return; }
@@ -74,7 +77,7 @@ function wsLobby() {
           };
           ws.onclose = () => {
             setConn(false); if (left) return;
-            if (resolve) { reject({ code: 'upstream_error' }); resolve = null; return; } // never got in
+            if (resolve) { clearInterval(hb); reject({ code: 'upstream_error' }); resolve = null; return; } // never got in (a full room, among others)
             tries++; setTimeout(() => { if (!left) open(); }, Math.min(8000, 500 * 2 ** tries));
           };
         };
@@ -85,8 +88,12 @@ function wsLobby() {
 }
 const MP_LAPS = 2; // an online race on a circuit: this many laps, then the finish and results as on any stage
 const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
+// when the public room is full, the next one opens: public-2, public-3... up to MP_PUB_ROOMS (as PUB_ROOMS on the server).
+// So nobody can lock everyone out by filling one room (with idle connections or otherwise)
+const MP_PUB_ROOMS = 10, mpPubName = (i) => i ? MP_PUB + '-' + (i + 1) : MP_PUB, mpIsPub = (n) => n === MP_PUB || /^public-\d+$/.test(n);
 const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
-// private rooms are named with one easy word (anyone can still type their own)
+// private rooms are named with three easy words, amber-fox-valley (anyone can still type their own): too many to guess, so
+// nobody can find or fill other people's rooms; friends join by the invite link
 const MP_WORDS = ['fox', 'owl', 'rally', 'gravel', 'dune', 'pine', 'ridge', 'comet', 'otter', 'maple', 'canyon', 'harbor', 'meadow', 'summit', 'falcon', 'badger', 'cobalt', 'ember', 'frost', 'lynx', 'marble', 'orbit', 'pebble', 'quartz', 'raven', 'saffron', 'tundra', 'willow', 'zephyr', 'alpine', 'birch', 'cedar', 'drift', 'fjord', 'glacier', 'hazel', 'juniper', 'kestrel', 'lagoon', 'mesa', 'oasis', 'prairie', 'reef', 'sierra', 'thistle', 'velvet', 'tiger', 'mango', 'cactus', 'piston'];
 const MP_WX = [['clear', 'Clear'], ['wet', 'Rain · snow'], ['sig', 'Stage’s own']], MP_HR = [[0, 'Day'], [1, 'Golden'], [2, 'Night'], ['sig', 'Stage’s own']]; // the vote's weather and hour, the first of each what nobody voting for either gets
 const MP_WX0 = MP_WX[0][0], MP_HR0 = MP_HR[0][0];
@@ -107,11 +114,11 @@ const MP = {
     this.site = site;
     const own = NAMES.tidy(store.get('qg:nick', '')), ask = !own || NAMES.bad(own); // no name yet, or one that isn't allowed any more (a3_names): asked for below
     this.nick = String((!ask && own) || 'Driver ' + (10 + Math.floor(Math.random() * 90))).slice(0, 18);
-    let code = store.get('qg:roomCode', ''); if (!code || /^rally-[a-z0-9]{7}$/.test(code)) { code = this.newCode(); store.set('qg:roomCode', code); } // the old long names: an easy word instead
+    let code = store.get('qg:roomCode', ''); if (!code || /^rally-[a-z0-9]{7}$/.test(code) || MP_WORDS.includes(code)) { code = this.newCode(); store.set('qg:roomCode', code); } // the old generated names (rally-xxxxxxx, one word): three words instead
     this.code = String(code);
     this.buildUI(); this.status = 'checking'; this.renderUI(); TUT.ready = true; TUT.noName = ask; if (!TUT.first) ACCT.opening(ask); // a first opening: after the tutorial (TUT.land)
     const inv = new URLSearchParams(location.search).get('room');
-    const invPub = this.site && inv === MP_PUB;
+    const invPub = this.site && !!inv && mpIsPub(inv);
     if (inv && !invPub) { this.code = inv.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || this.code; store.set('qg:roomCode', this.code); $('mpCode').value = this.code; if (G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); } }
     if (invPub && G.sel.tab !== 'multi') { G.sel.tab = 'multi'; saveSel(); renderTitle(); }
     TUT.boot(); // the tour, if a new player hasn't had it yet (g9x_tutorial)
@@ -133,7 +140,7 @@ const MP = {
     } catch (e) { this.note('Open the page’s Permissions menu (top right) and switch Room on.'); }
     await this.connect();
   },
-  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); let w; do { w = MP_WORDS[a[0] % MP_WORDS.length]; a[0] = (a[0] * 2654435761) >>> 0; } while (w === this.code); return w; }, // one easy word: friends type it in
+  newCode() { const a = new Uint32Array(3); let w; do { crypto.getRandomValues(a); w = Array.from(a, x => MP_WORDS[x % MP_WORDS.length]).join('-'); } while (w === this.code); return w; }, // three easy words: friends can still type them
   real(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }, // what others send names cars, paints and stages: only real ones ('constructor' isn't)
   slow: new Map(), // `who`'s last time for something that must not come faster than every ms: true if it does
   soon(what, ms) { const t = performance.now(), l = this.slow.get(what); if (l != null && t - l < ms) return true; if (this.slow.size > 500) this.slow.clear(); this.slow.set(what, t); return false; },
@@ -143,10 +150,10 @@ const MP = {
     code = pub ? MP_PUB : String(code || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
     if (!/^[a-z0-9]/.test(code)) { this.note('Room names start with a letter or digit.'); return; }
     if (!pub && this.site && code.startsWith(MP_PUB)) { this.note('That’s the public room’s name: join it with Join public room.'); return; }
-    if (pub && this.pubInfo && this.pubInfo.n >= MP_ROOM_MAX) { this.note('The public room is full. Try again in a moment.'); return; }
+    if (pub && this.pubInfo && this.pubInfo.full) { this.note('The public rooms are full. Try again in a moment.'); return; }
     if (this.r) await this.leave();
     this.status = 'joining'; this.joinPub = !!pub; this.renderUI();
-    try { this.r = await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : pub ? 'Could not join the public room: it may be full. Try again.' : 'Could not join the room. Try again.'); this.renderUI(); return; }
+    try { this.r = pub && this.site ? await this.enterPub() : await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : pub ? 'Could not join the public room: it may be full. Try again.' : 'Could not join the room. Try again.'); this.renderUI(); return; }
     TRAFFIC.def(); // the highway is known only once made: without it a race there would pass by someone who hasn't opened the Traffic tab
     this.pub = !!pub; this.vote = null; this.lastPv = null; this.myVote = null;
     if (!pub) { this.code = code; store.set('qg:roomCode', code); }
@@ -154,6 +161,12 @@ const MP = {
     this.offPeers = this.r.onPeers((ch) => this.onPeers(ch), () => { this.status = 'ready'; this.r = null; this.clearRemote(); this.note('The room connection ended.'); this.renderUI(); });
     this.offConn = this.r.onConnection((ok) => { this.connected = ok; this.renderUI(); });
     this.send(true); this.renderUI();
+  },
+  // the public room with space: the one the card shows (/api/room), else the next, up to MP_PUB_ROOMS
+  async enterPub() {
+    let err = null;
+    for (let i = Math.max(0, (this.pubInfo && this.pubInfo.i) || 0); i < MP_PUB_ROOMS; i++) { try { return await this.lobby.join(mpPubName(i)); } catch (e) { err = e; } }
+    throw err || { code: 'upstream_error' };
   },
   async leave() {
     const r = this.r; this.r = null; this.race = null; this.last = null; this.lead = null; this.pending = null; this.phase = null; this.rdy = null; clearTimeout(this.buildTm); this.clearRemote(); this.restoreOwn();
@@ -917,7 +930,7 @@ const MP = {
   // the public room's card: before joining what the server says (pubPoll), in it everyone there
   renderPub() {
     if (!$('pubBox') || $('pubBox').style.display === 'none') return;
-    const I = this.pubInfo, inP = this.pub, n = inP ? this.r.peers().length : I ? I.n : 0, full = !inP && n >= MP_ROOM_MAX, joining = this.status === 'joining' && this.joinPub;
+    const I = this.pubInfo, inP = this.pub, n = inP ? this.r.peers().length : I ? I.n : 0, full = !inP && !!(I && I.full), joining = this.status === 'joining' && this.joinPub;
     $('pubDot').className = 'mpdot' + (inP ? (this.connected === false ? ' wait' : ' on') : joining ? ' wait' : n ? ' on' : '');
     $('pubStat').textContent = n ? `${n} / ${MP_ROOM_MAX}` : 'open to everyone';
     // in a private room this card folds to one line: how many, what they are doing, and Join (which leaves the private room)
