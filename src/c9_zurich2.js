@@ -1751,8 +1751,12 @@ function zh2StopOn(ob, x, z, toward, dv = 0) {
 // end: metres from the stop's middle to the platform's end; near: an OSM shelter this close to a platform stands on it; seen: a platform
 // with no OSM shelter within this many metres (nor a canopy within roof m) gets a stop of its own (OSM leaves many out); foot: the stop's footprint (u0, u1, v), which
 // keeps clear m off the route's road; slide: how far along its platform it may move to get there; track: a shelter OSM maps on no
-// platform opens towards its tracks (within reach m) and stands at least off m from their middle
-const ZH2_STOP = { end: 3.4, near: 4, seen: 25, roof: 3, foot: [-0.95, 1.05, 3.4], clear: 0.2, slide: 30, track: { reach: 15, off: 2.8 } };
+// platform opens towards its tracks (within reach m) and stands at least off m from their middle; every stop opens towards its nearest track and
+// runs along it (its front corners within par m of the same distance from it)
+const ZH2_STOP = { end: 3.4, near: 4, seen: 25, roof: 3, foot: [-0.95, 1.05, 3.4], clear: 0.2, slide: 30, track: { reach: 15, off: 2.8, par: 1 },
+  // plats: platforms OSM leaves out ([a, b, w]: from a to b, w m wide), drawn as its own; extra: a stop OSM has no shelter for, on the platform
+  // there or by its tracks. Both for the ML building's on Tannenstrasse (ETH/Universitätsspital), across the tracks from OSM's
+  plats: [[[297.4, -501.1], [289.4, -525.1], 2.6]], extra: [[293.4, -513.5]] };
 
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
@@ -1770,7 +1774,8 @@ function zh2City(c, M) {
   // the measured stretches (zh2Survey): OpenStreetMap's layers are cut out of them exactly while svCut holds
   const SVZ = zh2SvZone(); let svCut = !!SVZ;
   const tri = (k, a, b, d, cl) => {
-    if (svCut && SVZ.near([a, b, d])) { for (const q of SVZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) tri0(k, q[0], q[n], q[n + 1], cl); return; }
+    if (svCut && k !== 'plat' && SVZ.near([a, b, d])) { // tram platforms stay over the survey's ground (it maps none: only their kerbs stood there)
+      for (const q of SVZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) tri0(k, q[0], q[n], q[n + 1], cl); return; }
     tri0(k, a, b, d, cl);
   };
   const tri0 = (k, a, b, d, cl) => {
@@ -1869,7 +1874,8 @@ function zh2City(c, M) {
   const KIND = { r: ['asphalt', 1], s: ['asphalt', 1], a: ['asphalt', 1], c: ['asphalt', 1], p: ['paving', 2], f: ['paving', 2], t: ['paving', 2], g: ['gravel', 3], P: ['plat', 0] };
   const order = ['g', 'f', 't', 'p', 'P', 'c', 'a', 's', 'r'], cars = [];
   const carSeg = []; for (const [kind0, w10, a] of O.roads) { if (!/^[rsa](:|$)/.test(kind0)) continue; const p = pl(a); for (let i = 0; i + 1 < p.length; i++) if (zh2InBox([p[i], p[i + 1]], ZH2P.box)) carSeg.push([p[i], p[i + 1], w10 / 20 - 0.2]); } // the car roads past Careum and the Platte: pavements crossing them are crossings
-  for (const kd of order) for (const [kind0, w10, a] of O.roads) {
+  const roads = O.roads.concat(ZH2_STOP.plats.map(([a, b, w]) => ['P', w * 10, [a[0] * 10, a[1] * 10, b[0] * 10, b[1] * 10]]));
+  for (const kd of order) for (const [kind0, w10, a] of roads) {
     const [kind, sf] = kind0.split(':'); if (kind !== kd) continue;
     let p = pl(a), w = w10 / 10; const [k, code] = zh2Surf(KIND[kind], sf || (kind === 'f' ? 'a' : '')); // a pavement OSM gives no surface for: asphalt, as most in Zürich
     if (kind === 'f' && [ZH2S.zebra, ZH2S.junction.zebra].some(zb => zb.every(q => zh2Near(p, q, 0.6)))) continue; // the zebras on the start's hairpin and at the junction are painted on the asphalt (zh2StartDress, zh2Junction)
@@ -2001,7 +2007,8 @@ function zh2City(c, M) {
     L.push([p[i][0] + nx, p[i][1] + nz]); R.unshift([p[i][0] - nx, p[i][1] - nz]); } plats.push({ q: L.concat(R) }); }
   for (const pf of plats) pf.ob = zhOBB(pf.q);
   const trams = O.tram.map(pl), track = (x, z) => { let m = 1e9, at = null; for (const q of trams) for (let i = 0; i + 1 < q.length; i++) { const a = q[i], b = q[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = a[0] + t * dx, pz = a[1] + t * dz, d = Math.hypot(x - px, z - pz); if (d < m) { m = d; at = [px, pz, Math.atan2(dx, dz)]; } } return at && { x: at[0], z: at[1], yaw: at[2], d: m }; };
-  const fits = (sp) => { const [u0, u1, v1] = ZH2_STOP.foot; for (const u of [u0, u1]) for (const v of [-v1, v1]) { const [px, pz] = T.at(sp.x, sp.z, sp.yaw, u, v); if (!ok(px, pz) || corridor(px, pz, ZH2_STOP.clear)) return false; } return true; };
+  const fits = (sp) => { const [u0, u1, v1] = ZH2_STOP.foot; for (const u of [u0, u1]) for (const v of [-v1, v1]) { const [px, pz] = T.at(sp.x, sp.z, sp.yaw, u, v); if (!ok(px, pz) || corridor(px, pz, ZH2_STOP.clear)) return false; }
+    const [a, b] = [-v1, v1].map(v => T.at(sp.x, sp.z, sp.yaw, u1, v)).map(([px, pz]) => track(px, pz)); return !a || !b || a.d > ZH2_STOP.track.reach || Math.abs(a.d - b.d) < ZH2_STOP.track.par; }; // and along its tracks, not across them (one at Central stood on the rails)
   const stopOn = (pf, x, z, to) => { for (let k = 0; k <= 2 * ZH2_STOP.slide; k++) { const sp = zh2StopOn(pf.ob, x, z, to, (k % 2 ? 1 : -1) * Math.ceil(k / 2)); if (fits(sp)) return sp; } return null; }; // where it fits, nearest first
   const stopBy = (x, z) => { const t = track(x, z); if (!t || t.d > ZH2_STOP.track.reach) return null; const k = Math.max(t.d, ZH2_STOP.track.off) / (t.d || 1), sp = { x: t.x + (x - t.x) * k, z: t.z + (z - t.z) * k, yaw: Math.atan2(t.x - x, t.z - z) }; return fits(sp) ? sp : null; }; // a shelter on no platform OSM maps: by its tracks, opening towards them
   const platAt = (x, z) => { let best = null, bd = ZH2_STOP.near; for (const pf of plats) { const d = platDist(x, z, pf.q); if (d < bd) { bd = d; best = pf; } } return best; };
@@ -2025,14 +2032,15 @@ function zh2City(c, M) {
       T.add(P.box, px, py - 0.4, pz, r() * TAU, w * 3.2, 0.35, w * 0.5, ZH2C.art, 0.03, 0.3, 0); c.addCircle(x, z, w * 1.6, 'wall'); c.occAdd(x, z, w * 2); }
     else if (kind === 'cabinet') { T.add(P.box, x, y, z, yaw, 0.9, 1.3, 0.4, '#9a9e9c'); c.addBox(x, z, 0.45, 0.2, yaw, 'wall'); }
     else if (kind === 'shelter' && ZH2P.shelters.some(([a, b]) => Math.hypot(x - (a[0] + b[0]) / 2, z - (a[1] + b[1]) / 2) < 4)) continue; // the Platte's long shelters: zh2PlatteDress
-    else if (kind === 'shelter') { const pf = platAt(x, z), sp = pf ? stopOn(pf, x, z) : stopBy(x, z); if (sp) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } // a tram stop lined up with its platform (zh2Stop)
+    else if (kind === 'shelter') { const pf = platAt(x, z), t = track(x, z), sp = pf ? stopOn(pf, x, z, t && t.d < ZH2_STOP.seen ? [t.x, t.z] : null) : stopBy(x, z); if (sp) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } // a tram stop lined up with its platform (zh2Stop)
   }
   // every platform with no shelter in OSM gets a stop too: in its middle, opening towards its tracks
   { const shel = O.pts.filter(([k]) => k === 'shelter').map(([, x10, z10]) => [x10 / 10, z10 / 10]), roofs = O.roofs.map(([, r]) => pl(r)); // roofs: canopies (Central's platforms have theirs)
     for (const pf of plats) {
       if (zh2InBox(pf.q, ZH2P.box) || shel.some(([x, z]) => platDist(x, z, pf.q) < ZH2_STOP.seen) || roofs.some(r => r.some(([x, z]) => platDist(x, z, pf.q) < ZH2_STOP.roof))) continue;
       const t = track(pf.ob.x, pf.ob.z); if (!t) continue; const sp = stopOn(pf, pf.ob.x, pf.ob.z, [t.x, t.z]);
-      if (sp && c.occFree(sp.x, sp.z, 2.5)) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } }
+      if (sp && c.occFree(sp.x, sp.z, 2.5)) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); }
+    for (const [x, z] of ZH2_STOP.extra) { const pf = platAt(x, z), t = track(x, z), sp = pf && t ? stopOn(pf, x, z, [t.x, t.z]) : stopBy(x, z); if (sp && c.occFree(sp.x, sp.z, 2.5)) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } }
   zh2StartDress(c, H, SF); // the start: kerbs, the road's markings, the statue's island and stairs, the terrace's planters
   zh2Garden(c, H); // behind the start: the wall, the garden over it, the path's railing, the planting
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
