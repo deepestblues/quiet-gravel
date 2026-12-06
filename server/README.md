@@ -58,12 +58,27 @@ Names that aren't allowed (`../src/a3_names.js`, shared with the game) are repla
 by the device's row in `renames`, else `Driver NN`. To rename a player, add their device to `renames` and update their
 rows in `times` and `ghosts`; the game takes the new name over the next time it loads a leaderboard.
 
+## The address
+
+The game lives at **https://quietgravel.com**, a custom domain of the `rally` Worker (`routes` in `wrangler.jsonc`;
+`www.quietgravel.com` redirects to it). The domain's zone must be on the same Cloudflare account as the Worker, and the
+deploy token needs access to it (the "Edit Cloudflare Workers" template's Zone → Workers Routes → Edit, for that zone).
+The test site keeps its `workers.dev` address (`routes: []` in `env.staging`).
+
+The old address, https://rally.fstudents.workers.dev (`workers_dev`), still reaches the Worker, so links and bookmarks
+keep working: a player's progress is in local storage, which belongs to the address, so its page (the first script in
+`head.html`) stops loading, posts every `qg:*` key and the account's session to `quietgravel.com/move`, which writes
+them into the new address's storage once and sets the session cookie there, then goes on to the same path, query and
+hash (`src/move.js`). Its `/api` and `/ws` keep working for tabs still open on it. The two addresses are in
+`wrangler.jsonc` (`SITE`, `OLD`) and in `head.html`.
+
 ## Run it locally
 
 ```sh
 cd server
 npm install
 npm run dev          # builds the game, sets up a local database, serves http://127.0.0.1:8787
+                     # (with --infer-origin-from-routes=false: else wrangler makes every request quietgravel.com)
 ```
 
 Open two browser tabs, join the same room in both, and start a race to test online play.
