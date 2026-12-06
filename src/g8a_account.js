@@ -104,7 +104,7 @@ const ACCT = {
     const keep = !this.counted(); this.user = null; try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:')) localStorage.removeItem(k); } catch (e) { }
     store.set('qg:tut', 'done'); if (keep) store.set('qg:nocount', true); location.reload(); // a player who said not to count them isn't counted on the way back
   },
-  // Include me in the player count (Settings, Account): off, the game sends no device id with /api/health and the public room (stats.js)
+  // Include in player count (Settings, Account): off, the game sends no device id with /api/health and the public room (stats.js)
   counted: () => store.get('qg:nocount', false) !== true,
   async submit() {
     if (this.sending) return;
@@ -174,8 +174,7 @@ const ACCT = {
   // Your data: the player count switch, Delete my data and the privacy policy and imprint
   dataGroup(grp, field, go, menu) {
     const g = grp('Your data'), u = this.user;
-    const r = el('div', 'trow tg'); r.append(Object.assign(el('div', 'tl', 'Include me in the player count'), {}), Object.assign(el('div', 'choices'), { id: 'setCount' })); g.appendChild(r);
-    r.firstChild.appendChild(el('small', null, 'Helps us see how many people play each day. No name, nothing shared, just a number.'));
+    const r = el('div', 'trow tg'); r.append(el('div', 'tl', 'Include in player count'), Object.assign(el('div', 'choices'), { id: 'setCount' })); g.appendChild(r);
     setTimeout(() => choiceGroup('setCount', [{ v: true, label: 'On' }, { v: false, label: 'Off' }], this.counted(), (v) => { store.set('qg:nocount', !v); renderSettings(); }), 0);
     g.appendChild(el('div', 'pnote', u ? `Deletes the account ${u.name} with its progress, your leaderboard times and ghosts, and everything the game keeps on this device. It can’t be undone.`
       : 'Deletes your leaderboard times and ghosts, your visit counts and everything the game keeps on this device. It can’t be undone.'));
