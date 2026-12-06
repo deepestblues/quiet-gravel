@@ -7,6 +7,8 @@
                      (the highway's boards, highway-<one|two>-<s>-<level>@1: time is the distance in metres, the further the better)
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
    /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
+   /api/share/ghost  POST { stage, car, name, time, dev, ox, oz, sc, d } -> { id }: a run shared as a "Beat my ghost" link; GET ?id= -> that run
+   /g/<id>           a "Beat my ghost" link: the game, its link preview naming who, where and how fast (challenge()), noindex
    /api/account/  accounts and saves across devices (accounts.js)
    /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
@@ -93,6 +95,7 @@ async function route(req, env, ctx) {
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
+  if (path === '/api/share/ghost') return req.method === 'POST' ? sharePut(req, env) : shareGet(url, env);
   if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
   if (path === '/api/notice/seen' && req.method === 'POST') return noticeSeen(req, env);
   if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename|forget)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed
@@ -100,6 +103,7 @@ async function route(req, env, ctx) {
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
   if (path === '/icon.svg') return new Response(ICON, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
   if (path === '/robots.txt') return new Response(ROBOTS(env), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
+  if (SHARE_PATH.test(path) && req.method === 'GET') return challenge(req, url, env);
   let res = await env.ASSETS.fetch(req); // the game and the static pages (every request comes through here: wrangler.jsonc, run_worker_first)
   if (res.status === 404 && CODE_RE.test(path) && req.method === 'GET') return link(url); // a path the site doesn't have: a short link
   if (LEGAL.has(path) && res.ok) return legal(res, env);
@@ -314,6 +318,60 @@ async function ghostPut(req, env) {
   const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time')
     .bind(stage, car, name, time, ox, oz, sc, d, now, ip).run();
   return json({ ok: true, kept: !!(r.meta && r.meta.changes) });
+}
+
+/* "Beat my ghost" links: a player shares a finished run (the game's Challenge a friend button, g8c_challenge); the link
+   quietgravel.com/g/<id> opens the game with that run as a ghost to beat. Kept 90 days (sweep.js), deleted with the
+   player's data (accounts.js, forget). Like the leader's ghost it keeps out nonsense, not a determined cheat: the time
+   can't be faster than the stage's floor, the ghost can't run much longer than its time. Sharing the same run again
+   gives the same link. At most SHARE_DAY a day from one device, SHARE_MAX in all (about 40 KB each: the database is
+   500 MB on the free plan, and times, accounts and the leader's ghosts come first) */
+const SHARE_ID = /^[A-Za-z0-9]{10}$/, SHARE_PATH = /^\/g\/[A-Za-z0-9]{10}$/, SHARE_DAY = 30, SHARE_MAX = 4000;
+// the stage's and car's names, for the link's preview only: the game sends them (the Worker doesn't know them), so they are
+// held to a username's rules, and a car's name must start with its key (Cuneo HF, Fjord 245)
+const label = (v, n) => { const t = String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim(); return t.length >= 2 && t.length <= n && /^[\p{L}\p{N} '’·.-]+$/u.test(t) && !NAMES.bad(t) ? t : null; };
+const carLabel = (v, car) => { const t = label(v, 20); return t && new RegExp('^' + car + '( [a-z0-9]{1,3})?$', 'i').test(t) ? t : null; };
+const shareId = () => { const a = new Uint8Array(10), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; crypto.getRandomValues(a); return Array.from(a, x => c[x % 62]).join(''); };
+async function sharePut(req, env) {
+  const b = await body(req, GHOST_MAX + 2000); if (!b) return json({ error: 'bad json' }, 400);
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
+  const dev = devOf(b.dev), floor = floorOf(stage, car, env);
+  if (!floor || !dev || !(time >= floor && time < 3600) || !(Math.abs(ox) < 1e6 && Math.abs(oz) < 1e6) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
+  if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400); // 12 bytes a pose at 20 Hz
+  const ip = ipOf(req), acc = await accountOf(req, env);
+  if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
+  const again = await env.DB.prepare('SELECT id FROM shared_ghosts WHERE dev = ? AND stage = ? AND car = ? AND time = ?').bind(dev, stage, car, time).first();
+  if (again) return json({ ok: true, id: again.id });
+  if (await flooded(req, env, dev) || await count(env, 'share:' + dev, 86400e3) > SHARE_DAY) return json({ error: 'slow down' }, 429);
+  if (await full(env) || (await env.DB.prepare('SELECT COUNT(*) AS n FROM shared_ghosts').first()).n >= SHARE_MAX) return json({ error: 'full' }, 507);
+  const name = await nameOf(b.name, dev, env, acc); if (!name) return json({ error: 'rejected' }, 400);
+  const id = shareId();
+  await env.DB.prepare('INSERT INTO shared_ghosts (id, stage, car, name, sname, cname, time, ox, oz, sc, data, created, dev, acc, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, stage, car, name, label(b.sname, 32), carLabel(b.cname, car), time, ox, oz, sc, d, Date.now(), dev, acc ? acc.id : null, ip).run();
+  return json({ ok: true, id });
+}
+async function shareGet(url, env) {
+  const id = url.searchParams.get('id') || ''; if (!SHARE_ID.test(id)) return json({ error: 'bad query' }, 400);
+  const g = await env.DB.prepare('SELECT stage, car, name, time, ox, oz, sc, data FROM shared_ghosts WHERE id = ?').bind(id).first();
+  if (!g) return json({ error: 'gone' }, 404);
+  return json({ id, stage: g.stage, car: g.car, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data });
+}
+// the page a link opens: the game, its preview (WhatsApp, iMessage, Discord...) saying who challenges you where, never
+// in search results. It counts as the short link "ghost" for where new players come from (link(), stats.js)
+const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(2); };
+async function challenge(req, url, env) {
+  const id = url.pathname.slice(3), page = await env.ASSETS.fetch(new Request(new URL('/', url), req));
+  const g = await env.DB.prepare('SELECT stage, car, name, sname, cname, time FROM shared_ghosts WHERE id = ?').bind(id).first();
+  let res = page;
+  if (g && page.ok) {
+    const title = `${g.name} challenges you: ${fmtT(g.time)}${g.sname ? ' on ' + g.sname : ''}`, text = `Race ${g.name}’s ghost${g.cname ? ' (' + g.cname + ')' : ''} in Quiet Gravel, a free rally game in your browser. Can you beat it?`;
+    const set = (v) => ({ element(e) { e.setAttribute('content', v); } });
+    res = new HTMLRewriter().on('meta[property="og:title"]', set(title)).on('meta[name="twitter:title"]', set(title))
+      .on('meta[property="og:description"]', set(text)).on('meta[name="twitter:description"]', set(text)).on('meta[property="og:url"]', set(url.origin + url.pathname)).transform(page);
+  }
+  res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); res.headers.set('cache-control', 'private, max-age=60'); res.headers.delete('etag');
+  if (!/(?:^|;\s*)qg_src=/.test(req.headers.get('cookie') || '')) res.headers.append('set-cookie', `${SRC}=ghost; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${url.protocol === 'https:' ? '; Secure' : ''}`);
+  return res;
 }
 
 /* A race room: every connected player has a small presence object (nickname, car, race, pose...). The room relays
