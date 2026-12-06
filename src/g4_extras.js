@@ -775,6 +775,42 @@ function ownJetStep(t) {
    one on the deck by how near its jet is (JET_SND: full within r0 m, gone by far m). Its side follows its jet */
 const JET_SND = { r0: 45, far: 520, ex: 0.8, late: 0.3, ab0: 30, smooth: 6 }; // late: a sound still starts up to this long after it was due, else never (one started late began in the middle of its roar) // ab0: a passing jet's afterburner from this speed (m/s), smooth: how fast a jet's measured velocity follows its moves (1/s)
 function jetFrame() { jetFlames(); jetSounds(); }
+/* misfire flames (AU.popStep): each pop lights a short flame at the car's exhaust mouths, gone in POPF.life s. The
+   mouths per body (shape.build; car frame: +x left, +z nose; [x, y, z], up: the pipes' tilt, the Kaze's point at the
+   sky): the drawn pipes' ends, and under the rear bumper where a body shows none. Built with the car, scaled to nothing
+   when out, so the first pop compiles no shader. Looks only. */
+const POP_PIPES = {
+  boxer: { at: [[0.5, 0.28, -2.4], [0.62, 0.28, -2.4]] },
+  longtail: { at: [[-0.12, 0.5, -2.32], [0.12, 0.5, -2.32]] },
+  pony: { at: [[0.49, 0.42, -2.43], [-0.49, 0.42, -2.43]] },
+  saloon: { at: [[0.5, 0.4, -2.36]] },
+  scatola: { at: [[0.45, 0.3, -1.72]] },
+  fjord: { at: [[0.5, 0.3, -2.52]] },
+  mesa: { at: [[0.55, 0.45, -2.42]] },
+  v10: { at: [[0, 0.46, -2.06]] },
+  kaido: { at: [[0.3, 1.32, -3.07], [-0.3, 1.32, -3.07]], up: 0.55 },
+};
+const POPF = { life: 0.09, len: [0.6, 1.4], r: 0.16 }; // how long a flame shows (s), its length (m, by the pop's strength), its radius
+function popFlames(cm) {
+  if (!cm || !cm.body) return null; if (cm.popFl) return cm.popFl;
+  const P = POP_PIPES[cm.shape && cm.shape.build]; if (!P) return (cm.popFl = []);
+  const cone = (r) => { const g = new THREE.ConeGeometry(r, 1, 8, 1, true); g.translate(0, 0.5, 0); g.rotateX(-Math.PI / 2); return g; };
+  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const parts = [[cone(POPF.r * 1.8), mat('#ff4a10', 0.35), 0.7], [cone(POPF.r), mat('#ff8a2a', 0.9), 1], [cone(POPF.r * 0.5), mat('#bfe0ff', 0.9), 0.35]]; // glow, flame, a blue-white core
+  const fl = [];
+  for (const [x, y, z] of P.at) for (const [g, m, l] of parts) {
+    const f = new THREE.Mesh(g, m); f.position.set(x, y, z); f.rotation.x = P.up || 0; f.scale.setScalar(0.001); f.renderOrder = 2; f.frustumCulled = false;
+    f.userData.l = l; cm.body.add(f); fl.push(f);
+  }
+  return (cm.popFl = fl);
+}
+function popStep(dt, p) {
+  const cm = G.carMesh, fl = popFlames(cm); if (!fl || !fl.length) return;
+  if (p > 0) { cm.popK = p; cm.popT = POPF.life; cm.popL = lerp(POPF.len[0], POPF.len[1], p); }
+  cm.popT = Math.max(0, (cm.popT || 0) - dt);
+  const k = cm.popT > 0 ? cm.popT / POPF.life : 0, w = Math.max(0.001, k * (0.6 + 0.4 * (cm.popK || 0)));
+  for (const f of fl) { const l = Math.max(0.001, k * (cm.popL || 0) * f.userData.l * (0.7 + Math.random() * 0.6)); f.scale.set(w, w, l); }
+}
 function jetFlames() {
   const W = G.W, A = W && W.air;
   if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return;
