@@ -1851,6 +1851,9 @@ function zh2SvPaint(c, H) {
 }
 // by hand in the measured stretches, what the open data doesn't have: the grid of trees on the UZH's forecourt (its middle at s
 // along ZH2L's R, off m west of the tracks' middle; nu along the street du m apart, nv across it dv m apart)
+// the survey's trees left out by hand (x, z in metres, within 1.5 m): the big one (19 m, a 12 m crown) at the sharp left
+// into the cut (998 m), whose crown hid the car through the corner. Built quietly, so the random numbers after it stay the same
+const ZH2SV_DROP = [[183.4, -435.6]];
 const ZH2U = { grid: { s: 265, off: 27, nu: 4, nv: 3, du: 5.4, dv: 5, h: 7.5, cw: 5.2, g: 'Platanus', clear: 3.2 },
   // the corner between the junction and the ASVZ's end block, made tidy (not to the survey: there the survey's pavement, the
   // block's forecourt, OSM's grass and the Platte's road met in scraps): one smooth kerb (kerb: a cubic) from the survey's to the Platte's,
@@ -1947,7 +1950,7 @@ function zh2Survey(c, H, SVZ, part) {
   // last), none on the carriageway, a tree on a pavement in its own pit
   const polys = (k) => (S[k] || []).map(r => r.map(pl)), inK = (L, x, z) => L.some(r => zhIn(x, z, r[0]) && !r.slice(1).some(hh => zhIn(x, z, hh)));
   const roadP = polys('road'), paved = ['walk', 'path', 'yard', 'park'].map(polys);
-  const TR = S.trees.map(([x10, z10, h10, c10, g, sh]) => ({ x: x10 / 10, z: z10 / 10, h: h10 / 10, cw: c10 / 10, g: S.genus[g], sh }));
+  const TR = S.trees.map(([x10, z10, h10, c10, g, sh]) => ({ x: x10 / 10, z: z10 / 10, h: h10 / 10, cw: c10 / 10, g: S.genus[g], sh, drop: ZH2SV_DROP.some(([dx, dz]) => Math.hypot(x10 / 10 - dx, z10 / 10 - dz) < 1.5) }));
   for (const [k, rf] of Object.entries(ZH2L.refs)) { const on = []; // project onto the reference lines; a row: 3+ trees on one side, 1.2 m across, 4-12 m apart
     for (const t of TR) { if (t.row) continue; const { s: s2, off } = zh2RefProj(rf, t.x, t.z); if (Math.abs(off) < 16 && Math.abs(off) > 6) on.push({ t, s: s2, off }); }
     on.sort((a2, b2) => a2.off - b2.off); const groups = [];
@@ -1957,6 +1960,7 @@ function zh2Survey(c, H, SVZ, part) {
       G2.forEach((o, i) => { const q = zh2Ref(rf, s0 + ds * i, off); Object.assign(o.t, { x: q.x, z: q.z, row: true }); }); } }
   const pit = (x, z) => { const y = gy(x, z) + ZH2C.lift.side; T.add(P.box, x, y - 0.05, z, 0, 1.6, 0.065, 1.6, '#a9a59b'); T.add(P.box, x, y - 0.04, z, 0, 1.3, 0.065, 1.3, '#4e4034'); };
   for (const t of TR) { if (!ok(t.x, t.z) || c.st.roadDist(t.x, t.z) < c.half + 0.8 || inK(roadP, t.x, t.z)) continue;
+    if (t.drop) { c.quiet(() => zh2SvTree(c, { add() { } }, R, t.x, t.z, t.h, t.cw, t.g, t.sh)); continue; }
     if (paved.some(L => inK(L, t.x, t.z))) pit(t.x, t.z); zh2SvTree(c, T, R, t.x, t.z, t.h, t.cw, t.g, t.sh); }
   // the UZH's forecourt: its grid of clipped plane trees (in neither the inventory nor the register), square to Rämistrasse, each
   // in its pit; one that would stand on a measured tree's foot, a building or the carriageway is left out
