@@ -51,5 +51,18 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
   { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); all.forEach(r => r && r.ws.close()); }
   { const ip = addr(), mine = []; for (let i = 0; i < 6; i++) mine.push(await room('public', ip)); const other = await room('public');
     ok(mine.filter(Boolean).length === 6 && !!other, 'the public room takes six friends on one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
+  // a full public room isn't a locked door: the next one is listed under it (its own card in the game), and takes the thirteenth player
+  { const card = async () => (await (await fetch(BASE + '/api/room')).json());
+    const fill = []; for (let i = 0; i < 12; i++) { const r = await room('public'); if (r) { r.send({ nick: 'Fill' + i }); fill.push(r); } }
+    await wait(2300); const c = await card();
+    ok(c.i === 1 && !c.full && typeof c.today === 'number' && c.rooms.length === 2 && c.rooms[0].n === 12 && c.rooms[1].i === 1, 'a full public room: the next one is listed below it: ' + JSON.stringify(c.rooms.map(r => [r.i, r.n])));
+    const next = await room('public-2'); ok(!!next, 'and it takes the thirteenth player');
+    [...fill, next].forEach(r => r && r.ws.close()); await wait(500); }
+  // connections that never say anything are closed (Room.alarm), so idle sockets can't hold a room full; a heartbeat keeps a quiet player in
+  { const nm = 'idle-' + rnd(3), mute = await room(nm), calm = await room(nm); calm.send({ nick: 'Calm' });
+    let closed = false; mute.ws.onclose = () => { closed = true; }; let kept = true; calm.ws.onclose = () => { kept = false; };
+    for (let t = 0; t < 45 && !closed; t++) { await wait(1000); if (t % 15 === 0) calm.ws.send('{"t":"k"}'); }
+    ok(closed && kept, 'a connection that never says anything is closed after about 20 s; one that keeps in touch stays');
+    calm.ws.close(); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

@@ -13,14 +13,17 @@
    /robots.txt       for crawlers: the live site welcomes search engines and AI assistants; the test site is noindex throughout
    /about, /llms.txt, /sitemap.xml    static, written by tools/seo_pages.js (npm run site)
    /move, /move/session  the move from the old address, which redirects here (move.js)
+   /privacy, /datenschutz, /imprint, /impressum   the legal pages (server/legal), the operator filled in from the OPERATOR secret, noindex (legal())
    /<code>           a short link (quietgravel.com/w): notes the code in a cookie for where new players come from, then on to the game (link())
-   everything else   the game itself (static assets) */
+   everything else   the game itself (static assets)
+   Daily (cron, wrangler.jsonc): sweep.js deletes what the privacy policy says is kept only for a while */
 import { DurableObject } from 'cloudflare:workers';
-import { account, accountOf, claimWhy, rename } from './accounts.js';
+import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
 import { seen, stats, dayOf } from './stats.js';
 import { move } from './move.js';
+import { sweep } from './sweep.js';
 import { CARS, stageOk, floorOf, further, distOk } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
@@ -45,7 +48,21 @@ export default {
   async fetch(req, env, ctx) {
     try { return await route(req, env, ctx); } catch (e) { console.error(e && e.stack || e); return json({ error: 'server error' }, 500); }
   },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(sweep(env)); }, // once a day (wrangler.jsonc, triggers)
 };
+
+/* The legal pages: who runs the site comes from the OPERATOR secret, never from the public repository:
+   npx wrangler secret put OPERATOR   with   {"name": "First Last", "address": ["Postfach 123", "8000 Zürich", "Switzerland"]}
+   Elements with data-op="name" or data-op="address" get it, escaped. Without the secret they say so. Never in search results. */
+const LEGAL = new Set(['/privacy', '/datenschutz', '/imprint', '/impressum']);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function legal(res, env) {
+  let op = null; try { op = JSON.parse(env.OPERATOR || 'null'); } catch (e) { }
+  const v = { name: op && op.name ? esc(op.name) : '(operator details are being added)', address: op && Array.isArray(op.address) ? op.address.map(esc).join('<br>') : '' };
+  const out = new HTMLRewriter().on('[data-op]', { element(e) { e.setInnerContent(v[e.getAttribute('data-op')] || '', { html: true }); } }).transform(res);
+  const r = new Response(out.body, out); r.headers.set('x-robots-tag', 'noindex'); r.headers.set('cache-control', 'public, max-age=300'); r.headers.delete('etag');
+  return r;
+}
 async function route(req, env, ctx) {
   const url = new URL(req.url), path = url.pathname, ws = path.startsWith('/ws/');
   if (ws || path.startsWith('/api/')) {
@@ -56,16 +73,21 @@ async function route(req, env, ctx) {
     if ((ws || post) && foreign(req, url)) return json({ error: 'forbidden' }, 403);
     if (post && req.method !== 'POST') return json({ error: 'bad request' }, 405);
   }
+  // plain http on the site's own addresses: to https (HSTS in _headers keeps browsers there). Sign-in keys and session
+  // cookies never travel unencrypted, and no session is made over http (accounts.js marks those host NULL)
+  if (env.SITE && url.protocol === 'http:' && (url.hostname === new URL(env.SITE).hostname || url.hostname.endsWith('.' + new URL(env.SITE).hostname))) return Response.redirect('https://' + url.host + path + url.search, 301);
   const moved = await move(req, url, env); if (moved) return moved; // www. and the old address (move.js)
   if (ws) {
     let name = ''; try { name = decodeURIComponent(path.slice(4)); } catch (e) { }
     if (!ROOM_RE.test(name)) return json({ error: 'bad room name' }, 400);
     if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected a WebSocket' }, 426);
-    if (await banned(env, ipOf(req))) return json({ error: 'forbidden' }, 403);
+    const acc = await accountOf(req, env); // the sign-in cookie comes with the WebSocket's upgrade
+    if (await banned(env, ipOf(req), devOf(url.searchParams.get('d')), acc && acc.id)) return json({ error: 'forbidden' }, 403);
     const h = new Headers(req.headers); h.set('x-qg-room', name); // the room tells the public one apart by it
+    h.delete('x-qg-name'); if (acc) h.set('x-qg-name', encodeURIComponent(acc.name)); // signed in: the room shows the account's name, whatever the game sends (Room.nickOf)
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
-  if (path === '/api/room' && req.method === 'GET') return env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); // the public room's card on the title
+  if (path === '/api/room' && req.method === 'GET') return roomCard(env); // the public room's card on the title
   if (path === '/api/health') return health(req, env, ctx); // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
@@ -73,13 +95,14 @@ async function route(req, env, ctx) {
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
   if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
   if (path === '/api/notice/seen' && req.method === 'POST') return noticeSeen(req, env);
-  if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed
+  if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename|forget)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed
   if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
   if (path === '/icon.svg') return new Response(ICON, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
   if (path === '/robots.txt') return new Response(ROBOTS(env), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
   let res = await env.ASSETS.fetch(req); // the game and the static pages (every request comes through here: wrangler.jsonc, run_worker_first)
   if (res.status === 404 && CODE_RE.test(path) && req.method === 'GET') return link(url); // a path the site doesn't have: a short link
+  if (LEGAL.has(path) && res.ok) return legal(res, env);
   if (env.SITE) return res;
   res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); return res; // the test site: never in search results
 }
@@ -130,17 +153,52 @@ async function nameOf(v, dev, env, acc) {
 // Times from before devices (dev NULL) are grouped by their name, ignoring case and spaces, and join the device that
 // used that name on this stage, if exactly one did. ?car= limits it to one car. The x-qg-dev header says who is asking:
 // that device's row comes back with me: true. Device ids themselves never leave the server
-const boards = new Map(); // stage -> its rows for 10 s, so a busy board isn't read again for every visitor (fresh=1: someone who just sent a time)
-async function board(req, url, env) {
-  const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
-  if (!stageOk(stage, env) || (car && !CARS.includes(car))) return json({ error: 'bad query' }, 400);
-  const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
-  // each device's best per name and car, and each name's best per car among the runs without a device (a handful of
-  // rows per player); which device used which name counts over every car
-  const c = boards.get(stage), hit = c && Date.now() - c.at < 10000 && !url.searchParams.has('fresh'), far = further(stage); // far: a distance, the further the better
+// stage -> its rows as the query in rowsOf gives them, for 10 s, so a busy board isn't read again for every visitor or
+// every time sent: a time sent through this isolate is put into them (place), and its sender gets the board in the answer
+// (submit), so nobody reads the whole board again after a run (that grew with players times runs, and ran out the free
+// plan's daily reads first). Another isolate's copy shows the time within 10 s. At most BOARDS_MAX stages (24 stages, 20
+// highway boards, the daily stage and whatever comes: at 60 the whole map was emptied again and again)
+const boards = new Map(), BOARDS_MAX = 200;
+// the public room's card, the same for everyone: asked of the room at most every 2 s per isolate, so a loop on /api/room
+// can't run up Durable Object requests
+// The game shows a card per public room in `rooms` (Hanno: the next one appears below a full one, nobody is moved into it):
+// every full one from the first, then the first with space, then the ones after it as long as players are in them (a room
+// that filled up earlier and still races). The top level is the first room's, with the day's players of them all; i and
+// full say where there is space (for games from before the cards)
+let card = null;
+async function roomCard(env) {
+  if (!card || Date.now() - card.at > 2000) {
+    const get = async (i) => { const { today, max, ...r } = await (await env.ROOMS.getByName(pubName(i)).fetch(new Request('https://room/status'))).json(); return { ...r, i, today }; };
+    const rooms = [await get(0)]; let space = rooms[0].n < ROOM_MAX ? 0 : -1;
+    for (let i = 1; i < PUB_ROOMS; i++) {
+      if (space >= 0 && !rooms[rooms.length - 1].n) break; // past the one with space: on only while rooms have players
+      const r = await get(i); if (space >= 0 && !r.n) break;
+      rooms.push(r); if (space < 0 && r.n < ROOM_MAX) space = i;
+    }
+    const first = rooms[0], today = first.today;
+    card = { at: Date.now(), body: JSON.stringify({ ...first, max: ROOM_MAX, today, i: space < 0 ? PUB_ROOMS - 1 : space, full: space < 0, rooms: rooms.map(({ today, ...r }) => r) }) };
+  }
+  return new Response(card.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+// each device's best per name and car, and each name's best per car among the runs without a device (a handful of rows
+// per player); which device used which name counts over every car
+async function rowsOf(env, stage) {
+  const c = boards.get(stage); if (c && Date.now() - c.at < 10000) return c.rows;
+  const rows = (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${further(stage) ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
+  if (boards.size >= BOARDS_MAX) boards.clear();
+  boards.set(stage, { at: Date.now(), rows }); return rows;
+}
+// a time just written (better than any of that player's with that car) into this isolate's copy of its board, as rowsOf
+// would read it now: an account's row by the account, else the device's
+function place(stage, p) {
+  const c = boards.get(stage); if (!c) return;
+  const row = { dev: p.dev, acc: p.acc, an: p.an, nk: p.name.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (x) => x.toLowerCase()), name: p.name, car: p.car, time: p.time }; // (SQLite's lower and trim)
+  const i = c.rows.findIndex(r => r.car === p.car && (p.acc ? r.acc === p.acc : r.dev === p.dev && !r.acc));
+  if (i >= 0) c.rows[i] = row; else c.rows.push(row);
+}
+// the board from those rows: all cars or one (car), mine the player asking ('a:<account>' or 'd:<device>')
+function view(results, far, car, mine) {
   const better = far ? (x, y) => x > y : (x, y) => x < y;
-  const results = hit ? c.rows : (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${far ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
-  if (!hit) { if (boards.size > 60) boards.clear(); boards.set(stage, { at: Date.now(), rows: results }); }
   const groups = new Map(), owners = new Map(); // group key -> best row; name key -> players that used it
   const who = (r) => r.acc ? 'a:' + r.acc : r.dev ? 'd:' + r.dev : null;
   for (const r of results) if (who(r)) (owners.get(r.nk) || owners.set(r.nk, new Set()).get(r.nk)).add(who(r));
@@ -150,11 +208,16 @@ async function board(req, url, env) {
     const o = !who(r) && owners.get(r.nk), p = who(r) || (o && o.size === 1 ? [...o][0] : null), k = p || 'n:' + r.nk, g = groups.get(k);
     if (!g || better(r.time, g.time)) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
-  const mine = acc ? 'a:' + acc.id : me ? 'd:' + me : null;
   const all = [...groups.values()].sort((a, b) => far ? b.time - a.time : a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
-  const rows = all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p }));
-  const out = { stage, rows, total: all.length };
+  const out = { rows: all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p })), total: all.length };
   if (at >= 0) out.you = { rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
+  return out;
+}
+async function board(req, url, env) {
+  const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
+  if (!stageOk(stage, env) || (car && !CARS.includes(car))) return json({ error: 'bad query' }, 400);
+  const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
+  const out = Object.assign({ stage }, view(await rowsOf(env, stage), further(stage), car, acc ? 'a:' + acc.id : me ? 'd:' + me : null));
   // a device that was given another name: the game takes it over once (g8_board)
   const rn = me && !acc ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(me).first() : null;
   if (rn) out.rename = rn.name;
@@ -165,23 +228,27 @@ async function submit(req, env) {
   const b = await body(req, 4000); if (!b) return json({ error: 'bad json' }, 400);
   const stage = String(b.stage || ''), car = String(b.car || ''), time = Number(b.time), dev = devOf(b.dev), floor = floorOf(stage, car, env), ip = ipOf(req), far = further(stage);
   // the game is client-side, so this can't prove a time is real; it only keeps out nonsense and floods
-  if (!(far ? distOk(stage, car, time) : floor && time >= floor && time < 3600) || dev === undefined) return json({ error: 'rejected' }, 400);
+  // a device is required (every game since devices sends one): a row without one would join a player's row by its name
+  if (!(far ? distOk(stage, car, time) : floor && time >= floor && time < 3600) || !dev) return json({ error: 'rejected' }, 400);
   if (await flooded(req, env, dev)) return json({ error: 'slow down' }, 429);
-  if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
-  const acc = await accountOf(req, env), name = await nameOf(b.name, dev, env, acc); if (!name) return json({ error: 'rejected' }, 400);
+  const acc = await accountOf(req, env);
+  if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
+  const name = await nameOf(b.name, dev, env, acc); if (!name) return json({ error: 'rejected' }, 400);
   const now = Date.now(), t = Math.round(time * 100) / 100;
-  boards.clear();
-  if (dev && !acc) await rename(env, name, dev); // a name changed since (an old copy of the game doesn't say so)
+  if (dev && !acc && await rename(env, name, dev)) boards.clear(); // a name changed since (an old copy of the game doesn't say so): on every board
+  // the answer carries the board as it is now, all cars and this car, so the game needn't read it again (rowsOf)
+  const mine = acc ? 'a:' + acc.id : 'd:' + dev, answer = async (o) => { const rows = await rowsOf(env, stage); return json(Object.assign(o, { board: view(rows, far, null, mine), carBoard: view(rows, far, car, mine) })); };
   // the player's best row with this car: a faster run (on the highway: a further one) takes its place, a worse one isn't kept
   const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
   const top = far ? { t: 0 } : await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first(); // (only a time's lead sends a ghost)
   const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time ' + (far ? 'DESC' : '') + ' LIMIT 1').bind(stage, car, id).first();
-  if (best && (far ? best.time >= t : best.time <= t)) return json({ ok: true, kept: false, lead: false });
+  if (best && (far ? best.time >= t : best.time <= t)) return answer({ ok: true, kept: false, lead: false });
   // made-up devices can't fill the boards: so many new rows a day from one address (a university's worth)
   if (!best && await count(env, 'new:' + ip, 86400e3) > 6000) return json({ error: 'slow down' }, 429);
   if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time ' + (far ? '<' : '>') + ' ?').bind(name, t, now, ip, dev, best.id, t).run();
   else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
-  return json({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
+  place(stage, { dev, acc: acc ? acc.id : null, an: acc ? acc.name : null, name, car, time: t });
+  return answer({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
 }
 // more than 12 a minute from one device
 async function flooded(req, env, dev) {
@@ -235,15 +302,15 @@ async function ghostPut(req, env) {
   const b = await body(req, GHOST_MAX + 2000); if (!b) return json({ error: 'bad json' }, 400);
   const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
   const dev = devOf(b.dev), floor = floorOf(stage, car, env);
-  if (!floor || dev === undefined || !(time >= floor && time < 3600) || !(Math.abs(ox) < 1e6 && Math.abs(oz) < 1e6) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
+  if (!floor || !dev || !(time >= floor && time < 3600) || !(Math.abs(ox) < 1e6 && Math.abs(oz) < 1e6) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
   // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
   if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
   if (await full(env)) return json({ error: 'full' }, 507);
-  const name = await nameOf(b.name, dev, env, await accountOf(req, env));
+  const acc = await accountOf(req, env), name = await nameOf(b.name, dev, env, acc);
   const run = await env.DB.prepare('SELECT 1 AS ok FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ? AND dev IS ?').bind(stage, car, name, time, dev).first();
   if (!run) return json({ error: 'no such time' }, 400);
   const ip = ipOf(req), now = Date.now();
-  if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
+  if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
   const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time')
     .bind(stage, car, name, time, ox, oz, sc, d, now, ip).run();
   return json({ ok: true, kept: !!(r.meta && r.meta.changes) });
@@ -256,27 +323,37 @@ async function ghostPut(req, env) {
    and whoever has been in it longest runs its votes and starts (g7_multi). The public room (PUBLIC) also counts the
    devices that joined it today (its own storage, Zürich days) and answers /status for the card on the title screen. */
 const PUBLIC = 'public', ROOM_MAX = 12; // (the entry file exports only handlers and classes)
+// the public rooms: 'public', then 'public-2' ... up to PUB_ROOMS (the game's MP_PUB_ROOMS), each opened when the one before is
+// full, so nobody can lock everyone out by filling one. Their players a day are all counted in 'public'
+const PUB_ROOMS = 10, pubName = (i) => i ? PUBLIC + '-' + (i + 1) : PUBLIC, isPub = (n) => n === PUBLIC || /^public-\d+$/.test(n);
+// a connection that never says anything (SAY_MS after joining) or goes silent (IDLE_MS: the game sends at least every 30 s,
+// g7_multi's heartbeat) is closed, checked every ALARM_MS: idle connections can't hold a room full
+const SAY_MS = 20000, IDLE_MS = 150000, ALARM_MS = 20000;
 export class Room extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.rate = new Map(); this.nicks = new Map(); } // nothing durable: presence lives on the sockets
   async fetch(req) {
-    const sockets = this.ctx.getWebSockets(), ip = ipOf(req), url = new URL(req.url), pub = req.headers.get('x-qg-room') === PUBLIC;
+    const sockets = this.ctx.getWebSockets(), ip = ipOf(req), url = new URL(req.url), room = req.headers.get('x-qg-room') || '', pub = isPub(room);
     if (url.pathname === '/status') return json(await this.status(sockets));
+    if (url.pathname === '/count') { await this.count(req.headers.get('x-qg-dev') || ''); return json({ ok: true }); } // another public room's player, counted here
     if (sockets.length >= ROOM_MAX) return json({ error: 'room full' }, 429);
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12), j = Date.now();
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out
-    server.serializeAttachment({ peer, j, presence: { j } });
+    let name = null; try { name = decodeURIComponent(req.headers.get('x-qg-name') || '') || null; } catch (e) { } // a signed-in player's account name (set by the Worker, never by the player)
+    server.serializeAttachment({ peer, j, name, last: j, said: false, presence: { j } });
+    await this.watch();
     const peers = sockets.map(ws => ws.deserializeAttachment()).filter(Boolean).map(a => ({ peer: a.peer, presence: a.presence }));
     server.send(JSON.stringify({ t: 'hello', you: peer, j, peers }));
     this.broadcast({ t: 'p', peer, presence: { j } }, server);
     const dev = url.searchParams.get('d');
-    if (pub && /^[0-9a-f]{32}$/.test(dev || '')) this.ctx.waitUntil(this.count(dev).catch(e => console.error(e)));
+    if (pub && /^[0-9a-f]{32}$/.test(dev || '')) this.ctx.waitUntil((room === PUBLIC ? this.count(dev) : this.env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/count', { headers: { 'x-qg-dev': dev } }))).catch(e => console.error(e)));
     return new Response(null, { status: 101, webSocket: client });
   }
   // a device in the public room today (the storage holds only today's: a new day starts it empty)
   async count(dev) {
+    if (!/^[0-9a-f]{32}$/.test(dev)) return;
     const S = this.ctx.storage, day = dayOf();
-    if (await S.get('day') !== day) { await S.deleteAll(); await S.put('day', day); }
+    if (await S.get('day') !== day) { await S.deleteAll(); await S.put('day', day); await this.watch(true); } // (deleteAll can take the alarm with it)
     if (await S.get('d:' + dev)) return;
     await S.put({ ['d:' + dev]: 1, n: ((await S.get('n')) || 0) + 1 });
   }
@@ -299,18 +376,37 @@ export class Room extends DurableObject {
     if (++r.all % 50 === 0 && await over(this.env.RL_MSG, this.ctx.getTags(ws)[0] || 'x')) { this.out(ws); return; }
     if (r.n > 75 || typeof raw !== 'string' || raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (m && m.t === 'k') { att.last = now; try { ws.serializeAttachment(att); } catch (e) { } return; } // the heartbeat: still here
     if (!m || m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
-    const p = clean(m.p); if (p.nick != null) p.nick = this.nickOf(p.nick, att.peer);
+    att.last = now; att.said = true;
+    const p = clean(m.p); if (p.nick != null || att.name) p.nick = await this.nickOf(p.nick, att);
     p.j = att.j; // when they joined: the room's, not theirs to say
     att.presence = p; try { ws.serializeAttachment(att); } catch (e) { return; }
     this.broadcast({ t: 'p', peer: att.peer, presence: p }, ws);
   }
   out(ws) { try { ws.close(1008, 'too many messages'); } catch (e) { } }
-  // a player's name, checked once per name (presence comes ~50 times a second)
-  nickOf(n, peer) {
-    const k = peer + ' ' + n; let v = this.nicks.get(k);
-    if (v == null) { if (this.nicks.size > 200) this.nicks.clear(); this.nicks.set(k, v = NAMES.clean(NAMES.tidy(n) || 'Driver', peer)); }
-    return v;
+  // the idle check: an alarm every ALARM_MS while anyone is connected (force: set it again, after the storage was emptied)
+  async watch(force) { if (this.ctx.getWebSockets().length && (force || !(await this.ctx.storage.getAlarm()))) await this.ctx.storage.setAlarm(Date.now() + ALARM_MS); }
+  async alarm() {
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets()) {
+      let a = null; try { a = ws.deserializeAttachment(); } catch (e) { } if (!a) continue;
+      if ((!a.said && now - a.j > SAY_MS) || now - (a.last || a.j) > IDLE_MS) { this.gone(ws); } // (gone() closes it and tells the others)
+    }
+    if (this.ctx.getWebSockets().length) await this.ctx.storage.setAlarm(now + ALARM_MS);
+  }
+  /* A player's name in the room. Signed in: always the account's username, so nobody can race as someone else. A guest:
+     the name they send, tidied and allowed, but not an account's name: that shows as "name (2)", as on the leaderboards.
+     Each guest name is looked up once (presence comes ~50 times a second): the first message with it waits for the
+     answer, every later one takes it from memory (a string, so their order is kept) */
+  nickOf(n, att) {
+    if (att.name) return att.name;
+    const t = NAMES.clean(NAMES.tidy(n) || 'Driver', att.peer), k = att.peer + ' ' + t, v = this.nicks.get(k);
+    if (v !== undefined) return v;
+    if (this.nicks.size > 400) this.nicks.clear();
+    const q = accountNamed(this.env, t).then(a => a ? Array.from(t).slice(0, 14).join('').trim() + ' (2)' : t, () => t);
+    this.nicks.set(k, q); q.then(x => { if (this.nicks.get(k) === q) this.nicks.set(k, x); });
+    return q;
   }
   webSocketClose(ws) { this.gone(ws); }
   webSocketError(ws) { this.gone(ws); }

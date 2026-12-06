@@ -8,7 +8,7 @@
    GET/POST /api/account/ghost             one of your own ghosts
    The session is an HttpOnly cookie for a year (__Host-qg_session on https, below). The browser sends a PBKDF2 key, never the password (src/g8a_account.js). */
 import NAMES from '../../src/a3_names.js';
-import { ipOf, json, body, banned, full, keyed } from './guard.js';
+import { ipOf, wideOf, json, body, banned, full, keyed } from './guard.js';
 import { stageOk } from './stages.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
 const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/, CAMPK = /^[a-z0-9-]{1,40}(@\d{1,4})?$/; // campaign times: a stage, or a stage@layout (CAMP.key)
@@ -70,12 +70,13 @@ const adopt = (env, set, id, dev, acc, nk) => env.DB.prepare(`UPDATE times SET $
 // a device without an account is called name now: its rows and the ghosts it left
 export async function rename(env, name, dev) {
   const { results } = await env.DB.prepare('SELECT DISTINCT lower(trim(name)) AS nk FROM times WHERE dev = ? AND acc IS NULL AND name <> ?').bind(dev, name).all();
-  if (!results.length) return;
+  if (!results.length) return false;
   await env.DB.batch([
     ...results.filter(r => r.nk !== nkOf(name)).map(r => adopt(env, 'dev = ?1', dev, dev, null, r.nk)),
     env.DB.prepare('UPDATE times SET name = ?1 WHERE dev = ?2 AND acc IS NULL AND name <> ?1').bind(name, dev),
     ghostNames(env, name, 't.dev = ?2 AND t.acc IS NULL', dev),
   ]);
+  return true; // its rows on the boards have a new name (index.js then forgets the boards it keeps)
 }
 // at most max tries in min minutes under each key; counts this one
 async function limited(env, keys) {
@@ -86,12 +87,14 @@ async function limited(env, keys) {
   if (!over) await env.DB.batch(keys.map(([k]) => env.DB.prepare('INSERT INTO attempts (k, created) VALUES (?, ?)').bind(k, now)));
   return over;
 }
-// a sign-in to the name nk from ip: 10 tries a quarter of an hour per name and address, 600 per address. Once the name has
+// a sign-in to the name nk from ip: 10 tries a quarter of an hour per name and address, 600 per address (for IPv6 a /48,
+// so renting many /64s doesn't multiply them). Once the name has
 // had 300 tries in the hour from anywhere, each address gets only 3 an hour at it: the name's own count only tightens the
 // limit per address and never refuses by itself, so strangers can't lock its owner out
 async function loginLimited(env, nk, ip) {
   const hot = (await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE k = ? AND created > ?').bind('n:' + nk, Date.now() - 3600e3).first()).n >= 300;
-  return limited(env, [['l:' + nk + ':' + ip, hot ? 3 : 10, hot ? 60 : 15], ['n:' + nk, Infinity, 60], ['i:' + ip, 600, 15]]);
+  const w = wideOf(ip);
+  return limited(env, [['l:' + nk + ':' + w, hot ? 3 : 10, hot ? 60 : 15], ['n:' + nk, Infinity, 60], ['i:' + w, 600, 15]]);
 }
 async function enter(req, env, a, dev) {
   const token = rnd(32), old = tokenOf(req);
@@ -100,6 +103,34 @@ async function enter(req, env, a, dev) {
   if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
   await env.DB.batch(st);
   return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
+}
+
+/* POST /api/account/forget { dev, key }: Settings → Account → Delete my data (the privacy policy's right to erasure).
+   Everything the server holds on this device and, signed in, on its account: leaderboard rows and the leader's ghosts
+   that are theirs, visit counts, a rename, notices and fixes, and the account itself with its saves, ghosts and every
+   session. An account needs its password again (key, as at sign-in), so a borrowed device or a stolen cookie can't
+   delete it. A device's rows that belong to an account are left alone unless signed in to it. Times from before devices
+   (no device, no account) can't be told apart: the policy says to write in for those. */
+async function forget(req, env, b, dev, ip) {
+  const a = await accountOf(req, env);
+  if (!a && !dev) return json({ error: 'bad' }, 400);
+  if (a) {
+    if (!isHex(HEX64, b.key)) return json({ error: 'wrong' }, 403);
+    if (await loginLimited(env, a.nk, ip)) return json({ error: 'slow down' }, 429);
+    const r = await env.DB.prepare('SELECT salt, hash FROM accounts WHERE id = ?').bind(a.id).first();
+    if (!r || await sha(r.salt + b.key) !== r.hash) return json({ error: 'wrong' }, 403);
+  }
+  const acc = a ? a.id : -1, d = dev || '-', mine = '(acc = ?1 OR (dev = ?2 AND acc IS NULL))';
+  const st = [
+    env.DB.prepare(`DELETE FROM ghosts WHERE EXISTS (SELECT 1 FROM times t WHERE ${mine.replace(/acc|dev/g, 't.$&')} AND t.stage = ghosts.stage AND t.car = ghosts.car AND t.time = ghosts.time AND t.name = ghosts.name)`).bind(acc, d),
+    env.DB.prepare(`DELETE FROM times WHERE ${mine}`).bind(acc, d),
+    env.DB.prepare('DELETE FROM notices WHERE acc = ?1 OR dev = ?2').bind(acc, d),
+    env.DB.prepare('DELETE FROM fixes WHERE acc = ?1 OR dev = ?2').bind(acc, d),
+  ];
+  if (dev) st.push(...['renames', 'seen', 'devices'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE dev = ?`).bind(dev)));
+  if (a) st.push(...['save_ghosts', 'saves', 'sessions'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE acc = ?`).bind(a.id)), env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id));
+  await env.DB.batch(st);
+  return a ? withCookie(req, json({ ok: true }), '', 0) : json({ ok: true });
 }
 
 export async function account(req, url, env) {
@@ -135,7 +166,7 @@ export async function account(req, url, env) {
     if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
     const why = await claimWhy(env, name, dev, null); if (why) return json({ error: why }, 409);
     if (await full(env)) return json({ error: 'full' }, 507);
-    if (await limited(env, [['c:' + ip, 1000, 60]])) return json({ error: 'slow down' }, 429); // most players sign up behind ETH's few addresses: only a flood stops
+    if (await limited(env, [['c:' + wideOf(ip), 1000, 60]])) return json({ error: 'slow down' }, 429); // most players sign up behind ETH's few addresses: only a flood stops
     const r = await env.DB.prepare('INSERT INTO accounts (name, nk, salt, hash, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nk) DO NOTHING RETURNING id, name, epoch').bind(name, nkOf(name), b.salt, await sha(b.salt + b.key), Date.now()).first();
     return r ? enter(req, env, r, dev) : json({ error: 'account' }, 409);
   }
@@ -145,16 +176,18 @@ export async function account(req, url, env) {
     const a = await env.DB.prepare('SELECT id, name, salt, hash, epoch FROM accounts WHERE nk = ?').bind(nk).first();
     const h = await sha((a ? a.salt : '') + String(b.key));
     if (!a || h !== a.hash) return json({ error: 'wrong' }, 403);
+    if (await banned(env, ip, dev, a.id)) return json({ error: 'forbidden' }, 403);
     return enter(req, env, a, dev);
   }
   if (op === 'logout') {
     const t = tokenOf(req); if (t) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(t)).run();
     return withCookie(req, json({ ok: true }), '', 0);
   }
+  if (op === 'forget') return forget(req, env, b, dev, ip);
   const a = await accountOf(req, env); if (!a) return json({ error: 'logged out' }, 401);
   if (op === 'rename') {
     const name = NAMES.tidy(b.name); if (!okName(name)) return json({ error: 'bad' }, 400);
-    if (await banned(env, ip, dev)) return json({ error: 'forbidden' }, 403);
+    if (await banned(env, ip, dev, a.id)) return json({ error: 'forbidden' }, 403);
     if (await limited(env, [['r:' + a.id, 20, 60]])) return json({ error: 'slow down' }, 429);
     const why = await claimWhy(env, name, dev, a.id); if (why) return json({ error: why }, 409);
     try { await env.DB.prepare('UPDATE accounts SET name = ?, nk = ? WHERE id = ?').bind(name, nkOf(name), a.id).run(); } catch (e) { return json({ error: 'account' }, 409); }

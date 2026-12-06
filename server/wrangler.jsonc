@@ -13,6 +13,8 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true }, // every request, the page too: www. and the old address redirect (src/move.js), the test site is noindex
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // once a day, 03:23 UTC: deletes what the privacy policy keeps only for a while (src/sweep.js)
+  "triggers": { "crons": ["23 3 * * *"] },
   // the leaderboard database (created with `npx wrangler d1 create quiet-gravel` on Hanno's account)
   "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }],
   // limits a minute (src/guard.js): RL_DEV per device (none sent: everyone without one at the address together); the others

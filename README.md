@@ -70,6 +70,8 @@ thumb has gas, brake and the handbrake (and in Traffic a Flash button). Pressing
 ## Support
 
 Questions, a bug or a forgotten password: write to [support@quietgravel.com](mailto:support@quietgravel.com).
+What the game keeps about you, and how to delete it: [privacy policy](https://quietgravel.com/privacy)
+([Datenschutz](https://quietgravel.com/datenschutz)). Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Credits
 
@@ -88,6 +90,6 @@ Made by [deepestblues](https://github.com/deepestblues), with help from [Uziton]
   by voicebosch and a jet overhead by freesound_community, via Pixabay (Pixabay Content License).
 - Music: the Piano style plays "Emotional cinematic piano music" by leberch and "Piano - gentle and reflective piano
   music" by AtlasAudio, via Pixabay (Pixabay Content License). Details in [`sfx/CREDITS.md`](sfx/CREDITS.md).
-- Fonts: Jost and DM Mono, via Google Fonts.
+- Fonts: Jost and DM Mono (SIL Open Font License), served from the site itself.
 
 Want to build it yourself or help out? See [CONTRIBUTING.md](CONTRIBUTING.md).
