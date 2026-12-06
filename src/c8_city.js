@@ -5,7 +5,7 @@
    a café, a rusticated plinth with its door, a glass lobby); a blank wall and planks; roofs (clay tiles, gravel, copper,
    a green roof), and the Zürich city map's own (an anthracite grid, rust slats, red brick, concrete panels and bands, a
    tower's balconies, solar panels, a sedum roof with panels, the ETH main building's slate and its courtyards' glass
-   roofs). The cells are painted near white where a building's own colour goes: the vertex colour tints them.
+   roofs; the ETH ML's front of rust-brown fins between cream bands, LEO's and CLA's grey walls of punched windows). The cells are painted near white where a building's own colour goes: the vertex colour tints them.
    CityMesh collects every building into a few meshes of one material (cityMaterial: a fragment shader picks each
    face's cell and repeats it, textureGrad keeps the mipmaps right at the cell's edges). cityBuilding() takes a
    building's roof faces (3D rings, from Stadt Zürich's model or a footprint's hip or flat roof) and builds its walls
@@ -14,7 +14,7 @@
 const CITY = { M: 6.4, cell: 256, pad: 16, cols: 8, rows: 4, GF: 4.0, floor: 3.2,
   // the last ten are the Zürich city map's (c9_zurich2: the buildings round the GLC and the Gloriarank, the ETH's roofs)
   cells: ['old_a', 'old_b', 'sand', 'post', 'ribbon', 'glass', 'shop', 'cafe', 'plinth', 'lobby', 'blank', 'plank', 'tile', 'flat', 'copper', 'green',
-    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol', 'slate', 'glassroof'],
+    'grid', 'slats', 'brick', 'panel', 'band', 'tower', 'solar', 'sedsol', 'slate', 'glassroof', 'fins', 'punch'],
   // building colours: plaster, sandstone, modern; roofs
   plaster: ['#f3ead8', '#efe0c4', '#ead6bb', '#f2ecdf', '#e9e4da', '#f0d9cc', '#e2e6dc', '#f1e5c6', '#e8dccb', '#f4efe6', '#e6d2b4', '#dfe3e4'],
   sandstone: ['#efe7d8', '#e8dcc6', '#f2ead9', '#e4d8c0'], modern: ['#f2f1ee', '#e6e6e3', '#ecebe6', '#dcdcd8', '#e9e3d9'],
@@ -121,6 +121,15 @@ function cityAtlas() {
       for (let m = 0; m < 6.4; m += 1.6) { rect('rgba(255,255,255,0.10)', 0, m + 0.08, 6.4, 0.55); rect('#b4bcbd', 0, m - 0.05, 6.4, 0.1); }
       for (let m = 0; m < 6.4; m += 0.8) rect('#cdd3d3', m - 0.035, 0, 0.07, 6.4);
       noise(400, 0.04); },
+    // the ETH ML's front on Tannenstrasse: each floor a cream concrete band over a row of close rust-brown fins, dark glass between
+    fins() { rect('#e8e2d6', 0, 0, 6.4, 6.4); noise(700, 0.05);
+      for (const f of [0, 1]) { const y0 = f * 3.2 + 0.85, h = 2.15; rect('#2e3236', 0, y0, 6.4, h); x.fillStyle = 'rgba(200,215,225,0.12)'; x.fillRect(0, Y(y0 + h), Pp, 0.5 * S);
+        for (let m = 0; m < 6.4; m += 0.4) { const c = ['#7d3a2a', '#86402e', '#733528', '#8e4a36'][Math.floor(R() * 4)]; rect(c, m + 0.06, y0, 0.2, h); rect('rgba(255,235,220,0.18)', m + 0.06, y0, 0.05, h); rect('rgba(0,0,0,0.3)', m + 0.26, y0, 0.04, h); }
+        rect('rgba(0,0,0,0.28)', 0, y0 + h - 0.06, 6.4, 0.06); rect('#d6cfc0', 0, y0 - 0.1, 6.4, 0.1); } },
+    // LEO and CLA: blue-grey render, square windows in a regular grid, pale where the sky catches them
+    punch() { rect('#8a949e', 0, 0, 6.4, 6.4); noise(1400, 0.07, 3); for (let k = 0; k < 10; k++) rect('rgba(40,45,50,0.06)', R() * 6.4, 0, 0.1 + R() * 0.3, 6.4);
+      for (const f of [0, 1]) for (const b of [0, 1]) { const cx = 1.6 + 3.2 * b, y0 = f * 3.2 + 1.0; rect('#6f7882', cx - 0.75, y0 - 0.08, 1.5, 1.56);
+        rect(['#d8d4b4', '#cfcaa6', '#c4c3a8', '#e0dbbc'][Math.floor(R() * 4)], cx - 0.66, y0, 1.32, 1.4); rect('rgba(90,95,90,0.35)', cx - 0.66, y0, 1.32, 0.55); rect('#5d6670', cx - 0.03, y0, 0.06, 1.4); rect('#9aa2aa', cx - 0.72, y0 - 0.14, 1.44, 0.08); } },
   };
   CITY.cells.forEach((name, i) => {
     x.clearRect(0, 0, Pp, Pp); cells[name]();
