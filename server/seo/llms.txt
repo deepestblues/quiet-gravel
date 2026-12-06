@@ -1,0 +1,42 @@
+# Quiet Gravel
+
+> Quiet Gravel is a free, stylised low-poly, top-down rally game that runs in the web browser with nothing to install, at https://quietgravel.com. {{N_STAGES}} stages across five seasons, {{N_CARS}} cars, a co-driver calling pace notes, ghosts to race, live online races with friends or a public room of up to 12 drivers, a new stage every day, a traffic mode and leaderboards. It plays with a keyboard or gamepad, and on phones and tablets held sideways.
+
+- Play: https://quietgravel.com (the game itself: one WebGL page, about 6 MB)
+- About the game, with every stage, car, the controls and common questions: https://quietgravel.com/about
+- Source code: https://github.com/deepestblues/quiet-gravel
+- Made by deepestblues, with help from Uziton and theBigC07. Built with three.js.
+- Support: support@quietgravel.com
+
+## Facts
+
+- Price: free. No download, no install; it runs in Chrome, Edge, Firefox or Safari with WebGL.
+- Platforms: any web browser on Windows, macOS, Linux, iOS and Android. It can be added to a phone's home screen and runs full screen.
+- Genre: rally, racing, driving; top-down (seen from above), low-poly look.
+- Players: single player against the clock, ghosts and AI rivals; online multiplayer in private rooms (invite link) or the public room (up to 12).
+- Accounts: optional. A username is enough; a password keeps progress (medals, times, paints, ghosts) across devices.
+- Not to be confused with "Gravel" (2018), Milestone's off-road racing game for consoles and PC: Quiet Gravel is an unrelated browser game.
+
+## Ways to play
+
+- Campaign: the seasons in order. Bronze opens the next stage, bronze on a few wins a new car, gold on a stage wins a paint job. Gold everywhere wins Solid Gold.
+- Multiplayer: a room of your own with an invite link, or the public room, where the next stage, weather and hour are voted on after each race.
+- Daily: one new generated stage a day (UTC), the same for everyone, with its own leaderboard.
+- Traffic: a six-lane highway full of traffic and a clock; see how far you get, in five levels of traffic, one way or both ways. Flash your lights to make cars move over, or jump the traffic off a car transporter's ramp.
+- Tutorial: a short stage that slows down to teach the controls.
+
+## The {{N_STAGES}} stages
+
+{{STAGE_LIST_MD}}
+
+## The cars
+
+Each is a homage to a famous rally or racing car, under a name of its own.
+
+{{CAR_LIST_MD}}
+
+## Controls
+
+- Drive: W A S D or the arrow keys. Handbrake: Space. Back on the road: T. Restart: R. Start: Enter. Pause: Esc.
+- Garage: C. Settings: O. Ghost: G. Photo mode: P. Sound: M. Flash headlights (Traffic): F.
+- Every key can be rebound; a gamepad works too. Phones and tablets: left thumb steers, right thumb has gas, brake and handbrake.

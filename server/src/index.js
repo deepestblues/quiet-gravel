@@ -10,6 +10,8 @@
    /api/account/  accounts and saves across devices (accounts.js)
    /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
+   /robots.txt       for crawlers: the live site welcomes search engines and AI assistants; the test site is noindex throughout
+   /about, /llms.txt, /sitemap.xml    static, written by tools/seo_pages.js (npm run site)
    /move, /move/session  the move from the old address, which redirects here (move.js)
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
@@ -25,6 +27,17 @@ const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 // the web app (added to a phone's home screen): full screen, landscape; its icon is the tab's (src/shell.html), square so the phone rounds it
 const MANIFEST = { id: '/', name: 'Quiet Gravel', short_name: 'Quiet Gravel', description: 'A low-poly, top-down rally game.', start_url: '/', scope: '/', display: 'fullscreen', orientation: 'landscape', background_color: '#000000', theme_color: '#000000',
   icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }] };
+// everyone may crawl and index the site, search engines and AI assistants alike (Content-Signal: Cloudflare's managed
+// robots.txt puts its explanation of the signals above this). The test site is crawled too, so its noindex is seen
+const ROBOTS = (env) => env.SITE ? `User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+Disallow: /api/
+Disallow: /ws/
+Disallow: /move
+
+Sitemap: ${env.SITE}/sitemap.xml
+` : 'User-agent: *\nAllow: /\n';
 const ICON = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' width='512' height='512'><rect width='64' height='64' fill='#2f4a36'/><path d='M14 62 C14 44 50 46 50 30 S20 16 24 2' fill='none' stroke='#e8742c' stroke-width='11' stroke-linecap='round'/><rect x='42' y='26' width='13' height='8' rx='2.5' transform='rotate(-70 48 30)' fill='#f6f2ea'/></svg>";
 
 export default {
@@ -63,7 +76,10 @@ async function route(req, env, ctx) {
   if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
   if (path === '/icon.svg') return new Response(ICON, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
-  return env.ASSETS.fetch(req);
+  if (path === '/robots.txt') return new Response(ROBOTS(env), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
+  const res = await env.ASSETS.fetch(req); // the game and the static pages (every request comes through here: wrangler.jsonc, run_worker_first)
+  if (env.SITE) return res;
+  const r = new Response(res.body, res); r.headers.set('x-robots-tag', 'noindex'); return r; // the test site: never in search results
 }
 
 // a device: a random id the game makes once (32 hex digits). Missing (a game from before devices) is null; malformed is
