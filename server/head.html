@@ -18,11 +18,14 @@
   fetch('/api/move', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { go(j && j.s || ''); }, function () { go(''); });
 })();
 </script><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Quiet Gravel – Free Top-Down Rally Game in Your Browser</title>
+<title>Quiet Gravel – Rally Game for Phone and PC</title>
 <!-- search and link previews (tools/seo_pages.js writes the rest: /about, /llms.txt, /sitemap.xml; the Worker serves /robots.txt). This
      file comes first in the page, so all of it is within the 2 MB Google reads of an HTML page: the game after it is 5+ MB -->
-<meta name="description" content="Student-made top-down rally in your browser. Multiplayer, no download. Quiet Gravel is a free low-poly rally game: 24 stages, 8 cars, a co-driver, ghosts and a new stage every day.">
+<meta name="description" content="Rally on your phone or laptop, no app needed. Touch controls, keyboard and 24 stages from snowy Alps to Saharan dunes. Free to play.">
 <link rel="canonical" href="https://quietgravel.com/">
+<!-- the site icon search engines show beside the result (Google reads it only from <head>, from a file it can fetch: never a data: URL), served by the Worker (server/src/index.js). The tab icon is the game's own (src/shell.html) -->
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="theme-color" content="#000000">
 <meta name="application-name" content="Quiet Gravel">
@@ -51,5 +54,5 @@
 </script>
 </head><body>
 <noscript><div style="max-width:40em;margin:3em auto;padding:0 1.2em;font:17px/1.55 system-ui,sans-serif;color:#ddd;background:#000">
-<h1>Quiet Gravel</h1><p>A free, low-poly, top-down rally game that plays in your browser: 24 stages across five seasons, eight cars, a co-driver calling the pace notes, ghosts to race, online races and a new stage every day. It needs JavaScript and WebGL: switch JavaScript on to play.</p>
+<h1>Quiet Gravel</h1><p>A free, low-poly, top-down rally game that plays in your browser: 24 stages across five seasons, 8 cars, a co-driver calling the pace notes, ghosts to race, online races and a new stage every day. It needs JavaScript and WebGL: switch JavaScript on to play.</p>
 <p><a href="/about" style="color:#e8742c">About the game: stages, cars, controls and questions</a></p></div></noscript>
