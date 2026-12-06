@@ -141,6 +141,14 @@ const TUNE_DEFS = [
   { id: 'touchHbPull', tab: 'controls', free: true, group: 'Gamepad and touch', label: 'Handbrake pull', unit: 'px', min: 20, max: 90, step: 1, def: 40, dp: 0, note: 'how far down the joystick thumb pulls the handbrake' },
 ];
 const TUNE_BY_ID = Object.fromEntries(TUNE_DEFS.map(d => [d.id, d]));
+/* Graphics by device: laptops, desktops and tablets (an iPad) start on the highest, phones on medium (a phone: a coarse
+   pointer on a screen under 600 px on its short side). Only the defaults change: what a player set is kept, Reset all goes
+   back to these, and Auto resolution still steps down when the frame rate can't hold. GFX_OLD: the one default for all
+   before, which a save held whether chosen or not, so once per device (qg:gfxdef) it gives way to the device's. */
+const DEVICE = (() => { try { return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 ? 'phone' : 'big'; } catch (e) { return 'big'; } })();
+const GFX_DEFS = { big: { pixelRatio: 2, shadowRes: 4096 }, phone: { pixelRatio: 1.3, shadowRes: 2048 } };
+const GFX_OLD = { pixelRatio: 1.6, shadowRes: 2048 };
+for (const id in GFX_DEFS[DEVICE]) TUNE_BY_ID[id].def = GFX_DEFS[DEVICE][id];
 // what would be an advantage: while one of these is off its default, times don't count (medalWhy in g4_extras). Graphics, sound and
 // keys are free, and so is what is marked `free` (where the touch buttons are, the stick's dead zone, the camera's shake)
 const TUNE_STRICT = TUNE_DEFS.filter(d => ['game', 'controls', 'camera', 'car', 'physics'].includes(d.tab) && !d.free);
@@ -188,6 +196,7 @@ const TUNE = {
     let saved = null; try { saved = JSON.parse(localStorage.getItem('qg:tune') || 'null'); } catch (e) { }
     // the arrows became the default: a saved 'stick' was just the old default, which every save wrote out (once per device)
     try { if (!localStorage.getItem('qg:arrows')) { localStorage.setItem('qg:arrows', '1'); if (saved && saved.values) delete saved.values.touchSteer; } } catch (e) { }
+    try { if (!localStorage.getItem('qg:gfxdef')) { localStorage.setItem('qg:gfxdef', '1'); if (saved && saved.values) for (const id in GFX_OLD) if (saved.values[id] === GFX_OLD[id]) delete saved.values[id]; } } catch (e) { }
     this.load(saved || { values: this.defaults(), binds: this.defaultBinds() });
   },
 };
