@@ -1356,6 +1356,50 @@ function setTouchUI(on) {
   if (!on) { TOUCH.clear(); G.input = {}; }
   TOUCH.layout();
 }
+// No double-tap zoom, and a way back if the page zooms anyway (PR 207 wasn't enough: iOS Safari still zoomed on a quick double tap,
+// it ignores user-scalable=no and doesn't always honour touch-action). A second tap within NOZOOM.T ms and NOZOOM.D px of the first
+// has its touchend cancelled, which is what stops the zoom; its click (and dblclick, the garage's) is sent by hand, so a quick second
+// press of a button still counts. Text fields are left alone (a tap there places the caret). If the page is zoomed all the same
+// (a pinch iOS let through, focusing a small text field, the accessibility setting that forces zoom), it is put back to 1 once the
+// fingers are off and no text field has the focus, by setting the viewport meta again: Safari re-applies it and zooms back out.
+const NOZOOM = {
+  T: 350, D: 40, last: null, start: null,
+  text(el) { return el && el.closest && el.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]),textarea,select,[contenteditable=true]'); },
+  init() {
+    document.addEventListener('touchstart', (e) => { const t = e.touches[0]; this.start = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true, capture: true });
+    document.addEventListener('touchend', (e) => this.end(e), { passive: false, capture: true });
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => this.check());
+    document.addEventListener('focusout', () => setTimeout(() => this.check(), 50));
+  },
+  end(e) {
+    const t = e.changedTouches[0], now = performance.now();
+    // only a tap counts: one finger, lifted where it went down
+    if (e.touches.length || e.changedTouches.length !== 1 || !this.start || Math.hypot(t.clientX - this.start.x, t.clientY - this.start.y) > 10) { this.last = null; this.check(); return; }
+    const l = this.last, el = e.target;
+    if (l && now - l.t < this.T && Math.hypot(t.clientX - l.x, t.clientY - l.y) < this.D && e.cancelable && !this.text(el)) {
+      e.preventDefault(); this.last = null;
+      if (el && el.dispatchEvent && !el.closest('#touch')) { // the driving pads work on pointer events, not clicks
+        const o = { bubbles: true, cancelable: true, view: window, clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY };
+        if (el.dispatchEvent(new MouseEvent('click', o))) el.dispatchEvent(new MouseEvent('dblclick', o));
+      }
+      return;
+    }
+    this.last = { t: now, x: t.clientX, y: t.clientY };
+    this.check();
+  },
+  // zoomed in? back to 1 once the fingers are off and no text field is being typed in
+  check() {
+    clearTimeout(this.tm);
+    this.tm = setTimeout(() => {
+      const vv = window.visualViewport;
+      if (!vv || vv.scale < 1.01 || this.text(document.activeElement)) return;
+      const m = document.querySelector('meta[name=viewport]'); if (!m) return; // the artifact: claude.ai's frame owns the viewport
+      const c = m.getAttribute('content');
+      m.setAttribute('content', c + ',minimum-scale=1'); // a real change, so it is applied again (the same values would be a no-op)
+      requestAnimationFrame(() => requestAnimationFrame(() => m.setAttribute('content', c)));
+    }, 250);
+  },
+};
 const TOUCH_KNOB = 33; // px the steering knob moves at full lock (inside the 104 px ring)
 const TOUCH = {
   ptrs: new Map(), aptrs: new Map(), R: 58, // aptrs: thumbs on the left/right buttons (touchSteer 'arrows')
@@ -1371,6 +1415,7 @@ const TOUCH = {
     // The viewport meta (maximum-scale, user-scalable) and touch-action in shell.html do it elsewhere; iOS Safari ignores both for a pinch, so stop it here
     for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable && e.scale !== 1) e.preventDefault(); }, { passive: false });
+    NOZOOM.init();
     window.addEventListener('resize', () => { this.layout(); this.orient(); });
     // after a rotation some phones report the old size on the first resize: lay out again once it has settled
     window.addEventListener('orientationchange', () => setTimeout(() => { resizeRenderer(); WMAP.sync(); csResize(); this.layout(); this.orient(); }, 300));
