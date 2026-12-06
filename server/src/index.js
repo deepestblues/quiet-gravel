@@ -13,6 +13,7 @@
    /robots.txt       for crawlers: the live site welcomes search engines and AI assistants; the test site is noindex throughout
    /about, /llms.txt, /sitemap.xml    static, written by tools/seo_pages.js (npm run site)
    /move, /move/session  the move from the old address, which redirects here (move.js)
+   /<code>           a short link (quietgravel.com/w): notes the code in a cookie for where new players come from, then on to the game (link())
    everything else   the game itself (static assets) */
 import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, claimWhy, rename } from './accounts.js';
@@ -65,7 +66,7 @@ async function route(req, env, ctx) {
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
   if (path === '/api/room' && req.method === 'GET') return env.ROOMS.getByName(PUBLIC).fetch(new Request('https://room/status')); // the public room's card on the title
-  if (path === '/api/health') { const dev = devOf(req.headers.get('x-qg-dev')); if (dev) ctx.waitUntil(seen(env, dev, ipOf(req)).catch(e => console.error(e))); return json({ ok: true }); } // once per page load: a player today
+  if (path === '/api/health') return health(req, env, ctx); // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
@@ -77,9 +78,36 @@ async function route(req, env, ctx) {
   if (path === '/manifest.webmanifest') return new Response(JSON.stringify(MANIFEST), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'max-age=3600' } });
   if (path === '/icon.svg') return new Response(ICON, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'max-age=86400' } });
   if (path === '/robots.txt') return new Response(ROBOTS(env), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
-  const res = await env.ASSETS.fetch(req); // the game and the static pages (every request comes through here: wrangler.jsonc, run_worker_first)
+  let res = await env.ASSETS.fetch(req); // the game and the static pages (every request comes through here: wrangler.jsonc, run_worker_first)
+  if (res.status === 404 && CODE_RE.test(path) && req.method === 'GET') return link(url); // a path the site doesn't have: a short link
   if (env.SITE) return res;
-  const r = new Response(res.body, res); r.headers.set('x-robots-tag', 'noindex'); return r; // the test site: never in search results
+  res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); return res; // the test site: never in search results
+}
+
+/* Short links: quietgravel.com/w, /i, /hg... any code of up to 16 letters, digits and dashes, made up as needed (one per
+   channel: a chat, a post, a poster's QR code). It goes on to the game at once (the address bar shows quietgravel.com)
+   and leaves the code in a cookie for a day; the game's first /api/health hands it in, and a device seen for the first
+   time keeps it as where it came from (devices.src, stats.js). Every other path the assets don't have lands on the game
+   too. Bots and link previews never run the game, so they never count. */
+const CODE_RE = /^\/[a-z0-9-]{1,16}$/i, SRC = 'qg_src';
+function link(url) {
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  return new Response(null, { status: 302, headers: { location: '/' + url.search, 'cache-control': 'no-store', 'set-cookie': `${SRC}=${url.pathname.slice(1).toLowerCase()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secure}` } });
+}
+// where a device came from: its short link's code, else '@' and the site that linked to the game (x-qg-ref: www., m. and
+// l. dropped, so reddit.com, instagram.com), else null
+function sourceOf(req) {
+  const c = /(?:^|;\s*)qg_src=([a-z0-9-]{1,16})(?:;|$)/.exec(req.headers.get('cookie') || '');
+  if (c) return c[1];
+  const h = String(req.headers.get('x-qg-ref') || '').toLowerCase().replace(/^(www|m|l|lm|out|old)\./, '');
+  return /^[a-z0-9.-]{1,64}$/.test(h) && h.includes('.') ? '@' + h : null;
+}
+function health(req, env, ctx) {
+  const dev = devOf(req.headers.get('x-qg-dev'));
+  if (dev) ctx.waitUntil(seen(env, dev, ipOf(req), sourceOf(req)).catch(e => console.error(e)));
+  // the short link's cookie is used up: a device id made later on this browser (signing out takes a new one) isn't from it
+  const h = /(?:^|;\s*)qg_src=/.test(req.headers.get('cookie') || '') ? { 'set-cookie': `${SRC}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}` } : {};
+  return json({ ok: true }, 200, h);
 }
 
 // a device: a random id the game makes once (32 hex digits). Missing (a game from before devices) is null; malformed is
