@@ -20,7 +20,7 @@ const LB = {
   ref() { try { const h = new URL(document.referrer).host; return h && h !== location.host ? { 'x-qg-ref': h } : {}; } catch (e) { return {}; } },
   async init() {
     if (!LB_ENABLED || !/^https?:$/.test(location.protocol) || (window.claude && window.claude.use)) return;
-    try { const r = await fetch('/api/health', { cache: 'no-store', headers: ACCT.counted() ? Object.assign({ 'x-qg-dev': this.dev() }, this.ref()) : {} }); /* Count my visits off: no device, no referrer (g8a_account) */ const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
+    try { const r = await fetch('/api/health', { cache: 'no-store', headers: ACCT.counted() ? Object.assign({ 'x-qg-dev': this.dev() }, this.ref()) : {} }); /* not in the player count (Settings, Account): no device, no referrer (g8a_account) */ const j = r.ok ? await r.json() : null; this.on = !!(j && j.ok); } catch (e) { }
     if (!this.on) return;
     this.buildUI();
     // hook in without touching g_game.js
