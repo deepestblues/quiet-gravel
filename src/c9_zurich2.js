@@ -1323,13 +1323,27 @@ function zh2Sports(c, H, outer, SVZ) {
   { const zc = col(ZH2C.zebra); for (const [p0, p1] of S.zebras) { if (SVZ && SVZ.inside((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)) continue; /* the junction's: ZH2L */ const Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
     for (let s = 0.25; s < Ls; s += 1.0) { const x = p0[0] + ux * s, z = p0[1] + uz * s; if (H.surfAt(x, z) !== 1) continue; strip('mark', [x - uz * 1.6, z + ux * 1.6], [x + uz * 1.6, z - ux * 1.6], 0.5, zc); } } }
 }
-function zh2LawnMat() {
+function zh2LawnMat() { return new THREE.MeshLambertMaterial({ map: zh2LawnTex() }); }
+// the terrain's open ground as the same mossy lawn (c_world, buildWorld, for a terrain model): the lawn texture over the
+// ground's own shades (divided by their mean, so plain ground comes out as the lawn), by each corner's weight gw
+function zh2GrassMat(gcol) {
+  const g = gcol.reduce((a, c) => [a[0] + c.r / gcol.length, a[1] + c.g / gcol.length, a[2] + c.b / gcol.length], [0, 0, 0]);
+  const m = new THREE.MeshLambertMaterial({ map: zh2LawnTex(), vertexColors: true });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.gMean = { value: new THREE.Vector3(g[0], g[1], g[2]) };
+    sh.vertexShader = 'attribute float gw;\nvarying float vGw;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vGw = gw;');
+    sh.fragmentShader = 'uniform vec3 gMean;\nvarying float vGw;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'vec4 texelColor = texture2D( map, vUv );\n  diffuseColor.rgb *= mix( vec3( 1.0 ), texelColor.rgb / gMean, vGw );');
+  };
+  m.customProgramCacheKey = () => 'zh2grass';
+  return m;
+}
+function zh2LawnTex() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(5150);
   x.fillStyle = '#78903f'; x.fillRect(0, 0, 256, 256);
   for (let k = 0; k < 26; k++) { x.fillStyle = R() < 0.55 ? 'rgba(178,164,96,0.22)' : 'rgba(70,96,40,0.22)'; const px = R() * 256, py = R() * 256, r = 14 + R() * 40; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.arc(px + ox, py + oy, r, 0, TAU); x.fill(); } }
   for (let k = 0; k < 4000; k++) { x.fillStyle = R() < 0.5 ? 'rgba(52,74,30,0.22)' : 'rgba(196,196,120,0.18)'; x.fillRect(R() * 256, R() * 256, 1 + R() * 2, 1 + R() * 2.5); }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  return new THREE.MeshLambertMaterial({ map: t });
+  return t;
 }
 // planted beds (the photos, high summer): olive ground under ochre grasses and dark shrubs, no fallen leaves
 function zh2PlantMat() {
