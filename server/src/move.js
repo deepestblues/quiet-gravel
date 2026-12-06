@@ -18,7 +18,7 @@
    sign a player into another account than the one they use here.
    Not on the test site (no SITE there) or a local server. */
 import { ipOf, over, json, body } from './guard.js';
-import { sessionToken, takeSession } from './accounts.js';
+import { sessionToken, takeSession, accountOf } from './accounts.js';
 
 const MOVE_MAX = 16e6; // a full local storage is ~5 M characters, posted as multipart (no escaping)
 
@@ -27,7 +27,7 @@ export async function move(req, url, env) {
   const site = new URL(env.SITE), path = url.pathname, get = req.method === 'GET' || req.method === 'HEAD';
   if (url.host === 'www.' + site.host) return Response.redirect(site.origin + path + url.search, 301);
   if (olds(env).includes(url.host)) {
-    if (path === '/api/move' && req.method === 'GET') return json({ s: sessionToken(req) || '' }); // (same origin only: no CORS)
+    if (path === '/api/move' && req.method === 'GET') return json({ s: await accountOf(req, env) ? sessionToken(req) || '' : '' }); // (same origin only: no CORS). Only a session that signs in here: not one a sibling site under workers.dev planted for the whole domain
     if (path.startsWith('/api/') || path.startsWith('/ws/')) return null; // open tabs keep working
     if (get && (path === '/' || path === '/index.html')) return null; // the page itself: its first script moves the player's progress (head.html)
     return get ? Response.redirect(site.origin + path + url.search, 301) : null;

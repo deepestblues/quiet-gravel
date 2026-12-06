@@ -11,7 +11,7 @@
    ============================================================ */
 const ACCT = {
   on: false, user: null, busy: null, again: false, applying: false, t: 0,
-  SHARED: /^qg:(camp:|paints$|best:|ghost:|traffic:best:)/, ITER: 200000, MIN: 5,
+  SHARED: /^qg:(camp:|paints$|best:|ghost:|traffic:best:)/, ITER: 200000, MIN: 8, // MIN: for a new password; older, shorter ones still sign in, and are asked to change (login)
   get own() { return store.get('qg:acct', null); },
   put(o) { store.set('qg:acct', Object.assign(this.own || {}, o)); },
   async req(path, body, opt) {
@@ -25,6 +25,8 @@ const ACCT = {
   // on the hosted website, before anything else asks for a name
   async init() {
     this.on = true;
+    for (const [id, page] of [['privBtn', 'privacy'], ['anPriv', 'privacy']]) $(id).href = this.legalLink(page).href; // the website's legal pages (server/legal): only here, not in the artifact
+    $('privBtn').hidden = $('anLegal').hidden = false; $('setLegal').append(' · ', this.legalLink('privacy', 'Privacy policy'), ' · ', this.legalLink('imprint', 'Imprint'));
     const set = store.set; store.set = (k, v) => { const ok = set.call(store, k, v); if (!this.applying && this.SHARED.test(k)) this.soon(); return ok; };
     document.addEventListener('visibilitychange', () => { if (this.user) { if (document.hidden) { if (this.t) this.sync(true); } else this.soon(); } });
     $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
@@ -75,7 +77,7 @@ const ACCT = {
   why: {
     account: 'That username already exists. Sign in or choose a different username.', board: 'That username already exists. Choose a different one. If it’s yours, create a password in Settings on your other device, then sign in here.',
     bad: 'That name isn’t allowed. Pick another one.', wrong: 'Wrong username or password.', 'slow down': 'Too many tries. Wait a few minutes.', 'logged out': 'You’re signed out. Sign in again in Settings.', full: 'The server can’t take new accounts right now. Try again later.',
-    unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', pw: 'Use a password of at least 5 characters.',
+    unsaved: 'Not signed out: your progress couldn’t be saved.', short: 'Type a name of at least 2 letters.', nopw: 'Type your password.', pw: 'Use a password of at least 8 characters.',
   },
   err(e) { return e.quiet ? '' : this.why[e.code] || 'The server can’t be reached right now. Try again.'; },
   // signing in, or making an account of a name: the one way in for the prompt and the settings. Throws why not
@@ -83,20 +85,34 @@ const ACCT = {
     n = NAMES.tidy(n); if (n.length < 2) throw { code: 'short' }; if (!pw) throw { code: 'nopw' };
     const { salt } = await this.req('salt?name=' + encodeURIComponent(n));
     this.enter(await this.req('login', { name: n, key: await this.stretch(pw, salt), dev: LB.dev() }));
+    if (pw.length < this.MIN) { store.set('qg:pwShort', true); this.msg = `Your password is shorter than ${this.MIN} characters. Please choose a longer one below.`; } // from before the minimum went up
   },
   salt: () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''),
   async create(n, pw) {
     if (pw.length < this.MIN) throw { code: 'pw' };
     const salt = this.salt(), key = await this.stretch(pw, salt);
     if (this.user) await this.req('password', { salt, key }); else this.enter(await this.req('create', { name: n, salt, key, dev: LB.dev() }));
+    store.set('qg:pwShort', false);
   },
+  /* Delete my data (Settings, Account; the privacy policy's right to erasure): the server forgets this device and, signed
+     in, its account (the password again: server/src/accounts.js, forget), then every qg: key on this device goes and the
+     page starts afresh, as a player who has seen the tutorial */
+  async forget(pw) {
+    let key;
+    if (this.user) { if (!pw) throw { code: 'nopw' }; key = await this.stretch(pw, (await this.req('salt?name=' + encodeURIComponent(this.user.name))).salt); }
+    await this.req('forget', { dev: LB.dev(), key });
+    const keep = !this.counted(); this.user = null; try { for (const k of Object.keys(localStorage)) if (k.startsWith('qg:')) localStorage.removeItem(k); } catch (e) { }
+    store.set('qg:tut', 'done'); if (keep) store.set('qg:nocount', true); location.reload(); // a player who said not to count them isn't counted on the way back
+  },
+  // Count my visits (Settings, Account): off, the game sends no device id with /api/health and the public room (stats.js)
+  counted: () => store.get('qg:nocount', false) !== true,
   async submit() {
     if (this.sending) return;
     if (this.m === 'hint') { this.close(); openSettings('account'); return; }
     const n = NAMES.tidy($('anIn').value); this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
     try {
       if (n.length < 2) throw { code: 'short' };
-      if (this.m === 'login') await this.login(n, $('anPw').value);
+      if (this.m === 'login') { await this.login(n, $('anPw').value); if (store.get('qg:pwShort', false)) { this.close(); openSettings('account'); } }
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
@@ -141,8 +157,9 @@ const ACCT = {
     const g2 = grp(u ? 'Change password' : 'Play on every device');
     if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
     if (u) g2.appendChild(el('div', 'pnote', 'Changing your password signs you out on all your other devices.'));
-    const pi = field(g2, 'pw', { placeholder: u ? 'New password' : 'Password', type: 'password', maxLength: 72, autocomplete: 'new-password', min: 5 });
-    g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. Make it simple, as you can’t reset it.`));
+    const pi = field(g2, 'pw', { placeholder: u ? 'New password' : 'Password', type: 'password', maxLength: 72, autocomplete: 'new-password', min: this.MIN });
+    if (u && store.get('qg:pwShort', false)) g2.appendChild(el('div', 'pnote acok', `Your password is shorter than ${this.MIN} characters. Choose a longer one.`));
+    g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. A few words in a row are easy to remember.`));
     go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value); d.pw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, [pi]);
     if (u) {
       const g3 = grp('Sign out'); g3.appendChild(el('div', 'pnote', 'Your progress stays in your account and is cleared from this device.'));
@@ -152,6 +169,26 @@ const ACCT = {
       const a = field(g3, 'inName', { placeholder: 'Username', maxLength: 18, autocomplete: 'username', spellcheck: false }), p = field(g3, 'inPw', { placeholder: 'Password', type: 'password', maxLength: 72, autocomplete: 'current-password' });
       go(g3, 'Sign in', async () => { await this.login(a.value, p.value); this.draft = {}; return ''; }, [a, p]);
     }
+    this.dataGroup(grp, field, go, menu);
+  },
+  // Your data: the visit count switch, Delete my data and the privacy policy and imprint
+  dataGroup(grp, field, go, menu) {
+    const g = grp('Your data'), u = this.user;
+    const r = el('div', 'trow tg'); r.append(Object.assign(el('div', 'tl', 'Count my visits'), {}), Object.assign(el('div', 'choices'), { id: 'setCount' })); g.appendChild(r);
+    r.firstChild.appendChild(el('small', null, 'Lets us see how many people play. Nothing else is sent; it takes effect from the next visit.'));
+    setTimeout(() => choiceGroup('setCount', [{ v: true, label: 'On' }, { v: false, label: 'Off' }], this.counted(), (v) => { store.set('qg:nocount', !v); renderSettings(); }), 0);
+    g.appendChild(el('div', 'pnote', u ? `Deletes the account ${u.name} with its progress, your leaderboard times and ghosts, and everything the game keeps on this device. It can’t be undone.`
+      : 'Deletes your leaderboard times and ghosts, your visit counts and everything the game keeps on this device. It can’t be undone.'));
+    const p = u ? field(g, 'delPw', { placeholder: 'Your password', type: 'password', maxLength: 72, autocomplete: 'current-password' }) : null;
+    let at = 0; const b = go(g, 'Delete my data', async () => { if (at < performance.now()) { at = performance.now() + 4000; b.textContent = 'Click again to delete'; setTimeout(() => { b.textContent = 'Delete my data'; }, 4000); return Promise.reject({ quiet: true }); } await this.forget(p && p.value); }, p ? [p] : []);
+    b.classList.add('danger');
+    const l = el('div', 'pnote acleg'); l.append(this.legalLink('privacy', 'Privacy policy'), ' · ', this.legalLink('imprint', 'Imprint')); g.appendChild(l);
+  },
+  // a link to a legal page in the browser's language (English or German), in a new tab so the game stays
+  legalLink(page, text) {
+    const de = /^de\b/i.test(navigator.language || ''), a = el('a', null, text || '');
+    a.href = '/' + (de ? { privacy: 'datenschutz', imprint: 'impressum' }[page] : page); a.target = '_blank'; a.rel = 'noopener';
+    return a;
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
