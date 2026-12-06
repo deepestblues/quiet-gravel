@@ -66,6 +66,22 @@ const FREECAM = {
     G.photo.target.set(p.x + dx * far, p.y + dy * far, p.z + dz * far);
     this.tT -= dt; if (this.tT <= 0) { this.tT = 0.12; this.readout(g); }
   },
+  // shadows where the drone looks: the sun's shadow box (e_render: 80 m either side of the car's camera target) is moved to
+  // where the view meets the ground and widened with the drone's height, so the map has its shadows from up there too;
+  // put back as it was once the drone is gone. Called every frame by the game loop in place of G.camT.
+  SH: 80, sh: 80, at: new THREE.Vector3(),
+  sunAt() {
+    const sc = GFX.sun && GFX.sun.shadow.camera;
+    let R = this.SH;
+    if (this.on() && G.st) {
+      const p = this.pos, g = G.st.terrainAt ? G.st.terrainAt(p.x, p.z) : 0, h = Math.max(p.y - g, 1);
+      const cp = Math.cos(this.pitch), dy = Math.sin(this.pitch), d = Math.min(dy > 0.05 ? h / dy : 400, 400) * cp;
+      this.at.set(p.x + Math.sin(this.yaw) * d, g, p.z + Math.cos(this.yaw) * d);
+      R = clamp(Math.max(h, d) * 1.1, this.SH, 320);
+    }
+    if (sc && Math.abs(R - this.sh) > 1) { this.sh = R; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 1 - 2 * (R - this.SH); sc.far = 320 + 2 * (R - this.SH); sc.updateProjectionMatrix(); } // the sun stays 150 m out: an orthographic box may start behind it
+    return R > this.SH ? this.at : G.camT;
+  },
   where(g) {
     const p = this.pos, st = G.st, o = st.project ? st.project(p.x, p.z) : null;
     return { x: p.x, z: p.z, y: p.y, g, road: o && o.dist < 400 ? { s: o.s, off: o.dist, side: o.lat > 0 ? 'left' : 'right', y: o.y } : null };
