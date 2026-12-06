@@ -517,6 +517,23 @@ along Tannenstrasse to the mouth of the cut (720-1003 m). Both are 40 m either s
   the register, so the stretch has none there.
 - **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
 
+**Sections A and B, drawn clean (2026-12-06)** (`ZH2L`, `zh2SvPaint`, the bushes and trees in `zh2Survey`). Looks
+first: the traced paint, inventory and surface model are only the guide to what goes where.
+- **Paint:** the traced marks (`ZH2_SV.white`, `yellow`, `red`) are no longer drawn. `ZH2L` lists each line by a
+  reference through the tracks' middle (R: Rämistrasse, T: Tannenstrasse), from s0 to s1 m along it, at an offset eased
+  over ±4 m (bike lanes, lane lines, the lines beside the tracks), dashed 3 on 6 and always ending on a full dash. Zebras
+  are given by their walking line and bar length: every bar whole and square to it, or not drawn (`gap` leaves a tram's
+  lane between two islands bare); the give-way teeth at the USZ's road, three "30"s, an arrow and the red bike lane by
+  Tannenstrasse's stop. Traced bits that fit nothing (stop lines at the corner, hatching, parking ticks) are dropped.
+- **Sports field edge** (`ZH2P.fills.west`, about x 490): its kerbs were found in steps (kerb and open by turns), so its
+  kerbs, asphalt and edge lines are eased over ±12 samples (`smooth`, `zh2Kerbs`' `ease`).
+- **Hedges** are laid along their own outline, straightened to 0.5 m: a strip inside each edge as wide as the hedge, one
+  height and colour; **beds** are full of round shrubs on an even staggered grid inside the outline, one colour pair; both
+  stand on the lowest ground under them.
+- **Trees:** three or more along a street on one side, within 1.2 m of a line and 4-12 m apart, are set in an even row
+  (the row's line, even spacing); none on the carriageway; one on a pavement stands in a tree pit.
+- **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
+
 ### Step 5: barriers and checkpoints
 
 - Simple boxes across the closed side streets.
