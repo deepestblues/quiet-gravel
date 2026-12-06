@@ -289,6 +289,11 @@ function zh2Tris(rings) {
 // dressed from the city atlas (c8_city) by what OpenStreetMap says the building is (zh2Look): walls in floors over a ground
 // floor, flat roofs, slopes and a tower's high roof each their own cell. Each footprint edge a box collider just inside the
 // wall, so a car on a roof at street level still drives over it
+// the 3D model's tram shelters (the two at the GLC): small, narrow, low, with OpenStreetMap's shelter point on or by them
+function zh2ModelShelter(f, h) {
+  const ob = zhOBB(f); if (Math.min(ob.len, ob.wid) > 2.5 || Math.max(ob.len, ob.wid) > 15 || h > 4.5) return false;
+  return ZH2_OSM.pts.some(([k, x10, z10]) => k === 'shelter' && (zhIn(x10 / 10, z10 / 10, f) || Math.hypot(x10 / 10 - ob.x, z10 / 10 - ob.z) < Math.max(ob.len, ob.wid) / 2 + 3));
+}
 function zh2Buildings(c, M) {
   const BL = ZH2.BLD, v16 = zh2B64(ZH2_BLD.data), n16 = v16.length;
   const CM = CITY.M, T = flTools(c), PR = P; // PR: the shapes (P is each building's points below)
@@ -304,6 +309,7 @@ function zh2Buildings(c, M) {
     // the footprint's edges: colliders just inside the walls
     const f2 = fp.map(q => [q[0], q[2]]);
     { const xs = f2.map(q => q[0]), zs = f2.map(q => q[1]); foot.push({ f: f2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }); } // for zh2City
+    if (zh2ModelShelter(f2, top - y0)) { named.push('tram shelter'); nb++; continue; } // a tram shelter: OSM marks it, and zh2City builds the stop there (zh2Stop)
     let area = 0; for (let i = 0; i < fp.length; i++) { const a = fp[i], b = fp[(i + 1) % fp.length]; area += a[0] * b[2] - b[0] * a[2]; }
     const inward = area > 0 ? 1 : -1;
     for (let i = 0; i < fp.length; i++) {
@@ -1711,6 +1717,43 @@ function zh2Survey(c, H, SVZ, part) {
   ZH2.sv = { trees: S.trees.length, bushes: S.bushes.length };
 }
 
+// a tram stop (the "glass box"): posts and a glass back at the rear, a white roof with a blue fascia over the front, a glass wing at one
+// end and a poster case at the other, a bench, the departure board under the roof, the stop's sign and a bin. (x, z) its middle on the
+// platform's centre line, y the ground; u runs across the platform (it opens towards +u), v along it. In T.add a box's sx lies along v
+// and its sz along u; c.addBox's half-extents pair with them at the same yaw (hx with sx, hz with sz), as every collider in this file
+const TS = { anth: '#3b3f42', glass: '#a9c3cf', roof: '#e9ecec', roofTop: '#c9cdcf', blue: '#1d5fa8', wood: '#9a7552', disp: '#1b1d1f', amber: '#f2a33a', poster: '#ecebe6', art: '#d0583a', sign: '#f4f4f2', bin: '#3a3c3f' };
+function zh2Stop(T, c, x, y, z, yaw) {
+  const box = (u, v, y0, lv, h, lu, col, rx) => { const [px, pz] = T.at(x, z, yaw, u, v); T.add(P.box, px, y + y0, pz, yaw, lv, h, lu, col, 0, rx || 0, 0); };
+  const cyl = (u, v, y0, r, h, col) => { const [px, pz] = T.at(x, z, yaw, u, v); T.add(P.cyl8, px, y + y0, pz, 0, r, h, r, col); };
+  const solid = (u, v, lv, lu) => { const [px, pz] = T.at(x, z, yaw, u, v); c.addBox(px, pz, lv / 2, lu / 2, yaw, 'wall'); };
+  const pole = (u, v, r) => { const [px, pz] = T.at(x, z, yaw, u, v); c.addCircle(px, pz, r, 'pole'); };
+  for (const v of [-2.3, 0, 2.3]) box(-0.85, v, 0, 0.08, 2.52, 0.08, TS.anth);                 // posts
+  box(-0.85, 0, 0.14, 4.6, 2.2, 0.04, TS.glass); box(-0.85, 0, 2.34, 4.7, 0.08, 0.08, TS.anth); // back glass, top rail
+  box(0.05, 0, 2.5, 5.3, 0.12, 1.95, TS.roof, -0.03); box(0.05, 0, 2.6, 5.1, 0.04, 1.75, TS.roofTop, -0.03); // roof
+  box(1.0, 0, 2.4, 5.3, 0.24, 0.05, TS.blue);                                                   // blue fascia
+  box(-0.4, 2.3, 0.14, 0.04, 2.2, 0.9, TS.glass);                                               // glass wing
+  box(-0.3, -2.3, 0.06, 0.16, 2.36, 1.12, TS.poster); box(-0.3, -2.3, 0.4, 0.18, 1.7, 0.92, TS.art); // poster case
+  box(-0.56, 0.5, 0.44, 2.1, 0.05, 0.38, TS.wood); for (const v of [-0.4, 1.4]) box(-0.56, v, 0, 0.05, 0.44, 0.3, TS.anth); // bench
+  box(0.7, -1.2, 2.04, 1.0, 0.32, 0.08, TS.disp); box(0.7, -1.2, 2.13, 0.84, 0.14, 0.1, TS.amber); // departure board
+  cyl(0.85, 3.2, 0, 0.05, 2.9, TS.anth); box(0.85, 3.2, 2.3, 0.04, 0.5, 0.62, TS.sign); box(0.85, 3.2, 2.68, 0.06, 0.14, 0.64, TS.blue); pole(0.85, 3.2, 0.08); // stop sign
+  cyl(0.75, -3.1, 0, 0.2, 0.8, TS.bin); pole(0.75, -3.1, 0.22);                                 // bin
+  solid(-0.85, 0, 4.7, 0.12); solid(-0.3, -2.3, 0.2, 1.12); solid(-0.4, 2.3, 0.1, 0.9);
+  c.occAdd(x, z, 3);
+}
+// where a stop stands on a platform (ob: its zhOBB): on its centre line, level with (x, z) along it (moved dv m on) but clear of its
+// ends, opening towards the edge on (x, z)'s side (or, with toward, towards that point: the tracks)
+function zh2StopOn(ob, x, z, toward, dv = 0) {
+  const yl = ob.len >= ob.wid ? ob.yaw : ob.yaw + Math.PI / 2, L = Math.max(ob.len, ob.wid), ax = Math.sin(yl), az = Math.cos(yl), nx = az, nz = -ax;
+  const m = L / 2 - ZH2_STOP.end, v = m > 0 ? clamp((x - ob.x) * ax + (z - ob.z) * az + dv, -m, m) : 0;
+  const [tx, tz] = toward || [x, z], s = (tx - ob.x) * nx + (tz - ob.z) * nz >= 0 ? 1 : -1;
+  return { x: ob.x + ax * v, z: ob.z + az * v, yaw: Math.atan2(nx * s, nz * s) };
+}
+// end: metres from the stop's middle to the platform's end; near: an OSM shelter this close to a platform stands on it; seen: a platform
+// with no OSM shelter within this many metres (nor a canopy within roof m) gets a stop of its own (OSM leaves many out); foot: the stop's footprint (u0, u1, v), which
+// keeps clear m off the route's road; slide: how far along its platform it may move to get there; track: a shelter OSM maps on no
+// platform opens towards its tracks (within reach m) and stands at least off m from their middle
+const ZH2_STOP = { end: 3.4, near: 4, seen: 25, roof: 3, foot: [-0.95, 1.05, 3.4], clear: 0.2, slide: 30, track: { reach: 15, off: 2.8 } };
+
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); return p; };
@@ -1950,6 +1993,18 @@ function zh2City(c, M) {
   /* ---- trees: every one OSM knows, sized by its height ---- */
   for (let k = 0; k < O.trees.length; k += 3) { const x = O.trees[k] / 10, z = O.trees[k + 1] / 10, h = O.trees[k + 2] / 10 || ZH2C.tree.h; if (!ok(x, z) || corridor(x, z, 1.2)) continue; svQ(x, z, () => c.addTree(x, z, clamp(h / ZH2C.tree.k, ZH2C.tree.min, ZH2C.tree.max), 'tree')); }
   /* ---- street furniture ---- */
+  // the tram platforms, for the stops: OSM's areas and its lines, each line the strip it is drawn as (w wide); the Platte's
+  // have their own long shelters (zh2PlatteDress)
+  const platDist = (x, z, q) => { if (zhIn(x, z, q)) return 0; let m = 1e9; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; m = Math.min(m, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)); } return m; };
+  const plats = O.areas.filter(([k]) => k.split(':')[0] === 'platform').map(([, o]) => ({ q: pl(o) }));
+  for (const [kind, p, w] of ways) if (kind === 'P') { const L = [], R = []; for (let i = 0; i < p.length; i++) { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], Ls = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / Ls * w / 2, nz = (b[0] - a[0]) / Ls * w / 2;
+    L.push([p[i][0] + nx, p[i][1] + nz]); R.unshift([p[i][0] - nx, p[i][1] - nz]); } plats.push({ q: L.concat(R) }); }
+  for (const pf of plats) pf.ob = zhOBB(pf.q);
+  const trams = O.tram.map(pl), track = (x, z) => { let m = 1e9, at = null; for (const q of trams) for (let i = 0; i + 1 < q.length; i++) { const a = q[i], b = q[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const px = a[0] + t * dx, pz = a[1] + t * dz, d = Math.hypot(x - px, z - pz); if (d < m) { m = d; at = [px, pz, Math.atan2(dx, dz)]; } } return at && { x: at[0], z: at[1], yaw: at[2], d: m }; };
+  const fits = (sp) => { const [u0, u1, v1] = ZH2_STOP.foot; for (const u of [u0, u1]) for (const v of [-v1, v1]) { const [px, pz] = T.at(sp.x, sp.z, sp.yaw, u, v); if (!ok(px, pz) || corridor(px, pz, ZH2_STOP.clear)) return false; } return true; };
+  const stopOn = (pf, x, z, to) => { for (let k = 0; k <= 2 * ZH2_STOP.slide; k++) { const sp = zh2StopOn(pf.ob, x, z, to, (k % 2 ? 1 : -1) * Math.ceil(k / 2)); if (fits(sp)) return sp; } return null; }; // where it fits, nearest first
+  const stopBy = (x, z) => { const t = track(x, z); if (!t || t.d > ZH2_STOP.track.reach) return null; const k = Math.max(t.d, ZH2_STOP.track.off) / (t.d || 1), sp = { x: t.x + (x - t.x) * k, z: t.z + (z - t.z) * k, yaw: Math.atan2(t.x - x, t.z - z) }; return fits(sp) ? sp : null; }; // a shelter on no platform OSM maps: by its tracks, opening towards them
+  const platAt = (x, z) => { let best = null, bd = ZH2_STOP.near; for (const pf of plats) { const d = platDist(x, z, pf.q); if (d < bd) { bd = d; best = pf; } } return best; };
   const faceRoad = (x, z) => { const p = st.project(x, z); return p ? T.face(p.i, p.lat > 0 ? 1 : -1) : 0; };
   for (const [kind, x10, z10, dir, h10] of O.pts) {
     const x = x10 / 10, z = z10 / 10; if (!ok(x, z) || corridor(x, z, 0.8)) continue;
@@ -1970,11 +2025,14 @@ function zh2City(c, M) {
       T.add(P.box, px, py - 0.4, pz, r() * TAU, w * 3.2, 0.35, w * 0.5, ZH2C.art, 0.03, 0.3, 0); c.addCircle(x, z, w * 1.6, 'wall'); c.occAdd(x, z, w * 2); }
     else if (kind === 'cabinet') { T.add(P.box, x, y, z, yaw, 0.9, 1.3, 0.4, '#9a9e9c'); c.addBox(x, z, 0.45, 0.2, yaw, 'wall'); }
     else if (kind === 'shelter' && ZH2P.shelters.some(([a, b]) => Math.hypot(x - (a[0] + b[0]) / 2, z - (a[1] + b[1]) / 2) < 4)) continue; // the Platte's long shelters: zh2PlatteDress
-    else if (kind === 'shelter') { // a tram shelter: glass back and sides, a flat roof on two posts
-      const [bx, bz] = T.at(x, z, yaw, -0.8, 0); T.add(P.box, bx, y, bz, yaw + Math.PI / 2, 4.2, 2.3, 0.06, '#a9c3cf'); T.add(P.box, x, y + 2.4, z, yaw + Math.PI / 2, 4.6, 0.14, 1.9, '#e9ecec');
-      for (const v of [-2.05, 2.05]) { const [px, pz] = T.at(x, z, yaw, 0, v); T.add(P.box, px, y, pz, yaw, 1.5, 2.3, 0.05, '#a9c3cf'); T.add(P.cyl8, px, y, pz, 0, 0.06, 2.45, 0.06, '#5f6466'); }
-      c.addBox(bx, bz, 2.1, 0.1, yaw + Math.PI / 2, 'wall'); c.occAdd(x, z, 2.6); }
+    else if (kind === 'shelter') { const pf = platAt(x, z), sp = pf ? stopOn(pf, x, z) : stopBy(x, z); if (sp) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } // a tram stop lined up with its platform (zh2Stop)
   }
+  // every platform with no shelter in OSM gets a stop too: in its middle, opening towards its tracks
+  { const shel = O.pts.filter(([k]) => k === 'shelter').map(([, x10, z10]) => [x10 / 10, z10 / 10]), roofs = O.roofs.map(([, r]) => pl(r)); // roofs: canopies (Central's platforms have theirs)
+    for (const pf of plats) {
+      if (zh2InBox(pf.q, ZH2P.box) || shel.some(([x, z]) => platDist(x, z, pf.q) < ZH2_STOP.seen) || roofs.some(r => r.some(([x, z]) => platDist(x, z, pf.q) < ZH2_STOP.roof))) continue;
+      const t = track(pf.ob.x, pf.ob.z); if (!t) continue; const sp = stopOn(pf, pf.ob.x, pf.ob.z, [t.x, t.z]);
+      if (sp && c.occFree(sp.x, sp.z, 2.5)) zh2Stop(T, c, sp.x, gy(sp.x, sp.z), sp.z, sp.yaw); } }
   zh2StartDress(c, H, SF); // the start: kerbs, the road's markings, the statue's island and stairs, the terrace's planters
   zh2Garden(c, H); // behind the start: the wall, the garden over it, the path's railing, the planting
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
