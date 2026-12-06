@@ -2127,7 +2127,7 @@ function zh2Link(c, H) {
   c.W.group.add(group);
   const ia = (st.project(...F.p(K.s0, 0)) || { i: 0 }).i, ib = (st.project(...F.p(K.s1, 0)) || { i: 0 }).i;
   c.W.decks.push({ hall: true, group, mats: [mat, topMat], a: ia, b: ib, u0: ia, u1: ib, ymin: K.top, k: 1 });
-  c.W.hall = { a: ia, b: ib };
+  c.W.hall = { a: ia, b: ib, ear: 10 }; // the echo comes in 20 m before the hall, as the cut's walls close in (the gloom only inside)
   /* ---- before it, in the cut: FEUERWEHR ZUFAHRT FREIHALTEN across the road, the red bike lane curving in ---- */
   const d = [F.dx, F.dz];
   zh2Text(H, 'FREIHALTEN', F.p(K.s0 - 22, 0), d, 1.7, 0.36, yel); zh2Text(H, 'ZUFAHRT', F.p(K.s0 - 19.5, 0), d, 1.7, 0.36, yel); zh2Text(H, 'FEUERWEHR', F.p(K.s0 - 17, 0), d, 1.7, 0.36, yel);

@@ -288,8 +288,9 @@ function setpieceStep(dt) {
     // a hangar the road runs through (Carrier Run's, W.hall): the gallery's echo and gloom (its roof fades as a deck's)
     const Hl = W.hall, fp = RV.on ? RV.fpos : G.carMesh && G.carMesh.root.position;
     const i = !Hl ? -1 : G.state === 'replay' && G.rp ? (st.project(fp.x, fp.z, RV.on ? RV.fhint : undefined) || { i: -1 }).i : c.hint;
-    const inside = Hl && i > Hl.a && i < Hl.b && (G.state === 'replay' || Math.abs(c.lat) < (st.edge ? st.edge(i) : st.half) + 3) ? 1 : 0;
-    if (inside || G.tunK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.tunK); GFX.dark = 1 - 0.32 * G.tunK; }
+    const onRd = Hl && (G.state === 'replay' || Math.abs(c.lat) < (st.edge ? st.edge(i) : st.half) + 3);
+    const inside = onRd && i > Hl.a && i < Hl.b ? 1 : 0, ear = onRd && i > Hl.a - (Hl.ear || 0) && i < Hl.b ? 1 : 0; // ear: the echo starts that many samples before the hall (the ETH Link's)
+    if (inside || ear || G.tunK > 0.001 || G.earK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); G.earK = damp(G.earK || 0, ear, ear ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.earK); GFX.dark = 1 - 0.32 * G.tunK; }
   }
   worksStep(); // Iron Works: the yard's freight trains
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
