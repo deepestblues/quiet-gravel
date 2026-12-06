@@ -144,9 +144,13 @@ const ACCT = {
       l.appendChild(b); g.append(l, m); return b;
     };
     const g = grp(u ? 'Signed in' : 'Username');
+    if (u) { // Sign out beside the heading: the tab stays four groups, a square of two by two
+      const k = g.firstChild, b = el('button', 'linkbtn acout', 'Sign out'); b.disabled = !menu; k.classList.add('khead'); k.appendChild(b);
+      let at = 0; b.onclick = async () => { if (b.disabled) return; if (at < performance.now()) { at = performance.now() + 3000; b.textContent = 'Click again to sign out'; setTimeout(() => { b.textContent = 'Sign out'; }, 3000); return; } b.disabled = true; try { await this.logout(); } catch (e) { b.disabled = false; b.textContent = 'Sign out'; popup(this.err(e)); } }; // logout reloads the page
+    }
     if (!menu) g.appendChild(el('div', 'pnote', 'Go back to the menu to change your account.'));
     else if (this.msg) g.appendChild(el('div', 'pnote acok', this.msg));
-    if (u) g.appendChild(el('div', 'pnote', 'Your progress is saved to your account and shared by every device you sign in on.'));
+    if (u) g.appendChild(el('div', 'pnote', 'Your progress is saved to your account and shared by every device you sign in on. Signing out clears it from this device.'));
     if (d.nick == null) d.nick = MP.nick;
     const ni = field(g, 'nick', { placeholder: 'Username', maxLength: 18, autocomplete: 'username', spellcheck: false });
     go(g, 'Save username', async () => {
@@ -161,27 +165,23 @@ const ACCT = {
     if (u && store.get('qg:pwShort', false)) g2.appendChild(el('div', 'pnote acok', `Your password is shorter than ${this.MIN} characters. Choose a longer one.`));
     g2.appendChild(el('div', 'pnote', `At least ${this.MIN} characters. A few words in a row are easy to remember.`));
     go(g2, u ? 'Change password' : 'Create password', async () => { await this.create(MP.nick, pi.value); d.pw = null; return u ? 'Password changed. Your other devices have to sign in again.' : 'Password created. Sign in with it on your other devices.'; }, [pi]);
-    if (u) {
-      const g3 = grp('Sign out'); g3.appendChild(el('div', 'pnote', 'Your progress stays in your account and is cleared from this device.'));
-      let at = 0; const b = go(g3, 'Sign out', async () => { if (at < performance.now()) { at = performance.now() + 3000; b.textContent = 'Click again to sign out'; setTimeout(() => { b.textContent = 'Sign out'; }, 3000); return Promise.reject({ quiet: true }); } await this.logout(); });
-    } else {
+    if (!u) {
       const g3 = grp('Sign in'); g3.appendChild(el('div', 'pnote', 'Already have an account? Your progress comes to this device, and what you’ve driven here is added to it.'));
       const a = field(g3, 'inName', { placeholder: 'Username', maxLength: 18, autocomplete: 'username', spellcheck: false }), p = field(g3, 'inPw', { placeholder: 'Password', type: 'password', maxLength: 72, autocomplete: 'current-password' });
       go(g3, 'Sign in', async () => { await this.login(a.value, p.value); this.draft = {}; return ''; }, [a, p]);
     }
     this.dataGroup(grp, field, go, menu);
   },
-  // Your data: the player count switch, Delete my data and the privacy policy and imprint
+  // Your data: the player count switch and Delete my data (the privacy policy and imprint are in the settings' footer)
   dataGroup(grp, field, go, menu) {
     const g = grp('Your data'), u = this.user;
     const r = el('div', 'trow tg'); r.append(el('div', 'tl', 'Include in player count'), Object.assign(el('div', 'choices'), { id: 'setCount' })); g.appendChild(r);
     setTimeout(() => choiceGroup('setCount', [{ v: true, label: 'On' }, { v: false, label: 'Off' }], this.counted(), (v) => { store.set('qg:nocount', !v); renderSettings(); }), 0);
-    g.appendChild(el('div', 'pnote', u ? `Deletes the account ${u.name} with its progress, your leaderboard times and ghosts, and everything the game keeps on this device. It can’t be undone.`
-      : 'Deletes your leaderboard times and ghosts, your visit counts and everything the game keeps on this device. It can’t be undone.'));
     const p = u ? field(g, 'delPw', { placeholder: 'Your password', type: 'password', maxLength: 72, autocomplete: 'current-password' }) : null;
     let at = 0; const b = go(g, 'Delete my data', async () => { if (at < performance.now()) { at = performance.now() + 4000; b.textContent = 'Click again to delete'; setTimeout(() => { b.textContent = 'Delete my data'; }, 4000); return Promise.reject({ quiet: true }); } await this.forget(p && p.value); }, p ? [p] : []);
     b.classList.add('danger');
-    const l = el('div', 'pnote acleg'); l.append(this.legalLink('privacy', 'Privacy policy'), ' · ', this.legalLink('imprint', 'Imprint')); g.appendChild(l);
+    g.insertBefore(el('div', 'pnote', u ? `Deletes the account ${u.name} with its progress, your leaderboard times and ghosts, and everything the game keeps on this device. It can’t be undone.`
+      : 'Deletes your leaderboard times and ghosts, your visit counts and everything the game keeps on this device. It can’t be undone.'), b.parentNode.nextSibling); // right under the button, above its message
   },
   // a link to a legal page in the browser's language (English or German), in a new tab so the game stays
   legalLink(page, text) {
