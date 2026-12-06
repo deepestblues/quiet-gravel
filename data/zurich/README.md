@@ -11,7 +11,7 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 |---|---|---|
 | `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 1990` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
-| `src/c9_zurich2_bld.js` (the 3D model's buildings) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
+| `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
 
 Checked 2026-12-04 (the buildings 2026-12-06): all three rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
