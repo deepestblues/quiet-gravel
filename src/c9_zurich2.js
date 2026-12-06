@@ -5,8 +5,9 @@
    tools/zh2_terrain.js), a 2 m grid within 150 m of the route; buildWorld (c_world) takes it for the ground everywhere
    (gen.dem) instead of shaping land round a road, and draws no road ribbon. The route (Google Earth's "Main 2",
    tools/zurich2/main2.kml, nudged onto the streets' middles) is an orange line on the ground. From the GLC past the ETH
-   main building, down through the Polyterrasse and down the Seilergraben under the Polybahn to Central (1,990 m), stopping
-   short of the Limmat (no Bahnhofbrücke yet).
+   main building, down through the Polyterrasse, down the Seilergraben under the Polybahn, Mühlegasse and Zähringerstrasse,
+   round Central and by the Limmatquai onto the Bahnhofbrücke (2,228 m; the bridge and the Limmat beside it, LIMMAT, are
+   unfinished: the river is plain water, the bridge only the terrain raised to a deck).
    Where the model is wrong for a car: under the Polyterrasse the model is filled up to the terrace, so the tool cuts the
    road back down into it (ZH2_DEM.cuts), and zh2Link roofs it over as the ETH Link's hall (ZH2K: the Polyterrasse's slab,
    which fades over the car, bus bays either side of the road; the cut's walls before it dressed), and a
@@ -216,6 +217,11 @@ const ZH2 = (() => {
   // the start: the road begins at `at`, 5.4 m behind the traced line's first point along it (the forecourt, a metre short of the
   // wall), and the start line idx samples along it, so the car stands at idx - 3 (g_game), its tail a few metres off the wall
   const START = { at: [702.65, -472.61, 67.06], idx: 5 };
+  // the Limmat beside the Bahnhofbrücke at the run-out (traced from the terrain model's river bed, which lies at -0.3 m; the
+  // bridge's band, 16 m either side of the road, left out): water, so nobody stands on it and a car off the bank goes in
+  const LIMMAT = { y: 0, bed: 0.3, polys: [
+    [[-103,-150],[-101,-156],[-101,-162],[-101,-168],[-99,-174],[-97,-180],[-97,-186],[-95,-192],[-93,-198],[-93,-204],[-91,-210],[-89,-216],[-87,-222],[-87,-228],[-85,-234],[-85,-240],[-83,-246],[-81,-252],[-81,-258],[-79,-264],[-79,-270],[-77,-276],[-75,-282],[-75,-288],[-73,-294],[-73,-300],[-71,-306],[-71,-312],[-69,-318],[-69,-324],[-67,-330],[-67,-336],[-67,-342],[-67,-348],[-67,-354],[-67,-360],[-67,-366],[-69,-372],[-71,-378],[-71,-384],[-73,-390],[-75,-394],[-80,-397],[-88,-401],[-115,-408],[-145,-412],[-157,-412],[-161,-408],[-157,-402],[-153,-396],[-151,-390],[-151,-384],[-151,-378],[-151,-372],[-151,-366],[-151,-360],[-151,-354],[-151,-348],[-147,-342],[-147,-336],[-145,-330],[-145,-324],[-145,-318],[-147,-312],[-147,-306],[-149,-300],[-149,-294],[-151,-288],[-153,-282],[-157,-276],[-159,-270],[-161,-264],[-163,-258],[-157,-252],[-151,-246],[-143,-240],[-135,-234],[-125,-228],[-123,-222],[-123,-216],[-121,-210],[-121,-204],[-121,-198],[-121,-192],[-121,-186],[-119,-180],[-119,-174],[-119,-168],[-119,-162],[-119,-156],[-117,-150]],
+    [[-83,-438],[-83,-444],[-83,-450],[-83,-456],[-85,-462],[-87,-468],[-89,-474],[-93,-480],[-95,-486],[-97,-492],[-99,-498],[-101,-504],[-103,-510],[-105,-516],[-107,-522],[-109,-528],[-111,-534],[-113,-540],[-117,-546],[-119,-552],[-121,-558],[-123,-564],[-125,-570],[-127,-576],[-129,-582],[-131,-586],[-145,-586],[-163,-582],[-179,-576],[-177,-570],[-179,-564],[-179,-558],[-177,-552],[-175,-546],[-173,-540],[-171,-534],[-169,-528],[-169,-522],[-167,-516],[-167,-510],[-165,-504],[-165,-498],[-165,-492],[-165,-486],[-165,-480],[-165,-474],[-165,-468],[-157,-462],[-155,-456],[-153,-450],[-143,-444],[-97,-438]]] };
   // through the Platte the route runs between the tram tracks, between the two platforms (zh2Platte): the traced line's points
   // from..to (D.route's indices) are swapped for these, each at the height of the traced line where it lies nearest; the traced
   // line itself (ZH2.line) stays as it was, so everything placed by its metres stays put
@@ -243,10 +249,10 @@ const ZH2 = (() => {
       // its own light by day (e_render's profiles): the zurich biome's strong sky fill (Rämistrasse's) washed out every shadow but the
       // tall buildings' at the start; a stronger sun and less fill, the same brightness, so trees, lamps, walls and houses all cast them
       light: { day: { sun: 1.25, hemi: 0.9, bounceK: 0.35, exp: 1.1 } },
-      blurb: 'Work in progress (Lab only): from the GLC down the Gloriarank, past the ETH main building, down through the Polyterrasse and down the Seilergraben to Central, on swisstopo’s terrain, with Stadt Zürich’s 3D buildings and OpenStreetMap’s streets. The orange line is the route.',
+      blurb: 'Work in progress (Lab only): from the GLC down the Gloriarank, past the ETH main building, down through the Polyterrasse, down the Seilergraben and Zähringerstrasse to Central and the Bahnhofbrücke, on swisstopo’s terrain, with Stadt Zürich’s 3D buildings and OpenStreetMap’s streets. The orange line is the route.',
       gen: { dem: { cs, reach: 150, at }, path: [START.at].concat(gatePath(D.route)), startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: D.runout, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
         // steep faces (the retaining walls) in stone
-        at: { surf: [[0, 'tarmac']], rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
+        at: { surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
   };
 })();
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)

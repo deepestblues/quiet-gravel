@@ -3,7 +3,7 @@
 A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its own stage, not a replacement for
 Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
 
-Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status). Step 4 has Stadt
+Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to the Bahnhofbrücke (see Step 1 status and the reroute of 2026-12-06). Step 4 has Stadt
 Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
 trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status).
 
@@ -571,6 +571,25 @@ first: the traced paint, inventory and surface model are only the guide to what 
 - **Checks:** `python3 tools/zh2_survey.py build` rebuilt the committed file byte for byte before the change; no page
   errors; the scripted driver reaches Central in 81.07 s with no crash (as before); screenshots from above and from the
   game camera through the junction.
+
+**Rerouted from the Seilergraben to the Bahnhofbrücke (2026-12-06)** (`tools/zurich2/main2.kml`, `tools/zh2_terrain.js`)
+- **The line:** from the Seilergraben (1,530 m) it now follows OpenStreetMap's street middles down Mühlegasse and
+  Zähringerstrasse, round Central's island, by the Limmatquai and onto the Bahnhofbrücke, in place of the old line down
+  the Seilergraben to Central. Its corners onto and off Mühlegasse are rounded (radius 10 m and 8 m). The KML's points
+  up to the Seilergraben are unchanged, so everything placed by metres before 1,500 m stays where it was (the Platte's
+  gate, the ETH Link, the Polybahn). The Seilergraben's nudge (−3 m) went: the new points are on the street's middle.
+  Two points sit 1 m off it so Central's tram shelters (7 and 8a) stay clear of the road and are kept.
+- **The terrain** runs to **2,228 m** (`--to 2228`; the grid now starts 48 m further west). The finish is at the
+  Bahnhofbrücke's east end, and the run-out goes onto the bridge.
+- **The bridge and the river are unfinished** (on hold, 2026-12-06): `BRIDGES` in the tool raises the river bed to a flat
+  deck between the two banks where the road crosses (15 m either side of its line); the Limmat on either side is plain
+  water (`LIMMAT` in `c9_zurich2`, `gen.at.water`, "Into the Limmat"), traced from the model's river bed, so no
+  spectators stand in it. No bridge structure, parapets or quays yet.
+- **OpenStreetMap** rebuilt (`node tools/zh2_osm.js`): Zähringerstrasse's street trees (2.6-3.8 m from the line) and a few
+  benches, bins and ticket machines on the new road are left out. The 3D-model buildings and the survey's stretches
+  rebuild byte for byte.
+- **Checks:** no page errors; the scripted driver (`autoDrive({ l0: 5, l1: 0.35 })`) reaches the finish in 101.4 s with no
+  crash; screenshots from above and from the game camera along Zähringerstrasse, round Central and at the finish.
 
 ### Step 5: barriers and checkpoints
 
