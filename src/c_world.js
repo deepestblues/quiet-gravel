@@ -365,6 +365,9 @@ function buildWorld(st, weather) {
     const PA = (st.P && st.P.at) || {}, rockF = PA.rockFaces, rockC = rockF ? (rockF.cols || B.rock).map(c => col(c)) : null;
     const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).clone().multiplyScalar(0.92) : col(B.shoulder); // col() is a shared cache: never change what it returns
     const c0 = new THREE.Color();
+    // a terrain model's map can lay a grass texture over its open ground (zh2GrassMat: Zürich's mossy lawn), weighted
+    // per corner (gw) so its stone faces and the pale verge keep their own colour; every other stage keeps MAT.vc
+    const grass = DEM && typeof zh2GrassMat === 'function' ? zh2GrassMat(gcol) : null;
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     // colour is worked out per corner and blended across each triangle, so colour changes (ground shades, the pale
     // shoulder by the road) follow smooth lines instead of stepping along the 6 m grid; lighting stays flat per face
@@ -378,10 +381,11 @@ function buildWorld(st, weather) {
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
     const vtx = (b, x, y, z, dist, slope, ny) => {
       groundAt(x, z, c0); c0.lerp(slopeC, slope);
-      if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, smoothstep(rockF.from, rockF.full, ny)); }
-      if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
+      let rk = 0; if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, rk = smoothstep(rockF.from, rockF.full, ny)); }
+      if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } const sh = smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55); c0.lerp(shC, sh);
       const j = 1 + (hash2(Math.floor(x / 9), Math.floor(z / 9), sd) - 0.5) * 0.03;
       b.p.push(x, y, z); b.c.push(c0.r * j, c0.g * j, c0.b * j);
+      if (grass) (b.w || (b.w = [])).push((1 - rk) * (1 - sh));
     };
     const tri = (b, ax, ay, az, da, bx, by, bz, db, cx, cy, cz, dc) => {
       pA.set(ax, ay, az); pB.set(bx, by, bz); pC.set(cx, cy, cz);
@@ -400,7 +404,9 @@ function buildWorld(st, weather) {
       tri(b, x0, hA, z0, Dd[iA], x1, hC, z1, Dd[iC], x1, hB, z0, Dd[iB]);
     }
     for (const b of tb.values()) {
-      const m = new THREE.Mesh(b.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
+      const g = b.geometry();
+      if (grass) { const P_ = b.p, uv = new Float32Array(P_.length / 3 * 2); for (let i = 0, k = 0; i < P_.length; i += 3, k += 2) { uv[k] = P_[i] / 7; uv[k + 1] = P_[i + 2] / 7; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('gw', new THREE.Float32BufferAttribute(b.w, 1)); }
+      const m = new THREE.Mesh(g, grass || MAT.vc); m.receiveShadow = true; W.group.add(m);
     }
   }
 
