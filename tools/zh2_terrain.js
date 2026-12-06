@@ -10,7 +10,7 @@
 // The terrain: a grid of GRID m within REACH m of the route (and its run-out), each point the mean of the 0.5 m samples
 // round it (that mean is the only smoothing for now). Where the road dips under a structure (CUTS: the Polyterrasse) the
 // model is filled up to the structure's top, so the road is cut back down into it: an open cut, level between the floors
-// at its two ends (no roof for now).
+// at its two ends (roofed over in the game by zh2Link, c9_zurich2).
 // FLATTEN smooths the streets' ripples where they shook the car.
 // NUDGES move the traced line sideways onto the middle of the street where it runs beside it (in a cutting or a lane it
 // ran into the walls), easing in and out; the route's metres stay those of the traced line. Heights in cm, stored per row as runs of deltas (one byte each,
