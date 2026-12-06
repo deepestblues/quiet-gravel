@@ -99,6 +99,29 @@ const ZH2 = (() => {
     const inP = (x, z) => { let c = false; for (let a = 0, b = S.poly.length - 1; a < S.poly.length; b = a++) { const [xa, za] = S.poly[a], [xb, zb] = S.poly[b]; if ((za > z) !== (zb > z) && x < xa + (xb - xa) * (z - za) / (zb - za)) c = !c; } return c; };
     for (let j = Math.floor((Math.min(...zs) - D.z0) / cs); j <= Math.ceil((Math.max(...zs) - D.z0) / cs); j++) for (let i = Math.floor((Math.min(...xs) - D.x0) / cs); i <= Math.ceil((Math.max(...xs) - D.x0) / cs); i++) {
       const id = j * nx + i; if (grid[id] === grid[id] && inP(D.x0 + i * cs, D.z0 + j * cs)) grid[id] = Math.min(grid[id], top); } }
+  // the verge between the road and a fence beside it (Gloriastrasse after the first right, along the USZ site's hoarding): the
+  // model falls 1-8 m from the pavement's edge down to the site, in front of the fence, so a car off the road dropped into the
+  // slope and was thrown into the air. Every grid point on that side up to past m behind the fence (OSM's) is raised to the
+  // ground at edge m out from the line (the pavement's edge, along the same normal), easing in and out over ease m at the ends;
+  // the drop is behind the fence, a retaining wall (zh2Walls)
+  const FILL = { past: 2.2, edge: 8, ease: 6, reach: 16, list: [{ s0: 100, s1: 270, side: 1 }] };
+  { const fen = []; for (const [k, , a] of ZH2_OSM.walls) if (k === 'fence') for (let q = 0; q + 3 < a.length; q += 2) fen.push([a[q] / 10, a[q + 1] / 10, a[q + 2] / 10, a[q + 3] / 10]);
+    const g0 = grid.slice(), b0 = (x, z) => { const fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      return (g0[j * nx + i] * (1 - u) + g0[j * nx + i + 1] * u) * (1 - v) + (g0[(j + 1) * nx + i] * (1 - u) + g0[(j + 1) * nx + i + 1] * u) * v; };
+    for (const F of FILL.list) {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let s = F.s0; s <= F.s1; s += 2) { const [x, z] = line.at(s); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      const R = FILL.reach + 2;
+      for (let j = Math.max(0, Math.floor((z0 - R - D.z0) / cs)); j <= Math.min(nz - 1, Math.ceil((z1 + R - D.z0) / cs)); j++) for (let i = Math.max(0, Math.floor((x0 - R - D.x0) / cs)); i <= Math.min(nx - 1, Math.ceil((x1 + R - D.x0) / cs)); i++) {
+        const id = j * nx + i; if (grid[id] !== grid[id]) continue;
+        const q = line.along(D.x0 + i * cs, D.z0 + j * cs, F.s0 - 20, F.s1 + 20); if (!q || q.s < F.s0 || q.s > F.s1 || q.l * F.side <= FILL.edge || q.l * F.side > FILL.reach) continue;
+        const [lx, lz, dx, dz] = line.at(q.s), nX = -dz * F.side, nZ = dx * F.side; // along the normal, out to that side
+        let fl = null; for (const [ax, az, bx, bz] of fen) { const ex = bx - ax, ez = bz - az, den = nX * ez - nZ * ex; if (Math.abs(den) < 1e-6) continue;
+          const t = ((ax - lx) * ez - (az - lz) * ex) / den, u = ((ax - lx) * nZ - (az - lz) * nX) / den; if (u >= 0 && u <= 1 && t > 0 && t < FILL.reach && (fl === null || t < fl)) fl = t; }
+        if (fl === null || q.l * F.side > fl + FILL.past) continue;
+        const h = b0(lx + nX * FILL.edge, lz + nZ * FILL.edge); if (h !== h || h <= grid[id]) continue;
+        const w = Math.max(0, Math.min(1, (q.s - F.s0) / FILL.ease, (F.s1 - q.s) / FILL.ease));
+        grid[id] += (h - grid[id]) * w * w * (3 - 2 * w);
+      } } }
   // the height at a point of a grid: its own value at its points, bilinear between them (NaN off the model)
   const bil = (g, x, z) => {
     const fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz);
