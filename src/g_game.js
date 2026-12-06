@@ -1251,7 +1251,7 @@ function loop(now) {
   }
   { const cd = s === 'photo' ? GFX.cam.position.distanceTo(G.photo.target) : GFX.cam.position.distanceTo(G.camT); const sk = GFX.storm || 0; GFX.scene.fog.near = Math.max(1, cd + lerp(GFX.fogN * TUNE.v.fogMul - 30, -35, sk)); GFX.scene.fog.far = cd + lerp(GFX.fogF * TUNE.v.fogMul - 30, 40, sk); /* a sandstorm (c7_desert) closes the fog in round the car */ const fr = GFX.scene.fog.far + 15; if (Math.abs(GFX.cam.far - fr) > 1) { GFX.cam.far = fr; GFX.cam.updateProjectionMatrix(); } }
   updateWeather(s === 'photo' || s === 'paused' ? 0 : dt, G.camT);
-  updateSun(G.camT);
+  updateSun(FREECAM.sunAt()); // the car's camera target, or where the drone looks (g9f_freecam)
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
