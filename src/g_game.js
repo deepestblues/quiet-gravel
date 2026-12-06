@@ -1649,8 +1649,6 @@ function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m =>
 function renderTitle() {
   renderKeyHints();
   const tab = G.sel.tab;
-  const nw = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][STAGES.length] || String(STAGES.length);
-  $('tKicker').textContent = `A slow rally · ${nw} stages`;
   const camp = tab === 'campaign', daily = tab === 'daily', traffic = tab === 'traffic';
   $('tabCamp').setAttribute('aria-selected', String(camp)); $('tabMulti').setAttribute('aria-selected', String(tab === 'multi')); $('tabDaily').setAttribute('aria-selected', String(daily)); $('tabTraffic').setAttribute('aria-selected', String(traffic));
   const cs = CAMP.counts();
