@@ -35,8 +35,8 @@ const CARS = {
     feel: 'Huge pull and a high top speed, but it pushes wide in corners and needs braking early.',
     colors: { body: '#7d2f2a', stripe: '#e9dfc9', hub: '#bdb7aa' },
     shape: { build: 'pony', L: 4.8, W: 1.96, bodyH: 0.6, bodyY: 0.6, deck: [0.965, 1.86, 0.13], door: 0.945, roof: [1.42, -0.48], wheel: { r: 0.36, w: 0.3, x: 0.83, zf: 1.4, zr: -1.35 } },
-    stats: { hp: 440, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
-    phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 },
+    stats: { hp: 411, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
+    phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 }, // hp 440 until 2026-12-06: 0-100 now 5% slower (3.37 s)
   },
   piuma: {
     mode: 'rally', name: 'Piuma 600', homage: 'tiny 70s Italian hot hatch', handling: 'drift', role: 'Light',
