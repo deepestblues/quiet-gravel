@@ -156,7 +156,7 @@ function renderSettings() {
   body.scrollTop = scroll; $('settings').scrollTop = sheet;
   $('setResume').hidden = G.state !== 'paused';
   // each tab's foot has only what belongs to it
-  $('setResetCamp').hidden = !!P || SET.tab !== 'game'; $('setResetAll').hidden = !!P || SET.tab === 'account'; for (const c of document.querySelectorAll('.setfoot .credits')) c.hidden = !!P || SET.tab !== 'game';
+  $('setResetCamp').hidden = !!P || SET.tab !== 'game'; $('setResetAll').hidden = !!P || SET.tab === 'account'; for (const c of document.querySelectorAll('.setfoot .credits')) c.hidden = !!P || (SET.tab !== 'game' && !(SET.tab === 'account' && c.classList.contains('contact'))); // the support address: on Account too
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
   $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won and your ghosts go' : 'Reset campaign';
 }
