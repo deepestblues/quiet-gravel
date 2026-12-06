@@ -370,7 +370,7 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   at 1422 m. No page errors; the page is 1.55 MB compressed; screenshots of both streets before and after.
 - **Not yet:** the cutting's walls are the terrain's rock slopes (no built wall faces), and still no roof over the cut.
 
-**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026)
+**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026; replaced, see the next section)
 
 - The 3D model (`ZH2_BLD`) stops at 570 m, before the ETH, and OSM has the main building as one outline (its two
   courtyards as holes, 4 levels). So `zh2Eth` (`c9_zurich2.js`) builds it by hand on that outline: OSM's building named
@@ -388,9 +388,28 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **New atlas cells** (`c8_city`, appended after the others, so every earlier cell stays pixel-identical: checked by a
   hash of the atlas and by screenshots of Rämistrasse): `slate` (dark slate courses) and `glassroof` (glazing bars).
 - **Not yet:** the forecourt's terraces and steps, the east front's details (balconies, the giant pilasters), the
-  courtyards' own roofs as the photos show them in detail. When the 3D model is extended past 570 m, keep its ETH main
-  building out (`zh2Eth` is built on OSM's outline) or take its roof heights over.
+  courtyards' own roofs as the photos show them in detail. (Superseded: the building is the 3D model's now, below.)
 - **Checks:** no page errors; the page is 1.55 MB compressed.
+
+**The ETH main building from the 3D model** (December 2026)
+
+- The hand-built plan above is gone: the building is Stadt Zürich's 3D model now, face for face (`ZH2_BLD.eth`, its
+  main solid, EGID 3169989, 2,442 faces; `tools/zh2_buildings.js` always writes it, whatever `--from`/`--to`, and the
+  other 62 buildings rebuild byte for byte). OSM's ring lies within 0.4 m of the model's footprint (median 0.07 m), so
+  it stays the collider and nothing about driving changes.
+- `zh2Eth` dresses each face by what it is: walls from the ground in sandstone over the rusticated base (its top 5.5 m
+  over the ground under each wall); the courtyards' walls (standing on their glass, 60.5 m) in white plaster; other
+  walls on the roofs (steps between levels) grey; slopes dark slate, with dormers along their eaves; flat tops light
+  grey, the hall roof (over 34 m) lighter, small raised blocks (under 30 m²) dark; the courtyards' glass roofs (their
+  flat faces at 60.5 m) glazed with copper flashing round their edges; within 15.5 m of the lantern's axis (the model's
+  highest point) and 25 m up, the drum in sandstone, the dome near black, the lantern's top 2.6 m copper. A cornice
+  ledge runs along every facade's top edge, and the rotunda's 13 giant columns stand round its front (its radius and top
+  from the model). Colours from a Google Earth view of the roofs (looked at, not traced).
+- **Checks:** the whole built world hashes the same before and after with the ETH switched off (the shared reader
+  `zh2BldRead`/`zh2Tris` that `zh2Buildings` now uses too); screenshots from above and from the game camera along
+  Rämistrasse and round the north end; no page errors; the Zürich test page is 1.58 MB compressed (+29 KB).
+- **Not yet:** the forecourt's terraces and steps, the east front's balconies and pilasters, the model's small canopies
+  of the same building (four `EO13` parts at the forecourt, left out).
 
 **Gloriastrasse past the Platte to the University junction (350-600 m), matched by eye to `docs/zurich-refs/` 04-06**
 (December 2026, in progress)

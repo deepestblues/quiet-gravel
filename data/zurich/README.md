@@ -11,10 +11,10 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 |---|---|---|
 | `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 1990` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
-| `src/c9_zurich2_bld.js` (the 3D model's buildings) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
+| `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
 | `src/c9_zurich2_sv.js` (the measured stretches: ground, kerbs, rails, paint, stairs, walls, trees, bushes) | `python3 tools/zh2_survey.py build` | `av-route.json.gz`, `bauminventar/`, SWISSIMAGE, swissSURFACE3D, swissALTI3D; the stretches in `tools/zurich2/survey.json` |
 
-Checked 2026-12-04: the first two rebuild the committed files byte for byte. Rebuild the terrain first: the other two
+Checked 2026-12-04 (the buildings 2026-12-06): all three rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
 
 **One frame for everything:** `tools/zurich2/frame.json` (LV95, EPSG:2056; x = E − 2683500, z = 1247500 − N,
@@ -41,10 +41,10 @@ the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
   the extent LV95 E 2682061–2684739, N 1246201–1248839 (the whole route), 8,486 buildings; it comes as a zip by
   e-mail (`data/data.gpkg`, `metadata/metadaten.pdf`, `bestellung.txt`). Open Government Data: free use, source must be
   given ("© Stadt Zürich"). The shop needs an order and an e-mail address, and its hosts are not reachable from the
-  cloud sessions, so it goes into git as `bld-route.gpkg.gz` (the GeoPackage as ordered, gzipped).
-  **Not in git yet:** that session's upload is gone. Upload the zip again to a session and have it saved here
-  (`gzip -9 -n -c data/data.gpkg > data/zurich/bld-route.gpkg.gz`, then rebuild `src/c9_zurich2_bld.js` with the
-  command above and check it is unchanged).
+  cloud sessions, so it is in git: `bld-route.gpkg.gz` (the GeoPackage as ordered, gzipped), `bld-metadaten.pdf` (the
+  city's documentation of the data set: contents, attributes, the building kinds, licence) and `bld-bestellung.txt`
+  (the order: data set, extent, time). Checked 2026-12-06: `src/c9_zurich2_bld.js` rebuilds from it byte for byte.
+- `alti-tiles.csv`: swisstopo's download list for the four swissALTI3D tiles (the same URLs `fetch.sh` uses).
 
 - **Stadt Zürich's official survey** (amtliche Vermessung): `av-route.json.gz`, from the city's WFS
   `Amtliche_Vermessung_Stadt_Zuerich` (layers `av_bo_boflaeche_a` surfaces, `av_ei_flaechenelement_a` walls and
