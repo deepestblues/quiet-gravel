@@ -1,17 +1,29 @@
 <img src="docs/banner.jpg" alt="Quiet Gravel: a rally car drifting a gravel corner, seen from above" width="100%">
 
 A slow rally, seen from above. Quiet Gravel is a stylised low-poly, top-down rally game that runs in your browser,
-with nothing to install: 25 stages across six seasons, from olive terraces and blind crests to a frozen lake that
-breaks up behind you, a helicopter drop onto an alpine ski-flying hill, trams on Zürich's Rämistrasse and a jump over
-an airliner in the Dakar dunes. Eight cars, a co-driver calling the pace notes, ghosts to race, online races with
-friends and leaderboards.
+with nothing to install: 24 stages across five seasons, from olive terraces and blind crests to a frozen lake that
+breaks up behind you, a helicopter lift onto an alpine ski-flying hill, trams on Zürich's Rämistrasse, a jump off an
+aircraft carrier beside a launching jet and another over an airliner in the Dakar dunes. Eight cars, a co-driver calling
+the pace notes, ghosts to race, live online races with friends or the public room, a new stage every day and leaderboards.
 
 ### **▶ Play it: [rally.fstudents.workers.dev](https://rally.fstudents.workers.dev)**
 
-| | |
-|---|---|
-| ![Rämistrasse: a VBZ tram coming the other way](docs/screens/raemistrasse-tram.jpg) | ![Dakar Dunes: the jump over the buried airliner](docs/screens/dakar-dunes-airliner-jump.jpg) |
-| ![The campaign: an island per season, a medal per stage](docs/screens/campaign-world-map.jpg) | ![The results screen: gold on Rämistrasse wins the ETH paint](docs/screens/results-new-paint.jpg) |
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/sakura-pass-hairpin-drift.jpg" alt="Sakura Pass: sideways through a hairpin at golden hour"><br><sub>Sakura Pass: sideways through a hairpin at golden hour</sub></td>
+    <td width="50%"><img src="docs/screens/carrier-run-jet-launch.jpg" alt="Carrier Run: your jet launches as you fly off the bow"><br><sub>Carrier Run: your jet launches as you fly off the bow</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/dakar-dunes-airliner-jump.jpg" alt="Dakar Dunes: over the broken airliner, into the sun"><br><sub>Dakar Dunes: over the broken airliner, into the sun</sub></td>
+    <td width="50%"><img src="docs/screens/raemistrasse-tram.jpg" alt="Rämistrasse: a VBZ tram coming the other way"><br><sub>Rämistrasse: a VBZ tram coming the other way</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/alpine-lift-helicopter.jpg" alt="Alpine Lift: flown up to the ski-flying hill"><br><sub>Alpine Lift: flown up to the ski-flying hill</sub></td>
+    <td width="50%"><img src="docs/screens/sakura-pass-torii-tunnel.jpg" alt="Sakura Pass: the tunnel of torii gates to the shrine"><br><sub>Sakura Pass: the tunnel of torii gates to the shrine</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Shot in the game's replay mode.</sub></p>
 
 ## Ways to play
 
