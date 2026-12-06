@@ -1,10 +1,15 @@
 #!/bin/sh
 cd "$(dirname "$0")"
 {
-  # the real recordings (sfx/, credits in sfx/CREDITS.md): the intro's engine and squeal, the crowd's cheers; built in as data URLs ahead of the page so the intro has them
-  echo '<script>'; printf 'window.SFX = { engine: "data:audio/mpeg;base64,%s", squeal: "data:audio/mpeg;base64,%s", crowd: "data:audio/mpeg;base64,%s", piano: ["data:audio/mpeg;base64,%s", "data:audio/mpeg;base64,%s"] };\n' "$(base64 < sfx/engine.mp3 | tr -d '\n')" "$(base64 < sfx/squeal.mp3 | tr -d '\n')" "$(base64 < sfx/crowd.mp3 | tr -d '\n')" "$(base64 < sfx/piano.mp3 | tr -d '\n')" "$(base64 < sfx/piano2.mp3 | tr -d '\n')"
-  # a jet's engine, when there is a recording of one (sfx/jet.mp3, credited in sfx/CREDITS.md): Carrier Run's jets play it (AU.jets); without it they are synthesised
-  [ -f sfx/jet.mp3 ] && printf 'window.SFX.jet = "data:audio/mpeg;base64,%s";\n' "$(base64 < sfx/jet.mp3 | tr -d '\n')"
+  # the real recordings (sfx/, credits in sfx/CREDITS.md): the intro's engine and squeal, the crowd's cheers, the piano and
+  # a jet's engine (Carrier Run's jets; without sfx/jet.mp3 they are synthesised). Links to the files, not the files: the
+  # website serves sfx/*.mp3 at /sfx/ (tools/site.js), and the page stays small enough for search engines to read. Each
+  # link carries its file's checksum (?v=), so browsers may keep them for good (server/_headers) and a new recording
+  # gets a new link. Everything that plays them fetch()es the link when it needs it; the intro's two start loading here.
+  v() { printf '/sfx/%s?v=%s' "$1" "$(cksum < "sfx/$1" | cut -d' ' -f1)"; }
+  echo '<script>'; printf 'window.SFX = { engine: "%s", squeal: "%s", crowd: "%s", piano: ["%s", "%s"] };\n' "$(v engine.mp3)" "$(v squeal.mp3)" "$(v crowd.mp3)" "$(v piano.mp3)" "$(v piano2.mp3)"
+  [ -f sfx/jet.mp3 ] && printf 'window.SFX.jet = "%s";\n' "$(v jet.mp3)"
+  echo 'if (typeof fetch === "function") for (const u of [window.SFX.engine, window.SFX.squeal]) fetch(u).catch(() => { });'
   echo '</script>'
   cat src/shell.html
   echo '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>'

@@ -2,7 +2,7 @@
 /* Puts the website together in server/public (`npm run site`, after build.sh has written quiet-gravel.html):
    - index.html: server/head.html, then the game with its own <title> taken out (head.html has the site's) and its
      Google Fonts link replaced by our own copy (/fonts/fonts.css), so no visitor's address goes to Google;
-   - the fonts (server/fonts), the legal pages and their stylesheet (server/legal: /privacy, /datenschutz, /imprint,
+   - the recordings (sfx/*.mp3 at /sfx/, linked from the game's window.SFX), the fonts (server/fonts), the legal pages and their stylesheet (server/legal: /privacy, /datenschutz, /imprint,
      /impressum; the Worker fills in the operator from its OPERATOR secret and marks them noindex), _headers, the
      banner and the screenshots, and the pages tools/seo_pages.js writes (/about, /llms.txt, /sitemap.xml).
    Each change to the game's page must happen exactly once, or this stops: a promise in the privacy policy (no Google
@@ -20,6 +20,7 @@ fs.copyFileSync(at('docs/banner.jpg'), path.join(PUB, 'banner.jpg'));
 copyDir(at('docs/screens'), path.join(PUB, 'screens'), f => f.endsWith('.jpg'));
 copyDir(at('server/fonts'), path.join(PUB, 'fonts'));
 copyDir(at('server/legal'), PUB);
+copyDir(at('sfx'), path.join(PUB, 'sfx'), f => f.endsWith('.mp3')); // the recordings the game links to (window.SFX in build.sh)
 execFileSync(process.execPath, [at('tools/seo_pages.js'), PUB], { stdio: 'inherit' });
 
 // the game's page
