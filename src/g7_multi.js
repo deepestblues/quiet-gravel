@@ -61,7 +61,7 @@ function wsLobby() {
         };
         const open = () => {
           const dev = name === MP_PUB ? store.get('qg:device', '') : ''; // the public room counts its players a day
-          ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name) + (/^[0-9a-f]{32}$/.test(dev) ? '?d=' + dev : ''));
+          ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws/' + encodeURIComponent(name) + (/^[0-9a-f]{32}$/.test(dev) && ACCT.counted() ? '?d=' + dev : ''));
           ws.onmessage = (e) => {
             let m; try { m = JSON.parse(e.data); } catch (x) { return; }
             if (m.t === 'hello') {
