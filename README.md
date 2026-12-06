@@ -10,7 +10,7 @@ friends and leaderboards.
 
 | | |
 |---|---|
-| ![Rämistrasse: a VBZ tram coming the other way](docs/screens/raemistrasse-tram.jpg) | ![Dakar Dunes: the jump over the buried airliner](docs/screens/dakar-dunes-airliner-jump.jpg) |
+| ![Rämistrasse: a VBZ tram coming the other way](docs/screens/raemistrasse-tram.jpg) | ![Sakura Pass: the tunnel of torii gates through the cherry blossom](docs/screens/sakura-pass-torii-tunnel.jpg) |
 | ![The campaign: an island per season, a medal per stage](docs/screens/campaign-world-map.jpg) | ![The results screen: gold on Rämistrasse wins the ETH paint](docs/screens/results-new-paint.jpg) |
 
 ## Ways to play
