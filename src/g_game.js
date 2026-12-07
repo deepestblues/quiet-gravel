@@ -226,6 +226,7 @@ function applyEnv(tod = G.opts.tod) {
   // puddles and rivers mirror the sky; the glint is strongest with a low sun
   if (G.W && G.W.puddleMat) { G.W.puddleMat.color.copy(GFX.scene.fog.color).multiplyScalar(0.66); G.W.puddleMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.16 * (1 - 0.6 * GFX.nightF)); }
   if (G.W && G.W.waterMat) G.W.waterMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.18 * (1 - 0.6 * GFX.nightF));
+  if (G.W && G.W.fordMat) G.W.fordMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.07 * (1 - 0.6 * GFX.nightF)); // a ford's brown water: a little of the sky
   if (G.W && G.W.seaMat) G.W.seaMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF));
   // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
   if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
@@ -724,7 +725,7 @@ function showResults() {
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
-  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
+  $('resBest').innerHTML = '<span class="bt">' + (isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`) + '</span>'; // one line: the share button (g8c_challenge) goes beside it or under it, never into it
   // the campaign (its tab only): what this run unlocked, and Next only when the next stage is open; the Daily tab has no next stage (Retry)
   const camp = !lapRace && G.sel.tab === 'campaign' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
