@@ -1201,7 +1201,7 @@ function loop(now) {
     if (s !== 'photo') { GFX.post.strength = damp(GFX.post.strength, (s === 'title' ? 0.6 : 1.0) * TUNE.v.tiltShift, 2, dt); GFX.post.width = damp(GFX.post.width, s === 'run' ? 0.15 + clamp(c.speed() / 35, 0, 1) * 0.08 : 0.15, 2, dt); }
   }
   const wdt = RV.dtR = RV.on ? dt * RV.rate : dt * TUT.k; // the world's time step: the replay's speed, none while it stands
-  poseCar(pose); CRANE.pose(pose);
+  poseCar(pose); CRANE.pose();
   rivalsPose(clamp(G.acc / DT, 0, 1)); if (RV.on) RV.others(dt);
   if (s !== 'paused') TRAFFIC.frame(dt); // the highway's traffic (g9t_traffic)
   ghostPose();
