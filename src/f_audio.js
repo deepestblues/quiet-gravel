@@ -586,8 +586,8 @@ const AU = {
      each blade pass a soft thump (low-passed noise and a low sine, gated by a sharp-attack, quick-decay envelope at the
      blade rate, BOAT_SND.blade: about 10 Hz idling to 18 at speed), with the V8 kept well back under it (two detuned saws,
      soft-clipped, darkly low-passed; Hanno: the first cut droned). A few voices (BOAT_SND.voices) built once, the first
-     time a boat is near, and never stopped: only their loudness, side, revs and blade rate move, always eased, so nothing
-     clicks */
+     time a boat is near: only their loudness, side, revs and blade rate move, always eased, so nothing clicks; once all are
+     silent with no boat near they are stopped and dropped (AU.boatsFree), or they ran on in every stage after the Everglades */
   boatVoice() {
     const c = this.ctx, t = c.currentTime, K = BOAT_SND, out = c.createGain(); out.gain.value = 0; let tail = out, pan = null;
     if (c.createStereoPanner) { pan = c.createStereoPanner(); out.connect(pan); tail = pan; } tail.connect(this.sfx);
@@ -601,7 +601,12 @@ const AU = {
     const chop = c.createGain(); chop.gain.value = 0; env.connect(chop.gain); chop.connect(out);
     const n = this.noise(true), nl = c.createBiquadFilter(), ng = c.createGain(); nl.type = 'lowpass'; nl.frequency.value = 520; nl.Q.value = 0.7; ng.gain.value = K.air; n.connect(nl); nl.connect(ng); ng.connect(chop); n.start(t, Math.random() * 1.5);
     const th = c.createOscillator(), tg = c.createGain(); th.type = 'sine'; th.frequency.value = 62; tg.gain.value = K.thump; th.connect(tg); tg.connect(chop); th.start(t);
-    return { out, pan, os, lfo, nl, th, lvl: 0, boat: null };
+    return { out, pan, os, lfo, nl, th, n, lvl: 0, boat: null };
+  },
+  // stop and drop every boat voice (glBoatSounds, once they are all silent with no boat near): built again when one comes
+  boatsFree() {
+    for (const v of this.boatVoices || []) { try { for (const o of v.os) o.o.stop(); v.lfo.stop(); v.th.stop(); v.n.stop(); } catch (e) { } v.out.disconnect(); if (v.pan) v.pan.disconnect(); }
+    this.boatVoices = null;
   },
   // a voice's loudness (0..1 of BOAT_SND.vol), side (-1..1), the boat's speed (m/s: revs and blade rate) and k, the pitch's
   // scale (the Doppler, a replay's speed)

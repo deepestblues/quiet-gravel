@@ -952,6 +952,7 @@ function glBoatSounds(dt) {
     if (e) { AU.boatSet(v, e.g, e.pan, e.sp, e.k); v.lvl += (e.g - v.lvl) * kd; }
     else if (v.lvl > 0 || v.boat) { AU.boatSet(v, 0, 0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; if (v.lvl < 0.0005) v.lvl = 0; } // (once silent, left alone)
   }
+  if (S.n === 0 && V.every(v => v.lvl === 0 && !v.boat)) AU.boatsFree(); // no boat near and all silent: stop them (built again when one comes)
 }
 // a moving gator's pose (W.glPoses, GT_WALK): afloat, its tail's sway by the clock; walking, the step of its cycle by the
 // metres it has walked (dist, at size 1; ph its own offset); still (dist < 0), the model it has. A pointer to one of a few
