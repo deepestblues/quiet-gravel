@@ -87,25 +87,18 @@ const STAGES = [
       } } },
   // two drawn maps of South Florida (c3_florida.js dresses them). x east, z south; the road sits 0.9 m above the water
   { id: 'everglades', name: 'Everglades', mode: 'rally', biome: 'glades', seed: 3030, tod: 1, weather: 'clear',
-    blurb: 'Out of the gator park on a limestone causeway with canals either side and alligators on every bank, race the airboats down the channel, jump the cut, then a double hairpin and the mangroves to the fish camp.',
-    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
-      path: [[0, 40, 0.9], [0, -90, 0.9], [8, -150, 0.9], [40, -190, 0.9], [95, -205, 0.9], [160, -200, 0.9], [215, -225, 0.9], [245, -275, 0.9], [250, -340, 0.9],
-        [232, -395, 0.9], [240, -455, 0.9], [280, -495, 0.9], [335, -505, 0.9], [380, -540, 0.9], [385, -600, 0.9], [360, -645, 0.9], [370, -700, 0.9],
-        [415, -735, 0.9], [480, -745, 0.9], [560, -745, 0.9], [650, -742, 0.9],
-        // the esses after the jump (room to brake after the landing): a hairpin left, a short leg back, a hairpin right (R ~15 m each), then on north of the old line
-        [740, -745, 0.9], [770, -745, 0.9], [792, -745, 0.9], [803.3, -749.7, 0.9], [808, -761, 0.9], [803.3, -772.3, 0.9], [782, -793.5, 0.9], [777.3, -804.8, 0.9],
-        [782, -816.1, 0.9], [793.3, -820.8, 0.9], [840, -821, 0.9], [892, -812, 0.9], [933, -776, 0.9], [957, -718, 0.9],
-        [960, -650, 0.9], [962, -590, 0.9], [940, -540, 0.9], [955, -485, 0.9], [1000, -455, 0.9], [1060, -460, 0.9], [1110, -490, 0.9], [1150, -540, 0.9],
-        [1210, -560, 0.9], [1280, -550, 0.9], [1330, -520, 0.9], [1360, -470, 0.9], [1400, -440, 0.9], [1470, -440, 0.9]],
+    blurb: 'Out of the gator park onto a levee road between canals, alligators on every bank and one crossing in front of you, race the airboats down the channel, jump the cut, brake for the left, then two hairpins and the mangroves to the fish camp.',
+    // runout 240: the road, the ground and the camp's scenery run on well past the finish (Hanno: nothing was drawn after it)
+    // laid out as straights and bends (GL_ROUTE in c3_florida: version 4, 2026-12-07), its water from the same walk (glShore: smooth shores on a 4 m ground grid)
+    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 240, cell: 4, pad: 122,
+      path: GL_R.path,
       at: {
-        surf: [[0, 'tarmac'], [300, 'gravel']],
+        surf: [[0, 'tarmac'], [GL_AT.alley - 24, 'gravel']],
         // the jump over the cross canal at the end of the airboat channel
         kick: [{ s: GL_JUMP, h: 1.4, L: 24 }],
         gap: [{ s: GL_JUMP, len: 13 }],
-        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp',
-          bands: [{ s0: 60, s1: 300, d: 30, side: -1 }, { s0: 300, s1: 1000, d: 8 }, { s0: 1000, s1: 1380, d: 9, side: 1 }, { s0: 1000, s1: 1380, d: 20, side: -1 },
-            { s0: GL_JUMP - 8, s1: GL_JUMP + 21, d: 0 }, { s0: 1380, s1: GL_CAMP, d: 7.5 }, { s0: GL_CAMP, s1: 3200, d: 11, side: -1 }],
-          open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, msg: 'Into the swamp', shore: glShore, mud: { a: '#6f6446', b: '#a39470' }, open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+        noPeople: [[GL_AT.alley, GL_AT.mang]], // the alligators' stretch (gator alley, the channel, the cut, the hairpins): nobody stands there
       } } },
   // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
   { id: 'sakura-pass', name: 'Sakura Pass', mode: 'rally', biome: 'sakura', seed: 3303, tod: 0, weather: 'clear',
@@ -266,7 +259,7 @@ const MEDALS = {
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
   'iron-works': [78, 87, 104], // gold 1:18 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 82.7 s
-  'everglades': [85, 94, 113], // gold 1:25 (set by hand, 2026-12-05), the others scaled with it; the esses after the jump (version 2; 3: its lip on a whole sample)
+  'everglades': [91, 101, 121], // version 4 (2026-12-07, the levee road): autodrive Cuneo 119.9 s, silver 0.84 of it, gold 0.9 and bronze 1.2 of silver
   'sakura-pass': [79, 88, 106], // gold 1:19 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2)
   'frozen-lake': [116, 129, 155], // gold 1:56 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 128.9 s
   'raemistrasse': [65, 72, 86], // gold 1:05 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
