@@ -11,12 +11,17 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 |---|---|---|
 | `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 1990` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
+| `src/c9_zurich2_eth.js` (the ETH main building, in Blender) | `/tmp/bpy/bin/python tools/zh2_eth.py` (see its header) | `eth-sb3d.gml.gz` and `src/c9_zurich2_dem.js` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --from 0 --to 570` | `bld-route.gpkg.gz` (see below) |
 
 Checked 2026-12-04: the first two rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
 
 ## The sources
+
+- **swissBUILDINGS3D 3.0** (swisstopo), LoD2, the 2025 edition, tile 1091-41 (CityGML, 258 MB zipped, from
+  data.geo.admin.ch): only the ETH main building's `cityObjectMember` (EGID 3169989) is kept, as `eth-sb3d.gml.gz`
+  (cut out of the tile as published, nothing changed). Open data, "© swisstopo".
 
 - **swissALTI3D** (swisstopo), 0.5 m, the 2026 edition, tiles 2683-1247, 2683-1248, 2684-1247, 2684-1248 (about 17 MB
   each, so not in git: `fetch.sh` downloads them from data.geo.admin.ch). Open data: free use, source must be given

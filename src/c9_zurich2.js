@@ -19,8 +19,9 @@
    Streets, pavements, squares, trees, street furniture and the buildings the 3D model doesn't reach yet: OpenStreetMap
    (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js), laid on the terrain by zh2City below; its paved ground drives
    as tarmac (st.sideRoadAt). Where the 3D model has a building, OSM's is left out (ZH2.bldFoot).
-   The ETH main building is built by hand on OSM's outline (zh2Eth, ZH2E: sandstone walls, slate mansards with dormers,
-   flat tops, glazed courtyards, the rotunda, drum, dome and lantern), since the 3D model doesn't reach it yet.
+   The ETH main building is modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js, drawn by zh2EthModel):
+   swisstopo's LoD2 shell with 3D facades on it. Without that file it falls back to the one built by hand on OSM's
+   outline (zh2Eth, ZH2E). Its colliders are OSM's ring either way.
    Frame: x = E - ZH2_DEM.E0 (east), z = ZH2_DEM.N0 - N (south), y = H - ZH2_DEM.Y0 (metres above the lake).
    ============================================================ */
 const ZH2 = (() => {
@@ -679,6 +680,61 @@ function zh2Eth(c, M, T, outer) {
   ZH2.eth = { E, top, g0 };
   return true;
 }
+/* ---- The ETH main building as modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js): swisstopo's LoD2
+   shell, the modelled drum, dome and lantern, and 3D facades (rustication, surrounds, pediments, cornices, quoins, the
+   rotunda's columns), kits placed on the walls. One mesh in MAT.vc, flat shaded: each kit's vertices are split per face,
+   so its normals are the faces'; a placement turns the kit by its yaw and stretches it along (sx) and up (sy). Drawn in
+   place of zh2Eth's (which stays for when the file isn't built in); the colliders are still OSM's ring. ---- */
+function zh2EthModel(c) {
+  if (typeof ZH2_ETH === 'undefined') return false;
+  if (c.ethModel) return true; c.ethModel = true; // once, whichever of OpenStreetMap's rings named for it comes first
+  const D = ZH2_ETH, [ox, oy, oz] = D.o, pal = D.pal.map(h => col(h));
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
+  // a part: its vertices (metres), index, a colour per vertex (its triangles' palette entry) and flat normals
+  const part = (p, q) => {
+    const v = I16(p.v), idx = U16(p.i), cl = bytes(p.c), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n);
+    for (let k = 0; k < n * 3; k++) pos[k] = v[k] / q;
+    for (let t = 0; t < idx.length / 3; t++) {
+      const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, d = idx[t * 3 + 2] * 3;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[d] - pos[a], wy = pos[d + 1] - pos[a + 1], wz = pos[d + 2] - pos[a + 2];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      for (const j of [a, b, d]) { nor[j] += nx; nor[j + 1] += ny; nor[j + 2] += nz; cv[j / 3] = cl[t]; }
+    }
+    for (let k = 0; k < n; k++) { const L = Math.hypot(nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]) || 1; nor[k * 3] /= L; nor[k * 3 + 1] /= L; nor[k * 3 + 2] /= L; }
+    return { pos, nor, cv, idx, n };
+  };
+  // the shell is one mesh; the kits' placements go into meshes of CH m square by where they stand, so the camera's and the
+  // sun's frusta skip what they don't see (the facades are most of the triangles)
+  const CH = 28, shell = part(D.shell, 100), kits = {}, jobs = new Map([['shell', [[shell, ox, oy, oz, 0, 1, 1]]]]);
+  for (const k in D.put) { kits[k] = part(D.kits[k], 1000); const a = I16(D.put[k]);
+    for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100, key = Math.floor(x / CH) + ':' + Math.floor(z / CH);
+      if (!jobs.has(key)) jobs.set(key, []); jobs.get(key).push([kits[k], x, oy + a[j + 1] / 100, z, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000]); } }
+  let tris = 0;
+  for (const list of jobs.values()) {
+    let NV = 0, NI = 0; for (const [k] of list) { NV += k.n; NI += k.idx.length; }
+    const P = new Float32Array(NV * 3), N = new Float32Array(NV * 3), C = new Float32Array(NV * 3), IX = new Uint32Array(NI);
+    let v0 = 0, i0 = 0;
+    for (const [k, x, y, z, yaw, sx, sy] of list) {
+      const cy = Math.cos(yaw), sn = Math.sin(yaw), { pos, nor, cv, idx, n } = k;
+      for (let j = 0; j < n; j++) {
+        const lx = pos[j * 3] * sx, ly = pos[j * 3 + 1] * sy, lz = pos[j * 3 + 2], o = (v0 + j) * 3;
+        P[o] = x + lx * cy + lz * sn; P[o + 1] = y + ly; P[o + 2] = z - lx * sn + lz * cy;
+        let nx = nor[j * 3] / sx, ny = nor[j * 3 + 1] / sy, nz = nor[j * 3 + 2]; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+        N[o] = nx * cy + nz * sn; N[o + 1] = ny; N[o + 2] = -nx * sn + nz * cy;
+        const q = pal[cv[j]]; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b;
+      }
+      for (let j = 0; j < idx.length; j++) IX[i0 + j] = v0 + idx[j];
+      v0 += n; i0 += idx.length;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setIndex(new THREE.BufferAttribute(IX, 1)); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.receiveShadow = true; m.userData.eth = true; c.W.group.add(m); tris += NI / 3;
+  }
+  ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
+  return true;
+}
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
   const pl = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 10, a[k + 1] / 10]); return p; };
@@ -848,7 +904,7 @@ function zh2City(c, M) {
     const g = outer.map(q => gy(q[0], q[1]));
     const r = mulberry32(n * 7919 + 13), gMin = Math.min(...g), gMax = Math.max(...g), ob = zhOBB(outer), fill = Math.abs(zhArea(outer)) / ob.A;
     const pitched = /hipped|gabled|pyramidal|half-hip|mansard|gambrel|skillion/.test(roofShape) && fill > 0.78 && !holes.length;
-    if (!(ZH2E.name.test(name) && zh2Eth(c, M, T, outer))) { // the ETH main building has its own roofs (zh2Eth)
+    if (!(ZH2E.name.test(name) && (zh2EthModel(c) || zh2Eth(c, M, T, outer)))) { // the ETH main building: the Blender model (zh2EthModel), else its own roofs (zh2Eth)
       const st2 = style(kind, !pitched, h, name, r), y1 = Math.max(gMin + h, gMax + 3);
       let faces;
       if (pitched) { const rise = Math.min(7, Math.min(ob.len, ob.wid) * 0.36), eave = Math.max(y1 - rise, gMax + 2.6); faces = ob.len >= ob.wid ? cityHipRoof(ob.x, ob.z, ob.yaw, ob.len, ob.wid, eave, rise) : cityHipRoof(ob.x, ob.z, ob.yaw + Math.PI / 2, ob.wid, ob.len, eave, rise); }
