@@ -29,14 +29,40 @@ function lmTools(c) {
 LANDMARKS.circuit = (c) => {
   const { st, R, N, H, half, gy, crowd } = c, { box, solid, building } = lmTools(c);
   const Y = st.Y, wrap = (i) => ((i % (N - 1)) + (N - 1)) % (N - 1);
-  // white edge lines along the whole lap
-  for (let i = 0; i < N - 1; i++) for (const side of [1, -1]) { const [x, z] = st.posAt(i + 0.5, side, half - 0.3); box(x, Y[i] + 0.04, z, H[i], 0.22, 0.02, DS * 1.04, '#efebe2'); }
-  // kerbs: red and white blocks on both edges of every real corner, a little past entry and exit
+  // The paint on the tarmac (edge lines, grid boxes) is flat quads that lie on the road ribbon itself: each corner at
+  // the ribbon's own height there (c_world: Y + 0.03, crowned 2 cm to the middle) plus a few millimetres, in one mesh
+  // whose polygon offset beats the road's (MAT.road pulls itself 1/2 towards the camera). They used to be level boxes
+  // per 2 m sample at the sample's start height: on the climb (up to 3 %) the far half of every box sank under the
+  // road, so the lines read as dashes, and the tilt-shift blur ahead of the car wiped short dashes out altogether.
+  const paint = [], PAINT_UP = 0.012;
+  const roadTop = (i, lat) => { const i0 = Math.floor(i), t = i - i0; return lerp(Y[i0], Y[Math.min(N - 1, i0 + 1)], t) + 0.03 + 0.02 * (1 - Math.min(1, Math.abs(lat) / half)) + PAINT_UP; };
+  const quad = (i0, i1, l0, l1) => { // from sample i0 to i1 along the road (i0 < i1), between l0 and l1 across it (posAt's side 1)
+    if (l0 > l1) [l0, l1] = [l1, l0];
+    const v = [[i0, l0], [i1, l0], [i1, l1], [i0, l1]].map(([i, l]) => { const [x, z] = st.posAt(i, 1, l); return [x, roadTop(i, l), z]; });
+    for (const k of [0, 1, 2, 0, 2, 3]) paint.push(...v[k]); // wound to face up
+  };
+  // white edge lines along the whole lap, unbroken
+  for (let i = 0; i < N - 1; i++) for (const side of [1, -1]) quad(i, i + 1, side * (half - 0.41), side * (half - 0.19));
+  // the grid: a box for each place of an online race's start (g7_multi gridPlace: two abreast 8 m apart, slot 0 on side
+  // +1, the car's middle on startIdx - 3 - row * 4), as many as a room holds (MP_ROOM_MAX). A bar across in front of the nose and
+  // a short leg back from each end
+  { const lat = Math.min(half * 0.5, 2.3), w = 1.35, bar = 0.3 / DS, leg = 1.8 / DS, nose = 3.3 / DS; // the bar clear of the longest nose
+    for (let slot = 0; slot < (typeof MP_ROOM_MAX === 'number' ? MP_ROOM_MAX : 12); slot++) {
+      const row = slot >> 1, c0 = (slot % 2 ? -1 : 1) * lat, f = st.startIdx - 3 - row * 4 + nose;
+      quad(f - bar, f, c0 - w, c0 + w);
+      for (const e of [-1, 1]) quad(f - leg, f - bar, c0 + e * w - 0.075, c0 + e * w + 0.075);
+    }
+  }
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(paint, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#efebe2', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    m.receiveShadow = true; c.W.group.add(m); }
+  // kerbs: red and white blocks on both edges of every real corner, a little past entry and exit; each block pitched
+  // along the road and set at its middle's height, so on a slope neither end sinks into the ribbon
   for (const n of st.notes) {
     if (n.kind !== 'corner' || n.sev > 5) continue;
     for (let i = n.i0 - 3; i <= n.i1 + 3; i++) {
-      const k = wrap(i);
-      for (const side of [1, -1]) { const [x, z] = st.posAt(k + 0.5, side, half + 0.55); box(x, Y[k] + 0.01 + (i & 1) * 0.002, z, H[k], 1.15, 0.08, DS * 1.02, (i & 1) ? '#c8382c' : '#f1ece2'); } // every other block 2 mm up: neighbours overlap by 2 % and red and white no longer share a plane at the joint
+      const k = wrap(i), ym = (Y[k] + Y[k + 1]) / 2, rx = -Math.atan2(Y[k + 1] - Y[k], DS);
+      for (const side of [1, -1]) { const [x, z] = st.posAt(k + 0.5, side, half + 0.55); c.getB(x, z).add(P.box, mkMat(x, ym + 0.01 + (i & 1) * 0.002, z, H[k], 1.15, 0.08, DS * 1.02, rx), col((i & 1) ? '#c8382c' : '#f1ece2')); } // every other block 2 mm up: neighbours overlap by 2 % and red and white no longer share a plane at the joint
     }
     // gravel trap on the outside of the slower corners
     if (n.sev <= 3) {
@@ -59,7 +85,7 @@ LANDMARKS.circuit = (c) => {
       solid(x, z, H[i], 0.4, DS * 3);
     }
   }
-  // main straight: grandstand on the left, pit building and pit wall on the right, grid boxes on the road
+  // main straight: grandstand on the left, pit building and pit wall on the right (the grid boxes are painted above)
   const s0 = st.startIdx;
   for (let i = s0 - 70; i <= s0 + 60; i += 10) {
     const k = wrap(i), [x, z] = st.posAt(k, 1, half + 17), y = gy(x, z) - 0.2, h = H[k];
@@ -79,7 +105,6 @@ LANDMARKS.circuit = (c) => {
     building(x, z, h, DS * 13.5, 14, 6.5, '#efede6', '#5d6266', { win: '#3f5a6b' });
   }
   for (let i = s0 - 66; i <= s0 + 56; i += 2) { const k = wrap(i), [x, z] = st.posAt(k, -1, half + 7); box(x, gy(x, z) - 0.1, z, H[k], 0.5, 1.2, DS * 2.06, '#d9d4c8'); if (i % 6 === 0) solid(x, z, H[k], 0.5, DS * 3); }
-  for (let g = 0; g < 10; g++) { const k = wrap(s0 - 4 - g * 4), side = g % 2 ? 1 : -1, [x, z] = st.posAt(k, side, half * 0.45); box(x, Y[k] + 0.04, z, H[k], 2.6, 0.02, 0.3, '#efebe2'); }
   // trees well outside the run-off
   for (let n = 0; n < N * 0.5; n++) {
     const i = c.R.range(0, N - 1), side = c.R.chance(0.5) ? 1 : -1, [x, z] = st.posAt(i, side, half + c.R.range(36, 90));
