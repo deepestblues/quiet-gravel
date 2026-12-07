@@ -744,10 +744,10 @@ function glGatorPlan(m, t) {
 }
 // the airboats' sound (AU.boatVoice in f_audio): the nearest few boats to the camera's target, the racing ones and the one
 // under the jump, each a voice: loudness by distance (full within r0 m, falling off as (r0 / d)^ex, gone by far m), quieter
-// idling (idle), panned to its side, its revs with its speed (rpm0 + rpmV per m/s) and a touch of Doppler (dop: how much of
+// idling (idle), panned to its side, its revs and blade rate with its speed (BOAT_SND) and a touch of Doppler (dop: how much of
 // it). A voice keeps its boat while it is among the nearest, else fades out and is free for another. Moored boats are silent.
 // Silent in the menus, a paused full replay, and on any other stage
-const GL_SND = { r0: 14, far: 115, ex: 1.15, idle: 0.3, rpm0: 1900, rpmV: 95, dop: 0.6 };
+const GL_SND = { r0: 14, far: 115, ex: 1.15, idle: 0.3, dop: 0.6 };
 function glBoatSounds(dt) {
   if (!AU.ready) return;
   const W = G.W, st = G.st, K = GL_SND, want = [];
@@ -757,8 +757,8 @@ function glBoatSounds(dt) {
       const dx = L.x - x, dz = L.z - z, d = Math.hypot(dx, dz); if (d > K.far) return;
       const g = Math.pow(K.r0 / Math.max(d, K.r0), K.ex) * (1 - smoothstep(K.far * 0.7, K.far, d)) * (K.idle + (1 - K.idle) * clamp(v / 30, 0, 1));
       const vr = ((Math.sin(h) * v - lvx) * dx + (Math.cos(h) * v - lvz) * dz) / Math.max(d, 1); // closing speed
-      const rpm = (K.rpm0 + K.rpmV * v) * clamp(1 / (1 - K.dop * vr / 343), 0.88, 1.15) * (RV.on ? RV.rate : 1);
-      want.push({ b, g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9), rpm });
+      const k = clamp(1 / (1 - K.dop * vr / 343), 0.88, 1.15) * (RV.on ? RV.rate : 1);
+      want.push({ b, g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9), k, sp: v });
     };
     for (const b of W.flBoats) if (b.g.visible) add(b, b.g.position.x, b.g.position.z, b.v, b.h || b.g.rotation.y);
     const X0 = W.flCross; if (X0 && X0.g.visible) add(X0, X0.g.position.x, X0.g.position.z, X0.v, X0.g.rotation.y);
@@ -771,8 +771,8 @@ function glBoatSounds(dt) {
   for (const e of want) if (!e.v) { const free = V.filter(q => !want.some(w => w.v === q)); const v = free.find(q => q.boat === null || q.lvl < 0.004) || free.sort((a, b) => a.lvl - b.lvl)[0]; if (v && (v.boat === null || v.lvl < 0.004 || e.g > v.lvl * 2)) { v.boat = e.b; e.v = v; } }
   for (const v of V) {
     const e = want.find(q => q.v === v);
-    if (e) { AU.boatSet(v, e.g, e.pan, e.rpm); v.lvl += (e.g - v.lvl) * kd; }
-    else { if (v.lvl > 0 || v.boat) AU.boatSet(v, 0, 0, K.rpm0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; }
+    if (e) { AU.boatSet(v, e.g, e.pan, e.sp, e.k); v.lvl += (e.g - v.lvl) * kd; }
+    else { if (v.lvl > 0 || v.boat) AU.boatSet(v, 0, 0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; }
   }
 }
 function floridaStep(dt) {
