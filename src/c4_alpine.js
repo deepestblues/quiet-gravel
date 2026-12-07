@@ -713,8 +713,9 @@ SETPIECES.skiRace = (c) => {
 // the limit and the fine (Swiss francs, rounded to `step`): `base` from the first km/h over, and it climbs with the square
 // of what is over; snap: how far before the camera (m) it takes its picture; off: how far beside the road the posts
 // stand (m); up: the camera's height, dispUp the display's; blur: the picture's shutter (s), in `taps` frames
-const SPEEDCAM = { warn: 76, limit: 40, base: 40, sq: 0.6, step: 10, snap: 12, off: 2.4, up: 3.1, dispUp: 3.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 480, ph: 320, blur: 0.05, taps: 8 };
+const SPEEDCAM = { warn: 76, limit: 40, base: 40, sq: 0.6, step: 10, snap: 12, off: 2.4, up: 3.1, dispUp: 3.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 960, ph: 640, blur: 0.05, taps: 8 };
 const speedFine = (kmh) => kmh <= SPEEDCAM.limit ? 0 : Math.round((SPEEDCAM.base + SPEEDCAM.sq * (kmh - SPEEDCAM.limit) ** 2) / SPEEDCAM.step) * SPEEDCAM.step;
+const chf = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '’'); // Swiss thousands: 4’300
 SETPIECES.speedCam = (c) => {
   const { st, W } = c, T = alTools(c).T, K = SPEEDCAM, i = alMark(st, 'cam'), back = st.H[i] + Math.PI;
   // the camera on the right, turned to look at the road where it takes its picture
@@ -780,17 +781,102 @@ function speedCamShoot() {
   } finally { p.set(x0, y0, z0); GFX.cam = was; GFX.post.strength = blur; }
   g.globalAlpha = 1; G.camPhoto = cv;
 }
-// the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it
+// the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it.
+// Over the limit it has a Share button (speedCamShare)
 function speedCamCard() {
   for (const id of ['resCam', 'resCamFrame']) { const old = document.getElementById(id); if (old) old.remove(); }
-  if (!G.camPhoto) return;
+  G.camShare = null; if (!G.camPhoto) return;
   const f = document.createElement('figure'), fine = speedFine(G.camKmh); f.id = 'resCam';
   const cap = document.createElement('figcaption');
-  cap.innerHTML = `<span>Speed</span><b class="mono">${G.camKmh} km/h</b><span>Allowed</span><b class="mono">${SPEEDCAM.limit} km/h</b><span>Fine</span><b class="mono chf">CHF ${String(fine).replace(/\B(?=(\d{3})+$)/g, '’')}</b>`;
+  cap.innerHTML = `<span>Speed</span><b class="mono">${G.camKmh} km/h</b><span>Allowed</span><b class="mono">${SPEEDCAM.limit} km/h</b><span>Fine</span><b class="mono chf">CHF ${chf(fine)}</b>`;
+  if (fine > 0 && speedCamShareable()) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'camshare'; b.id = 'resCamShare'; b.disabled = true;
+    b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v8.5M4.6 4.9 8 1.5l3.4 3.4M3 8.5v5h10v-5"/></svg><span>Share</span>';
+    b.onclick = (e) => { speedCamShare(b); if (e.detail) b.blur(); };
+    const note = document.createElement('small'); note.className = 'camnote'; note.id = 'resCamNote'; note.setAttribute('role', 'status');
+    cap.append(b, note); speedCamPrepare(b);
+  }
   f.append(G.camPhoto, cap);
   const wide = window.matchMedia('(min-width:780px)').matches;
   f.className = wide ? 'side' : 'in';
   if (wide) { const o = document.createElement('div'); o.id = 'resCamFrame'; f.style.zIndex = 3; $('results').append(o, f); } else $('results').querySelector('.cardbtns').before(f);
+}
+
+/* ---------- sharing the fine ----------
+   The Share button posts a ticket, not the bare picture: the photo on a slip of paper with the stage, the speed, the limit
+   and the fine, and the game's name and address (speedCamTicket, 1080 x 1350, the shape phone feeds show whole). It is
+   drawn and turned into a file as soon as the card is up (speedCamPrepare), so a press shares at once: a phone's
+   browser only lets a page share straight from a press, and drawing it then could take long enough to lose that. Phones
+   (and browsers that share files): the system's share sheet, the text and the link with the picture. Elsewhere: the
+   picture is saved (the downloads capability in the artifact, as photos are) and the text copied. The link is the
+   site's short link /fine (server: any unknown short path, counted as where new players came from), so the stats page
+   shows how many come from shared fines; the artifact links to the website. Nothing is sent anywhere by the game. */
+const CAMSHARE = { w: 1080, h: 1350, code: 'fine' };
+// files can be shared here, or at least saved (a link that downloads, or the artifact's downloads capability)
+function speedCamShareable() { return !!(window.Blob && window.File && HTMLCanvasElement.prototype.toBlob); }
+function speedCamLink() { return (typeof LB !== 'undefined' && LB.on ? location.origin : 'https://quietgravel.com') + '/' + CAMSHARE.code; }
+function speedCamText(fine, kmh, stage) { return `Fined CHF ${chf(fine)} on ${stage} in Quiet Gravel: ${kmh} km/h in a ${SPEEDCAM.limit} zone. Can you beat that? 🚓`; }
+async function speedCamPrepare(btn) {
+  const kmh = G.camKmh, fine = speedFine(kmh), stage = (G.st && G.st.def && G.st.def.name) || 'Alpine Lift', photo = G.camPhoto;
+  try {
+    if (document.fonts && document.fonts.load) await Promise.race([Promise.all(['200 40px Jost', '300 40px Jost', '400 40px Jost', '300 40px "DM Mono"', '400 40px "DM Mono"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]);
+  } catch (e) { }
+  if (G.camPhoto !== photo) return; // a new run took another picture meanwhile
+  const cv = speedCamTicket(photo, { kmh, fine, stage, site: speedCamLink().replace(/^https?:\/\//, '').replace(/\/.*$/, '') });
+  const blob = await new Promise(r => { try { cv.toBlob(r, 'image/jpeg', 0.9); } catch (e) { r(null); } });
+  if (!blob || G.camPhoto !== photo) return;
+  const name = `quiet-gravel-fine-${kmh}kmh.jpg`;
+  G.camShare = { file: new File([blob], name, { type: 'image/jpeg' }), blob, name, text: speedCamText(fine, kmh, stage), url: speedCamLink() };
+  btn.disabled = false;
+}
+function speedCamNote(t) { const n = document.getElementById('resCamNote'); if (n) n.textContent = t; }
+async function speedCamShare(btn) {
+  const S = G.camShare; if (!S) return;
+  const msg = S.text + ' ' + S.url;
+  // the share sheet: the link goes in the text (with a picture, many apps drop a separate url)
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [S.file] })) {
+    try { await navigator.share({ files: [S.file], text: msg }); speedCamNote(''); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; } // closed without sharing: nothing to say
+  }
+  // no share sheet here (most desktops, the artifact's frame): save the picture and copy the text
+  let saved = false;
+  if (typeof DL !== 'undefined' && DL) { try { await DL.save({ filename: S.name, data: S.blob }); saved = true; } catch (e) { if (e && e.code === 'declined') { speedCamNote('Not saved'); return; } } }
+  if (!saved) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(S.blob); a.download = S.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); saved = true; } catch (e) { } }
+  const copied = await copyText(msg);
+  speedCamNote(saved && copied ? 'Picture saved, text copied: paste it with the picture.' : saved ? 'Picture saved.' : copied ? 'Text copied.' : msg);
+}
+// the ticket: a slip of paper, a little turned, on a dark ground. o: { kmh, fine, stage, site }
+function speedCamTicket(photo, o) {
+  const K = CAMSHARE, cv = document.createElement('canvas'); cv.width = K.w; cv.height = K.h;
+  const g = cv.getContext('2d'), sans = 'Jost, Futura, "Helvetica Neue", Arial, sans-serif', mono = '"DM Mono", ui-monospace, Menlo, monospace';
+  const ink = '#23211d', ink2 = '#7d766a', red = '#c2281c', orange = '#e07a3c', paper = '#fbfaf6';
+  const bg = g.createRadialGradient(K.w / 2, K.h * 0.42, 80, K.w / 2, K.h / 2, K.h * 0.75); bg.addColorStop(0, '#3a352e'); bg.addColorStop(1, '#16140f');
+  g.fillStyle = bg; g.fillRect(0, 0, K.w, K.h);
+  g.save(); g.translate(K.w / 2, K.h / 2); g.rotate(-0.022);
+  const pw = 920, ph = 1224, x0 = -pw / 2, y0 = -ph / 2;
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 50; g.shadowOffsetY = 18; g.fillStyle = paper; g.fillRect(x0, y0, pw, ph);
+  g.shadowColor = 'transparent';
+  // the picture, with a hairline round it and the camera's imprint in its corner
+  const pad = 30, iw = pw - pad * 2, ih = Math.round(iw * photo.height / photo.width), ix = x0 + pad, iy = y0 + pad;
+  g.drawImage(photo, ix, iy, iw, ih); g.strokeStyle = 'rgba(35,33,29,.25)'; g.lineWidth = 2; g.strokeRect(ix, iy, iw, ih);
+  g.font = `400 22px ${mono}`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  const stamp = `${o.kmh} KM/H · ${SPEEDCAM.limit}`; const sw = g.measureText(stamp).width;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(ix + 18, iy + ih - 54, sw + 28, 36); g.fillStyle = '#ffb36a'; g.fillText(stamp, ix + 32, iy + ih - 28);
+  // what it is, where, how fast
+  let y = iy + ih + 66; const L = ix, R = ix + iw;
+  g.fillStyle = ink2; g.font = `400 22px ${mono}`; g.fillText('SPEEDING FINE  ·  ORDNUNGSBUSSE', L, y);
+  y += 70; g.fillStyle = ink; g.font = `300 60px ${sans}`; g.fillText(o.stage, L, y);
+  const row = (label, val, yy) => { g.textAlign = 'left'; g.fillStyle = ink2; g.font = `300 32px ${sans}`; g.fillText(label, L, yy); g.textAlign = 'right'; g.fillStyle = ink; g.font = `300 36px ${mono}`; g.fillText(val, R, yy); g.textAlign = 'left'; };
+  const hair = (yy) => { g.fillStyle = 'rgba(35,33,29,.16)'; g.fillRect(L, yy, iw, 2); };
+  y += 40; hair(y); y += 56; row('Speed', `${o.kmh} km/h`, y); y += 26; hair(y); y += 56; row('Allowed', `${SPEEDCAM.limit} km/h`, y); y += 26; hair(y);
+  y += 84; g.fillStyle = ink2; g.font = `300 32px ${sans}`; g.fillText('Fine', L, y);
+  g.textAlign = 'right'; g.fillStyle = red; g.font = `400 84px ${mono}`; g.fillText(`CHF ${chf(o.fine)}`, R, y + 6); g.textAlign = 'left';
+  // the game: its name with the intro's orange line, and where to play
+  const fy = y0 + ph - 54; g.fillStyle = orange; g.fillRect(L, fy - 56, 110, 3);
+  g.fillStyle = ink; g.font = `300 40px ${sans}`; g.fillText('Quiet Gravel', L, fy);
+  g.textAlign = 'right'; g.fillStyle = ink2; g.font = `300 28px ${mono}`; g.fillText(o.site, R, fy); g.textAlign = 'left';
+  g.restore();
+  return cv;
 }
 // the airfield beside the straight below the slope (gen.at.flats levels its apron), all of it on the left of the road:
 // hangars, a tower, a windsock, parked planes, two pads where small helicopters land and take off. Propeller planes fly

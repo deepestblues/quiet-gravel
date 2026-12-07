@@ -6,6 +6,7 @@ One Cloudflare Worker serves everything at one address:
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
 - the public room's state at `/api/room` (`{ n, max, today, stage, fin, drv, vote }`: who is in it, how many devices joined it today (Zürich day, counted in its Durable Object's storage from `/ws/public?d=<device>`), the newest race and whether a vote is open). Every presence carries `j`, the time its player joined, set by the room: the public room's longest member runs its votes,
 - leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
+- "Beat my ghost" links: `/api/share/ghost` keeps a run a player shares (table `shared_ghosts`, 90 days, `sweep.js`), and `/g/<id>` serves the game with a link preview naming who, where and how fast (noindex; counted as the short link `ghost`; the game's `src/g8c_challenge.js`).
 
 What Cloudflare's free and paid plans allow, which limit runs out first and how to watch it: `LIMITS.md`.
 
@@ -139,6 +140,7 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device;
   `penalty <stage@v> <time> <seconds> <name>` adds seconds to one run and takes its ghost off the stage, `notice "<name>" "<text>"`
   leaves a message for that player's account or device, shown once in the game as a card on the title (table `notices`,
-  `/api/notice`, `NOTE` in `g8a_account`).
+  `/api/notice`, `NOTE` in `g8a_account`). It writes the SQL to a file and prints the `wrangler d1 execute ... --file` command that runs it:
+  never paste that SQL into `--command "..."` (a name may hold `$( )`, which the shell runs).
 - **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
   `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).

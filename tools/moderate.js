@@ -1,6 +1,8 @@
 // node tools/moderate.js find <name> | remove <name> | ban <ip:..., dev:... or acc:<id>> [why] | unban <ip:..., dev:... or acc:<id>>
 //   | penalty <stage@v> <time> <seconds> <name> | notice "<name>" "<text>"
-// Prints the SQL; run it with: cd server && npx wrangler d1 execute quiet-gravel --remote --command "<SQL>"
+// Writes the SQL to a file and prints the command that runs it (wrangler's --file). Never paste the SQL into a shell
+// yourself: a player's name may hold $( ) and the shell runs what is inside, even within double quotes.
+// Put the name in single quotes when you type it: node tools/moderate.js find 'their name'
 // find: a name's runs with their device and address (ban by device first: an address can be a whole dorm). remove: takes a
 // name off every board, its ghosts included (the next record brings a ghost back). A fake time: find it, remove it, ban its device.
 // penalty: adds seconds to one run (that name's row on that stage with that time), takes its ghost off the stage (the next
@@ -16,4 +18,5 @@ const sql = op === 'find' && rest[0] ? `SELECT stage, car, name, time, datetime(
   : op === 'notice' && rest.length === 2 && rest[1].trim() ? `INSERT INTO notices (acc, dev, text, created) SELECT acc, dev, ${q(rest[1].trim())}, ${Date.now()} FROM times WHERE lower(trim(name)) = ${q(rest[0].trim().toLowerCase())} ORDER BY created DESC LIMIT 1;`
   : op === 'ban' && key ? `INSERT OR REPLACE INTO bans (k, why, created) VALUES (${key}, ${q(rest.slice(1).join(' '))}, ${Date.now()});`
   : op === 'unban' && key ? `DELETE FROM bans WHERE k = ${key};` : null;
-console.log(sql || 'node tools/moderate.js find <name> | remove <name> | ban <ip:..., dev:... or acc:<id>> [why] | unban <ip:..., dev:... or acc:<id>> | penalty <stage@v> <time> <seconds> <name> | notice "<name>" "<text>"'); process.exit(sql ? 0 : 1);
+if (!sql) { console.log('node tools/moderate.js find <name> | remove <name> | ban <ip:..., dev:... or acc:<id>> [why] | unban <ip:..., dev:... or acc:<id>> | penalty <stage@v> <time> <seconds> <name> | notice "<name>" "<text>"'); process.exit(1); }
+console.log(require('./sqlfile.js')(sql, 'moderate'));
