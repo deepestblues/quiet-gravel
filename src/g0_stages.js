@@ -265,7 +265,7 @@ const MEDALS = {
   'raemistrasse': [65, 72, 86], // gold 1:05 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 109.1 s (2.5 km, version 3)
   'carrier-run': [130, 144, 173], // gold 2:10 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive 146.8 s (3.6 km, version 7: the hangar's switchback)
-  'alpine-lift': [134, 149, 179], // gold 2:14 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
+  'alpine-lift': [122, 136, 163], // gold 2:02 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
