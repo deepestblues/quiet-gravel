@@ -11,6 +11,7 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 |---|---|---|
 | `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 2228` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
+| `src/c9_zurich2_eth.js` (the ETH main building, in Blender) | `/tmp/bpy/bin/python tools/zh2_eth.py` (see its header) | `eth-sb3d.gml.gz` and `src/c9_zurich2_dem.js` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --range 0-570 --range 860-1040` | `bld-route.gpkg.gz` (see below) |
 | `src/c9_zurich2_sv.js` (the measured stretches: ground, kerbs, rails, paint, stairs, walls, trees, bushes) | `python3 tools/zh2_survey.py build` | `av-route.json.gz`, `bauminventar/`, SWISSIMAGE, swissSURFACE3D, swissALTI3D; the stretches in `tools/zurich2/survey.json` |
 
@@ -27,6 +28,10 @@ from it before: the route line (`tools/zurich2/main2.kml`) and the dressing matc
 the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
 
 ## The sources
+
+- **swissBUILDINGS3D 3.0** (swisstopo), LoD2, the 2025 edition, tile 1091-41 (CityGML, 258 MB zipped, from
+  data.geo.admin.ch): only the ETH main building's `cityObjectMember` (EGID 3169989) is kept, as `eth-sb3d.gml.gz`
+  (cut out of the tile as published, nothing changed). Open data, "© swisstopo".
 
 - **swissALTI3D** (swisstopo), 0.5 m, the 2026 edition, tiles 2683-1247, 2683-1248, 2684-1247, 2684-1248 (about 17 MB
   each, so not in git: `fetch.sh` downloads them from data.geo.admin.ch). Open data: free use, source must be given
@@ -58,7 +63,8 @@ the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
   (cached in `raw/ortho/`). "© swisstopo".
 - **swissSURFACE3D Raster** (swisstopo), 0.5 m, the 2024 edition (`fetch.sh`): with swissALTI3D, the height above
   ground of trees, bushes, hedges and walls. "© swisstopo".
-- **swissBUILDINGS3D** is not used yet; the buildings are the city's LoD2 model (above).
+- **swissBUILDINGS3D** is used only for the ETH main building (`eth-sb3d.gml.gz`, above); the other buildings are the
+  city's LoD2 model (above).
 
 The Rämistrasse stage's own Zürich data (`src/c8_zurich_data.js`, `src/c8_zurich_3d.js`, from `tools/zurich_osm.js` and
 `tools/zurich_3d.js`) came from other extracts and is not here.
