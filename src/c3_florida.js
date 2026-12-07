@@ -8,10 +8,61 @@
    g0_stages before that date), its builders here and its peek in g9u_unlock stay for when it comes back.
    ============================================================ */
 // where the set pieces sit, in metres along their stage (the stage definitions in g0_stages use these too)
-// GL_JUMP on a whole 2 m sample: at an odd metre the ramp's last sample sloped down to the gap and threw the car down into the cut
-// GL_JUMP on a whole 2 m sample: at an odd metre (1255) the ramp's last sample sloped down into the gap and threw the car
-// down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank (it crosses in front of you: glGatorPlan)
-const GL_JUMP = 1256, GL_CAMP = 2130, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
+// Everglades (version 4, 2026-12-07) is laid out the way the levee roads out there are: straights and circular bends, as a
+// walk (GL_ROUTE): ['S', m] straight on, ['L' or 'R', radius m, degrees] a bend, ['M', name] a mark, its metre along the
+// road kept in GL_AT. Speed is held in check by the layout itself (Hanno: on 3 it built up on gravel and the next bend came
+// too fast to brake for): the airboat channel up to the jump is the only long straight; after the landing a straight
+// braking zone runs into a plain left (brk), never a hairpin, and the hairpins come after it, slow. Everywhere else the
+// straights between bends are short, so a bend after one is taken from 90-100 km/h at most.
+const GL_ROUTE = [
+  ['S', 140], ['R', 30, 90], ['S', 90], ['L', 30, 90], // the gator park, on tarmac
+  ['M', 'alley'], ['S', 80], ['R', 25, 90], ['S', 82], ['M', 'gator'], ['S', 28], ['L', 40, 60], ['S', 50], ['R', 40, 60], ['S', 70], // gator alley: a causeway between canals
+  ['R', 25, 90], ['S', 60], ['L', 25, 90], ['S', 90], ['L', 35, 90],
+  ['M', 'chan'], ['S', 60], ['R', 35, 90], ['S', 170], ['M', 'lip'], // the airboat channel, the jump over the cross canal
+  ['S', 120], ['M', 'brk'], ['L', 45, 80], ['S', 40], ['M', 'esses'], ['L', 16, 140], ['S', 35], ['R', 16, 140], // the braking zone, a left, the two hairpins
+  ['M', 'mang'], ['S', 70], ['R', 30, 70], ['S', 40], ['L', 30, 100], ['S', 50], ['R', 25, 90], ['S', 60], ['L', 40, 60], ['S', 80], ['R', 35, 80], // the mangroves
+  ['M', 'camp'], ['S', 100], ['L', 60, 40], ['S', 120]]; // the fish camp
+// the walk as control points [x, z, y] (x east, z south; heading north from (x0, z0)): points every few metres round a
+// bend, so the spline keeps to the arc; marks; and the bends' extents (turns: s0, s1, radius, dir: 1 left, -1 right)
+function glRoute(cmds, x0, z0, y) {
+  let x = x0, z = z0, h = Math.PI, s = 0; const path = [[x, z, y]], at = {}, turns = [], r1 = (v) => Math.round(v * 10) / 10;
+  for (const c of cmds) {
+    if (c[0] === 'M') { at[c[1]] = Math.round(s); continue; }
+    if (c[0] === 'S') { const n = Math.max(1, Math.round(c[1] / 24)); for (let k = 1; k <= n; k++) path.push([r1(x + Math.sin(h) * c[1] * k / n), r1(z + Math.cos(h) * c[1] * k / n), y]); x += Math.sin(h) * c[1]; z += Math.cos(h) * c[1]; s += c[1]; continue; }
+    const [, R, deg] = c, dir = c[0] === 'L' ? 1 : -1, a = deg * Math.PI / 180, n = Math.max(2, Math.ceil(R * a / 8)), side = h + dir * Math.PI / 2, cx = x + Math.sin(side) * R, cz = z + Math.cos(side) * R;
+    for (let k = 1; k <= n; k++) { const hh = h + dir * a * k / n + dir * Math.PI / 2; path.push([r1(cx - Math.sin(hh) * R), r1(cz - Math.cos(hh) * R), y]); }
+    h += dir * a; x = cx - Math.sin(h + dir * Math.PI / 2) * R; z = cz - Math.cos(h + dir * Math.PI / 2) * R;
+    turns.push({ s0: s, s1: s + R * a, R, dir }); s += R * a;
+  }
+  return { path, at, turns, len: s };
+}
+const GL_R = glRoute(GL_ROUTE, 0, 40, 0.9), GL_AT = GL_R.at;
+// GL_JUMP on a whole 2 m sample: at an odd metre (1255, version 3) the ramp's last sample sloped down into the gap and threw
+// the car down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank (it crosses in front of you: glGatorPlan)
+const GL_JUMP = Math.round(GL_AT.lip / 2) * 2, GL_CAMP = GL_AT.camp, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
+// the water (st.water.bands) from the zones along the road: water beyond l metres from the road on the left, r on the right
+// (none: dry land). Round a bend of radius 90 or less the outside gets at least `out` m of land, from 30 m before it to 25 m
+// after, so a car that runs wide lands on the bank, not in the swamp (version 3 had 4 m of bank either side everywhere);
+// fixL keeps the channel's left side open water for the airboats' lanes
+function glBands(route, zones, end) {
+  const bin = 10, n = Math.ceil(end / bin), sides = [[], []];
+  for (let b = 0; b < n; b++) {
+    const s = (b + 0.5) * bin, zn = zones.find(q => s >= q.s0 && s < q.s1) || zones[zones.length - 1]; let l = zn.l, r = zn.r;
+    if (zn.out) for (const t of route.turns) if (t.R <= 90 && s > t.s0 - 30 && s < t.s1 + 25) { if (t.dir < 0 && !zn.fixL) l = Math.max(l, zn.out); if (t.dir > 0) r = Math.max(r, zn.out); }
+    sides[0].push(l); sides[1].push(r);
+  }
+  const bands = [];
+  sides.forEach((arr, k) => { for (let a = 0, b = 1; b <= n; b++) if (b === n || arr[b] !== arr[a]) { if (arr[a] != null) bands.push({ s0: a * bin, s1: b === n ? 9e9 : b * bin, d: arr[a], side: k ? -1 : 1 }); a = b; } });
+  return bands;
+}
+const GL_WATER = glBands(GL_R, [
+  { s0: 0, s1: GL_AT.alley, l: null, r: 20, out: 26 }, // the park: the lot on the left, the lagoon and the docks on the right
+  { s0: GL_AT.alley, s1: GL_AT.chan, l: 11, r: 11, out: 26 }, // gator alley: canals both sides
+  { s0: GL_AT.chan, s1: GL_JUMP - 8, l: 9, r: 30, out: 26, fixL: true }, // the channel on the left, marsh on the right
+  { s0: GL_JUMP - 8, s1: GL_JUMP + 22, l: 0, r: 0 }, // the cross canal
+  { s0: GL_JUMP + 22, s1: GL_AT.mang, l: 14, r: 14, out: 30 },
+  { s0: GL_AT.mang, s1: GL_CAMP, l: 10, r: 10, out: 22 }, // the mangroves
+  { s0: GL_CAMP, s1: 9e9, l: null, r: 11, out: 22 }], GL_R.len + 200); // the camp: the bay on the right
 const FL = {
   white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
   navy: '#2f4a6f', thatch: '#b8975a', thatch2: '#a38449', gator: '#4a5233', gator2: '#3c4329', belly: '#8f8b62', asphalt: '#5a5a58',
@@ -19,6 +70,78 @@ const FL = {
   carCols: ['#c8382c', '#2f6fb0', '#f1ede4', '#2a2928', '#e3b23c', '#3d8a62', '#9aa3a8', '#d65a7a', '#5a3f7a'],
   boatCols: ['#f6f2e8', '#2f8a8a', '#c8382c', '#2f4a6f', '#e3b23c'],
 };
+/* ---------- the airboat (2026-12-07) ----------
+   A flat-bottomed aluminium hull with a raked bow, a dark rub rail round the gunwale and a grey deck; two padded benches
+   for passengers; the driver's seat raised on a frame behind them, its rudder stick beside it; a V8 behind the seat
+   driving, through a reduction drive, a two-bladed wooden propeller (yellow tips) in a round cage with a guard on its
+   front, stayed to the deck; three air rudders behind the cage on a linkage, and the orange whip flag every airboat
+   flies. In the boat's own frame (z: bow, y: up, the waterline at 0, about 6.4 m long), into a Batch, so a boat is one
+   mesh (and its spinning propeller another) of the land's vertex-colour material: nothing new to compile. GL_AB.hub:
+   where the propeller turns, about z. */
+const GL_AB = { hub: [0, 1.85, -2.55], R: 1.28, alu: '#c3c6c4', dark: '#2a2b2c', deck: '#bdb8ac', seat: '#2f4a6f' };
+function glAirboat(b, cl, o = {}) {
+  const L = new THREE.Matrix4(), I = new THREE.Matrix4(), PI = Math.PI, { alu, dark } = GL_AB, [, hy, hz] = GL_AB.hub;
+  const put = (proto, x, y, z, sx, sy, sz, c, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); b.add(proto, L, col(c)); };
+  const slab = (lo, hi, c) => b.add(dkSlab([...lo, ...hi]), I, col(c)); // four corners round the bottom, the same four on top
+  const ring4 = (xs, zs, xb, zb, y) => [[-xs, y, zs], [xs, y, zs], [xb, y, zb], [-xb, y, zb]]; // stern half-width and z, bow half-width and z
+  // a bar from p to q (w thick)
+  const bar = (p, q, w, c) => { const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], h = Math.hypot(dx, dz), l = Math.hypot(h, dy); put(P.boxC, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, w, w, l, c, Math.atan2(dx, dz), -Math.atan2(dy, h)); };
+  // the hull: the painted sides and decks, the aluminium bottom band, the rub rail, the grey floor
+  slab(ring4(1.1, -3.0, 0.8, 2.2, -0.3), ring4(1.18, -3.0, 0.9, 3.2, 0.42), cl);
+  slab(ring4(1.13, -3.02, 0.83, 2.21, -0.32), ring4(1.15, -3.02, 0.86, 2.57, -0.05), alu);
+  slab(ring4(1.2, -3.04, 0.93, 2.95, 0.27), ring4(1.22, -3.04, 0.95, 3.14, 0.39), dark);
+  slab(ring4(0.86, -2.75, 0.72, 2.05, 0.42), ring4(0.86, -2.75, 0.72, 2.05, 0.45), GL_AB.deck); // the floor; the bow deck and the gunwales stay painted
+  // two benches for the passengers, a grab rail in front of them
+  for (const z of [1.6, 0.55]) { put(P.box, 0, 0.5, z, 1.86, 0.3, 0.55, alu); put(P.box, 0, 0.8, z, 1.86, 0.13, 0.55, GL_AB.seat); put(P.box, 0, 0.8, z - 0.3, 1.86, 0.5, 0.1, GL_AB.seat, 0, -0.18); }
+  bar([-0.98, 0.5, 2.25], [-0.98, 1.25, 2.25], 0.05, alu); bar([0.98, 0.5, 2.25], [0.98, 1.25, 2.25], 0.05, alu); bar([-0.98, 1.25, 2.25], [0.98, 1.25, 2.25], 0.05, alu);
+  // the driver's seat up on its frame, the footrest, the rudder stick
+  for (const x of [-0.38, 0.38]) for (const z of [-1.3, -0.7]) put(P.box, x, 0.5, z, 0.06, 0.95, 0.06, alu);
+  put(P.box, 0, 1.45, -1.0, 0.95, 0.1, 0.75, alu); put(P.box, 0, 1.55, -0.95, 0.82, 0.14, 0.62, GL_AB.seat); put(P.box, 0, 1.55, -1.32, 0.82, 0.8, 0.12, GL_AB.seat, 0, -0.12);
+  put(P.box, 0, 0.95, -0.42, 0.7, 0.06, 0.32, alu); bar([-0.58, 0.5, -0.9], [-0.58, 1.75, -0.55], 0.05, dark); put(P.ico, -0.58, 1.75, -0.55, 0.07, 0.07, 0.07, '#c8382c');
+  // the engine: a V8 on its mount, two banks of heads, the air cleaner, stub exhausts, the reduction drive up to the hub
+  put(P.box, 0, 0.5, -1.95, 0.95, 0.3, 0.95, dark); put(P.box, 0, 0.8, -1.95, 0.6, 0.5, 0.85, '#4a4e52');
+  for (const sd of [-1, 1]) { put(P.boxC, sd * 0.36, 1.18, -1.95, 0.3, 0.3, 0.8, '#6e7275', 0, 0, -sd * 0.55); for (const z of [-2.2, -1.95, -1.7]) bar([sd * 0.5, 1.15, z], [sd * 0.72, 1.55, z - 0.05], 0.06, '#8a8d8f'); }
+  put(P.cyl8, 0, 1.32, -1.9, 0.24, 0.14, 0.24, alu); put(P.box, 0, 1.0, -2.32, 0.34, hy - 0.9, 0.3, dark);
+  // the cage: a ring of short tangent bars, a guard of two rings and eight spokes on its front, stays down to the deck
+  const ring = (r, z, th, dep, n, c) => { for (let k = 0; k < n; k++) { const a = k / n * 2 * PI; put(P.boxC, Math.sin(a) * r, hy + Math.cos(a) * r, z, 2 * PI * r / n * 1.06, th, dep, c, 0, 0, -a); } };
+  ring(GL_AB.R, hz - 0.05, 0.09, 0.32, 18, alu); ring(0.86, hz + 0.22, 0.035, 0.035, 14, alu); ring(0.46, hz + 0.22, 0.035, 0.035, 10, alu);
+  for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * 2 * PI; put(P.boxC, Math.sin(a) * 0.66, hy + Math.cos(a) * 0.66, hz + 0.22, 0.035, 1.24, 0.035, alu, 0, 0, -a); }
+  for (const sd of [-1, 1]) {
+    const lo = [sd * Math.sin(0.75 * PI) * GL_AB.R, hy + Math.cos(0.75 * PI) * GL_AB.R, hz], up = [sd * Math.sin(0.3 * PI) * GL_AB.R, hy + Math.cos(0.3 * PI) * GL_AB.R, hz + 0.1];
+    bar(lo, [sd * 1.0, 0.5, hz + 0.25], 0.07, alu); bar(lo, [sd * 1.0, 0.5, -2.9], 0.07, alu); bar(up, [sd * 0.85, 0.5, -1.45], 0.06, alu);
+  }
+  // three air rudders behind the cage, the linkage across their tops, its post down to the stern
+  for (const x of [-0.72, 0, 0.72]) put(P.boxC, x, hy, hz - 0.65, 0.05, 1.55, 0.58, cl);
+  bar([-0.85, hy + 0.8, hz - 0.45], [0.85, hy + 0.8, hz - 0.45], 0.045, alu); bar([0, hy + 0.8, hz - 0.45], [0, 0.5, -2.98], 0.06, alu);
+  // the whip flag
+  bar([0.55, hy + 1.1, hz], [0.62, hy + 4.0, hz - 0.2], 0.04, dark); put(P.boxC, 0.62, hy + 3.78, hz - 0.5, 0.02, 0.36, 0.56, '#ff6a1f');
+  // a driver in ear defenders, if it's under way
+  if (o.driver) {
+    const sh = o.shirt || '#d8d2c2';
+    put(P.box, 0, 1.62, -0.98, 0.5, 0.6, 0.3, sh); for (const sd of [-1, 1]) { put(P.box, sd * 0.13, 1.48, -0.6, 0.16, 0.15, 0.55, '#3c4a5c'); put(P.boxC, sd * 0.3, 1.95, -0.78, 0.12, 0.12, 0.45, sh, 0, 0.5); }
+    put(P.ico, 0, 2.42, -0.95, 0.16, 0.17, 0.16, '#d9a77f'); put(P.boxC, 0, 2.43, -0.95, 0.38, 0.15, 0.13, '#e3b23c'); put(P.boxC, 0, 2.58, -0.9, 0.33, 0.07, 0.38, o.cap || '#2f4a6f');
+  }
+}
+// the propeller: hub and spinner along z, two wooden blades with yellow tips, twisted; centred on the hub (GL_AB.hub)
+function glAirboatProp(b) {
+  const L = new THREE.Matrix4(), put = (proto, x, y, z, sx, sy, sz, c, ry = 0, rx = 0, rz = 0) => { L.copy(mkMat(x, y, z, ry, sx, sy, sz, rx, rz)); b.add(proto, L, col(c)); };
+  put(P.cyl8, 0, 0, -0.2, 0.15, 0.36, 0.15, GL_AB.dark, 0, Math.PI / 2); put(P.cone7c, 0, 0, -0.2, 0.15, 0.3, 0.15, GL_AB.alu, 0, -Math.PI / 2);
+  for (const sd of [-1, 1]) { put(P.boxC, 0, sd * 0.6, 0, 0.22, 1.0, 0.05, '#8a6a4e', sd * 0.35); put(P.boxC, 0, sd * 1.08, 0, 0.23, 0.14, 0.055, '#e3b23c', sd * 0.35); }
+}
+// a moored or parked airboat into a scenery batch (dst, at the matrix M): built once per colour, its propeller standing still
+const _glAB = new Map();
+function glAirboatInto(dst, M, cl) {
+  let g = _glAB.get(cl);
+  if (!g) {
+    const b = new Batch(), pb = new Batch(), [x, y, z] = GL_AB.hub; glAirboat(b, cl); glAirboatProp(pb);
+    const e = mkMat(x, y, z, 0, 1, 1, 1, 0, 0.4).elements;
+    for (let i = 0; i < pb.p.length; i += 3) { const u = pb.p[i], v = pb.p[i + 1], w = pb.p[i + 2]; b.p.push(e[0] * u + e[4] * v + e[8] * w + e[12], e[1] * u + e[5] * v + e[9] * w + e[13], e[2] * u + e[6] * v + e[10] * w + e[14]); }
+    g = { p: b.p, c: b.c.concat(pb.c) }; _glAB.set(cl, g);
+  }
+  const e = M.elements, p = g.p;
+  for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; dst.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); }
+  for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i]);
+}
 // what every Florida builder uses: placement tests against the water and the road, a local frame, and the props
 function flTools(c) {
   const { st, R, half, gy, getB } = c, L = lmTools(c), wy = st.water ? st.water.y : -99;
@@ -88,14 +211,7 @@ function flTools(c) {
   T.boat = (x, y, z, yaw, len, cl, kind = 'fish', b = null, ox = 0, oy = 0, oz = 0) => {
     const ad = b ? (proto, px, py, pz, ry, sx, sy, sz, c2, rx2, rz2) => b.add(proto, mkMat(px - ox, py - oy, pz - oz, ry, sx, sy, sz, rx2 || 0, rz2 || 0), col(c2)) : (proto, px, py, pz, ry, sx, sy, sz, c2, rx2, rz2) => add(proto, px, py, pz, ry, sx, sy, sz, c2, 0.02, rx2, rz2);
     const w = len * 0.34, P2 = (u, v) => at(x, z, yaw, u, v);
-    if (kind === 'airboat') {
-      ad(P.box, x, y - 0.25, z, yaw, w * 1.15, 0.5, len * 0.9, cl); const [bx, bz] = P2(len * 0.45, 0); ad(P.box, bx, y - 0.1, bz, yaw, w * 1.1, 0.35, len * 0.16, cl, -0.35);
-      for (const u of [len * 0.15, -len * 0.05]) { const [sx2, sz2] = P2(u, 0); ad(P.box, sx2, y + 0.25, sz2, yaw, w * 0.95, 0.35, 0.6, '#d8d2c2'); }
-      const [hx, hz] = P2(-len * 0.22, 0); ad(P.box, hx, y + 0.25, hz, yaw, 0.7, 1.6, 0.7, FL.dark); ad(P.box, hx, y + 1.85, hz, yaw, 0.8, 0.5, 0.8, '#d8d2c2');
-      const [fx, fz] = P2(-len * 0.4, 0); ad(P.cyl8, fx, y + 1.9, fz, yaw, 1.25, 0.3, 1.25, FL.dark, Math.PI / 2); ad(P.box, fx, y + 0.25, fz, yaw, 0.8, 1.0, 0.7, '#6e7275');
-      const [rx, rz] = P2(-len * 0.5, 0); for (const v of [-0.4, 0.4]) { const [qx, qz] = P2(-len * 0.5, v); ad(P.box, qx, y + 0.9, qz, yaw, 0.06, 1.6, 0.6, '#c9ccc8'); } void rx; void rz;
-      return;
-    }
+    if (kind === 'airboat') { glAirboatInto(b || getB(x, z), mkMat(x - (b ? ox : 0), y - (b ? oy : 0), z - (b ? oz : 0), yaw, len / 6.4, len / 6.4, len / 6.4), cl); return; } // (glAirboat)
     ad(P.box, x, y - 0.4, z, yaw, w, 0.9, len * 0.72, cl);
     const [nx, nz] = P2(len * 0.36, 0); ad(P.box, nx, y - 0.4, nz, yaw + Math.PI / 4, w * 0.7, 0.9, w * 0.7, cl);
     ad(P.box, x, y + 0.48, z, yaw, w * 0.9, 0.06, len * 0.7, '#ece6d6');
@@ -173,11 +289,18 @@ function flFill(c, T, a, b, reach, step, pick) {
 }
 
 /* ============================================================ Everglades ============================================================ */
-const GL = { park: [0, 330], alley: [330, 1000], channel: [1000, GL_JUMP + 30], mangrove: [GL_JUMP + 30, GL_CAMP], camp: [GL_CAMP, 9e9], esses: [1410, 1540] }; // esses: the double hairpin after the jump
-// The airboats' runs, one per lane (lat metres left of the road): out of sight in a side canal on the left, in towards the road,
-// a corner into the channel (sIn), alongside the road, then a left at sOut into the cross canal under the jump and away.
-// Outer lanes come in later and leave earlier, so no run crosses another. R: the corners' size, E: the legs' length.
-const GL_BOAT = { lanes: [13, 17.5, 22], sIn: [1000, 1009, 1018], sOut: [GL_JUMP + 15, GL_JUMP + 1, GL_JUMP - 5], R: 24, E: 110, aLat: 26 };
+// the sections, in metres (the channel runs on past the cut through the braking zone to the first hairpin; esses: the two
+// hairpins, the mangroves' start)
+const GL = { park: [0, GL_AT.alley], alley: [GL_AT.alley, GL_AT.chan], channel: [GL_AT.chan, GL_AT.esses], mangrove: [GL_AT.esses, GL_CAMP], camp: [GL_CAMP, 9e9], esses: [GL_AT.esses, GL_AT.mang] };
+// is sample i on the outside of a bend (radius 90 m or less) on that side, from 30 m before it to 25 m after? There the
+// bank is kept clear of anything solid, so a car that runs wide has room (glBands gives it land)
+const glOutside = (i, side) => GL_R.turns.some(t => t.R <= 90 && -t.dir === side && i * DS > t.s0 - 30 && i * DS < t.s1 + 25);
+// The airboats' runs, one per lane (lat metres left of the road): waiting in a side canal on the left, in towards the road,
+// a corner into the channel (sIn), alongside the road (round the right-hander into the channel on its outside, then down the straight), then a left at sOut into the cross canal under the jump and away.
+// Outer lanes come in later and leave earlier, so no run crosses another. R: the corners' size, E: the legs' length (60 m:
+// the side canal's far end stays 40 m off gator alley, where each boat waits in sight until it sets off; the cross canal's
+// end, where it stops, as far from the road after the jump).
+const GL_BOAT = { lanes: [13, 17.5, 22], sIn: [GL_AT.chan, GL_AT.chan + 9, GL_AT.chan + 18], sOut: [GL_JUMP + 15, GL_JUMP + 1, GL_JUMP - 5], R: 24, E: 60, aLat: 26 };
 // a run as a polyline resampled every metre: X, Z, heading Hd, the corner speed cap; lIn/lOut where it joins and leaves the
 // lane, so the runtime can map the car's progress onto it (glBoatAt)
 function glBoatPath(st, lat, sIn, sOut) {
@@ -227,9 +350,10 @@ LANDMARKS.glades = (c) => {
   {
     const i0 = st.startIdx;
     // left of the road: the lot, the gift shop and the pen
-    for (let i = Math.max(0, i0 - 12); i < i0 + 120; i += 3) { // (from sample 0: a sample before it has no heading)
+    for (let i = i0 - 12; i < i0 + 120; i += 3) { // (from sample 0: a sample before it has no heading)
+      if (i < 0 || glOutside(i, 1)) continue; // the bend's outside is grass, run-off (and the lot's strips fanned out round it)
       const [x, z] = st.posAt(i, 1, half + 11); T.add(P.box, x, gy(x, z) + 0.02, z, H[i], 14, 0.06, DS * 3.05, FL.asphalt, 0.02);
-      for (const d of [half + 6.5, half + 15.5]) if ((i - i0) % 6 === 0 && R.chance(0.8)) { const [cx, cz] = st.posAt(i, 1, d); T.car(cx, cz, H[i] + Math.PI / 2 + R.range(-.06, .06)); }
+      for (const d of [half + 6.5, half + 15.5]) if ((i - i0) % 6 === 0 && R.chance(0.8) && !glOutside(i, 1)) { const [cx, cz] = st.posAt(i, 1, d); T.car(cx, cz, H[i] + Math.PI / 2 + R.range(-.06, .06)); }
       c.occAdd(x, z, 6);
     }
     { const k = i0 + 45, [x, z] = st.posAt(k, 1, half + 32), yaw = T.face(k, 1);
@@ -244,13 +368,14 @@ LANDMARKS.glades = (c) => {
       for (let k2 = 0; k2 < 7; k2++) T.gator(px + R.range(-6, 6), gy(px, pz) + 0.25, pz + R.range(-4, 4), R.f() * TAU, R.range(0.8, 1.3), false);
       c.occAdd(px, pz, 10); c.crowd(k, 1, half + 20, half + 23, 7, 12);
     }
-    for (let k = i0 + 20; k < i0 + 130; k += 22) { const [x, z] = st.posAt(k, 1, half + R.range(22, 28)); if (c.occFree(x, z, 3)) T.chickee(x, z, H[k] + R.range(-.3, .3)); }
-    // right of the road: the dock and its airboats, tourists queueing
-    for (let i = i0 + 40; i < i0 + 140; i += 16) {
+    for (let k = i0 + 20; k < i0 + 130; k += 22) { const [x, z] = st.posAt(k, 1, half + R.range(22, 28)); if (c.occFree(x, z, 3) && !glOutside(k, 1)) T.chickee(x, z, H[k] + R.range(-.3, .3)); }
+    // right of the road: the docks and their airboats on the lagoon, tourists queueing (on the straights either side of the
+    // first bend; inside it they would pile up)
+    for (const i of [i0 + 20, i0 + 36, i0 + 52, i0 + 106, i0 + 122]) {
       const [x, z] = st.posAt(i, -1, half + 24); T.dock(x, z, H[i] + Math.PI / 2, 20, 2.4);
       for (const o of [-6, 6]) { const [bx, bz] = st.posAt(i + o / DS, -1, half + 33); T.boat(bx, T.wy + 0.05, bz, H[i] + Math.PI / 2 + R.range(-.1, .1), 6, R.pick(FL.boatCols), 'airboat'); c.occAdd(bx, bz, 3); }
     }
-    { const k = i0 + 60, [sx, sz] = st.posAt(k, -1, half + 9); T.sign(sx, sz, T.face(k, -1), 6, 1.8, 'AIRBOAT TOURS\nEVERY 20 MINUTES', { bg: '#f1ede4', band: FL.teal }); c.crowd(k + 8, -1, half + 6, half + 14, 9, 16); }
+    { const k = i0 + 44, [sx, sz] = st.posAt(k, -1, half + 9); T.sign(sx, sz, T.face(k, -1), 6, 1.8, 'AIRBOAT TOURS\nEVERY 20 MINUTES', { bg: '#f1ede4', band: FL.teal }); c.crowd(k + 8, -1, half + 6, half + 14, 9, 16); }
     for (let i = i0 + 10; i < i0 + 150; i += 5) for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 3.2); if (c.occFree(x, z, 0.5) && T.dry(x, z)) { T.add(P.box, x, gy(x, z) - 0.1, z, H[i], 0.2, 0.9, 0.2, FL.wood); } }
   }
 
@@ -263,7 +388,7 @@ LANDMARKS.glades = (c) => {
   for (let i = a0; i < a1; i += 14) { const side = R.chance(0.5) ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(4, 12)); birds(x, z, R.int(1, 4)); }
   // cypress domes: tight round clumps of cypress standing in the water
   for (let i = a0 + 8; i < a1; i += 22) {
-    const side = (i >> 3) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(16, 32));
+    const side = (i >> 3) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(16, 32)); if (glOutside(i, side)) continue;
     for (let k = 0; k < 16; k++) { const a = R.f() * TAU, r = Math.sqrt(R.f()) * 9, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r; if (c.roadOK(tx, tz, 4) && c.occFree(tx, tz, 1)) c.addTree(tx, tz, R.range(0.9, 1.35) * (1.2 - r / 18), 'baldcypress'); }
   }
   { const k = a0 + 30, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 3.6, 1.6, 'DANGER\nALLIGATORS · NO SWIMMING', { bg: '#e3b23c', lift: 1.2 }); }
@@ -271,7 +396,7 @@ LANDMARKS.glades = (c) => {
   // off the road GL_GX.clear s before you get there. Quick (GL_GATOR s bank to bank). Before, it was halfway across when a
   // silver-pace driver got there, and every driver near that pace hit it
   {
-    const sX = 860, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
+    const sX = GL_AT.gator, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
     const h = H[i], L0 = half + 4, box = { hx: 0.55, hy: 0.4, hz: 2.4 };
     // from the middle of the road to its tail off the far side, with the car's half-width (s)
     const mv = { mesh: m, box, msg: 'Hit a gator', i, plan: null, cross: ((L0 + half + box.hz + 1.2) / (2 * L0) - 0.5) * GL_GATOR,
@@ -283,18 +408,17 @@ LANDMARKS.glades = (c) => {
   /* ---- the airboat channel: a broad canal on the left, airboats racing you down it, marsh and hammocks on the right ---- */
   const [c0, c1] = [Math.round(GL.channel[0] / DS), Math.round(GL_JUMP / DS)];
   {
-    const hullOf = (cl) => { const b = new Batch(); T.boat(0, 0, 0, 0, 6.4, '#f1ede4', 'airboat', b); b.add(P.box, mkMat(0, 0.02, 0, 0, 2.3, 0.18, 5.4), col(cl)); return b.geometry(); };
-    const hullGeo = hullOf('#f1ede4');
-    const pB = new Batch(); for (const r of [0, Math.PI / 2]) pB.add(P.box, mkMat(0, 0, 0, 0, 0.18, 2.1, 0.08, 0, r), col('#3a3a38')); const propGeo = pB.geometry();
+    const hullOf = (cl, k) => { const b = new Batch(); glAirboat(b, cl, { driver: true, shirt: ['#d8d2c2', '#3d8a62', '#f1ede4', '#c8382c', '#5a7fae', '#e3b23c'][k], cap: ['#2f4a6f', '#c8382c', '#2a2928', '#f1ede4', '#2f4a6f', '#3d8a62'][k] }); return b.geometry(); };
+    const pB = new Batch(); glAirboatProp(pB); const propGeo = pB.geometry(), hub = GL_AB.hub;
     const cols = ['#c8382c', '#2f6fb0', '#e3b23c', '#f1ede4', FL.teal], runs = boatRuns;
     for (let k = 0; k < 5; k++) {
-      const g = new THREE.Group(); const hull = new THREE.Mesh(hullOf(cols[k]), MAT.vc); hull.castShadow = true; g.add(hull); // one colour per boat, baked in: no new material
-      const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -6.4 * 0.42); g.add(prop); W.group.add(g);
+      const g = new THREE.Group(); const hull = new THREE.Mesh(hullOf(cols[k], k), MAT.vc); hull.castShadow = true; g.add(hull); // one colour per boat, baked in: no new material
+      const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(...hub); g.add(prop); W.group.add(g);
       g.rotation.order = 'YXZ'; g.visible = false;
-      W.flBoats.push({ g, prop, run: runs[k % 3], lead: [-14, 6, -4, 16, -24][k], p: 0, v: 0, vmax: 42 + k * 1.5, bob: k });
+      W.flBoats.push({ g, prop, run: runs[k % 3], lead: [-14, 6, -4, 16, -24][k], p0: [0, 9, 0, 9, 0][k], p: 0, v: 0, vmax: 42 + k * 1.5, bob: k }); // p0: two share a canal, the one that leaves first waits 9 m ahead
     }
     // one more waits in the cross canal and runs under the jump as you fly over it
-    const g = new THREE.Group(); g.add(new THREE.Mesh(hullGeo, MAT.vc)); const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(0, 1.9, -2.7); g.add(prop); W.group.add(g);
+    const g = new THREE.Group(), hull = new THREE.Mesh(hullOf('#f1ede4', 5), MAT.vc); hull.castShadow = true; g.add(hull); const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(...hub); g.add(prop); W.group.add(g);
     W.flCross = { g, prop, i: Math.round((GL_JUMP + 6.5) / DS), lat: -70, v: 0 };
   }
   for (let i = c0; i < c1; i += 2) {
@@ -316,11 +440,30 @@ LANDMARKS.glades = (c) => {
       c.crowd(g.b + 10, 1, half + 3, half + 7, 9, 14); c.crowd(g.b + 10, -1, half + 3, half + 7, 9, 14);
     }
   }
-
+  // the braking zone after the landing: countdown boards 100 and 50 m out both sides; round the outside of the left at
+  // its end a row of hay bales (knocked away, never a crash) and yellow chevrons behind them, leant back so the camera
+  // above sees them, each arrow pointing into the bend; the same bales round the outside of the two hairpins after it
+  {
+    const kb = Math.round(GL_AT.brk / DS), bend = (s) => GL_R.turns.find(t => Math.abs(t.s0 - s) < 1);
+    for (const d of [100, 50]) for (const sv of [1, -1]) { const k = kb - d / DS, [x, z] = st.posAt(k, sv, half + 2.4); T.sign(x, z, H[k] + Math.PI, 1.8, 1.3, String(d), { bg: '#f6f2e8', band: '#2a2824', lift: 0.7, weight: 700 }); }
+    const bales = (tn) => { for (let s = tn.s0 - 6; s < tn.s1 + 6; s += 2.4) { const k = s / DS, [x, z] = st.posAt(k, -tn.dir, half + 1.7); c.addKnock('hay', x, z, H[Math.round(k)]); } };
+    const tn = bend(GL_AT.brk);
+    if (tn) {
+      bales(tn);
+      for (let s = tn.s0 + 3; s < tn.s1; s += 7) {
+        const k = Math.round(s / DS), yaw = H[k] + Math.PI, tip = -tn.dir, [x, z] = st.posAt(k, -tn.dir, half + 3.6), y = gy(x, z), lean = -0.55; // (top away from the car)
+        T.add(P.box, x, y - 0.2, z, yaw, 0.1, 1.1, 0.1, FL.dark);
+        T.add(P.boxC, x, y + 1.25, z, yaw, 1.6, 1.0, 0.05, '#e3b23c', 0, lean);
+        for (const sy of [1, -1]) { const u = 0.035 * Math.cos(lean) + sy * 0.17 * Math.sin(lean), h = sy * 0.17 * Math.cos(lean) - 0.035 * Math.sin(lean), [px, pz] = T.at(x, z, yaw, u, 0); T.add(P.boxC, px, y + 1.25 + h, pz, yaw, 0.9, 0.17, 0.03, '#1f1f1f', 0, lean, -0.35 * tip * sy); }
+        c.occAdd(x, z, 0.8);
+      }
+    }
+    for (const t of GL_R.turns) if (t.R < 20) bales(t); // the hairpins
+  }
   /* ---- the mangroves: a tunnel of them right up to the road, a boardwalk, kayaks in the creeks ---- */
   const [m0, m1] = [Math.round(GL.mangrove[0] / DS), Math.round(GL.mangrove[1] / DS)];
   for (let i = m0; i < m1; i += 1.5) for (const side of [1, -1]) {
-    const [x, z] = st.posAt(i + R.range(-.3, .3), side, half + R.range(2.8, 5.5)); if (c.occFree(x, z, 1.4) && c.roadOK(x, z, 1.6)) c.addTree(x, z, R.range(0.9, 1.25), 'mangrove');
+    const [x, z] = st.posAt(i + R.range(-.3, .3), side, half + (glOutside(i, side) ? R.range(9, 12) : R.range(2.8, 5.5))); if (c.occFree(x, z, 1.4) && c.roadOK(x, z, 1.6)) c.addTree(x, z, R.range(0.9, 1.25), 'mangrove');
   }
   const bw = Math.round(GL.esses[1] / DS) + 10; // the boardwalk and its crowd past the esses (inside the right hairpin it folded on itself)
   for (let i = bw; i < bw + 120; i += 1) { const [x, z] = st.posAt(i, -1, half + 11); T.add(P.box, x, T.wy + 0.55, z, H[i], 2.0, 0.12, DS * 1.05, FL.plank); if (i % 3 === 0) for (const v of [-1, 1]) { const [px, pz] = st.posAt(i, -1, half + 11 + v); T.add(P.cyl5, px, T.wy - 1, pz, 0, 0.08, 2.6, 0.08, FL.wood2); } c.occAdd(x, z, 1.4); }
@@ -335,7 +478,7 @@ LANDMARKS.glades = (c) => {
     const [lx, lz] = st.posAt(i + 2, 1, half + R.range(9, 16)); if (c.occFree(lx, lz, 4.5) && T.dry(lx, lz)) T.house(lx, lz, T.face(i, 1), R.range(7, 10), R.range(6, 8), 3.2, { roof: '#9b7b55' });
     for (let q = 0; q < 2; q++) { const [tx, tz] = st.posAt(i + R.range(0, 8), 1, half + R.range(3.5, 7)); if (c.occFree(tx, tz, 1.2) && T.dry(tx, tz)) T.trap(tx, tz); }
     for (let q = 0; q < 2; q++) { const [bx2, bz2] = st.posAt(i + R.range(0, 9), -1, half + R.range(24, 40)); if (T.wet(bx2, bz2) && c.occFree(bx2, bz2, 2.8)) { T.boat(bx2, T.wy + 0.05, bz2, R.f() * TAU, R.range(5, 8), R.pick(FL.boatCols), R.pick(['fish', 'fish', 'airboat', 'sail'])); c.occAdd(bx2, bz2, 3.2); } }
-    { const [cx2, cz2] = st.posAt(i + 5, 1, half + R.range(5, 7)); if (c.occFree(cx2, cz2, 2.6) && T.dry(cx2, cz2) && R.chance(0.5)) T.car(cx2, cz2, H[i] + R.range(-.2, .2), R.pick(['#c8382c', '#f1ede4', '#2f4a6f', '#8a6a4e'])); }
+    { const [cx2, cz2] = st.posAt(i + 5, 1, half + R.range(5, 7)); if (c.occFree(cx2, cz2, 2.6) && T.dry(cx2, cz2) && R.chance(0.5) && !glOutside(i + 5, 1)) T.car(cx2, cz2, H[i] + R.range(-.2, .2), R.pick(['#c8382c', '#f1ede4', '#2f4a6f', '#8a6a4e'])); }
   }
   { const k = f0 + 24, [x, z] = st.posAt(k, 1, half + 24), yaw = T.face(k, 1); T.house(x, z, yaw, 14, 9, 4, { wall: '#d8e2dc', roof: '#8a6a4e' }); const [sx, sz] = st.posAt(k, 1, half + 15); T.sign(sx, sz, yaw, 7, 2, 'GATOR BAY FISH CAMP\nBAIT · ICE · BEER', { bg: '#8a6a4e', fg: '#f6f2e8', lift: 2.6 });
     // a water tower over the camp
@@ -351,6 +494,7 @@ LANDMARKS.glades = (c) => {
       return;
     }
     if (th === 'camp' && r < 0.2) { if (R.chance(0.5)) T.trap(x, z); else T.table(x, z, R.f() * 3); return; }
+    if (d < half + 16 && glOutside(i, side)) { if (r < 0.45) T.palmetto(x, z, R.range(0.7, 1)); else T.sawgrass(x, z, R.range(0.7, 1.1)); return; } // a bend's run-off: nothing that stops a car
     if (r < 0.3) T.palmetto(x, z, R.range(0.8, 1.2)); else if (r < 0.48) c.addTree(x, z, R.range(0.8, 1.25), mg ? 'mangrove' : R.chance(0.55) ? 'palm' : 'decid');
     else if (r < 0.8) T.sawgrass(x, z, R.range(0.7, 1.1)); else { T.add(P.ico, x, gy(x, z) + 0.3, z, R.f() * 3, R.range(0.8, 1.3), R.range(0.5, 0.8), R.range(0.8, 1.3), R.pick(c.B.bush), 0.08); c.occAdd(x, z, 1.2); }
   });
@@ -515,7 +659,7 @@ function floridaStep(dt) {
   const rewound = RV.on && W.flCs !== undefined && cs < W.flCs - 40; W.flCs = cs; // the full replay started again or was wound back
   if (G.state === 'countdown' || G.runTime < 0.05 || rewound) { // a new run: everything back where it started
     for (const g of W.flGators || []) { g.k = 0; g.m.visible = true; g.m.position.set(g.x, g.y, g.z); }
-    for (const b of W.flBoats || []) { b.p = 0; b.v = 0; b.h = undefined; b.roll = 0; b.g.visible = false; }
+    for (const b of W.flBoats || []) { b.p = b.p0; b.v = 0; b.h = undefined; b.roll = 0; }
     if (W.flCross) { W.flCross.lat = -70; W.flCross.v = 0; W.flCross.g.visible = true; }
   }
   // gators near the road slide off the bank into the canal as you come
@@ -523,17 +667,17 @@ function floridaStep(dt) {
     if (!g.k && live && (g.x - c.x) ** 2 + (g.z - c.z) ** 2 < 26 * 26) g.k = 0.001;
     if (g.k > 0 && g.k < 1) { g.k = Math.min(1, g.k + dt / 1.4); const u = g.k, f = Math.sin(g.yaw), h = Math.cos(g.yaw); g.m.position.set(g.x + f * u * 3.2, g.y - u * u * 1.0, g.z + h * u * 3.2); if (u >= 1) g.m.visible = false; if (u > 0.5 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); } }
   }
-  // the airboats: out of sight in the side canal until their place round the car (s + lead) comes up, then in through the
+  // the airboats: waiting at the end of the side canal until their place round the car (s + lead) comes up, then in through the
   // corner, alongside the car down the channel, and left into the cross canal and away; slower through the corners (cap)
   const cv = car.speed ? car.speed() : 30;
   for (const b of W.flBoats || []) {
     const r = b.run, pt = live ? glBoatAt(r, cs + b.lead) : -1e9;
-    if (b.p <= 0 && pt > 0) b.v = Math.max(b.v, Math.min(cv, b.vmax)); // set off already moving, out of sight
-    let want = b.p >= r.lOut ? b.vmax * 0.85 : b.p > 0 || pt > 0 ? clamp((pt - b.p) * 1.6 + cv, 0, b.vmax) : 0;
-    if (b.p > 0) want = Math.min(want, r.cap[Math.min(r.n, Math.round(b.p) + 10)]);
+    if (b.p <= b.p0 && pt > b.p0) b.v = Math.max(b.v, Math.min(cv, b.vmax) * 0.6); // off with a lunge (an airboat has nothing to spin up)
+    let want = b.p >= r.lOut ? b.vmax * 0.85 : b.p > b.p0 || pt > b.p0 ? clamp((pt - b.p) * 1.6 + cv, 0, b.vmax) : 0;
+    if (b.p > b.p0) want = Math.min(want, r.cap[Math.min(r.n, Math.round(b.p) + 10)]);
     const h0 = b.h;
     b.v = b.p >= r.n ? 0 : damp(b.v, want, 2.6, dt); b.p = Math.min(r.n, b.p + b.v * dt);
-    b.g.visible = b.p > 0.5 && b.p < r.n - 0.5; if (!b.g.visible) continue;
+    b.g.visible = true; // waiting at the side canal's end, then racing, then stopped at the cross canal's end
     const m = Math.min(r.n - 1, Math.floor(b.p)), t = b.p - m, x = lerp(r.X[m], r.X[m + 1], t), z = lerp(r.Z[m], r.Z[m + 1], t), h = r.Hd[m] + wrapA(r.Hd[m + 1] - r.Hd[m]) * t;
     const yr = h0 === undefined || dt <= 0 ? 0 : wrapA(h - h0) / dt; b.h = h; b.roll = damp(b.roll || 0, clamp(-yr * 0.08, -0.16, 0.16), 6, dt); // leans into its turns
     b.g.position.set(x, (st.water ? st.water.y : 0) + 0.25 + Math.sin(G.time * 3 + b.bob) * 0.05, z); b.g.rotation.set(-0.04 * clamp(b.v / 30, 0, 1), h, b.roll);
