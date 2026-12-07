@@ -16,6 +16,19 @@ const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 // the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
 const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
+/* each car's engine voice, heard only (the drive's rpm, gears and redline are the same for every car, so nothing drives
+   differently): pitch moves the whole sound, rev stretches the revs above idle, so the top of the rev range (and the
+   limiter) sounds higher (rev > 1) or lower (rev < 1) while idle stays where it is. A car not listed sounds as the Cuneo */
+const ENGINE_VOICE = {
+  cuneo: { pitch: 1, rev: 1 },
+  meridian: { pitch: 1.04, rev: 1.04 },
+  seiza: { pitch: 1.06, rev: 1.05 },
+  piuma: { pitch: 1.1, rev: 1.22 },   // a tiny engine that screams: the redline sounds ~9400 rpm
+  taurus: { pitch: 0.84, rev: 0.92 }, // the V8 burbles low
+  fjord: { pitch: 0.9, rev: 0.95 },
+  mesa: { pitch: 0.78, rev: 0.9 },    // the pick-up: deep and lazy
+  vortex: { pitch: 1.22, rev: 1.3 },  // the V10 shrieks
+};
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 // misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s the
 // exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
@@ -228,10 +241,11 @@ const AU = {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime, k = 0.04;
     const lim = s.active && s.rpm > TUNE.v.redline - REV.near, off = lim && (t * REV.hz) % 1 > 0.5, rpm = off ? s.rpm - REV.dip : s.rpm, ek = lim ? 0.012 : k;
-    const f = rpm / 30;
+    const ev = ENGINE_VOICE[s.car] || ENGINE_VOICE.cuneo, idle = 950, heard = idle + (rpm - idle) * ev.rev; // the car's own voice
+    const f = heard / 30 * ev.pitch;
     const e = this.eng;
     e.o1.frequency.setTargetAtTime(f, t, ek); e.o2.frequency.setTargetAtTime(f * 0.5, t, ek); e.o3.frequency.setTargetAtTime(f * 2.01, t, ek);
-    e.lp.frequency.setTargetAtTime(300 + s.throttle * 1400 + s.rpm * 0.18, t, k);
+    e.lp.frequency.setTargetAtTime((300 + s.throttle * 1400 + heard * 0.18) * ev.pitch, t, k);
     const eg = s.active ? (0.026 + s.throttle * 0.04) * (off ? REV.cut : s.shift && !lim ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
     e.out.gain.setTargetAtTime(eg, t, lim ? 0.01 : 0.03);
     // surface crunch
