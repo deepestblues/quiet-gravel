@@ -766,11 +766,11 @@ body.touch .khead .acout{min-height:44px;box-sizing:border-box}
 #intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
 .ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);opacity:0}
 #intro.play .ic-skip{opacity:1;transition:opacity 1s ease 1s}
-.ic-title{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:600 clamp(28px,6vw,96px)/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.3em;text-indent:.3em;opacity:0;filter:blur(8px);white-space:pre;
+.ic-title{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font:600 clamp(28px,6vw,96px)/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.3em;text-indent:.3em;opacity:0;filter:blur(8px);white-space:pre;
   transition:opacity .9s ease,letter-spacing 1.4s cubic-bezier(.2,.7,.2,1),text-indent 1.4s cubic-bezier(.2,.7,.2,1),filter .9s ease}
-.ic-title::after{content:"";position:absolute;left:50%;top:100%;width:0;height:2px;margin-top:.3em;transform:translateX(-50%);background:#e07a3c;transition:width .8s cubic-bezier(.6,0,.2,1)}
+.ic-title::after{content:"";position:absolute;left:50%;top:100%;width:0;height:max(2px,.035em);margin-top:.3em;transform:translateX(-50%);background:#e07a3c;transition:width .8s cubic-bezier(.6,0,.2,1)}
 #intro.s-title .ic-title{opacity:1;letter-spacing:.03em;text-indent:.03em;filter:blur(0)}
-#intro.s-line .ic-title::after{width:min(2.4em,40vw)}
+#intro.s-line .ic-title::after{width:100%} /* as wide as the name */
 .ic-gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .ic-gate span{font:300 15px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:#d8d2c4;padding:16px 0;border-top:1px solid rgba(224,122,60,.6);border-bottom:1px solid rgba(224,122,60,.6);animation:icPulse 2.4s ease-in-out infinite}
 @keyframes icPulse{0%,100%{opacity:.35}50%{opacity:1}}
@@ -857,31 +857,48 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
   };
   CAR.img.onload = sprite;
   let W = 0, H = 0, Rx = 0, Ry = 0, C = { x: 0, y: 0 }, L = 0; // set by size()
-  // timeline (s): in from the left to below the name, one oval round it, out to the right; the engine recording
-  // (sfx/engine.mp3) is cut to these: its rev burst is the oval
-  const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, DRIFT = 0.85;
-  // the path, laid out by size(): points with the distance along it, the entry, the oval and the exit one after the other
-  let P = [], S1 = 0, S2 = 0, S3 = 0, vL = 0, aIn = 1, aOut = 0;
+  // timeline (s, 1.4 times the first cut's): the car under the name by T1, round the oval by T2, gone by T3; the engine recording (sfx/engine.mp3)
+  // is cut to these: its rev burst is the oval
+  const T0 = 0.35, T1 = 1.33, T2 = 3.99, T3 = 4.83, DRIFT = 0.85; // T0: the engine fades in
+  /* how it drives: like a car on the limit of its grip. Grip caps its speed by how tight the line is (sideways
+     acceleration v²/r at most 1), it brakes and speeds up at most brk and acc of that, and never goes faster than vmax
+     times its speed in the oval's tight ends (out: on the way out). All in one unit of grip, so the run is worked out
+     once and then scaled in time until the oval takes T2 - T1: the shape of the speeds stays physical at any pace */
+  const GRIP = { vmax: 1.45, acc: 0.35, brk: 0.6, out: 2.2 };
+  // the path, laid out by size(): points with their distance along it (s), the time the car is there (t) and how hard it
+  // is cornering (lat, 0 to 1): a run-up off the screen, the entry, the oval and the exit one after the other
+  let P = [];
   const path = () => {
-    P = []; let s = 0, q = null; const add = (x, y) => { if (q) s += Math.hypot(x - q.x, y - q.y); q = { x, y, s }; P.push(q); };
+    P = []; let s = 0, q = null; const add = (x, y) => { if (q) s += Math.hypot(x - q.x, y - q.y); q = { x, y, s, k: 0, v: 0, t: 0, lat: 0 }; P.push(q); };
     const A = [-L * 1.6, C.y + Ry * 0.55], B1 = [C.x - Rx * 1.2, C.y + Ry * 0.55], B2 = [C.x - Rx * 0.55, C.y + Ry], E = [C.x, C.y + Ry];
+    for (let i = 0; i < 40; i++) add(A[0] - 3 * W * (1 - i / 40), A[1]);
     for (let i = 0; i <= 240; i++) { const u = i / 240, v = 1 - u, k = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u]; add(k[0] * A[0] + k[1] * B1[0] + k[2] * B2[0] + k[3] * E[0], k[0] * A[1] + k[1] * B1[1] + k[2] * B2[1] + k[3] * E[1]); }
-    S1 = s; for (let i = 1; i <= 720; i++) { const th = Math.PI / 2 - i / 720 * 2 * Math.PI; add(C.x + Rx * Math.cos(th), C.y + Ry * Math.sin(th)); } // anticlockwise on screen
-    S2 = s; for (let i = 1; i <= 60; i++) add(C.x + (W / 2 + L * 2) * i / 60, C.y + Ry);
-    S3 = s;
-    // the oval at one speed; the entry slows into it (distance S1·(a u + (1 - a) u²), its speed at the end the oval's), the exit speeds up
-    vL = (S2 - S1) / (T2 - T1); aIn = Math.max(0, 2 - vL * (T1 - T0) / S1); const D3 = T3 - T2; aOut = Math.max(0, 2 * (S3 - S2 - vL * D3) / (D3 * D3));
-  };
-  const at = (s) => {
-    if (s >= S3) { const e = P[P.length - 1]; return { x: e.x + s - S3, y: e.y, a: 0 }; }
-    let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= s) lo = m; else hi = m; }
-    const p = P[lo], n = P[hi], u = Math.max(0, (s - p.s) / ((n.s - p.s) || 1)); return { x: p.x + (n.x - p.x) * u, y: p.y + (n.y - p.y) * u, a: Math.atan2(n.y - p.y, n.x - p.x) };
+    const i1 = P.length - 1; for (let i = 1; i <= 720; i++) { const th = Math.PI / 2 - i / 720 * 2 * Math.PI; add(C.x + Rx * Math.cos(th), C.y + Ry * Math.sin(th)); } // anticlockwise on screen
+    const i2 = P.length - 1; for (let i = 1; i <= 120; i++) add(C.x + (W / 2 + L * 4) * i / 120, C.y + Ry);
+    const n = P.length, vmax = GRIP.vmax * Math.sqrt(Math.min(Rx, Ry) ** 2 / Math.max(Rx, Ry)); // the oval's tight ends: a radius of b²/a
+    for (let i = 1; i < n - 1; i++) { const a = P[i - 1], b = P[i], c = P[i + 1], d = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x); b.k = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(1e-6, (c.s - a.s) / 2); }
+    for (let i = 0; i < n; i++) P[i].v = i > i2 ? vmax * GRIP.out : Math.min(vmax, 1 / Math.sqrt(Math.max(P[i].k, 1e-9)));
+    for (let i = 1; i < n; i++) P[i].v = Math.min(P[i].v, Math.sqrt(P[i - 1].v ** 2 + 2 * GRIP.acc * (P[i].s - P[i - 1].s)));
+    for (let i = n - 2; i >= 0; i--) P[i].v = Math.min(P[i].v, Math.sqrt(P[i + 1].v ** 2 + 2 * GRIP.brk * (P[i + 1].s - P[i].s)));
+    for (let i = 1; i < n; i++) P[i].t = P[i - 1].t + (P[i].s - P[i - 1].s) * 2 / (P[i].v + P[i - 1].v);
+    const f = (T2 - T1) / (P[i2].t - P[i1].t), t1 = P[i1].t;
+    for (const p of P) { p.t = T1 + (p.t - t1) * f; p.v /= f; }
+    // how hard it corners, smoothed over a few metres: the drift opens up in the tight ends and closes on the long sides
+    const raw = P.map(p => Math.min(1, p.v * p.v * f * f * p.k));
+    for (let i = 0; i < n; i++) { let m = 0, c = 0; for (let j = Math.max(0, i - 24); j <= Math.min(n - 1, i + 24); j++) { m += raw[j]; c++; } P[i].lat = m / c; }
   };
   const pose = (t) => {
-    let s; if (t < T1) { const u = Math.max(0, (t - T0) / (T1 - T0)); s = S1 * (aIn * u + (1 - aIn) * u * u); }
-    else if (t < T2) s = S1 + (t - T1) * vL; else { const u = t - T2; s = S2 + vL * u + 0.5 * aOut * u * u; }
-    const q = at(s), d = Math.max(0, Math.min(1, (t - T1) / 0.25, (T2 + 0.15 - t) / 0.45)); // flicked into the drift, straightened out of it
-    return { x: q.x, y: q.y, h: q.a - DRIFT * d, d, on: t >= T0 && t < T3 + 0.4 }; // the nose turned in, to the inside of the oval
+    const n = P.length; let q;
+    if (t <= P[0].t) q = { x: P[0].x, y: P[0].y, a: 0, lat: 0 };
+    else if (t >= P[n - 1].t) { const e = P[n - 1]; q = { x: e.x + e.v * (t - e.t), y: e.y, a: 0, lat: 0 }; }
+    else {
+      let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].t <= t) lo = m; else hi = m; }
+      const p = P[lo], o = P[hi], u = (t - p.t) / ((o.t - p.t) || 1);
+      q = { x: p.x + (o.x - p.x) * u, y: p.y + (o.y - p.y) * u, a: Math.atan2(o.y - p.y, o.x - p.x), lat: p.lat + (o.lat - p.lat) * u };
+    }
+    // flicked into the drift under the name, straightened out of it on the way out; the nose turned in, to the inside
+    const d = Math.max(0, Math.min(1, (t - T1) / 0.3, (T2 + 0.25 - t) / 0.5)) * (0.5 + 0.5 * q.lat);
+    return { x: q.x, y: q.y, h: q.a - DRIFT * d, d, on: q.x > -L * 3 && q.x < W + L * 3 };
   };
   const wheels = (p) => [[0.31, CAR.side], [0.31, -CAR.side], [-0.30, CAR.side], [-0.30, -CAR.side]].map(([a, b]) => ({ x: p.x + Math.cos(p.h) * a * L - Math.sin(p.h) * b * L, y: p.y + Math.sin(p.h) * a * L + Math.cos(p.h) * b * L }));
   const smoke = []; let prevW = null, lastT = 0;
@@ -1007,7 +1024,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     const p = pose(t);
     // tyre marks: every wheel draws a line from where it was, hardest from the rear while sliding. Stepped at 240 Hz
     // between frames, so the ring is round even when the frames are few (a slow phone, a background tab)
-    for (let tt = Math.max(lastT, T1 - 0.05); tt < Math.min(t, T2 + 0.2); tt += 1 / 240) {
+    for (let tt = Math.max(lastT, T1 - 0.05); tt < Math.min(t, T2 + 0.3); tt += 1 / 240) {
       const q = pose(tt), ws = wheels(q);
       if (prevW) ws.forEach((w2, k) => { const a = k < 2 ? 0.22 : 0.55; mx.strokeStyle = `rgba(150,142,128,${(a * (0.4 + 0.6 * q.d)).toFixed(3)})`; mx.lineWidth = L * 0.08; mx.lineCap = 'round'; mx.beginPath(); mx.moveTo(prevW[k].x, prevW[k].y); mx.lineTo(w2.x, w2.y); mx.stroke(); });
       prevW = ws;
@@ -1021,7 +1038,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     if (p.on) drawCar(p);
     if (t > 0.1 && !el.classList.contains('s-title')) el.classList.add('s-title'); // the name first, the car round it
     if (t > T3 + 0.25 && !el.classList.contains('s-line')) el.classList.add('s-line'); // the line under it as the car has gone, with the thud
-    if (t > T3 + 1.7 && !hold) end(); // the line is in by T3 + 1.05; a moment on it, then the menu
+    if (t > T3 + 1.5 && !hold) end(); // the line is in by T3 + 1.05; a moment on it, then the menu
     if (!done || el.isConnected) raf = requestAnimationFrame(frame);
   };
 })();
