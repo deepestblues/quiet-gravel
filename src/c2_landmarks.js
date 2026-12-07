@@ -517,7 +517,9 @@ SETPIECES.railYard = (c) => {
     }
   }
   // the flyover: a deck wider than the road elsewhere (gen.at.wide), edged by thin steel rails (posts and two rails, a
-  // collider only as thick as them) so the bend over the tracks has room; over the tracks a deck slab on steel girders
+  // collider only as thick as them) so the bend over the tracks has room; over the tracks a deck slab on steel girders.
+  // The rails follow the road's edge: keep the stage's wide stretch at full width over the whole of yard.bridge (its
+  // easing outside it), or they funnel in where the road narrows
   if (yd.bridge) {
     const i0 = sIdx(st, yd.bridge[0]), i1 = sIdx(st, yd.bridge[1]), span = (x, z, e) => Math.abs(z - zm) < zh + 1.8 + e;
     const hw = (k) => (st.edge ? st.edge(k) : half);
