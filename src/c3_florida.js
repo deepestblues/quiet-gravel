@@ -41,7 +41,7 @@ const GL_R = glRoute(GL_ROUTE, 0, 40, 0.9), GL_AT = GL_R.at;
 // the car down into the cut. GL_GATOR: the crossing gator's seconds from bank to bank (it crosses in front of you: glGatorPlan)
 const GL_JUMP = Math.round(GL_AT.lip / 2) * 2, GL_CAMP = GL_AT.camp, GL_GATOR = 3.5, KY_BRIDGE = [705, 1150], KY_KEY = [1150, 1660]; // KY_KEY: after the bridge the highway runs along a key, sea on the right
 // the water: where it starts and ends off the road, by zones along it (GL_ZONES; from its s0 on), as a smooth function
-// the ground's shore follows (water.shore in c_world: the ground slopes through the waterline along its contour, on a 3 m
+// the ground's shore follows (water.shore in c_world: the ground slopes through the waterline along its contour, on a 4 m
 // grid, gen.cell), so every shore is a curve, not the ground grid's steps. Per side (l left, r right): [near, far], water
 // from near to far metres off the road's middle, land beyond (the zone null: dry land). Never open water out to the
 // world's edge: its rim would show, and everything the camera sees beyond the far shore is dressed (flFill out to
@@ -50,7 +50,7 @@ const GL_JUMP = Math.round(GL_AT.lip / 2) * 2, GL_CAMP = GL_AT.camp, GL_GATOR = 
 // channel's left open for the airboats. The zones ease into each other over about 40 m (GL_SHORE.ease) and every shore
 // wanders: coves and points along the road (GL_SHORE.wave), small bays and spits in the ground (GL_SHORE.cove). The cross
 // canal (hard) stays open its whole width; round its mouth the banks flare out.
-const GL_REACH = 92; // how far off the road the scenery is dressed: all the game camera sees, even from off the road on a wide bend
+const GL_REACH = 92, GL_NEAR = 46; // (within GL_NEAR m everything; beyond, only what reads from afar) // how far off the road the scenery is dressed: all the game camera sees, even from off the road on a wide bend
 const GL_SHORE = { ease: 10, wave: 0.2, waveMax: 4.5, cove: 2.4, coveL: 16, dry: 999 };
 const GL_ZONES = [
   { s0: 0, l: null, r: [20, 80], out: 26 }, // the park: the lot on the left, the lagoon and its docks on the right
@@ -177,6 +177,9 @@ function glPutRaw(dst, g, M, k = 1) {
   for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; dst.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); }
   if (k === 1) for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i]); else for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i] * k);
 }
+// a lily pad: a flat disc of 7 faces, facing up (made once)
+let _glPad = null;
+const GL_PAD = () => _glPad || (_glPad = prepProto(new THREE.CircleGeometry(1, 7).rotateX(-Math.PI / 2)));
 // a gator at the origin, lying or afloat, its tail swung by `swing` (to 0.1), built once (gatorC)
 const _glGator = new Map();
 function glGatorRaw(sub, swing) {
@@ -431,13 +434,13 @@ function flTools(c) {
   // sawgrass in the shallows, a lily pad, a cluster of cattails
   // reeds stand in the water where it is water (up to just under its surface), on their own ground everywhere else: a
   // lake given as polygons (Sakura Pass's, high on the mountain) is no level for the town below it
-  T.sawgrass = (x, z, s = 1) => { const y = wet(x, z) ? Math.max(gy(x, z), wy - 0.1) : gy(x, z); for (let k = 0; k < 5; k++) add(P.cone5, x + R.range(-.8, .8) * s, y - 0.1, z + R.range(-.8, .8) * s, R.f() * 3, 0.22 * s, R.range(0.9, 1.5) * s, 0.22 * s, c.B.tuft, 0.12); };
+  T.sawgrass = (x, z, s = 1, n = 5) => { const y = wet(x, z) ? Math.max(gy(x, z), wy - 0.1) : gy(x, z); for (let k = 0; k < n; k++) add(P.cone5, x + R.range(-.8, .8) * s, y - 0.1, z + R.range(-.8, .8) * s, R.f() * 3, 0.22 * s, R.range(0.9, 1.5) * s, 0.22 * s, c.B.tuft, 0.12); };
   // reeds and cattails at the waterline; a clump of the prairie's golden sawgrass (the river of grass)
-  T.reeds = (x, z, s = 1) => { const y = Math.max(gy(x, z), wy - 0.2); for (let k = 0; k < 7; k++) { const px = x + R.range(-.9, .9) * s, pz = z + R.range(-.9, .9) * s, h = R.range(1.1, 2.1) * s; add(P.cyl5, px, y - 0.1, pz, 0, 0.045, h, 0.045, R.pick(['#6f7f45', '#7f8a4c', '#8a8f52', '#94904f']), 0.08, R.range(-.15, .15), R.range(-.15, .15)); if (k < 3) add(P.cyl5, px, y - 0.1 + h * 0.8, pz, 0, 0.08, 0.32, 0.08, '#6b4a32'); } };
-  T.prairie = (x, z, s = 1) => { const y = gy(x, z); for (let k = 0; k < 8; k++) add(P.cone5, x + R.range(-1.3, 1.3) * s, y - 0.1, z + R.range(-1.3, 1.3) * s, R.f() * 3, R.range(0.25, 0.4) * s, R.range(0.8, 1.5) * s, R.range(0.25, 0.4) * s, R.pick(['#b3a35b', '#a39a52', '#c2b06a', '#8f9150', '#9fa05a']), 0.1); };
+  T.reeds = (x, z, s = 1) => { const y = Math.max(gy(x, z), wy - 0.2); for (let k = 0; k < 4; k++) { const px = x + R.range(-.9, .9) * s, pz = z + R.range(-.9, .9) * s, h = R.range(1.1, 2.1) * s; add(P.cyl5, px, y - 0.1, pz, 0, 0.045, h, 0.045, R.pick(['#6f7f45', '#7f8a4c', '#8a8f52', '#94904f']), 0.08, R.range(-.15, .15), R.range(-.15, .15)); if (k < 1) add(P.cyl5, px, y - 0.1 + h * 0.8, pz, 0, 0.08, 0.32, 0.08, '#6b4a32'); } };
+  T.prairie = (x, z, s = 1, n = 6) => { const y = gy(x, z); for (let k = 0; k < n; k++) add(P.cone5, x + R.range(-1.3, 1.3) * s, y - 0.1, z + R.range(-1.3, 1.3) * s, R.f() * 3, R.range(0.25, 0.4) * s, R.range(0.8, 1.5) * s, R.range(0.25, 0.4) * s, R.pick(['#b3a35b', '#a39a52', '#c2b06a', '#8f9150', '#9fa05a']), 0.1); };
   T.lily = (x, z) => { add(P.cyl8, x, wy + 0.01, z, R.f() * 3, R.range(0.35, 0.7), 0.03, R.range(0.35, 0.7), R.pick(['#5f8a45', '#6f9a4f', '#4f7a3f'])); if (R.chance(0.15)) add(P.ico, x + 0.2, wy + 0.08, z, 0, 0.1, 0.07, 0.1, R.pick(['#f1ede4', '#f2c9d4'])); };
   // a palmetto: a fan of stiff fronds low to the ground
-  T.palmetto = (x, z, s = 1) => { const y = gy(x, z), cl = R.pick(c.B.bush); for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + R.f() * 0.3; add(P.box, x + Math.sin(a) * 0.5 * s, y + 0.35 * s, z + Math.cos(a) * 0.5 * s, a, 0.55 * s, 0.05, 1.3 * s, cl, 0.08, 0.6); } c.occAdd(x, z, 1.1 * s); };
+  T.palmetto = (x, z, s = 1, n = 7) => { const y = gy(x, z), cl = R.pick(c.B.bush); for (let k = 0; k < n; k++) { const a = k / n * TAU + R.f() * 0.3; add(P.box, x + Math.sin(a) * 0.5 * s, y + 0.35 * s, z + Math.cos(a) * 0.5 * s, a, 0.55 * s, 0.05, 1.3 * s, cl, 0.08, 0.6); } c.occAdd(x, z, 1.1 * s); };
   // a dock on posts: planks at deck height y over len metres along yaw
   T.dock = (x, z, yaw, len, w, y = wy + 0.6) => {
     add(P.box, x, y - 0.15, z, yaw, w, 0.15, len, FL.plank, 0.04);
@@ -507,6 +510,10 @@ const glTheme = (s) => s < GL.park[1] ? 'park' : s < GL.alley[1] ? 'alley' : s <
 LANDMARKS.glades = (c) => {
   const { st, R, N, H, half, gy } = c, T = flTools(c), W = c.W;
   W.flGators = []; W.flBoats = [];
+  // lighter clumps (the stage plants thousands; the other maps keep theirs): fewer blades and fronds, and a lily pad that is
+  // one flat disc of 7 faces (GL_PAD) instead of a closed cylinder of 32
+  { const sg = T.sawgrass, pm = T.palmetto, wy = T.wy; T.sawgrass = (x, z, s) => sg(x, z, s, 3); T.palmetto = (x, z, s) => pm(x, z, s, 4);
+    T.lily = (x, z) => { T.add(GL_PAD(), x, wy + 0.02, z, R.f() * 3, R.range(0.35, 0.7), 1, R.range(0.35, 0.7), R.pick(['#5f8a45', '#6f9a4f', '#4f7a3f'])); if (R.chance(0.15)) T.add(P.ico, x + 0.2, wy + 0.08, z, 0, 0.1, 0.07, 0.1, R.pick(['#f1ede4', '#f2c9d4'])); }; }
   const gB = new Batch(); T.gator(0, 0, 0, 0, 1, false, gB); const gatorGeo = gB.geometry();
   const gS = new Batch(); T.gator(0, 0, 0, 0, 1, true, gS); const gatorSubGeo = gS.geometry(); // afloat: only the back, head and eyes over the water (its origin on the surface)
   const deep = (x, z) => gy(x, z) < T.wy - GL_GATOR_DEEP; // water deep enough to float in, clear of the bed and the beach
@@ -598,6 +605,7 @@ LANDMARKS.glades = (c) => {
       // (on past the far bank, GL_GX.on m, into the canal: there afloat, its origin on the surface, in the model without legs)
       pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1 + GL_GX.on / (2 * L0)), lat = L0 - 2 * L0 * u, [x, z] = st.posAt(i, 1, lat), gr = st.heightAt(x, z, i) + 0.02, ws = st.water ? st.water.y : -99; mv.afloat = gr < ws - 0.3; return { x, y: mv.afloat ? ws : gr, z, ry: h - Math.PI / 2 }; }, geo: gatorGeo, sub: gatorSubGeo };
     W.movers = (W.movers || []).concat([mv]); W.glGator = mv;
+    for (const sv of [1, -1]) { const [ox, oz] = st.posAt(i, sv, L0 + 2); c.occAdd(ox, oz, 4.5); } // (nothing planted over it where it waits)
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
 
@@ -682,7 +690,8 @@ LANDMARKS.glades = (c) => {
      off it, egrets and herons wading; in the mangroves, mangroves on their roots right at the water ---- */
   for (let i = 2; i < N - 2; i += 1.5) for (const side of [1, -1]) {
     const th = glTheme(i * DS); let was = null;
-    for (let d = half + 2; d < GL_REACH; d += d < 46 ? 0.75 : 1.5) {
+    for (let d = half + 2; d < GL_REACH; d += d < GL_NEAR ? 0.75 : 2) {
+      if (d >= GL_NEAR && (i * 2) % 6) continue; // (the outskirts: a shore every 6 m along the road is plenty)
       const [x, z] = st.posAt(i, side, d), w = gy(x, z) < T.wy + 0.05;
       if (was !== null && w !== was && c.occFree(x, z, 0.9) && c.roadOK(x, z, 1.4)) {
         const r = R.f(), out = w ? 1 : -1; // which way the water lies, in d
@@ -700,9 +709,15 @@ LANDMARKS.glades = (c) => {
      palms and hardwoods on land elsewhere; lilies, reeds and mangroves in the water ---- */
   const fillPick = (x, z, w, d, i, side) => {
     const th = glTheme(i * DS), r = R.f(), mg = th === 'mangrove' || th === 'camp';
+    if (d >= GL_NEAR) { // the outskirts (seen only from a wide bend or off the road): trees, tree islands and the prairie's clumps, nothing small
+      if (w) { if (r < 0.16) c.addTree(x, z, R.range(0.9, 1.3), 'baldcypress'); else if (r < 0.22) T.lily(x, z); }
+      else if (th === 'alley' || th === 'channel') { if (r < 0.5) T.prairie(x, z, R.range(0.9, 1.3), 4); else if (r < 0.62) c.addTree(x, z, R.range(0.9, 1.3), R.chance(0.5) ? 'palm' : 'baldcypress'); }
+      else if (r < 0.3) c.addTree(x, z, R.range(0.85, 1.3), mg ? 'mangrove' : R.chance(0.5) ? 'palm' : 'decid'); else if (r < 0.55) T.palmetto(x, z, R.range(0.8, 1.2));
+      return;
+    }
     if (w) {
       if (mg && d > half + 5 && r < 0.4) c.addTree(x, z, R.range(0.9, 1.3), 'mangrove');
-      else if (r < 0.5) T.sawgrass(x, z, R.range(0.8, 1.3)); else if (r < 0.7) T.lily(x, z); else if (r < 0.8 && d > half + 8) c.addTree(x, z, R.range(0.8, 1.2), mg ? 'mangrove' : 'baldcypress');
+      else if (r < 0.36) T.sawgrass(x, z, R.range(0.8, 1.3)); else if (r < 0.62) T.lily(x, z); else if (r < 0.8 && d > half + 8) c.addTree(x, z, R.range(0.8, 1.2), mg ? 'mangrove' : 'baldcypress');
       else if (r < 0.85) { if (th === 'alley' || th === 'channel') bankGator(i, side, d, false); else T.lily(x, z); } else if (r < 0.9) T.bird(x, T.wy - 0.25, z, R.f() * TAU, R.chance(0.7) ? FL.white : '#7f8f9f', 1.1); else T.sawgrass(x, z, 0.7);
       return;
     }
@@ -716,13 +731,13 @@ LANDMARKS.glades = (c) => {
       return;
     }
     if ((th === 'alley' || th === 'channel') && d > half + 7) { // the river of grass, its tree islands
-      if (r < 0.62) T.prairie(x, z, R.range(0.8, 1.2)); else if (r < 0.7) c.addTree(x, z, R.range(0.8, 1.2), R.chance(0.5) ? 'palm' : 'baldcypress'); else if (r < 0.85) T.sawgrass(x, z, R.range(0.8, 1.2)); else T.palmetto(x, z, R.range(0.8, 1.1));
+      if (r < 0.5) T.prairie(x, z, R.range(0.9, 1.3), 4); else if (r < 0.58) c.addTree(x, z, R.range(0.8, 1.2), R.chance(0.5) ? 'palm' : 'baldcypress'); else if (r < 0.85) T.sawgrass(x, z, R.range(0.8, 1.2)); else T.palmetto(x, z, R.range(0.8, 1.1));
       return;
     }
     if (r < 0.3) T.palmetto(x, z, R.range(0.8, 1.2)); else if (r < 0.48) c.addTree(x, z, R.range(0.8, 1.25), mg ? 'mangrove' : R.chance(0.55) ? 'palm' : 'decid');
     else if (r < 0.8) T.sawgrass(x, z, R.range(0.7, 1.1)); else { T.add(P.ico, x, gy(x, z) + 0.3, z, R.f() * 3, R.range(0.8, 1.3), R.range(0.5, 0.8), R.range(0.8, 1.3), R.pick(c.B.bush), 0.08); c.occAdd(x, z, 1.2); }
   };
-  flFill(c, T, 2, N - 2, 46, 3.0, fillPick); flFill(c, T, 2, N - 2, GL_REACH, 4.5, fillPick, 46); // close in, then the outskirts
+  flFill(c, T, 2, N - 2, GL_NEAR, 3.0, fillPick); flFill(c, T, 2, N - 2, GL_REACH, 6, fillPick, GL_NEAR); // close in, then the outskirts
 };
 SETPIECES.gatorPark = () => { }; SETPIECES.airboats = () => { }; SETPIECES.fishCamp = () => { }; // all built in LANDMARKS.glades
 
@@ -885,31 +900,40 @@ function glGatorPlan(m, t) {
 // it). A voice keeps its boat while it is among the nearest, else fades out and is free for another. Moored boats are silent.
 // Silent in the menus, a paused full replay, and on any other stage
 const GL_SND = { r0: 14, far: 115, ex: 1.15, idle: 0.3, dop: 0.6 };
+// (no allocation a frame: the candidates live in a pool of entries, the work is plain loops)
+const _glSnd = { pool: Array.from({ length: 8 }, () => ({ b: null, g: 0, pan: 0, k: 1, sp: 0, v: null })), n: 0 };
 function glBoatSounds(dt) {
   if (!AU.ready) return;
-  const W = G.W, st = G.st, K = GL_SND, want = [];
-  if (W && st && W.flBoats && ['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) && !(RV.on && !RV.rate)) {
+  const W = G.W, st = G.st, K = GL_SND, S = _glSnd, E = S.pool; S.n = 0;
+  if (W && st && W.flBoats && (G.state === 'countdown' || G.state === 'run' || G.state === 'finish' || G.state === 'crash' || G.state === 'replay') && !(RV.on && !RV.rate)) {
     const L = G.camT, rx = -Math.cos(G.camYaw), rz = Math.sin(G.camYaw), car = G.car, live = G.state === 'run' || G.state === 'finish', lvx = live ? car.vx : 0, lvz = live ? car.vz : 0;
-    const add = (b, x, z, v, h) => {
-      const dx = L.x - x, dz = L.z - z, d = Math.hypot(dx, dz); if (d > K.far) return;
-      const g = Math.pow(K.r0 / Math.max(d, K.r0), K.ex) * (1 - smoothstep(K.far * 0.7, K.far, d)) * (K.idle + (1 - K.idle) * clamp(v / 30, 0, 1));
+    for (let q = 0; q <= W.flBoats.length; q++) {
+      const b = q < W.flBoats.length ? W.flBoats[q] : W.flCross; if (!b || !b.g.visible || S.n >= E.length) continue;
+      const x = b.g.position.x, z = b.g.position.z, v = b.v, h = q < W.flBoats.length && b.h !== undefined ? b.h : b.g.rotation.y;
+      const dx = L.x - x, dz = L.z - z, d = Math.hypot(dx, dz); if (d > K.far) continue;
+      const e = E[S.n++]; e.b = b; e.v = null; e.sp = v;
+      e.g = Math.pow(K.r0 / Math.max(d, K.r0), K.ex) * (1 - smoothstep(K.far * 0.7, K.far, d)) * (K.idle + (1 - K.idle) * clamp(v / 30, 0, 1));
       const vr = ((Math.sin(h) * v - lvx) * dx + (Math.cos(h) * v - lvz) * dz) / Math.max(d, 1); // closing speed
-      const k = clamp(1 / (1 - K.dop * vr / 343), 0.88, 1.15) * (RV.on ? RV.rate : 1);
-      want.push({ b, g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9), k, sp: v });
-    };
-    for (const b of W.flBoats) if (b.g.visible) add(b, b.g.position.x, b.g.position.z, b.v, b.h || b.g.rotation.y);
-    const X0 = W.flCross; if (X0 && X0.g.visible) add(X0, X0.g.position.x, X0.g.position.z, X0.v, X0.g.rotation.y);
-    want.sort((a, b) => b.g - a.g); want.length = Math.min(want.length, BOAT_SND.voices);
+      e.k = clamp(1 / (1 - K.dop * vr / 343), 0.88, 1.15) * (RV.on ? RV.rate : 1);
+      e.pan = clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9);
+    }
+    // the loudest first (an insertion sort: a handful of entries), the rest dropped
+    for (let a = 1; a < S.n; a++) { const t = E[a]; let j = a - 1; while (j >= 0 && E[j].g < t.g) { E[j + 1] = E[j]; j--; } E[j + 1] = t; }
+    S.n = Math.min(S.n, BOAT_SND.voices);
   }
-  if (!AU.boatVoices) { if (!want.some(e => e.g > 0.005)) return; AU.boatVoices = []; for (let k = 0; k < BOAT_SND.voices; k++) AU.boatVoices.push(AU.boatVoice()); }
+  if (!AU.boatVoices) { let any = false; for (let a = 0; a < S.n; a++) if (E[a].g > 0.005) any = true; if (!any) return; AU.boatVoices = []; for (let k = 0; k < BOAT_SND.voices; k++) AU.boatVoices.push(AU.boatVoice()); }
   const V = AU.boatVoices, kd = 1 - Math.exp(-dt / 0.12);
-  for (const v of V) { const e = want.find(q => q.b === v.boat); if (e) e.v = v; }
+  for (const v of V) { v.used = false; for (let a = 0; a < S.n; a++) if (E[a].b === v.boat) { E[a].v = v; v.used = true; } }
   // a boat without a voice takes a free one, else the quietest one fading out (its pitch glides over: no gap, no click)
-  for (const e of want) if (!e.v) { const free = V.filter(q => !want.some(w => w.v === q)); const v = free.find(q => q.boat === null || q.lvl < 0.004) || free.sort((a, b) => a.lvl - b.lvl)[0]; if (v && (v.boat === null || v.lvl < 0.004 || e.g > v.lvl * 2)) { v.boat = e.b; e.v = v; } }
+  for (let a = 0; a < S.n; a++) {
+    const e = E[a]; if (e.v) continue; let best = null;
+    for (const v of V) if (!v.used && (best === null || (v.boat === null ? -1 : v.lvl) < (best.boat === null ? -1 : best.lvl))) best = v;
+    if (best && (best.boat === null || best.lvl < 0.004 || e.g > best.lvl * 2)) { best.boat = e.b; best.used = true; e.v = best; }
+  }
   for (const v of V) {
-    const e = want.find(q => q.v === v);
+    let e = null; for (let a = 0; a < S.n; a++) if (E[a].v === v) e = E[a];
     if (e) { AU.boatSet(v, e.g, e.pan, e.sp, e.k); v.lvl += (e.g - v.lvl) * kd; }
-    else { if (v.lvl > 0 || v.boat) AU.boatSet(v, 0, 0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; }
+    else if (v.lvl > 0 || v.boat) { AU.boatSet(v, 0, 0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; if (v.lvl < 0.0005) v.lvl = 0; } // (once silent, left alone)
   }
 }
 function floridaStep(dt) {
