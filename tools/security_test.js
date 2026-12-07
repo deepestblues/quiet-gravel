@@ -47,7 +47,7 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
     for (const raw of ['null', '[]', '{"t":"p","p":[]}', '{', 'x'.repeat(5000)]) A.ws.send(raw); await wait(100); A.send({ nick: 'Still' }); await wait(100); ok(last().nick === 'Still', 'nonsense messages don’t break the room');
     const keys = JSON.stringify(B.got); ok(!/10\.\d+\.\d+\.\d+/.test(keys), 'no addresses go out');
     for (let i = 0; i < 500; i++) A.send({ nick: 'Still', prog: i / 1000 }); await wait(300); ok(!A.got.closed, 'a burst after a stall isn’t punished');
-    for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); await wait(800); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); }
+    for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); for (let i = 0; i < 40 && !A.got.closed; i++) await wait(100); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); } // (a local server takes ~2 s to read 4000)
   { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); all.forEach(r => r && r.ws.close()); }
   { const ip = addr(), mine = []; for (let i = 0; i < 6; i++) mine.push(await room('public', ip)); const other = await room('public');
     ok(mine.filter(Boolean).length === 6 && !!other, 'the public room takes six friends on one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
