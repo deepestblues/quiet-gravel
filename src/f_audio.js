@@ -40,10 +40,12 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // at full rate in a hairpin (q 1), the gaps 1/mid as long in a corner just tight enough to count (q qMin); below that
 // (open road, a sweeper, the top of a long straight) one single pop at most every calm s, and no overrun crackle
 // (Hanno, 2026-12-07: a lot only into and through hairpins and tight corners, maybe one on a long straight; then a bit more
-// in real hairpins: at q 1 the gaps hp times shorter, dbl2 double bangs, overHp crackles on the overrun). A big jump
-// (airborne over air s) on the gas counts as a hairpin until airHold s after landing: the wheels spin free, the revs hit
-// the limiter (AU.revs) and it pops in the air and crackles as you land (AU.jumpQ)
-const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.35, airHold: 0.7 };
+// in real hairpins: at q 1 the gaps hp times shorter, dbl2 double bangs, overHp crackles on the overrun). In the air (over
+// air s, any jump) on the gas the wheels spin free, the revs hit the limiter (AU.revs) and it pops all the time, a bang
+// every airGap s, airDbl of them double, from the moment it leaves the ground; landing or lifting off in the air crackles
+// on with overAir pops, and it counts as a hairpin until airHold s after landing (AU.jumpQ). Hanno: pretty much constant
+// pops and overrun crackles whenever you hold the gas in the air, not only on big jumps
+const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.08, airHold: 0.7, airGap: [0.05, 0.13], airDbl: 0.3, overAir: [3, 5] };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -212,10 +214,20 @@ const AU = {
      and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
   // how much a big jump counts as a hairpin for the misfires (1 in the air on a big jump and airHold s after landing, else 0)
   jumpQ(c, dt, live) {
-    if (live && !c.grounded && !c.tumble && c.airT > POP.air) this.jumpT = POP.airHold; else this.jumpT = Math.max(0, (this.jumpT || 0) - (c.grounded ? dt : 0));
+    this.inAir = live && !c.grounded && !c.tumble && c.airT > POP.air;
+    if (this.inAir) this.jumpT = POP.airHold; else this.jumpT = Math.max(0, (this.jumpT || 0) - (c.grounded ? dt : 0));
     return this.jumpT > 0 ? 1 : 0;
   },
   popStep(dt, rpm, thr, live, q = 1) {
+    // in the air on the gas: a near-constant run of bangs from take-off (no build-up); landing or lifting crackles on
+    if (live && this.inAir && thr > POP.thr) {
+      this.airOn = true; this.limT = 0; this.popT = (this.popT || 0) - dt;
+      if (this.popT > 0) return 0;
+      this.popT = lerp(POP.airGap[0], POP.airGap[1], Math.random());
+      const p = 0.6 + Math.random() * 0.4; this.pop(p); if (Math.random() < POP.airDbl) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
+      return p;
+    }
+    if (this.airOn) { this.airOn = false; if (live) { this.overN = Math.round(lerp(POP.overAir[0], POP.overAir[1], Math.random())); this.overEnd = POP.overT; this.popT = Math.min(this.popT || 0, 0.04); this.fastOver = true; } }
     const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr, tight = q >= POP.qMin, t0 = lerp(POP.t0, POP.t0c, q);
     this.calmT = Math.max(0, (this.calmT || 0) - dt);
     if (on) this.limT = (this.limT || 0) + dt;
@@ -224,12 +236,14 @@ const AU = {
       this.limT = 0;
     }
     if (!live) this.overN = 0;
+    if (!(this.overN > 0)) this.fastOver = false;
     if (this.overN > 0) this.overEnd -= dt;
     const k = on ? clamp((this.limT - t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
     this.popT = (this.popT || 0) - dt;
     if (k <= 0 || this.popT > 0) return 0;
     if (!tight && on) { if (this.calmT > 0) return 0; this.calmT = POP.calm; } // open road: one now and then
-    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, POP.hp, (q - POP.qMin) / (1 - POP.qMin)) : 1);
+    this.popT = !on && this.fastOver ? lerp(POP.airGap[0], POP.airGap[1], Math.random()) * 1.6 // the crackle after the air: quick
+      : lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, POP.hp, (q - POP.qMin) / (1 - POP.qMin)) : 1);
     if (!on) this.overN--;
     const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
     this.pop(p); if (tight && Math.random() < lerp(POP.dbl, POP.dbl2, q) * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
