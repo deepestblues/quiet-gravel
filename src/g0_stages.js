@@ -76,7 +76,7 @@ const STAGES = [
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
         quay: { s0: 1470, s1: 2174, side: -1, apron: 3.5, y: -2.2 },
-        wide: [{ s0: 1245, s1: 1385, half: 6, rin: 20, rout: 20 }], // the flyover's bend over the tracks: 12 m between thin rails
+        wide: [{ s0: 1225, s1: 1405, half: 6, rin: 20, rout: 20 }], // the flyover (yard.bridge) 12 m wide from end to end, so its thin rails run straight and parallel; it widens and narrows on the ground before and after them (from 1245 to 1385 they funnelled in at both ends)
         // four through tracks east-west (z metres), crossed by the flyover; trains meet a silver-pace driver at meetS
         yard: { tracks: [215, 220, 225, 230], x0: -120, x1: 720, bridge: [1225, 1405], trains: [
           { track: 0, dir: -1, v: 21, cars: ['box', 'box', 'tank', 'tank', 'tank', 'flat', 'flat', 'box', 'hopper', 'hopper'], meetS: 1120, lead: 60, period: 100, seed: 3 },
@@ -249,30 +249,30 @@ const STAGES = [
 // gold beats it by 10%, silver matches it, bronze is 20% slower.
 const MEDALS = {
   'col-du-ciel': [120, 134, 160],
-  'harbour-gymkhana': [95, 105, 120], // gold and silver set by hand (Hanno); autodrive Cuneo 103.5 s
-  'kuusi-jumps': [82, 91, 109],
+  'harbour-gymkhana': [102, 113, 136], // gold 1:42 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 103.5 s
+  'kuusi-jumps': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
   'olive-terraces': [97, 108, 130],
-  'hairpin-ladder': [100, 115, 125], // gold 1:40, silver 1:55, bronze 2:05 (set by hand)
-  'snowbound': [119, 132, 159],
-  'night-pines': [80, 84, 101], // gold 1:20 (set by hand)
-  'autumn-ford': [75, 83, 100], // gold 1:15 (set by hand)
+  'hairpin-ladder': [105, 117, 140], // gold 1:45 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
+  'snowbound': [110, 122, 146], // gold 1:50 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
+  'night-pines': [88, 98, 118], // gold 1:28 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
+  'autumn-ford': [76, 84, 101], // gold 1:16 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
   'vineyard-villages': [60, 66, 80],
-  'coastal-tarmac': [54, 60, 72],
+  'coastal-tarmac': [56, 62, 74], // gold 0:56 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
   'mud-valley': [68, 76, 91], // gold 1:08 (set by hand)
   'super-special': [49, 55, 66],
-  'marathon': [103, 115, 138],
-  'blind-crests': [95, 106, 127], // gold 1:35 (set by hand)
-  'pedal-to-the-metal': [133, 148, 178], // test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
+  'marathon': [108, 120, 144], // gold 1:48 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
+  'blind-crests': [98, 109, 131], // gold 1:38 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
+  'pedal-to-the-metal': [138, 153, 184], // gold 2:18 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; test driver 177 s; scaled like the others (their silver is ~0.84 of its time)
   // from tools/autodrive.js with the Cuneo (circuit: best lap 84.2 s), scaled the same way
   'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
-  'iron-works': [73, 81, 97], // gold 1:13 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 82.7 s
+  'iron-works': [78, 87, 104], // gold 1:18 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 82.7 s
   'everglades': [85, 94, 113], // gold 1:25 (set by hand, 2026-12-05), the others scaled with it; the esses after the jump (version 2; 3: its lip on a whole sample)
-  'sakura-pass': [75, 83, 100], // gold 1:15 (set by hand, Hanno), the others scaled with it; longer straight after the torii jump (version 2)
-  'frozen-lake': [105, 117, 141], // autodrive Cuneo 128.9 s
-  'raemistrasse': [60, 64, 75], // set by hand (Hanno); autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
-  'dakar-dunes': [85, 94, 113], // gold 1:25 (set by hand, 2026-12-05), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 109.1 s (2.5 km, version 3)
-  'carrier-run': [124, 138, 166], // gold 2:04 (set by hand, 2026-12-05), silver gold / 0.9, bronze silver × 1.2; autodrive 146.8 s (3.6 km, version 7: the hangar's switchback)
-  'alpine-lift': [120, 133, 160], // gold 2:00 (set by hand, Hanno), the others scaled with it; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
+  'sakura-pass': [79, 88, 106], // gold 1:19 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2)
+  'frozen-lake': [116, 129, 155], // gold 1:56 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 128.9 s
+  'raemistrasse': [65, 72, 86], // gold 1:05 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
+  'dakar-dunes': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 109.1 s (2.5 km, version 3)
+  'carrier-run': [130, 144, 173], // gold 2:10 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive 146.8 s (3.6 km, version 7: the hangar's switchback)
+  'alpine-lift': [134, 149, 179], // gold 2:14 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 143.2 s (l1 0.8) incl. the 9 s flight
 };
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;

@@ -291,25 +291,41 @@ function setWeatherFx(weather, tod) {
   GFX.rain.material.color.copy(mixHex('#c9d3dc', '#6c7890', nf)); GFX.rain.material.opacity = lerp(0.42, 0.3, nf);
   GFX.snow.material.color.copy(mixHex('#a9b6c4', '#8e9cb5', nf));
 }
+/* The rain and snow live in a box round the camera's target: WX_BOX metres square, from 6 m below it to `tall` above.
+   Whatever leaves the box comes back in on the far side, the same distance in (a wrap by the box's size), so the
+   drops stay evenly spread however far the target moves in a frame. Before, a drop beyond 48 m was put back exactly
+   44 m off on the other side: every drop that left in the same frame got the same x (or z), and where both wrapped,
+   the same x and z. After a jump of the camera (a restart, a crash's replay and back, the crane) the whole cloud fell
+   into a few vertical pillars and left the rest of the screen bare; the snow, falling 1.7 m/s, kept them for 20 s.
+   A drop that falls out of the bottom comes back in at the top, still as far apart from the others, somewhere new. */
+const WX_BOX = 90;
+function wxWrap(P_, i, c, tall) { // returns true if the drop fell through the bottom (and was put somewhere new)
+  const md = (v, n) => ((v % n) + n) % n, lo = c.y - 6;
+  P_.x[i] = c.x - WX_BOX / 2 + md(P_.x[i] - c.x + WX_BOX / 2, WX_BOX);
+  P_.z[i] = c.z - WX_BOX / 2 + md(P_.z[i] - c.z + WX_BOX / 2, WX_BOX);
+  if (P_.y[i] >= lo && P_.y[i] < lo + tall) return false;
+  const fell = P_.y[i] < lo;
+  P_.y[i] = lo + md(P_.y[i] - lo, tall);
+  if (fell) { P_.x[i] = c.x + (Math.random() - 0.5) * WX_BOX; P_.z[i] = c.z + (Math.random() - 0.5) * WX_BOX; }
+  return fell;
+}
 function updateWeather(dt, c) {
   if (GFX.rain.visible) {
     const P_ = GFX.rainP, pa = GFX.rain.geometry.attributes.position.array;
     for (let i = 0; i < P_.N; i++) {
-      if (!GFX.weatherInit || P_.y[i] < c.y - 6) { P_.x[i] = c.x + (Math.random() - 0.5) * 90; P_.z[i] = c.z + (Math.random() - 0.5) * 90; P_.y[i] = GFX.weatherInit ? c.y + 36 + Math.random() * 6 : c.y - 6 + Math.random() * 44; }
+      if (!GFX.weatherInit) { P_.x[i] = c.x + (Math.random() - 0.5) * WX_BOX; P_.z[i] = c.z + (Math.random() - 0.5) * WX_BOX; P_.y[i] = c.y - 6 + Math.random() * 44; }
       P_.y[i] -= 26 * dt; P_.x[i] += 2.2 * dt;
+      wxWrap(P_, i, c, 44);
       const k = i * 6; pa[k] = P_.x[i]; pa[k + 1] = P_.y[i]; pa[k + 2] = P_.z[i]; pa[k + 3] = P_.x[i] - 0.08; pa[k + 4] = P_.y[i] + 0.95; pa[k + 5] = P_.z[i];
-      if (Math.abs(P_.x[i] - c.x) > 48) P_.x[i] = c.x - Math.sign(P_.x[i] - c.x) * 44;
-      if (Math.abs(P_.z[i] - c.z) > 48) P_.z[i] = c.z - Math.sign(P_.z[i] - c.z) * 44;
     }
     GFX.rain.geometry.attributes.position.needsUpdate = true; GFX.weatherInit = true;
   }
   if (GFX.snow.visible) {
     const P_ = GFX.snowP, pa = GFX.snow.geometry.attributes.position.array, t = performance.now() / 1000;
     for (let i = 0; i < P_.N; i++) {
-      if (!GFX.weatherInit || P_.y[i] < c.y - 6) { P_.x[i] = c.x + (Math.random() - 0.5) * 90; P_.z[i] = c.z + (Math.random() - 0.5) * 90; P_.y[i] = GFX.weatherInit ? c.y + 34 : c.y - 6 + Math.random() * 40; P_.ph[i] = Math.random() * 10; }
+      if (!GFX.weatherInit) { P_.x[i] = c.x + (Math.random() - 0.5) * WX_BOX; P_.z[i] = c.z + (Math.random() - 0.5) * WX_BOX; P_.y[i] = c.y - 6 + Math.random() * 40; P_.ph[i] = Math.random() * 10; }
       P_.y[i] -= 1.7 * dt; P_.x[i] += (Math.sin(t * 0.9 + P_.ph[i]) * 0.7 + 0.6) * dt; P_.z[i] += Math.cos(t * 0.7 + P_.ph[i]) * 0.5 * dt;
-      if (Math.abs(P_.x[i] - c.x) > 48) P_.x[i] = c.x - Math.sign(P_.x[i] - c.x) * 44;
-      if (Math.abs(P_.z[i] - c.z) > 48) P_.z[i] = c.z - Math.sign(P_.z[i] - c.z) * 44;
+      if (wxWrap(P_, i, c, 40)) P_.ph[i] = Math.random() * 10;
       pa[i * 3] = P_.x[i]; pa[i * 3 + 1] = P_.y[i]; pa[i * 3 + 2] = P_.z[i];
     }
     GFX.snow.geometry.attributes.position.needsUpdate = true; GFX.weatherInit = true;
