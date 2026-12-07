@@ -88,8 +88,8 @@ const STAGES = [
   // two drawn maps of South Florida (c3_florida.js dresses them). x east, z south; the road sits 0.9 m above the water
   { id: 'everglades', name: 'Everglades', mode: 'rally', biome: 'glades', seed: 3030, tod: 1, weather: 'clear',
     blurb: 'Out of the gator park onto a levee road between canals, alligators on every bank and one crossing in front of you, race the airboats down the channel, jump the cut, brake for the left, then two hairpins and the mangroves to the fish camp.',
-    // laid out as straights and bends (GL_ROUTE in c3_florida: version 4, 2026-12-07), its water from the same walk (glShore: smooth shores on a 3 m ground grid)
-    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70, cell: 3, pad: 130,
+    // laid out as straights and bends (GL_ROUTE in c3_florida: version 4, 2026-12-07), its water from the same walk (glShore: smooth shores on a 4 m ground grid)
+    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70, cell: 4, pad: 122,
       path: GL_R.path,
       at: {
         surf: [[0, 'tarmac'], [GL_AT.alley - 24, 'gravel']],

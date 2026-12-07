@@ -18,7 +18,7 @@ const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is lo
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
 // the airboats (AU.boatVoice): voices at most, loudness (vol, at the reference distance), the mix of engine, the blades' air
 // and thump; glBoatSounds in c3_florida sets distance, side, revs and speed
-const BOAT_SND = { voices: 5, vol: 0.36, eng: 0.08, air: 1.0, thump: 0.6, blade: [10, 18], decay: 7, rpm0: 1900, rpmV: 95 }; // blade: blade passes a second idling and at 35 m/s; decay: how fast each thump dies; the engine's revs: rpm0 + rpmV per m/s
+const BOAT_SND = { voices: 5, vol: 0.57, eng: 0.08, air: 1.0, thump: 0.6, blade: [10, 18], decay: 7, rpm0: 1900, rpmV: 95 }; // blade: blade passes a second idling and at 35 m/s; decay: how fast each thump dies; the engine's revs: rpm0 + rpmV per m/s
 /* each car's engine voice, heard only (the drive's rpm, gears and redline are the same for every car, so nothing drives
    differently): pitch moves the whole sound, rev stretches the revs above idle, so the top of the rev range (and the
    limiter) sounds higher (rev > 1) or lower (rev < 1) while idle stays where it is. A car not listed sounds as the Cuneo */
