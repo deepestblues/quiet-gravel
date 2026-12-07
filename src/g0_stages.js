@@ -76,7 +76,7 @@ const STAGES = [
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
         quay: { s0: 1470, s1: 2174, side: -1, apron: 3.5, y: -2.2 },
-        wide: [{ s0: 1245, s1: 1385, half: 6, rin: 20, rout: 20 }], // the flyover's bend over the tracks: 12 m between thin rails
+        wide: [{ s0: 1225, s1: 1405, half: 6, rin: 20, rout: 20 }], // the flyover (yard.bridge) 12 m wide from end to end, so its thin rails run straight and parallel; it widens and narrows on the ground before and after them (from 1245 to 1385 they funnelled in at both ends)
         // four through tracks east-west (z metres), crossed by the flyover; trains meet a silver-pace driver at meetS
         yard: { tracks: [215, 220, 225, 230], x0: -120, x1: 720, bridge: [1225, 1405], trains: [
           { track: 0, dir: -1, v: 21, cars: ['box', 'box', 'tank', 'tank', 'tank', 'flat', 'flat', 'box', 'hopper', 'hopper'], meetS: 1120, lead: 60, period: 100, seed: 3 },
