@@ -150,8 +150,9 @@ const STAGES = [
       at: { surf: [[0, 'gravel'], [DK.dunes[0] - 20, 'sand']],
         // dunes rise away from the road, but not over the bivouac, the plain or the oasis (c_world)
         dunes: { amp: 12, wave: 70, flat: [[-200, DK.plain[1] - 30], [DK.oasis[0] - 20, DK.camp[1] + 20]] },
-        // jumps off the dune crests, and the big one over the airliner in its hollow (SETPIECES.wreckJump in c7_desert)
-        kick: DK.crests.map(([s, h]) => ({ s, h, L: 18 })).concat([{ s: DK.lip, h: 1.6, L: 24 }]),
+        // jumps off the dune crests, and the big one over the airliner in its hollow (SETPIECES.wreckJump in c7_desert). The
+        // crests have no gap: their road falls back over `back` m past the lip (pathShapes), not a step down that pulled the car down
+        kick: DK.crests.map(([s, h]) => ({ s, h, L: 18, back: 8 })).concat([{ s: DK.lip, h: 1.6, L: 24 }]),
         gap: [{ s: DK.lip, len: DK.gap, trench: 6 }],
         water: { y: 5.4, bed: 2.5, polys: [DKP.pond], color: '#3f8f8a', spec: '#2f5a58', msg: 'Into the oasis' } } } },
   { id: 'raemistrasse', name: 'Rämistrasse', mode: 'rally', biome: 'zurich', seed: 8092, tod: 0, weather: 'clear',
