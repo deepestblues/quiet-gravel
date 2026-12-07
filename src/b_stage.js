@@ -6,6 +6,7 @@
    jumps / jumpP / crests / crestP / crestAmp · surfaces [[name,w]] · villages n · relief × · half road half-width
    loops [{ at, r }] (a corner that turns 270 degrees and crosses its own road on the level, at that share of the length) ·
    city (90-degree street grid) · cliff (big drops beside the road) · rivers n · logs n · crowd × */
+const TUNNEL_PAVE = 5; // a rock gallery (P.tunnel) is tarmac from this many samples before its entry to as many past its exit
 function generateStage(seed, biomeKey, P = {}, depth = 0) {
   if (P.path) return tryStage(seed, biomeKey, 0, P); // a drawn stage is the same every time
   let fallback = null;
@@ -395,6 +396,10 @@ function tryStage(seed, biomeKey, attempt, P = {}) {
       let m = 0; for (let k = a - 6; k < a + P.tunnel + 6; k++) m = Math.max(m, Math.abs(ks[k]));
       if (m < best && !feats.some(f => f.i0 > a - 20 && f.i0 < a + P.tunnel + 20)) { best = m; tunnel = { a, b: a + P.tunnel, kmax: m }; }
     }
+    // the gallery is paved: tarmac from just before its entry to just past its exit, so a change of surface never
+    // falls inside it (Col du Ciel's turned to gravel halfway through, right before the bend in it). TUNNEL_PAVE
+    // samples either side: the road's colour blends over ±4, so the mouths stay tarmac-coloured too
+    if (tunnel) for (let k = Math.max(0, tunnel.a - TUNNEL_PAVE); k <= Math.min(N - 1, tunnel.b + TUNNEL_PAVE); k++) surf[k] = SURF_IDX.indexOf('tarmac');
   }
   // a level crossing on a straight stretch, nearest to 42% of the way
   let crossing = null;
