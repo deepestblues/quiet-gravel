@@ -749,8 +749,8 @@ body.touch .khead .acout{min-height:44px;box-sizing:border-box}
 .csrow b{white-space:nowrap}
 @media (max-height:400px){ .sethead h2{display:none} .sethead{padding-top:max(4px,env(safe-area-inset-top,0px))} }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-/* ---------- the studio ident: a rally car seen from above blasts in, spins two donuts in its own headlights, and the
-   tyre marks it leaves stay, and the game's name comes in below them (the inline script after #intro draws it) ---------- */
+/* ---------- the studio ident: the game's name in the middle, and a rally car seen from above drifting one oval round it
+   in its own headlights; the tyre marks it leaves ring the name (the inline script after #intro draws it) ---------- */
 /* the loading screen (WIPE and withLoader in g_game): two sheets sweep in, the name of what is loading and a car driving on
    a road; transforms only, so the compositor keeps them moving while the page is busy building */
 #wipe{position:fixed;inset:0;z-index:45;pointer-events:none;overflow:hidden;visibility:hidden}#wipe.on{visibility:visible;pointer-events:auto}
@@ -766,11 +766,11 @@ body.touch .khead .acout{min-height:44px;box-sizing:border-box}
 #intro::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%);pointer-events:none}
 .ic-skip{position:absolute;left:0;right:0;text-align:center;bottom:max(22px,env(safe-area-inset-bottom,0px));font:400 10px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:rgba(240,234,220,.28);opacity:0}
 #intro.play .ic-skip{opacity:1;transition:opacity 1s ease 1s}
-.ic-title{position:absolute;left:0;right:0;text-align:center;font:200 clamp(40px,6.2vw,76px)/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.6em;text-indent:.6em;opacity:0;filter:blur(8px);white-space:nowrap;
+.ic-title{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:600 clamp(28px,6vw,96px)/1 Jost,Futura,"Helvetica Neue",sans-serif;color:#f1ede4;letter-spacing:.3em;text-indent:.3em;opacity:0;filter:blur(8px);white-space:pre;
   transition:opacity .9s ease,letter-spacing 1.4s cubic-bezier(.2,.7,.2,1),text-indent 1.4s cubic-bezier(.2,.7,.2,1),filter .9s ease}
-.ic-title::after{content:"";display:block;width:0;height:1px;margin:22px auto 0;background:#e07a3c;transition:width 1s cubic-bezier(.6,0,.2,1) .5s}
-#intro.s-title .ic-title{opacity:1;letter-spacing:.02em;text-indent:.02em;filter:blur(0)}
-#intro.s-title .ic-title::after{width:min(220px,40vw)}
+.ic-title::after{content:"";position:absolute;left:50%;top:100%;width:0;height:2px;margin-top:.3em;transform:translateX(-50%);background:#e07a3c;transition:width .8s cubic-bezier(.6,0,.2,1)}
+#intro.s-title .ic-title{opacity:1;letter-spacing:.03em;text-indent:.03em;filter:blur(0)}
+#intro.s-line .ic-title::after{width:min(2.4em,40vw)}
 .ic-gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .ic-gate span{font:300 15px/1 Jost,Futura,"Helvetica Neue",sans-serif;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:#d8d2c4;padding:16px 0;border-top:1px solid rgba(224,122,60,.6);border-bottom:1px solid rgba(224,122,60,.6);animation:icPulse 2.4s ease-in-out infinite}
 @keyframes icPulse{0%,100%{opacity:.35}50%{opacity:1}}
@@ -793,55 +793,129 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
   <div class="ic-skip" id="icSkip">Press any key to skip</div>
 </div>
 <script>
-/* The studio ident, drawn here so it starts while the game is still loading. A rally car seen from above enters from
-   the left in its own headlights, throws itself into two donuts round the middle of the screen (countersteering,
-   smoke off the rear tyres), and blasts off to the right; the marks its four wheels left behind are the ring the
-   game's name sits under. Any key, click or tap skips it (the key does nothing else); reduced motion: the logo only. */
+/* The studio ident, drawn here so it starts while the game is still loading. The game's name stands in the middle; a
+   rally car seen from above (the README banner's, tools/banner.py) comes in from the left in its own headlights, swings
+   down to below the name, throws itself into a drift round it, one whole oval (countersteering, smoke off the rear
+   tyres), and blasts off to the right; the marks its four wheels left behind ring the name, and an orange line lands
+   under it. Any key, click or tap skips it (the key does nothing else); reduced motion: the name only. */
 (() => {
-  const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d');
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the logo (to look at it)
+  const el = document.getElementById('intro'), cv = document.getElementById('icCv'), cx = cv.getContext('2d'), ti = document.getElementById('icTitle');
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, hold = /[?&]introhold/.test(location.search); // ?introhold: stays on the name (to look at it)
   if (window.matchMedia && matchMedia('(pointer: coarse)').matches) { document.getElementById('icSkip').textContent = 'Tap to skip'; document.getElementById('icGateTxt').textContent = 'Tap to start'; }
   const mk = document.createElement('canvas'), mx = mk.getContext('2d');
-  let W = 0, H = 0, R = 0, C = { x: 0, y: 0 }, L = 0, BW = 0, vIn = 0, vOrb = 0; // set by size()
-  // timeline (s): in, two laps of donut, out; then the game's name under the marks
-  const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, LAPS = 2;
-  const w = LAPS * 2 * Math.PI / (T2 - T1);
-  const pose = (t) => {
-    if (t < T1) { const u = (t - T0) * vIn; return { x: -L * 2 + u, y: C.y + R, h: 0, d: 0, on: t >= T0 }; }
-    if (t < T2) { const u = t - T1, th = Math.PI / 2 - w * u, ramp = Math.min(1, u / 0.25, (T2 - t) / 0.3); return { x: C.x + R * Math.cos(th), y: C.y + R * Math.sin(th), h: -w * u - 1.0 * ramp, d: ramp, on: true }; }
-    const u = t - T2; return { x: C.x + vOrb * u + 1.6 * vOrb * u * u, y: C.y + R, h: 0, d: 0, on: t < T3 + 0.3 };
+  // the car: the banner's body, drawn once from SVG into a sprite (nose to +x, 134 long and 66 wide, as in banner.py);
+  // the wheels aren't in it, they are drawn under it here, the fronts countersteering
+  const CAR = (() => {
+    const L = 134, B = 66, hl = L / 2, hw = B / 2, f = (v) => (+v).toFixed(1);
+    const HALF = [[.5, .30], [.485, .62], [.45, .86], [.40, .99], [.31, 1.04], [.22, .99], [.14, .93], [-.10, .93], [-.20, .99], [-.30, 1.05], [-.40, 1.0], [-.465, .86], [-.5, .62], [-.505, .3]];
+    const smooth = (p) => { const n = p.length; let d = `M${f(p[0][0])},${f(p[0][1])}`;
+      for (let i = 0; i < n; i++) { const p0 = p[(i - 1 + n) % n], a = p[i], b = p[(i + 1) % n], p3 = p[(i + 2) % n];
+        d += ` C${f(a[0] + (b[0] - p0[0]) / 6)},${f(a[1] + (b[1] - p0[1]) / 6)} ${f(b[0] - (p3[0] - a[0]) / 6)},${f(b[1] - (p3[1] - a[1]) / 6)} ${f(b[0])},${f(b[1])}`; }
+      return d + 'Z'; };
+    const rt = HALF.map(([x, y]) => [x * L, y * hw]), outline = smooth(rt.concat(rt.slice().reverse().map(([x, y]) => [x, -y])));
+    const s = [`<defs><linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="${-hw}" x2="0" y2="${hw}"><stop offset="0" stop-color="#d8d1c2"/><stop offset=".22" stop-color="#fbf8f1"/><stop offset=".55" stop-color="#f0ebe0"/><stop offset="1" stop-color="#bdb5a5"/></linearGradient>`
+      + `<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="${hl}" y1="0" x2="${-hl}" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>`
+      + `<linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="${-hw}" x2="0" y2="${hw}"><stop offset="0" stop-color="#f08a48"/><stop offset=".5" stop-color="#e07a3c"/><stop offset="1" stop-color="#b85d27"/></linearGradient>`
+      + `<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="${f(L * .18)}" y1="${-hw}" x2="${f(-L * .05)}" y2="${hw}"><stop offset="0" stop-color="#7d8fa0"/><stop offset=".3" stop-color="#2b343e"/><stop offset=".7" stop-color="#151a1f"/><stop offset="1" stop-color="#0b0d10"/></linearGradient>`
+      + `<radialGradient id="m" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7a5232" stop-opacity=".55"/><stop offset="1" stop-color="#7a5232" stop-opacity="0"/></radialGradient>`
+      + `<clipPath id="c"><path d="${outline}"/></clipPath></defs>`];
+    const stripes = (x, w) => [-B * .14, B * .045].map(y0 => `<rect x="${f(x)}" y="${f(y0)}" width="${f(w)}" height="${f(B * .095)}" fill="url(#s)"/>`).join('');
+    s.push(`<path d="${outline}" fill="url(#b)" stroke="#8d8576" stroke-width="1"/><g clip-path="url(#c)">${stripes(-hl - 2, L + 4)}`);
+    for (const y0 of [-B * .14, B * .045]) for (const y of [y0 - .8, y0 + B * .095]) s.push(`<rect x="${-hl - 2}" y="${f(y)}" width="${L + 4}" height=".8" fill="#5a3a22" fill-opacity=".5"/>`);
+    for (const [a, z, r] of [[-.44, 1, 16], [-.44, -1, 16], [-.52, 0, 20]]) s.push(`<ellipse cx="${f(a * L)}" cy="${f(z * hw)}" rx="${f(r * 1.4)}" ry="${f(r * .7)}" fill="url(#m)"/>`);
+    s.push('</g>');
+    // panel lines, bonnet vents, the glasshouse, roof, scoop and aerial, mirrors
+    s.push(`<path d="M${f(L * .2)},${f(-hw * .86)} Q${f(L * .23)},0 ${f(L * .2)},${f(hw * .86)}M${f(-L * .33)},${f(-hw * .84)} Q${f(-L * .35)},0 ${f(-L * .33)},${f(hw * .84)}" fill="none" stroke="#8d8576" stroke-width=".9" stroke-opacity=".8"/>`);
+    for (const z of [1, -1]) {
+      s.push(`<line x1="${f(L * .02)}" y1="${f(z * hw * .9)}" x2="${f(L * .02)}" y2="${f(z * hw * .78)}" stroke="#8d8576" stroke-width=".9"/>`);
+      for (let k = 0; k < 3; k++) s.push(`<rect x="${f(L * (.25 + k * .035))}" y="${f(z * B * .25 - B * .05)}" width="${f(L * .022)}" height="${f(B * .1)}" rx="1" fill="#1d2126" fill-opacity=".85"/>`);
+    }
+    s.push(`<path d="M${f(L * .19)},${f(-hw * .8)} Q${f(L * .215)},0 ${f(L * .19)},${f(hw * .8)} L${f(L * .06)},${f(hw * .69)} Q${f(L * .07)},0 ${f(L * .06)},${f(-hw * .69)} Z" fill="url(#g)"/>`);
+    s.push(`<path d="M${f(L * .17)},${f(-hw * .62)} L${f(L * .12)},${f(-hw * .66)} L${f(L * .09)},${f(-hw * .1)} L${f(L * .13)},${f(-hw * .05)} Z" fill="#fff" fill-opacity=".28"/>`);
+    for (const z of [1, -1]) s.push(`<path d="M${f(L * .06)},${f(z * hw * .7)} L${f(-L * .23)},${f(z * hw * .68)} L${f(-L * .25)},${f(z * hw * .8)} L${f(L * .07)},${f(z * hw * .83)} Z" fill="#20262c"/>`);
+    s.push(`<path d="M${f(-L * .24)},${f(-hw * .66)} L${f(-L * .24)},${f(hw * .66)} L${f(-L * .31)},${f(hw * .56)} Q${f(-L * .325)},0 ${f(-L * .31)},${f(-hw * .56)} Z" fill="url(#g)"/>`);
+    s.push(`<rect x="${f(-L * .225)}" y="${f(-hw * .64)}" width="${f(L * .28)}" height="${f(B * .64)}" rx="5" fill="url(#b)" stroke="#a49c8c" stroke-width=".7"/>${stripes(-L * .225, L * .28)}`);
+    s.push(`<rect x="${f(L * .015)}" y="${f(-B * .07)}" width="${f(L * .04)}" height="${f(B * .14)}" rx="2" fill="#2a2f35"/><rect x="${f(L * .02)}" y="${f(-B * .05)}" width="${f(L * .012)}" height="${f(B * .1)}" fill="#0d0f11"/><circle cx="${f(-L * .18)}" cy="${f(hw * .45)}" r="1.3" fill="#1d2126"/>`);
+    for (const z of [1, -1]) s.push(`<path d="M${f(L * .15)},${f(z * hw * .9)} L${f(L * .12)},${f(z * hw * 1.14)} L${f(L * .085)},${f(z * hw * 1.12)} L${f(L * .1)},${f(z * hw * .9)} Z" fill="#2a2f35"/>`);
+    // the nose: the light pod's four lamps, the headlights, the splitter
+    s.push(`<rect x="${f(L * .385)}" y="${f(-B * .3)}" width="${f(L * .05)}" height="${f(B * .6)}" rx="2.5" fill="#1d2126"/>`);
+    for (const q of [-.22, -.075, .075, .22]) s.push(`<circle cx="${f(L * .41)}" cy="${f(q * B)}" r="${f(L * .021)}" fill="#ffe7a8" stroke="#c9a85e" stroke-width=".8"/><circle cx="${f(L * .405)}" cy="${f(q * B - 1)}" r="${f(L * .007)}" fill="#fff"/>`);
+    for (const z of [1, -1]) s.push(`<path d="M${f(L * .455)},${f(z * hw * .5)} L${f(L * .49)},${f(z * hw * .45)} L${f(L * .475)},${f(z * hw * .8)} L${f(L * .44)},${f(z * hw * .82)} Z" fill="#fff3cf" stroke="#b9ab8a" stroke-width=".7"/>`);
+    s.push(`<path d="M${f(L * .5 + 1)},${f(-hw * .55)} Q${f(L * .515)},0 ${f(L * .5 + 1)},${f(hw * .55)}" fill="none" stroke="#1d2126" stroke-width="2.4"/>`);
+    // the tail: lamps, pipes and the wing on its end plates, wider than the car
+    for (const z of [1, -1]) s.push(`<rect x="${f(-L * .505)}" y="${f(z * hw * .78 - (z > 0 ? B * .07 : 0))}" width="${f(L * .02)}" height="${f(B * .07)}" fill="#c0392b"/><rect x="${f(-L * .47)}" y="${f(z * hw * .5 - 1.5)}" width="${f(L * .06)}" height="3" fill="#15181b"/>`);
+    s.push(`<rect x="${f(-L * .545)}" y="${f(-hw * 1.1)}" width="${f(L * .085)}" height="${f(B * 1.1)}" rx="2" fill="#22272c"/><rect x="${f(-L * .545)}" y="${f(-hw * 1.1)}" width="${f(L * .025)}" height="${f(B * 1.1)}" rx="1.5" fill="#3b434b"/>`);
+    for (const z of [1, -1]) s.push(`<rect x="${f(-L * .555)}" y="${f(z * hw * 1.1 - (z > 0 ? 2.4 : 0))}" width="${f(L * .1)}" height="2.4" fill="#111315"/>`);
+    s.push(`<path d="${outline}" fill="url(#h)"/>`);
+    const VW = L * 1.2, VH = B * 1.24, img = new Image(); // the box: 0.6 L either way along it, 0.62 B either side
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${f(VW * 4)}" height="${f(VH * 4)}" viewBox="${f(-VW / 2)} ${f(-VH / 2)} ${f(VW)} ${f(VH)}">${s.join('')}</svg>`);
+    return { img, w: 1.2, h: 1.2 * VH / VW, side: hw * .93 / L, spr: document.createElement('canvas') }; // w, h and side in car lengths
+  })();
+  const sprite = () => { // the sprite at the size the car is drawn at, so it stays sharp
+    if (!CAR.img.complete || !CAR.img.naturalWidth || !L) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), c = CAR.spr;
+    c.width = Math.ceil(CAR.w * L * dpr); c.height = Math.ceil(CAR.h * L * dpr); c.getContext('2d').drawImage(CAR.img, 0, 0, c.width, c.height); CAR.ok = true;
   };
-  const wheels = (p) => [[0.31, 0.27], [0.31, -0.27], [-0.32, 0.27], [-0.32, -0.27]].map(([a, b]) => ({ x: p.x + Math.cos(p.h) * a * L - Math.sin(p.h) * b * L, y: p.y + Math.sin(p.h) * a * L + Math.cos(p.h) * b * L }));
+  CAR.img.onload = sprite;
+  let W = 0, H = 0, Rx = 0, Ry = 0, C = { x: 0, y: 0 }, L = 0; // set by size()
+  // timeline (s): in from the left to below the name, one oval round it, out to the right; the engine recording
+  // (sfx/engine.mp3) is cut to these: its rev burst is the oval
+  const T0 = 0.25, T1 = 0.95, T2 = T1 + 1.9, T3 = T2 + 0.6, DRIFT = 0.85;
+  // the path, laid out by size(): points with the distance along it, the entry, the oval and the exit one after the other
+  let P = [], S1 = 0, S2 = 0, S3 = 0, vL = 0, aIn = 1, aOut = 0;
+  const path = () => {
+    P = []; let s = 0, q = null; const add = (x, y) => { if (q) s += Math.hypot(x - q.x, y - q.y); q = { x, y, s }; P.push(q); };
+    const A = [-L * 1.6, C.y + Ry * 0.55], B1 = [C.x - Rx * 1.2, C.y + Ry * 0.55], B2 = [C.x - Rx * 0.55, C.y + Ry], E = [C.x, C.y + Ry];
+    for (let i = 0; i <= 240; i++) { const u = i / 240, v = 1 - u, k = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u]; add(k[0] * A[0] + k[1] * B1[0] + k[2] * B2[0] + k[3] * E[0], k[0] * A[1] + k[1] * B1[1] + k[2] * B2[1] + k[3] * E[1]); }
+    S1 = s; for (let i = 1; i <= 720; i++) { const th = Math.PI / 2 - i / 720 * 2 * Math.PI; add(C.x + Rx * Math.cos(th), C.y + Ry * Math.sin(th)); } // anticlockwise on screen
+    S2 = s; for (let i = 1; i <= 60; i++) add(C.x + (W / 2 + L * 2) * i / 60, C.y + Ry);
+    S3 = s;
+    // the oval at one speed; the entry slows into it (distance S1·(a u + (1 - a) u²), its speed at the end the oval's), the exit speeds up
+    vL = (S2 - S1) / (T2 - T1); aIn = Math.max(0, 2 - vL * (T1 - T0) / S1); const D3 = T3 - T2; aOut = Math.max(0, 2 * (S3 - S2 - vL * D3) / (D3 * D3));
+  };
+  const at = (s) => {
+    if (s >= S3) { const e = P[P.length - 1]; return { x: e.x + s - S3, y: e.y, a: 0 }; }
+    let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].s <= s) lo = m; else hi = m; }
+    const p = P[lo], n = P[hi], u = Math.max(0, (s - p.s) / ((n.s - p.s) || 1)); return { x: p.x + (n.x - p.x) * u, y: p.y + (n.y - p.y) * u, a: Math.atan2(n.y - p.y, n.x - p.x) };
+  };
+  const pose = (t) => {
+    let s; if (t < T1) { const u = Math.max(0, (t - T0) / (T1 - T0)); s = S1 * (aIn * u + (1 - aIn) * u * u); }
+    else if (t < T2) s = S1 + (t - T1) * vL; else { const u = t - T2; s = S2 + vL * u + 0.5 * aOut * u * u; }
+    const q = at(s), d = Math.max(0, Math.min(1, (t - T1) / 0.25, (T2 + 0.15 - t) / 0.45)); // flicked into the drift, straightened out of it
+    return { x: q.x, y: q.y, h: q.a - DRIFT * d, d, on: t >= T0 && t < T3 + 0.4 }; // the nose turned in, to the inside of the oval
+  };
+  const wheels = (p) => [[0.31, CAR.side], [0.31, -CAR.side], [-0.30, CAR.side], [-0.30, -CAR.side]].map(([a, b]) => ({ x: p.x + Math.cos(p.h) * a * L - Math.sin(p.h) * b * L, y: p.y + Math.sin(p.h) * a * L + Math.cos(p.h) * b * L }));
   const smoke = []; let prevW = null, lastT = 0;
-  const rr = (x, y, w2, h2, r) => { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w2, y, x + w2, y + h2, r); cx.arcTo(x + w2, y + h2, x, y + h2, r); cx.arcTo(x, y + h2, x, y, r); cx.arcTo(x, y, x + w2, y, r); cx.closePath(); };
+  // the name fills about two thirds of the oval's width, measured in its own font; on a screen held upright (a tall
+  // oval) on two lines, so it stays big and clear of the car
+  const fit = () => {
+    if (!W) return; const two = H > W, word = two ? 'Gravel' : 'Quiet Gravel'; cx.font = '600 100px Jost, Futura, "Helvetica Neue", sans-serif';
+    const w100 = cx.measureText(word).width + word.length * 3; // + its letter-spacing, .03em a letter
+    ti.textContent = two ? 'Quiet\nGravel' : 'Quiet Gravel';
+    ti.style.fontSize = Math.max(22, two ? Math.min(110, Ry * 0.36, 1.4 * Rx / w100 * 100) : Math.min(104, Ry * 0.42, 1.45 * Rx / w100 * 100)).toFixed(1) + 'px'; ti.style.top = C.y + 'px';
+  };
   // everything is laid out for the size the intro really has. A phone turned, or its browser's bars coming and going,
   // changes that (and the size at load can be wrong): lay out again, and the marks so far are drawn again
   const size = () => {
     const nw = el.clientWidth, nh = el.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2); if (!nw || !nh || (nw === W && nh === H)) return;
     W = nw; H = nh; for (const [c, x] of [[cv, cx], [mk, mx]]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); x.setTransform(dpr, 0, 0, dpr, 0, 0); }
-    R = Math.min(W, H) * 0.2; C = { x: W / 2, y: H * 0.42 }; L = R * 0.62; BW = L * 0.46; vIn = (C.x + L * 2) / (T1 - T0); vOrb = R * w;
-    document.getElementById('icTitle').style.top = (C.y + R + Math.max(40, R * 0.36)) + 'px';
+    // the oval as big as the screen allows with the car on it (0.62 of its length past the line, the key hint below):
+    // wide on a screen held sideways, tall on one held upright
+    L = Math.min(W, H) * 0.14; C = { x: W / 2, y: H * 0.47 }; const rx = W / 2 - 0.62 * L - 12, ry = C.y - 0.62 * L - 40;
+    if (W >= H) { Ry = Math.min(H * 0.27, ry); Rx = Math.min(rx, Ry * 2.1); } else { Rx = rx; Ry = Math.min(ry, Rx * 1.5); }
+    path(); sprite(); fit();
     smoke.length = 0; prevW = null; lastT = 0;
   };
   size(); if (window.ResizeObserver) new ResizeObserver(size).observe(el); else window.addEventListener('resize', size);
+  if (document.fonts && document.fonts.load) document.fonts.load('600 100px Jost').then(fit, () => { });
   const drawCar = (p) => {
     cx.save(); cx.translate(p.x, p.y); cx.rotate(p.h);
     // headlight beams first, under the car
-    for (const s of [-1, 1]) { const g = cx.createRadialGradient(L * 0.5, s * BW * 0.3, 2, L * 0.5, s * BW * 0.3, L * 2.2); g.addColorStop(0, 'rgba(255,236,190,.5)'); g.addColorStop(1, 'rgba(255,236,190,0)');
-      cx.fillStyle = g; cx.beginPath(); cx.moveTo(L * 0.5, s * BW * 0.3); cx.lineTo(L * 2.7, s * BW * 0.3 - L * 0.75); cx.lineTo(L * 2.7, s * BW * 0.3 + L * 0.75); cx.closePath(); cx.fill(); }
-    const steer = -p.d * 0.45; // countersteer through the donut
-    cx.fillStyle = '#161718';
-    for (const [a, b, st] of [[0.31, 0.27, 1], [0.31, -0.27, 1], [-0.32, 0.27, 0], [-0.32, -0.27, 0]]) { cx.save(); cx.translate(a * L, b * L); if (st) cx.rotate(steer); cx.fillRect(-L * 0.09, -L * 0.05, L * 0.18, L * 0.1); cx.restore(); }
-    cx.fillStyle = '#f2eee4'; rr(-L / 2, -BW / 2, L, BW, L * 0.07); cx.fill();
-    cx.fillStyle = '#e07a3c'; cx.fillRect(-L / 2, -BW * 0.13, L, BW * 0.08); cx.fillRect(-L / 2, BW * 0.05, L, BW * 0.08);
-    cx.fillStyle = '#1d2126'; cx.beginPath(); cx.moveTo(L * 0.08, -BW * 0.38); cx.lineTo(L * 0.2, -BW * 0.3); cx.lineTo(L * 0.2, BW * 0.3); cx.lineTo(L * 0.08, BW * 0.38); cx.closePath(); cx.fill();
-    cx.beginPath(); cx.moveTo(-L * 0.24, -BW * 0.34); cx.lineTo(-L * 0.3, -BW * 0.3); cx.lineTo(-L * 0.3, BW * 0.3); cx.lineTo(-L * 0.24, BW * 0.34); cx.closePath(); cx.fill();
-    cx.fillStyle = '#e8e2d4'; cx.fillRect(-L * 0.24, -BW * 0.36, L * 0.32, BW * 0.72);
-    cx.fillStyle = '#e07a3c'; cx.fillRect(-L * 0.24, -BW * 0.13, L * 0.32, BW * 0.08); cx.fillRect(-L * 0.24, BW * 0.05, L * 0.32, BW * 0.08);
-    cx.fillStyle = '#1d2126'; cx.fillRect(-L * 0.52, -BW * 0.55, L * 0.08, BW * 1.1); cx.fillRect(L * 0.36, -BW * 0.3, L * 0.05, BW * 0.6);
-    cx.fillStyle = '#ffe7a8'; for (const q of [-0.22, -0.07, 0.07, 0.22]) { cx.beginPath(); cx.arc(L * 0.385, q * BW, L * 0.017, 0, 7); cx.fill(); }
-    cx.fillStyle = '#fff3cf'; cx.fillRect(L * 0.47, -BW * 0.42, L * 0.03, BW * 0.16); cx.fillRect(L * 0.47, BW * 0.26, L * 0.03, BW * 0.16);
-    cx.fillStyle = '#c0392b'; cx.fillRect(-L * 0.5, -BW * 0.42, L * 0.025, BW * 0.14); cx.fillRect(-L * 0.5, BW * 0.28, L * 0.025, BW * 0.14);
+    for (const s of [-1, 1]) { const y = s * L * 0.16, g = cx.createRadialGradient(L * 0.48, y, 2, L * 0.48, y, L * 2.2); g.addColorStop(0, 'rgba(255,236,190,.5)'); g.addColorStop(1, 'rgba(255,236,190,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.moveTo(L * 0.48, y); cx.lineTo(L * 2.7, y - L * 0.75); cx.lineTo(L * 2.7, y + L * 0.75); cx.closePath(); cx.fill(); }
+    // the wheels, under the body: only their outer shoulders show past the arches; the fronts countersteer through the drift
+    cx.fillStyle = '#121314';
+    for (const [a, b, st] of [[0.31, 1, 1], [0.31, -1, 1], [-0.30, 1, 0], [-0.30, -1, 0]]) { cx.save(); cx.translate(a * L, b * CAR.side * L); if (st) cx.rotate(p.d * 0.4); cx.fillRect(-L * 0.095, -L * 0.0525, L * 0.19, L * 0.105); cx.restore(); }
+    if (CAR.ok) cx.drawImage(CAR.spr, -CAR.w * L / 2, -CAR.h * L / 2, CAR.w * L, CAR.h * L);
     cx.restore();
   };
   let start = null, done = false, raf = 0, lastF = 0, playing = false, actx = null, master = null;
@@ -856,20 +930,20 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
   const go = () => {
     if (playing) { end(); return; } playing = true; el.classList.add('play'); el.setAttribute('aria-label', 'Intro');
     sound();
-    if (reduce) { el.classList.add('s-title'); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
+    if (reduce) { el.classList.add('s-title', 's-line'); setTimeout(end, 1600); } else raf = requestAnimationFrame(frame);
   };
   const key = (e) => { e.preventDefault(); e.stopImmediatePropagation(); go(); }; // the key does nothing else (Enter would start a stage)
   window.addEventListener('keydown', key, true); el.addEventListener('pointerdown', (e) => { e.stopPropagation(); go(); });
   for (const ev of ['pointerup', 'touchend', 'click']) el.addEventListener(ev, (e) => e.stopPropagation()); // the game wakes its sound at the end
   /* the soundtrack, synthesised on the spot: an engine that builds as the car comes in and bounces on the limiter
-     through the donuts, a tyre squeal over the spin, the pass-by as it leaves, a whoosh for the monogram and a deep
-     thud with a low rumble as the name lands */
+     through the drift, a tyre squeal over it, the pass-by as it leaves, a whoosh as the name comes in and a deep
+     thud with a low rumble as the line lands under it */
   const sound = () => {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let a; try { a = actx = new AC(); } catch (e) { return; }
     // on a computer the intro too is only heard while the window has the focus
     if (!window.matchMedia('(pointer: coarse)').matches) { window.addEventListener('blur', () => { if (a.state !== 'closed') a.suspend(); }); window.addEventListener('focus', () => { if (a.state !== 'closed') a.resume(); }); }
-    const t0 = a.currentTime + 0.03, out = master = a.createGain(), comp = a.createDynamicsCompressor(); out.gain.value = 0.75; out.connect(comp); comp.connect(a.destination);
+    const t0 = a.currentTime + 0.03, out = a.createGain(), comp = a.createDynamicsCompressor(), vol = master = a.createGain(); out.gain.value = 0.75; vol.gain.value = 0.55; out.connect(comp); comp.connect(vol); vol.connect(a.destination); // vol: the whole intro, after the compressor (0.55: it was 1, too loud)
     const nb = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     const noise = (at, dur) => { const s = a.createBufferSource(); s.buffer = nb; s.loop = true; s.start(at, Math.random()); s.stop(at + dur); return s; };
     const env = (g, at, peak, att, dec) => { g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + att); g.gain.exponentialRampToValueAtTime(0.0001, at + att + dec); };
@@ -905,7 +979,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     const realCar = (E, Q) => {
       const at = Math.max(t0, a.currentTime + 0.01);
       // engine: a V8 recording cut to the timeline (sfx/engine.mp3): it burbles as the car comes in, revs hard through
-      // the donuts (T1 to T2) and drops off as it leaves; played once, as recorded
+      // the oval (T1 to T2) and drops off as it leaves; played once, as recorded
       const e = a.createBufferSource(), eg = a.createGain(); e.buffer = E;
       eg.gain.setValueAtTime(0.0001, t0); eg.gain.exponentialRampToValueAtTime(0.55, t0 + T0 + 0.2); eg.gain.setValueAtTime(0.55, t0 + T2);
       eg.gain.exponentialRampToValueAtTime(0.75, t0 + T2 + 0.2); eg.gain.exponentialRampToValueAtTime(0.0001, t0 + T3 + 0.6);
@@ -922,10 +996,10 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
       const dec = (u) => fetch(u).then(x => x.arrayBuffer()).then(b => new Promise((ok, no) => a.decodeAudioData(b, ok, no)));
       Promise.all([dec(SF.engine), dec(SF.squeal)]).then(([E, Q]) => { if (!done) realCar(E, Q); }).catch(() => { if (!done) synthCar(); });
     } else synthCar();
-    // a whoosh as the name comes in, then the thud as it lands
-    const w = noise(t0 + T3, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, t0 + T3); wf.frequency.exponentialRampToValueAtTime(2800, t0 + T3 + 0.6);
-    env(wg, t0 + T3, 0.22, 0.4, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
-    thud(t0 + T3 + 0.45); // as the name lands
+    // a whoosh as the name comes in, before the car, and the thud as the line lands under it, after the car has gone
+    const tw = t0 + 0.1, w = noise(tw, 1), wf = a.createBiquadFilter(), wg = a.createGain(); wf.type = 'bandpass'; wf.Q.value = 0.9; wf.frequency.setValueAtTime(300, tw); wf.frequency.exponentialRampToValueAtTime(2800, tw + 0.6);
+    env(wg, tw, 0.22, 0.4, 0.45); w.connect(wf); wf.connect(wg); wg.connect(out);
+    thud(t0 + T3 + 0.25);
   };
   const frame = (now) => {
     if (start == null) start = now; const t = (now - start) / 1000;
@@ -933,7 +1007,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     const p = pose(t);
     // tyre marks: every wheel draws a line from where it was, hardest from the rear while sliding. Stepped at 240 Hz
     // between frames, so the ring is round even when the frames are few (a slow phone, a background tab)
-    for (let tt = Math.max(lastT, T1 - 0.05); tt < Math.min(t, T2 + 0.1); tt += 1 / 240) {
+    for (let tt = Math.max(lastT, T1 - 0.05); tt < Math.min(t, T2 + 0.2); tt += 1 / 240) {
       const q = pose(tt), ws = wheels(q);
       if (prevW) ws.forEach((w2, k) => { const a = k < 2 ? 0.22 : 0.55; mx.strokeStyle = `rgba(150,142,128,${(a * (0.4 + 0.6 * q.d)).toFixed(3)})`; mx.lineWidth = L * 0.08; mx.lineCap = 'round'; mx.beginPath(); mx.moveTo(prevW[k].x, prevW[k].y); mx.lineTo(w2.x, w2.y); mx.stroke(); });
       prevW = ws;
@@ -945,8 +1019,9 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     const fdt = Math.min(0.1, t - (lastF || t)); lastF = t; for (let i = smoke.length - 1; i >= 0; i--) { const s = smoke[i]; s.t += fdt; s.x += s.vx * fdt; s.y += s.vy * fdt; s.r += L * 0.7 * fdt; s.a *= Math.pow(0.15, fdt); if (s.a < 0.01) { smoke.splice(i, 1); continue; }
       const g = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r); g.addColorStop(0, `rgba(215,208,194,${s.a})`); g.addColorStop(1, 'rgba(215,208,194,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
     if (p.on) drawCar(p);
-    if (t > T3 + 0.3 && !el.classList.contains('s-title')) el.classList.add('s-title');
-    if (t > T3 + 2.1 && !hold) end(); // the name is in by T3 + 1.7; a moment on it, then the menu
+    if (t > 0.1 && !el.classList.contains('s-title')) el.classList.add('s-title'); // the name first, the car round it
+    if (t > T3 + 0.25 && !el.classList.contains('s-line')) el.classList.add('s-line'); // the line under it as the car has gone, with the thud
+    if (t > T3 + 1.7 && !hold) end(); // the line is in by T3 + 1.05; a moment on it, then the menu
     if (!done || el.isConnected) raf = requestAnimationFrame(frame);
   };
 })();
