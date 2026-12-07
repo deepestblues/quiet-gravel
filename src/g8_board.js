@@ -27,12 +27,27 @@ const LB = {
     const sr = showResults, ld = lapDone, rt = renderTitle, ns = newStage, gp = ghostPose;
     newStage = function () { const r = ns.apply(this, arguments); LB.loadGhost(); return r; };
     ghostPose = function () { const r = gp.apply(this, arguments); LB.poseGhost(); return r; };
-    showResults = function () { const r = sr.apply(this, arguments); LB.finished(G.st && G.st.def && G.st.def.board ? TRAFFIC.finalDist() : G.runTime + penTotal(), medalWatch()); return r; };
+    const sc = startCountdown; startCountdown = function () { const r = sc.apply(this, arguments); if (G.st && G.st.def && G.st.def.id === CAMPAIGN[0] && !(typeof MP !== 'undefined' && MP.race)) LB.step('start1'); return r; };
+    showResults = function () { const r = sr.apply(this, arguments); LB.ran(); LB.finished(G.st && G.st.def && G.st.def.board ? TRAFFIC.finalDist() : G.runTime + penTotal(), medalWatch()); return r; };
     lapDone = function () { const before = G.bestLap, valid = G.lapValid, off = medalWatch(), r = ld.apply(this, arguments); if (valid && G.bestLap != null && G.bestLap !== before) LB.finished(G.bestLap, off); return r; };
     renderTitle = function () { const r = rt.apply(this, arguments); LB.render(); return r; };
     if (typeof CH !== 'undefined') CH.init(); // "Beat my ghost" links (g8c_challenge)
-    this.render();
+    this.render(); this.flush(); // steps a new player reached before the site was known
   },
+  /* how far a new player gets (server/src/stats.js STEPS, the stats page): each step is reported once per device, as a
+     plain tally for the day (no device id, name or anything else). Only a device new since the counter (no qg:device when
+     steps() first looks: qg:steps then holds what is due and what was sent) and in the player count. A step before the
+     site is known waits in the list; flush() sends it then. Steps: tut0, tut, skip (g9x_tutorial), name (g8a_account),
+     room (g7_multi), start1, fin1, mpfin, solo (the hooks in init) */
+  steps() { let d = store.get('qg:steps', null); if (!d && !store.get('qg:device', null)) { d = { due: [], sent: [] }; store.set('qg:steps', d); } return d && Array.isArray(d.due) && Array.isArray(d.sent) ? d : null; },
+  step(s) { const d = this.steps(); if (!d || d.sent.includes(s) || d.due.includes(s)) return; d.due.push(s); store.set('qg:steps', d); this.flush(); },
+  flush() {
+    const d = this.steps(); if (!this.on || !d || !d.due.length) return;
+    const due = d.due.splice(0); if (ACCT.counted()) for (const s of due) { d.sent.push(s); fetch('/api/step', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ s }) }).catch(() => { }); }
+    store.set('qg:steps', d); // out of the player count: dropped, never sent
+  },
+  // a run finished: an online race, stage 1 alone, or any other run alone (another stage, the daily, Traffic); never the tutorial or the lab
+  ran() { const id = G.st && G.st.def && G.st.def.id; if (!id || id === 'tutorial' || G.sel.tab === 'lab') return; this.step(typeof MP !== 'undefined' && MP.race ? 'mpfin' : id === CAMPAIGN[0] ? 'fin1' : 'solo'); },
   stageKey(id) { return id + '@' + ((typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1); },
   // a stage's board: its key, what it is called, and how its score reads. far: a distance (the highway: the further the
   // better, one board per setting, no ghosts); else a time. Null: no board (the tutorial, a highway race from an older game)
@@ -44,6 +59,7 @@ const LB = {
   // this browser's device id: 32 random hex digits, made on the first time sent
   dev() {
     if (this._dev) return this._dev;
+    this.steps(); // before a new device gets its id: it is one whose steps count
     let d = store.get('qg:device', null);
     if (typeof d !== 'string' || !/^[0-9a-f]{32}$/.test(d)) { const a = new Uint8Array(16); crypto.getRandomValues(a); d = Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); store.set('qg:device', d); }
     return (this._dev = d);
