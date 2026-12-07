@@ -63,8 +63,8 @@ for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   try { for (const k of ['qg:best:', 'qg:last:', 'qg:ghost:']) { localStorage.removeItem(k + id); localStorage.removeItem(k + id + ':splits'); localStorage.removeItem(k + id + ':medal'); } } catch (e) { }
   store.set('qg:ver:' + id, v);
 }
-// a stage whose layout changed since you set a time on it, and you have none on the new one yet: "Sorry, the map changed ·
-// times reset" on the best-time card (updateTitleBest) and the leaderboard (g8_board)
+// a stage whose layout changed since you set a time on it, and you have none on the new one yet: "Map changed · times
+// reset" on the best-time card (updateTitleBest) and the leaderboard (g8_board)
 function mapChanged(id) { return !!id && !!RECORD_VERSIONS[id] && store.get('qg:mapchg:' + id, 0) === RECORD_VERSIONS[id] && store.get('qg:best:' + id, null) == null; }
 // campaign times got a key per layout (CAMP.key) on 2026-12-04; before, one key kept a time from an older layout, and its
 // medal (Alpine Lift's 1.65 km version gave gold on the 2.4 km one). Once per stage: a time that can be from this layout
@@ -545,8 +545,8 @@ function updateTitleBest() {
   const cb = inCamp ? CAMP.best(id) : null, cmd = cb != null && mt ? medalFor(cb, mt) : null; // this layout's (CAMP.key)
   const pmd = mt ? medalFor(b, mt) : null;
   const md = inCamp ? cmd : pmd, kick = lap ? 'Best lap' : 'Your best';
-  el.className = 'best' + (b == null && cb == null && !cmd ? ' none' : '') + (inCamp ? ' split' : '') + (md ? ' ' + md : '');
-  if (b == null && cb == null && !cmd) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">${mapChanged(id) ? 'Sorry, the map changed · times reset' : `No ${lap ? 'lap' : 'time'} yet`}</span>`; return; }
+  const none = b == null && cb == null && !cmd; el.className = 'best' + (none ? ' none' : inCamp ? ' split' : '') + (md ? ' ' + md : ''); // nothing yet: one line, never the two columns
+  if (none) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">${mapChanged(id) ? 'Map changed · times reset' : `No ${lap ? 'lap' : 'time'} yet`}</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
   const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
