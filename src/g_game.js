@@ -725,7 +725,7 @@ function showResults() {
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
-  $('resBest').innerHTML = '<span class="bt">' + (isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`) + '</span>'; // one line: the share button (g8c_challenge) goes beside it or under it, never into it
+  $('resBest').innerHTML = '<span class="bt">' + (isBest ? `Best: ${fmtTime(total)}<span class="nb">new best</span>` : prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)) + '</span>'; // one line with the share button (g8c_challenge) beside it; no 'ghost saved' (Hanno: not needed, and it pushed the button under)
   // the campaign (its tab only): what this run unlocked, and Next only when the next stage is open; the Daily tab has no next stage (Retry)
   const camp = !lapRace && G.sel.tab === 'campaign' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
@@ -1265,7 +1265,7 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  popStep(dt, AU.popStep(dt, G.revs, c.throttle, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), roadTight(G.st, c.hint))); // misfires and flames on the limiter (f_audio, g4_extras)
+  popStep(dt, AU.popStep(dt, G.revs, c.throttle, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')))); // misfires and flames on the limiter (f_audio, g4_extras)
   AU.update({ car: RV.on ? (RV.list[RV.focus] || {}).key || G.carKey : G.carKey, rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
   jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
