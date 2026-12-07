@@ -34,7 +34,7 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
 // double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
 // vol: loudness on the engine's slider
-const POP = { thr: 0.9, t0: 0.45, ramp: 0.5, gap: [0.18, 0.5], dbl: 0.12, lift: 0.3, over: [1, 3], overT: 0.9, vol: 1.1 };
+const POP = { thr: 0.9, t0: 0.6, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, lift: 0.3, over: [1, 2], overT: 0.9, vol: 1.1 }; // fewer since 2026-12-07 (Hanno: a bit less often): later start, wider gaps, fewer doubles and overrun pops
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
