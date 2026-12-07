@@ -193,7 +193,7 @@ const STAGES = [
         solidDecks: [1798],
         racks: [1652, 1790],
         // where the set pieces go (c2_landmarks): the container canyon, the crane over its pit, the carrier, the car park, the hall
-        canyon: [678, 860], crane: 868, carrier: { s0: 2368, s1: 2646, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409] },
+        canyon: [678, 860], crane: 868, carrier: { s0: 2368, s1: 2646, x0: 167.5, x1: 439.5, z: 395, jets: [381, 409], bank: 2190 }, // bank: where the banked pair is over you, diving into the right-hander before the jetty (airStep)
         hangar: { s: 3185, side: 1, gap: 32 }, // after the spiral, on the left: a hangar with a bomber's nose out of its doors
         flats: [{ x: -114.6, z: 239.5, yaw: -3.128, hx: 36, hz: 37, y: 10.38, ease: 10 }, { x: -60.5, z: 160, yaw: 3.1316, hx: 21, hz: 50.5, y: 6.44, slope: -0.0493, ease: 6 }, { x: -61, z: 218, yaw: 3.1316, hx: 14, hz: 8, y: 9.3, slope: -0.0493, ease: 4 }], // its floor (the hangar's middle; hx across the road, hz along it)
         // and the drive-through hangar's: its floor's plane, 0.2 m under it, so no ground shows through, and its apron's
