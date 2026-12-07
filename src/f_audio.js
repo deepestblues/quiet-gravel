@@ -246,10 +246,12 @@ const AU = {
     this.squeal.g.gain.setTargetAtTime(sq * 0.12 * TUNE.v.volSurface, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025 * TUNE.v.volSurface, t, 0.04);
     this.sqOsc.o.frequency.setTargetAtTime(880 + s.slip * 300 + Math.sin(t * 23) * 25, t, 0.03);
     // ambience
-    const en = this.env, storm = GFX.storm || 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
+    // the stage's own weather (rain, a sandstorm) only while the stage is shown: on the title it hides, and the rain of
+    // the last stage driven (or watched, the leader's replay) went on over the menu
+    const en = this.env, here = this.here = s.stage !== false, storm = here ? GFX.storm || 0 : 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
     this.wind.g.gain.setTargetAtTime(windAmt * (0.6 + 0.4 * Math.sin(t * 0.13) * Math.sin(t * 0.07 + 1)), t, 0.5);
     this.wind.fl.frequency.setTargetAtTime((en.biome === 'taiga' ? 750 : 450) + storm * 1100, t, 1);
-    this.rain.g.gain.setTargetAtTime(en.weather === 'rain' ? 0.16 : 0, t, 0.5);
+    this.rain.g.gain.setTargetAtTime(here && en.weather === 'rain' ? 0.16 : 0, t, 0.5);
   },
   /* one-shots */
   env1(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); },
@@ -676,7 +678,7 @@ const AU = {
   },
   ambientTick(t) {
     const en = this.env, c = this.ctx;
-    const night = en.tod > 1.5, rain = en.weather === 'rain';
+    const night = en.tod > 1.5, rain = this.here !== false && en.weather === 'rain'; // (here: update)
     if (!night && !rain && en.biome !== 'taiga' && Math.random() < 0.07) {
       // bird: a few quick chirps, panned
       const pan = c.createStereoPanner ? c.createStereoPanner() : null; if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(this.amb); }
