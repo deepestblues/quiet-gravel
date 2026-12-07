@@ -758,7 +758,7 @@ function glBoatSounds(dt) {
       const g = Math.pow(K.r0 / Math.max(d, K.r0), K.ex) * (1 - smoothstep(K.far * 0.7, K.far, d)) * (K.idle + (1 - K.idle) * clamp(v / 30, 0, 1));
       const vr = ((Math.sin(h) * v - lvx) * dx + (Math.cos(h) * v - lvz) * dz) / Math.max(d, 1); // closing speed
       const k = clamp(1 / (1 - K.dop * vr / 343), 0.88, 1.15) * (RV.on ? RV.rate : 1);
-      want.push({ b, g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9), k, v });
+      want.push({ b, g, pan: clamp(-(dx * rx + dz * rz) / Math.max(d, 15), -0.9, 0.9), k, sp: v });
     };
     for (const b of W.flBoats) if (b.g.visible) add(b, b.g.position.x, b.g.position.z, b.v, b.h || b.g.rotation.y);
     const X0 = W.flCross; if (X0 && X0.g.visible) add(X0, X0.g.position.x, X0.g.position.z, X0.v, X0.g.rotation.y);
@@ -771,7 +771,7 @@ function glBoatSounds(dt) {
   for (const e of want) if (!e.v) { const free = V.filter(q => !want.some(w => w.v === q)); const v = free.find(q => q.boat === null || q.lvl < 0.004) || free.sort((a, b) => a.lvl - b.lvl)[0]; if (v && (v.boat === null || v.lvl < 0.004 || e.g > v.lvl * 2)) { v.boat = e.b; e.v = v; } }
   for (const v of V) {
     const e = want.find(q => q.v === v);
-    if (e) { AU.boatSet(v, e.g, e.pan, e.v, e.k); v.lvl += (e.g - v.lvl) * kd; }
+    if (e) { AU.boatSet(v, e.g, e.pan, e.sp, e.k); v.lvl += (e.g - v.lvl) * kd; }
     else { if (v.lvl > 0 || v.boat) AU.boatSet(v, 0, 0); v.lvl += (0 - v.lvl) * kd; if (v.lvl < 0.004) v.boat = null; }
   }
 }
