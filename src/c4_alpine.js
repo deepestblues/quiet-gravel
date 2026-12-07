@@ -294,6 +294,30 @@ function skiJumpStep() {
     rows.sort((a, b) => b.d - a.d); skiBoardDraw(G.W.skiBoard, rows);
   }
 }
+/* the orange safety nets along the black run and the ski race slope catch a car (Hanno: you drove straight through them):
+   each panel (W.nets, from A.net) gives up to `give` m, braking the speed into it at a0 + a1 * depth m/s² and the speed
+   along it by `drag` a second while touching; past `give` it holds. Never a crash. A car that went round a net's end and
+   is far behind it (over r + give) isn't caught. Called every physics step from physicsStep (g_game) */
+const NET = { r: 1.0, give: 1.2, a0: 22, a1: 80, drag: 0.8, lo: 1.5, hi: 2.4 };
+function netCatch(c, nets, dt) {
+  const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  for (const n of nets) {
+    if (Math.abs(c.x - n.mx) > n.ext + 3 || Math.abs(c.z - n.mz) > n.ext + 3 || c.y < n.y - NET.lo || c.y > n.y + NET.hi) continue;
+    let pen = 0;
+    for (const off of [1.35, 0, -1.35]) {
+      const px = c.x + sn * off, pz = c.z + cs * off, dx = n.bx - n.ax, dz = n.bz - n.az, L2 = dx * dx + dz * dz;
+      const t = clamp(((px - n.ax) * dx + (pz - n.az) * dz) / L2, 0, 1); if ((t <= 0 || t >= 1) && Math.hypot(px - (n.ax + dx * t), pz - (n.az + dz * t)) > NET.r) continue;
+      const sd = (px - n.ax) * n.nx + (pz - n.az) * n.nz; // > 0 on the road's side
+      if (sd < NET.r && sd > -NET.give - NET.r) pen = Math.max(pen, NET.r - sd);
+    }
+    if (pen <= 0) continue;
+    const vn = c.vx * n.nx + c.vz * n.nz; // < 0: into the net
+    if (vn < 0) { const dv = Math.min(-vn, (NET.a0 + NET.a1 * pen) * dt); c.vx += n.nx * dv; c.vz += n.nz * dv; }
+    if (pen > NET.give) { const back = pen - NET.give; c.x += n.nx * back; c.z += n.nz * back; const v2 = c.vx * n.nx + c.vz * n.nz; if (v2 < 0) { c.vx -= n.nx * v2; c.vz -= n.nz * v2; } }
+    const tx = -n.nz, tz = n.nx, vt = c.vx * tx + c.vz * tz, d = vt * Math.min(1, NET.drag * dt); c.vx -= tx * d; c.vz -= tz * d;
+    if (performance.now() - n.t > 600 && vn < -2) { AU.knock('fence'); } n.t = performance.now();
+  }
+}
 function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); speedCamStep(); railStep(dt); }
 
 /* ============================================================
@@ -382,9 +406,10 @@ function alTools(c) {
     if (ski) for (const v of [-0.14, 0.14]) { const [sx, sz] = at(x, z, yaw, 0, v); add(P.box, sx, y + 0.02, sz, yaw, 0.09, 0.04, 1.8, R.pick(['#c8202d', '#222', '#2a5aa8'])); }
   };
   // an orange safety net between two points: posts every 3 m and the net panels
-  A.net = (x0, z0, x1, z1) => {
+  A.net = (x0, z0, x1, z1, rx, rz) => { // (rx, rz): a point on the road it guards, so it catches cars from that side (netCatch)
     const L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3));
     for (let k = 0; k <= n; k++) { const x = lerp(x0, x1, k / n), z = lerp(z0, z1, k / n), y = gy(x, z); add(P.box, x, y - 0.2, z, 0, 0.08, 1.9, 0.08, AL.dark); if (k < n) { const xm = lerp(x0, x1, (k + 0.5) / n), zm = lerp(z0, z1, (k + 0.5) / n); add(P.box, xm, gy(xm, zm) + 0.3, zm, yaw, 0.04, 1.3, L / n, AL.orange, 0.05); } }
+    if (rx != null) { let nx = z1 - z0, nz = -(x1 - x0); const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if ((rx - x0) * nx + (rz - z0) * nz < 0) { nx = -nx; nz = -nz; } (c.W.nets || (c.W.nets = [])).push({ ax: x0, az: z0, bx: x1, bz: z1, nx, nz, mx: (x0 + x1) / 2, mz: (z0 + z1) / 2, ext: Math.hypot(x1 - x0, z1 - z0) / 2, y: gy((x0 + x1) / 2, (z0 + z1) / 2), t: 0 }); }
   };
   A.flag = (x, z, cl) => { const y = gy(x, z); add(P.cyl5, x, y - 0.2, z, 0, 0.05, 6.5, 0.05, '#d8dadb'); add(P.box, x + 0.55, y + 5.2, z, 0, 1.1, 1.1, 0.04, cl || R.pick(AL.jacket)); };
   A.gate = (x, z, yaw, cl) => { const y = gy(x, z); for (const v of [-0.6, 0.6]) { const [px, pz] = at(x, z, yaw, 0, v); add(P.cyl5, px, y - 0.1, pz, 0, 0.04, 1.9, 0.04, cl); } add(P.box, x, y + 0.9, z, yaw, 1.2, 0.8, 0.04, cl); };
@@ -525,7 +550,7 @@ SETPIECES.blackRun = (c) => {
       c.occAdd(x, z, 1.7);
     }
     const [x2, z2] = st.posAt(a + 8, side, st.edge(a + 8) + 3); T.sign(x2, z2, T.face(a + 8, side), 3.6, 1.4, 'ACHTUNG\nSTEIL', { bg: '#f2c11d', fg: '#111', lift: 1.0, weight: 700 });
-    for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6); A.net(x0, z0, x1, z1); }
+    for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6), [rx, rz] = st.posAt(i + 3, side, 0); A.net(x0, z0, x1, z1, rx, rz); }
   }
 };
 // the gondola: a cable along the gully under the second jump, a tower each side well clear of the road, cabins going
@@ -702,7 +727,7 @@ function railCoachGeo() {
 // the ski race slope: gates down both edges in turn, orange nets, a start hut, a timing board at its foot
 SETPIECES.skiRace = (c) => {
   const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'straight');
-  for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4); A.net(x0, z0, x1, z1); }
+  for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4), [rx, rz] = st.posAt(i + 3, side, 0); A.net(x0, z0, x1, z1, rx, rz); }
   let k = 0; for (let i = a + 10; i < b - 10; i += 13, k++) { const side = k % 2 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 1.2); A.gate(x, z, st.H[i], k % 2 ? AL.red : AL.blue); }
   { const [x, z] = st.posAt(a + 2, 1, st.edge(a) + 6); A.hut(x, z, T.face(a, 1), AL.red); }
   { const [x, z] = st.posAt(b - 6, -1, st.edge(b - 6) + 6); T.sign(x, z, T.face(b - 6, -1), 6, 2, 'ZIEL · 1:42.37', { bg: '#1d1f22', fg: '#f2c11d', lift: 2.6, weight: 700 }); }

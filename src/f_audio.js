@@ -32,6 +32,17 @@ const ENGINE_VOICE = {
   mesa: { pitch: 0.78, rev: 0.9 },    // the pick-up: deep and lazy
   vortex: { pitch: 1.22, rev: 1.3 },  // the V10 shrieks
 };
+/* each car's misfires (AU.popStep): rate, how often it pops (its gaps divided by it); vol, how loud; air 'anti', an
+   anti-lag that bangs near-constantly in the air on the gas (POP.airGap): only the Seiza. Every other car pops in the
+   air now and then (POP.airGapN). A car not listed pops as the Cuneo (Hanno, 2026-12-07: the constant air pops too
+   much as the default; the Piuma a lot of quieter ones) */
+const POP_CAR = {
+  piuma: { rate: 1.7, vol: 0.6 },                // the tiny engine: lots of little pops
+  seiza: { rate: 1.1, vol: 1.05, air: 'anti' }, // anti-lag: bangs the whole way through a jump on the gas
+  taurus: { rate: 0.85, vol: 1.15 },             // the V8: fewer, deeper
+  mesa: { rate: 0.6, vol: 0.9 },
+  vortex: { rate: 0.6, vol: 0.85 },
+};
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 // misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s (t0c in a
 // hairpin) the exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of
@@ -40,10 +51,12 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // at full rate in a hairpin (q 1), the gaps 1/mid as long in a corner just tight enough to count (q qMin); below that
 // (open road, a sweeper, the top of a long straight) one single pop at most every calm s, and no overrun crackle
 // (Hanno, 2026-12-07: a lot only into and through hairpins and tight corners, maybe one on a long straight; then a bit more
-// in real hairpins: at q 1 the gaps hp times shorter, dbl2 double bangs, overHp crackles on the overrun). A big jump
-// (airborne over air s) on the gas counts as a hairpin until airHold s after landing: the wheels spin free, the revs hit
-// the limiter (AU.revs) and it pops in the air and crackles as you land (AU.jumpQ)
-const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.35, airHold: 0.7 };
+// in real hairpins: at q 1 the gaps hp times shorter, dbl2 double bangs, overHp crackles on the overrun). In the air (over
+// air s, any jump) on the gas the wheels spin free, the revs hit the limiter (AU.revs) and it pops from take-off: a bang
+// every airGapN s (airDblN double), landing or lifting crackling on with overAirN; a car with anti-lag (POP_CAR air 'anti',
+// the Seiza) bangs near-constantly, every airGap s (airDbl double), and crackles overAir. It counts as a hairpin until
+// airHold s after landing (AU.jumpQ). Each car's rate and loudness: POP_CAR
+const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.08, airHold: 0.7, airGap: [0.05, 0.13], airDbl: 0.3, overAir: [3, 5], airGapN: [0.22, 0.45], airDblN: 0.08, overAirN: [1, 3] };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -200,11 +213,11 @@ const AU = {
      you hear (and what a replay records): the car's drive doesn't know of it, so nothing drives differently.
      slip/beta: how sideways counts as a drift (rad); up/down: how fast the revs go up and come back (1/s); hz: cuts a
      second; dip: how far each drops the revs; cut: the engine's loudness while cut */
-  revs(c, dt, live) {
-    const air = live && !c.grounded && !c.tumble && c.airT > POP.air && !c.reverse && c.throttle > REV.gas; // a big jump on the gas: the wheels spin free
-    const on = air || (live && c.grounded && !c.reverse && c.throttle > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta));
+  revs(c, dt, live, thr = c.throttle) { // thr: the gas you hold (the car's own throttle reads 0 in the air: its pedals only act on the ground)
+    const air = live && !c.grounded && !c.tumble && c.airT > POP.air && !c.reverse && thr > REV.gas; // a big jump on the gas: the wheels spin free
+    const on = air || (live && c.grounded && !c.reverse && thr > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta));
     if (on) this.revHold = REV.hold; else this.revHold = Math.max(0, (this.revHold || 0) - dt);
-    const go = on || (this.revHold > 0 && c.throttle > REV.gas && live);
+    const go = on || (this.revHold > 0 && thr > REV.gas && live);
     this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
     return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
   },
@@ -212,10 +225,21 @@ const AU = {
      and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
   // how much a big jump counts as a hairpin for the misfires (1 in the air on a big jump and airHold s after landing, else 0)
   jumpQ(c, dt, live) {
-    if (live && !c.grounded && !c.tumble && c.airT > POP.air) this.jumpT = POP.airHold; else this.jumpT = Math.max(0, (this.jumpT || 0) - (c.grounded ? dt : 0));
+    this.inAir = live && !c.grounded && !c.tumble && c.airT > POP.air;
+    if (this.inAir) this.jumpT = POP.airHold; else this.jumpT = Math.max(0, (this.jumpT || 0) - (c.grounded ? dt : 0));
     return this.jumpT > 0 ? 1 : 0;
   },
-  popStep(dt, rpm, thr, live, q = 1) {
+  popStep(dt, rpm, thr, live, q = 1, car) {
+    const pc = POP_CAR[car] || {}, rate = pc.rate || 1, pv = pc.vol || 1, anti = pc.air === 'anti';
+    // in the air on the gas: a near-constant run of bangs from take-off (no build-up); landing or lifting crackles on
+    if (live && this.inAir && thr > POP.thr) {
+      this.airOn = true; this.limT = 0; this.popT = (this.popT || 0) - dt;
+      if (this.popT > 0) return 0;
+      const g = anti ? POP.airGap : POP.airGapN; this.popT = lerp(g[0], g[1], Math.random()) / rate;
+      const p = 0.6 + Math.random() * 0.4; this.pop(p * pv); if (Math.random() < (anti ? POP.airDbl : POP.airDblN)) this.pop(p * 0.7 * pv, 0.03 + Math.random() * 0.03);
+      return p;
+    }
+    if (this.airOn) { this.airOn = false; if (live) { { const o = anti ? POP.overAir : POP.overAirN; this.overN = Math.round(lerp(o[0], o[1], Math.random())); } this.overEnd = POP.overT; this.popT = Math.min(this.popT || 0, 0.04); this.fastOver = true; } }
     const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr, tight = q >= POP.qMin, t0 = lerp(POP.t0, POP.t0c, q);
     this.calmT = Math.max(0, (this.calmT || 0) - dt);
     if (on) this.limT = (this.limT || 0) + dt;
@@ -224,15 +248,17 @@ const AU = {
       this.limT = 0;
     }
     if (!live) this.overN = 0;
+    if (!(this.overN > 0)) this.fastOver = false;
     if (this.overN > 0) this.overEnd -= dt;
     const k = on ? clamp((this.limT - t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
     this.popT = (this.popT || 0) - dt;
     if (k <= 0 || this.popT > 0) return 0;
-    if (!tight && on) { if (this.calmT > 0) return 0; this.calmT = POP.calm; } // open road: one now and then
-    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, POP.hp, (q - POP.qMin) / (1 - POP.qMin)) : 1);
+    if (!tight && on) { if (this.calmT > 0) return 0; this.calmT = POP.calm / rate; } // open road: one now and then
+    this.popT = (!on && this.fastOver ? lerp(POP.airGap[0], POP.airGap[1], Math.random()) * 1.6 // the crackle after the air: quick
+      : lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, POP.hp, (q - POP.qMin) / (1 - POP.qMin)) : 1)) / rate;
     if (!on) this.overN--;
     const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
-    this.pop(p); if (tight && Math.random() < lerp(POP.dbl, POP.dbl2, q) * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
+    this.pop(p * pv); if (tight && Math.random() < lerp(POP.dbl, POP.dbl2, q) * k) this.pop(p * 0.7 * pv, 0.03 + Math.random() * 0.03);
     return p;
   },
   // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
@@ -560,8 +586,8 @@ const AU = {
      each blade pass a soft thump (low-passed noise and a low sine, gated by a sharp-attack, quick-decay envelope at the
      blade rate, BOAT_SND.blade: about 10 Hz idling to 18 at speed), with the V8 kept well back under it (two detuned saws,
      soft-clipped, darkly low-passed; Hanno: the first cut droned). A few voices (BOAT_SND.voices) built once, the first
-     time a boat is near, and never stopped: only their loudness, side, revs and blade rate move, always eased, so nothing
-     clicks */
+     time a boat is near: only their loudness, side, revs and blade rate move, always eased, so nothing clicks; once all are
+     silent with no boat near they are stopped and dropped (AU.boatsFree), or they ran on in every stage after the Everglades */
   boatVoice() {
     const c = this.ctx, t = c.currentTime, K = BOAT_SND, out = c.createGain(); out.gain.value = 0; let tail = out, pan = null;
     if (c.createStereoPanner) { pan = c.createStereoPanner(); out.connect(pan); tail = pan; } tail.connect(this.sfx);
@@ -575,7 +601,12 @@ const AU = {
     const chop = c.createGain(); chop.gain.value = 0; env.connect(chop.gain); chop.connect(out);
     const n = this.noise(true), nl = c.createBiquadFilter(), ng = c.createGain(); nl.type = 'lowpass'; nl.frequency.value = 520; nl.Q.value = 0.7; ng.gain.value = K.air; n.connect(nl); nl.connect(ng); ng.connect(chop); n.start(t, Math.random() * 1.5);
     const th = c.createOscillator(), tg = c.createGain(); th.type = 'sine'; th.frequency.value = 62; tg.gain.value = K.thump; th.connect(tg); tg.connect(chop); th.start(t);
-    return { out, pan, os, lfo, nl, th, lvl: 0, boat: null };
+    return { out, pan, os, lfo, nl, th, n, lvl: 0, boat: null };
+  },
+  // stop and drop every boat voice (glBoatSounds, once they are all silent with no boat near): built again when one comes
+  boatsFree() {
+    for (const v of this.boatVoices || []) { try { for (const o of v.os) o.o.stop(); v.lfo.stop(); v.th.stop(); v.n.stop(); } catch (e) { } v.out.disconnect(); if (v.pan) v.pan.disconnect(); }
+    this.boatVoices = null;
   },
   // a voice's loudness (0..1 of BOAT_SND.vol), side (-1..1), the boat's speed (m/s: revs and blade rate) and k, the pitch's
   // scale (the Doppler, a replay's speed)
