@@ -158,6 +158,7 @@ const MP = {
     if (!pub && this.site && code.startsWith(MP_PUB)) { this.note('That’s the public room’s name: join it with Join public room.'); return; }
     const R = pub && this.pubInfo && Array.isArray(this.pubInfo.rooms) ? this.pubInfo.rooms.find(r => r.i === idx) : null;
     if (R && R.n >= MP_ROOM_MAX) { this.note('That public room is full. Join the next one below.'); return; }
+    LB.step('room'); // how far new players get (g8_board)
     if (this.r) await this.leave();
     this.status = 'joining'; this.joinPub = !!pub; this.joinIdx = idx; this.renderUI();
     try { this.r = await this.lobby.join(code); } catch (e) { this.r = null; this.status = 'ready'; this.note(e && e.code === 'not_permitted' ? 'Online races aren’t available for you on this page.' : pub ? 'Could not join the public room: it may be full. Try again.' : 'Could not join the room. Try again.'); this.renderUI(); return; }

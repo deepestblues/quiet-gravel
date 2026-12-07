@@ -35,7 +35,7 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
   { const ip = addr(); let c = {}; for (let i = 0; i < 100; i++) for (const r of await Promise.all(Array.from({ length: 130 }, () => hit('/api/health', { ip })))) c[r.s] = (c[r.s] || 0) + 1; ok(c[429] > 0, 'the ceiling per address: ' + JSON.stringify(c)); }
   // a university on one address: 200 players, each looking at boards and a ghost and sending a time, within a minute
   { const ip = addr(), bad = {}; await Promise.all(Array.from({ length: 200 }, async () => { const dev = rnd(16), h = { 'x-qg-dev': dev };
-      for (const [p, o] of [['/api/health', {}], ['/api/account/me', { headers: h }], ['/api/lb?stage=olive-terraces@1', { headers: h }], ['/api/lb?stage=snowbound@1', { headers: h }], ['/api/ghost?stage=snowbound@1', { headers: h }], ['/api/lb', { headers: h, body: time({ dev }) }]]) { const r = await hit(p, { ip, ...o }); if (r.s !== 200) bad[p + ' ' + r.s] = (bad[p + ' ' + r.s] || 0) + 1; } }));
+      for (const [p, o] of [['/api/health', {}], ['/api/account/me', { headers: h }], ['/api/lb?stage=olive-terraces@1', { headers: h }], ['/api/lb?stage=snowbound@2', { headers: h }], ['/api/ghost?stage=snowbound@2', { headers: h }], ['/api/lb', { headers: h, body: time({ dev }) }]]) { const r = await hit(p, { ip, ...o }); if (r.s !== 200) bad[p + ' ' + r.s] = (bad[p + ' ' + r.s] || 0) + 1; } }));
     ok(!Object.keys(bad).length, '200 players on one network all get through ' + JSON.stringify(bad)); }
   // rooms
   { const nm = 'sec-' + rnd(3), A = await room(nm), B = await room(nm); await wait(150);
