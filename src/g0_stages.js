@@ -96,7 +96,7 @@ const STAGES = [
         // the jump over the cross canal at the end of the airboat channel
         kick: [{ s: GL_JUMP, h: 1.4, L: 24 }],
         gap: [{ s: GL_JUMP, len: 13 }],
-        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp', shore: glShore, mud: { a: '#6f6446', b: '#a39470' }, open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, msg: 'Into the swamp', shore: glShore, mud: { a: '#6f6446', b: '#a39470' }, open: [[GL_JUMP - 1, GL_JUMP + 14]] },
         noPeople: [[GL_AT.alley, GL_AT.mang]], // the alligators' stretch (gator alley, the channel, the cut, the hairpins): nobody stands there
       } } },
   // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
