@@ -775,6 +775,99 @@ function ownJetStep(t) {
    one on the deck by how near its jet is (JET_SND: full within r0 m, gone by far m). Its side follows its jet */
 const JET_SND = { r0: 45, far: 520, ex: 0.8, late: 0.3, ab0: 30, smooth: 6 }; // late: a sound still starts up to this long after it was due, else never (one started late began in the middle of its roar) // ab0: a passing jet's afterburner from this speed (m/s), smooth: how fast a jet's measured velocity follows its moves (1/s)
 function jetFrame() { jetFlames(); jetSounds(); }
+/* misfire flames (AU.popStep): each pop lights a flame at the car's exhaust mouths and a glow on the road, gone in POPF.life s. The
+   mouths per body (shape.build; car frame: +x left, +z nose; [x, y, z], up: the pipes' tilt, the Kaze's point at the
+   sky): the drawn pipes' ends, and under the rear bumper where a body shows none. Built with the car, drawn at no size
+   when out, so the first pop compiles no shader. Looks only. */
+const POP_PIPES = {
+  boxer: { at: [[0.5, 0.28, -2.4], [0.62, 0.28, -2.4]] },
+  longtail: { at: [[-0.12, 0.5, -2.32], [0.12, 0.5, -2.32]] },
+  pony: { at: [[0.49, 0.42, -2.43], [-0.49, 0.42, -2.43]] },
+  saloon: { at: [[0.5, 0.4, -2.36]] },
+  scatola: { at: [[0.45, 0.3, -1.72]] },
+  fjord: { at: [[0.5, 0.3, -2.52]] },
+  mesa: { at: [[0.55, 0.45, -2.42]] },
+  v10: { at: [[0, 0.46, -2.06]] },
+  kaido: { at: [[0.3, 1.32, -3.07], [-0.3, 1.32, -3.07]], up: 0.55 },
+};
+// a pop (POPF): the tongue shoots out of the pipe and pulls back, leaving a ball of burning gas that swells and rolls off
+// behind; life: s from the bang to gone, len: the tongue's reach (m, by the pop's strength), w: the quad's width as a
+// share of its length, glow: the orange light on the road under the pipe (m across, strength)
+const POPF = { life: 0.24, len: [0.8, 1.8], w: 0.8, glow: [2.6, 1.6] };
+let _popMat = null;
+function popMats() {
+  if (_popMat) return _popMat;
+  const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide };
+  // the flame: a quad along the pipe's axis (-z), turned about it to face the camera, drawn by a shader (sin-free noise)
+  const flame = new THREE.ShaderMaterial(Object.assign({
+    uniforms: { uAge: { value: 1 }, uLen: { value: 0.001 }, uW: { value: 0.001 }, uK: { value: 0 }, uSeed: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: `uniform float uLen, uW; varying vec2 vUv;
+void main() {
+  vUv = uv; vec3 o = (modelMatrix * vec4(0., 0., 0., 1.)).xyz, ax = normalize((modelMatrix * vec4(0., 0., -1., 0.)).xyz);
+  vec3 sd = cross(ax, normalize(cameraPosition - o)); float l = length(sd); sd = l > 1e-4 ? sd / l : vec3(1., 0., 0.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(o + ax * (uv.y * uLen) + sd * ((uv.x - .5) * uW), 1.);
+}`,
+    fragmentShader: `uniform float uAge, uLen, uW, uK, uSeed, uTime; varying vec2 vUv;
+float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+float fbm(vec2 p) { return .55 * n(p) + .3 * n(p * 2.03 + 7.1) + .15 * n(p * 4.01 + 3.7); }
+void main() {
+  float a = uAge, y = vUv.y, xm = (vUv.x - .5) * uW, t = uTime * 14. + uSeed * 17.;
+  // the tongue: full reach at the bang, back to the pipe by the middle of its life; narrow at the pipe, fat, a point
+  float L = mix(1., .2, smoothstep(0., .55, a)), yt = y / L;
+  float prof = mix(.3, 1., smoothstep(0., .2, yt)) * pow(max(0., 1. - yt), .55);
+  float wob = (fbm(vec2(y * 5. - t, uSeed)) - .5) * .14 * uLen * yt;
+  float tng = (1. - abs(xm + wob) / max(prof * .17 * uLen, 1e-4)) * (1. - smoothstep(.35, .7, a));
+  // the ball it leaves behind, rolling back and swelling, only on the harder pops
+  float pr = (.09 + .17 * a) * uLen; vec2 q = vec2(xm, (y - .22 - .36 * a) * uLen) / pr;
+  float ball = 1. - length(q + (vec2(fbm(q * 1.7 + t * .25), fbm(q * 1.7 - t * .25 + 4.)) - .5) * .8);
+  ball *= smoothstep(.08, .3, a) * (1. - smoothstep(.5, 1., a)) * smoothstep(.3, .7, uK);
+  // ragged licks at the edges, and it thins out as it dies
+  float d = max(tng, ball * .85) * (.45 + 1.1 * fbm(vec2(xm * 12. / uLen, y * 8. - t * 1.6) + uSeed)) - a * .3 - y * .15;
+  if (d <= 0.) discard;
+  // heat: hottest at the pipe and inside, cooling along it and with age: deep red, orange, yellow, white
+  float T = clamp(d * (1.35 - 1.15 * y) * (1. - .5 * a) * (.7 + .3 * uK), 0., 1.);
+  vec3 c = mix(vec3(.5, .04, 0.), vec3(1., .3, .03), smoothstep(.04, .3, T));
+  c = mix(c, vec3(1., .74, .22), smoothstep(.3, .6, T)); c = mix(c, vec3(1., .96, .85), smoothstep(.68, .95, T));
+  c = mix(c, vec3(.3, .55, 1.), (1. - smoothstep(0., .1, y)) * (1. - a) * smoothstep(0., .4, tng) * .75); // blue where the gas lights
+  gl_FragColor = vec4(c * 1.5, smoothstep(0., .22, d) * (1. - smoothstep(.75, 1., a)));
+}`,
+  }, add));
+  // the glow on the road: a flat round patch of orange light under and behind the pipes
+  const glow = new THREE.ShaderMaterial(Object.assign({
+    uniforms: { uI: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float uI; varying vec2 vUv; void main() { float r = length(vUv - .5) * 2.; if (r >= 1.) discard; float k = (1. - r) * (1. - r); gl_FragColor = vec4(vec3(1., .45, .12) * k * uI, 1.); }',
+  }, add));
+  glow.blending = THREE.CustomBlending; glow.blendSrc = THREE.OneFactor; glow.blendDst = THREE.OneFactor;
+  return (_popMat = { flame, glow });
+}
+function popFlames(cm) {
+  if (!cm || !cm.body) return null; if (cm.popFl) return cm.popFl;
+  const P = POP_PIPES[cm.shape && cm.shape.build]; if (!P) return (cm.popFl = []);
+  const M = popMats(), quad = new THREE.PlaneGeometry(1, 1), fl = [];
+  for (const [x, y, z] of P.at) { // one flame each (its own uniforms; the same shader), drawn always so the first pop compiles nothing
+    const f = new THREE.Mesh(quad, M.flame.clone()); f.position.set(x, y, z); f.rotation.x = P.up || 0; f.renderOrder = 2; f.frustumCulled = false;
+    cm.body.add(f); fl.push(f);
+  }
+  const gx = P.at.reduce((s, p) => s + p[0], 0) / P.at.length, gz = P.at.reduce((s, p) => s + p[2], 0) / P.at.length;
+  const g = new THREE.Mesh(quad, M.glow.clone()); g.rotation.x = -Math.PI / 2; g.position.set(gx, 0.12, gz - 0.5); g.scale.setScalar(0.001);
+  g.renderOrder = 1; g.frustumCulled = false; cm.body.add(g); fl.glow = g;
+  return (cm.popFl = fl);
+}
+function popStep(dt, p) {
+  const cm = G.carMesh, fl = popFlames(cm); if (!fl || !fl.length) return;
+  if (p > 0) { cm.popK = p; cm.popA = 0; cm.popL = lerp(POPF.len[0], POPF.len[1], p); for (const f of fl) { f.userData.l = 0.85 + Math.random() * 0.3; f.userData.s = Math.random() * 10; } }
+  cm.popA = Math.min(1, (cm.popA == null ? 1 : cm.popA) + dt / POPF.life);
+  const on = cm.popA < 1, now = performance.now() / 1000;
+  for (const f of fl) {
+    const u = f.material.uniforms, L = on ? cm.popL * f.userData.l : 0.001;
+    u.uAge.value = cm.popA; u.uLen.value = L; u.uW.value = L * POPF.w; u.uK.value = cm.popK || 0; u.uSeed.value = f.userData.s || 0; u.uTime.value = now;
+  }
+  const k = on ? (cm.popK || 0) * (1 - cm.popA) ** 1.5 : 0;
+  fl.glow.scale.setScalar(on ? POPF.glow[0] * (0.8 + 0.4 * (cm.popK || 0)) : 0.001); fl.glow.material.uniforms.uI.value = k * POPF.glow[1];
+}
 function jetFlames() {
   const W = G.W, A = W && W.air;
   if (!A || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state) || (RV.on && !RV.rate)) return;
