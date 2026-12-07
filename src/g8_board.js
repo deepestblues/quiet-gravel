@@ -30,6 +30,7 @@ const LB = {
     showResults = function () { const r = sr.apply(this, arguments); LB.finished(G.st && G.st.def && G.st.def.board ? TRAFFIC.finalDist() : G.runTime + penTotal(), medalWatch()); return r; };
     lapDone = function () { const before = G.bestLap, valid = G.lapValid, off = medalWatch(), r = ld.apply(this, arguments); if (valid && G.bestLap != null && G.bestLap !== before) LB.finished(G.bestLap, off); return r; };
     renderTitle = function () { const r = rt.apply(this, arguments); LB.render(); return r; };
+    if (typeof CH !== 'undefined') CH.init(); // "Beat my ghost" links (g8c_challenge)
     this.render();
   },
   stageKey(id) { return id + '@' + ((typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1); },
