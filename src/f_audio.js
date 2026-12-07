@@ -33,11 +33,14 @@ const ENGINE_VOICE = {
   vortex: { pitch: 1.22, rev: 1.3 },  // the V10 shrieks
 };
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
-// misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s the
-// exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
-// double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
-// vol: loudness on the engine's slider
-const POP = { thr: 0.9, t0: 0.6, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, lift: 0.3, over: [1, 2], overT: 0.9, vol: 1.1 }; // fewer since 2026-12-07 (Hanno: a bit less often): later start, wider gaps, fewer doubles and overrun pops
+// misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s (t0c in a
+// hairpin) the exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of
+// them a double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
+// vol: loudness on the engine's slider. How often goes by how tight the road is round the car (q, roadTight in g_game):
+// at full rate in a hairpin (q 1), the gaps 1/mid as long in a corner just tight enough to count (q qMin); below that
+// (open road, a sweeper, the top of a long straight) one single pop at most every calm s, and no overrun crackle
+// (Hanno, 2026-12-07: a lot only into and through hairpins and tight corners, maybe one on a long straight)
+const POP = { thr: 0.9, t0: 0.6, t0c: 0.35, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, lift: 0.3, over: [1, 2], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9 };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -203,22 +206,24 @@ const AU = {
   },
   /* misfires on the limiter: hard on it the ignition cut lets unburnt fuel into a hot exhaust, where it goes off. Sound
      and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
-  popStep(dt, rpm, thr, live) {
-    const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr;
+  popStep(dt, rpm, thr, live, q = 1) {
+    const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr, tight = q >= POP.qMin, t0 = lerp(POP.t0, POP.t0c, q);
+    this.calmT = Math.max(0, (this.calmT || 0) - dt);
     if (on) this.limT = (this.limT || 0) + dt;
     else {
-      if (live && this.limT > POP.t0 + POP.ramp * 0.5 && thr < POP.lift) { this.overN = Math.round(lerp(POP.over[0], POP.over[1], Math.random())); this.overEnd = POP.overT; } // lifted off: crackle on the overrun
+      if (live && tight && this.limT > t0 + POP.ramp * 0.5 && thr < POP.lift) { this.overN = Math.round(lerp(POP.over[0], POP.over[1], Math.random())); this.overEnd = POP.overT; } // lifted off into a tight corner: crackle on the overrun
       this.limT = 0;
     }
     if (!live) this.overN = 0;
     if (this.overN > 0) this.overEnd -= dt;
-    const k = on ? clamp((this.limT - POP.t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
+    const k = on ? clamp((this.limT - t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
     this.popT = (this.popT || 0) - dt;
     if (k <= 0 || this.popT > 0) return 0;
-    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random());
+    if (!tight && on) { if (this.calmT > 0) return 0; this.calmT = POP.calm; } // open road: one now and then
+    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, 1, (q - POP.qMin) / (1 - POP.qMin)) : 1);
     if (!on) this.overN--;
     const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
-    this.pop(p); if (Math.random() < POP.dbl * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
+    this.pop(p); if (tight && Math.random() < POP.dbl * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
     return p;
   },
   // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
