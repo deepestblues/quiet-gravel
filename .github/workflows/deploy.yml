@@ -32,6 +32,8 @@ jobs:
           if [ -n "$TOKEN" ] && [ -n "$ACCOUNT" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::Cloudflare secrets not set yet: skipping deploy (see server/README.md)"; fi
       - uses: actions/checkout@v4
         if: steps.secrets.outputs.ready == 'yes'
+        with:
+          persist-credentials: false # it never pushes: no GitHub token left in .git/config beside the Cloudflare key
       - uses: actions/setup-node@v4
         if: steps.secrets.outputs.ready == 'yes'
         with:
