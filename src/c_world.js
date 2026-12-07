@@ -335,12 +335,12 @@ function buildWorld(st, weather) {
       // strips ({ s0, s1, w }): water within w metres of the road, the road included (under Frozen Lake's thin ice)
       const strip = i >= 0 && strips.some(b => s >= b.s0 && s <= b.s1 && Math.abs((vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i])) <= b.w);
       if (Dd[id] < half + 1.5 && !open && !strip) continue;
-      // a map that shapes its own shores (water.shore(i, side, d, x, z): how far into the water that point lies, in metres,
+      // a map that shapes its own shores (water.shore(i, side, d, x, z, st): how far into the water that point lies, in metres,
       // negative on land; side 1 left of the road, -1 right; d its distance from the road): the ground slopes through the
       // waterline as a shallow beach (SHORE) instead of dropping to the bed vertex by vertex, so the shoreline is the smooth
       // contour of that function, not the ground grid's steps
       if (Wt.shore && i >= 0 && !open && !strip && !(Wt.far && Dd[id] > PAD - 8)) {
-        const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]), e = Wt.shore(i, lat >= 0 ? 1 : -1, Dd[id], vx, vz);
+        const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]), e = Wt.shore(i, lat >= 0 ? 1 : -1, Dd[id], vx, vz, st);
         Hh[id] = Math.max(bed, Math.min(Hh[id], Wt.y + SHORE.top - e * SHORE.k)); continue;
       }
       let wet = open || strip || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));

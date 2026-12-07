@@ -43,22 +43,24 @@ const GL_JUMP = Math.round(GL_AT.lip / 2) * 2, GL_CAMP = GL_AT.camp, GL_GATOR = 
 // the water: where it starts and ends off the road, by zones along it (GL_ZONES; from its s0 on), as a smooth function
 // the ground's shore follows (water.shore in c_world: the ground slopes through the waterline along its contour, on a 3 m
 // grid, gen.cell), so every shore is a curve, not the ground grid's steps. Per side (l left, r right): [near, far], water
-// from near to far metres off the road's middle (far null: open water to the edge of the world; the zone null: dry
-// land). Round a bend of radius 90 or less the outside keeps at least `out` m of bank, from 30 m before it to 25 m after,
+// from near to far metres off the road's middle, land beyond (the zone null: dry land). Never open water out to the
+// world's edge: its rim would show, and everything the camera sees beyond the far shore is dressed (flFill out to
+// GL_REACH). Round a bend of radius 90 or less the outside keeps at least `out` m of bank, from 30 m before it to 25 m after,
 // so a car that runs wide lands on the bank, not in the swamp (version 3 had 4 m of bank everywhere); fixL keeps the
 // channel's left open for the airboats. The zones ease into each other over about 40 m (GL_SHORE.ease) and every shore
 // wanders: coves and points along the road (GL_SHORE.wave), small bays and spits in the ground (GL_SHORE.cove). The cross
 // canal (hard) stays open its whole width; round its mouth the banks flare out.
+const GL_REACH = 92; // how far off the road the scenery is dressed: all the game camera sees, even from off the road on a wide bend
 const GL_SHORE = { ease: 10, wave: 0.2, waveMax: 4.5, cove: 2.4, coveL: 16, dry: 999 };
 const GL_ZONES = [
-  { s0: 0, l: null, r: [20, null], out: 26 }, // the park: the lot on the left, the lagoon and its docks on the right
+  { s0: 0, l: null, r: [20, 80], out: 26 }, // the park: the lot on the left, the lagoon and its docks on the right
   { s0: GL_AT.alley, l: [10, 27], r: [10, 27], out: 26 }, // gator alley: a canal either side of the levee, sawgrass prairie beyond
-  { s0: GL_AT.chan, l: [9, null], r: [33, 52], out: 26, fixL: true }, // the channel on the left, the marsh and a slough on the right
-  { s0: GL_JUMP - 8, l: [0, null], r: [0, null], hard: true }, // the cross canal
+  { s0: GL_AT.chan, l: [5.6, 75], r: [5.6, 60], out: 26, fixL: true }, // the channel: the levee no wider than the road, open water at both verges (as all of version 3 had it), the airboats' lanes on the left
+  { s0: GL_JUMP - 8, l: [0, 75], r: [0, 75], hard: true }, // the cross canal (carved on out by glShore)
   { s0: GL_JUMP + 22, l: [15, 38], r: [15, 38], out: 30 }, // the braking zone: canals again, a wide dry bank round the left
   { s0: GL_AT.esses, l: null, r: null }, // the hairpins climb over a hardwood hammock, dry
-  { s0: GL_AT.mang, l: [10, null], r: [10, null], out: 22 }, // the mangroves: in the water right by the road
-  { s0: GL_CAMP, l: null, r: [11, null], out: 22 }]; // the camp: the bay on the right
+  { s0: GL_AT.mang, l: [10, 55], r: [10, 55], out: 22 }, // the mangroves: in the water right by the road, mangrove forest beyond
+  { s0: GL_CAMP, l: null, r: [11, 80], out: 22 }]; // the camp: the bay on the right
 function glShores(route, zones, end) {
   const n = Math.ceil(end / DS) + 1, D = GL_SHORE.dry, sides = [];
   for (const [k, key] of [[0, 'l'], [1, 'r']]) {
@@ -74,7 +76,7 @@ function glShores(route, zones, end) {
       far[i] = b < D ? b + Math.max(-GL_SHORE.waveMax, Math.min(GL_SHORE.waveMax, b * -wv)) * 1.4 : D;
     }
     // ease the zones into each other (a box blur, twice), then the cross canal open its whole width again
-    const blur = (A) => { for (let pass = 0; pass < 2; pass++) { const c = Float32Array.from(A), r = GL_SHORE.ease / DS; for (let i = 0; i < n; i++) { let sum = 0, m = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { sum += Math.min(c[j], 80); m++; } A[i] = c[i] >= D && sum / m >= 79 ? D : sum / m; } } };
+    const blur = (A) => { for (let pass = 0; pass < 2; pass++) { const c = Float32Array.from(A), r = GL_SHORE.ease / DS; for (let i = 0; i < n; i++) { let sum = 0, m = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { sum += Math.min(c[j], 150); m++; } A[i] = c[i] >= D && sum / m >= 149 ? D : sum / m; } } };
     blur(near); blur(far);
     for (let i = 0; i < n; i++) if (hard[i] < D) near[i] = Math.min(near[i], hard[i]);
     sides.push({ near, far });
@@ -82,12 +84,27 @@ function glShores(route, zones, end) {
   return sides;
 }
 const GL_SH = glShores(GL_R, GL_ZONES, GL_R.len + 300);
-// how far into the water (x, z) lies (negative: on land), d metres off the road beside sample i, on that side
-function glShore(i, side, d, x, z) {
+// how far into the water (x, z) lies (negative: on land), d metres off the road beside sample i, on that side; the
+// canals the airboats use (GL_BOAT's runs, the cross canal under the jump) are carved through whatever is there
+const GL_CARVE = { run: 8, cross: 11, cell: 12 };
+let _glCarve = null;
+function glCarveAt(st, x, z) {
+  if (!_glCarve || _glCarve.st !== st) {
+    const pts = [], add = (x, z, r) => pts.push([x, z, r]), m = new Map(), C = GL_CARVE.cell;
+    GL_BOAT.lanes.forEach((lat, k) => { const r = glBoatPath(st, lat, GL_BOAT.sIn[k], GL_BOAT.sOut[k]); for (let q = 0; q <= r.n; q += 2) add(r.X[q], r.Z[q], GL_CARVE.run); });
+    const ic = (GL_JUMP + 6.5) / DS; for (let lat = -90; lat <= 190; lat += 3) { const [px, pz] = st.posAt(ic, 1, lat); add(px, pz, GL_CARVE.cross); }
+    for (const p of pts) { const k = Math.floor(p[0] / C) * 100000 + Math.floor(p[1] / C); if (!m.has(k)) m.set(k, []); m.get(k).push(p); }
+    _glCarve = { st, m };
+  }
+  const C = GL_CARVE.cell, cx = Math.floor(x / C), cz = Math.floor(z / C); let e = -99;
+  for (let a = cx - 1; a <= cx + 1; a++) for (let b = cz - 1; b <= cz + 1; b++) for (const p of _glCarve.m.get(a * 100000 + b) || []) e = Math.max(e, p[2] - Math.hypot(p[0] - x, p[1] - z));
+  return e;
+}
+function glShore(i, side, d, x, z, st) {
   const S = GL_SH[side > 0 ? 0 : 1], k = Math.min(S.near.length - 1, Math.max(0, i)), nr = S.near[k], fr = S.far[k];
   const cove = fbm(x / GL_SHORE.coveL, z / GL_SHORE.coveL, 4242, 2) * GL_SHORE.cove;
-  const e = fr >= 80 ? d - nr : Math.min(d - nr, fr - d);
-  return e + cove;
+  const e = fr >= GL_SHORE.dry ? d - nr : Math.min(d - nr, fr - d);
+  return Math.max(e + cove, st ? glCarveAt(st, x, z) : -99);
 }
 const FL = {
   white: '#f6f2e8', wood: '#9a7a58', wood2: '#7f6448', plank: '#b39672', tin: '#c9ccc8', dark: '#2f3133', glass: '#5f7f8a', red: '#c8382c',
@@ -157,6 +174,7 @@ function glAirboatProp(b) {
 // a moored or parked airboat into a scenery batch (dst, at the matrix M): built once per colour, its propeller standing still
 const _glAB = new Map();
 function glAirboatInto(dst, M, cl) {
+  M = M.clone(); // (mkMat hands out one shared matrix, and building the boat below calls it: the first boat of each colour came out a jumble of parts at the origin, the glitched boat by the start)
   let g = _glAB.get(cl);
   if (!g) {
     const b = new Batch(), pb = new Batch(), [x, y, z] = GL_AB.hub; glAirboat(b, cl); glAirboatProp(pb);
@@ -308,9 +326,9 @@ function flTools(c) {
 }
 // fill whatever is still empty within `reach` metres of the road from sample a to b: wet spots get the water's
 // plants, dry ones the land's (pick(x, z, wet, d) does the placing)
-function flFill(c, T, a, b, reach, step, pick) {
+function flFill(c, T, a, b, reach, step, pick, d0) {
   const { st, half, R } = c;
-  for (let i = Math.max(2, a); i < Math.min(st.N - 2, b); i += step / DS) for (const side of [1, -1]) for (let d = half + 2.4; d < reach; d += step) {
+  for (let i = Math.max(2, a); i < Math.min(st.N - 2, b); i += step / DS) for (const side of [1, -1]) for (let d = d0 || half + 2.4; d < reach; d += step) {
     const [x, z] = st.posAt(i + R.range(-0.4, 0.4) * step / DS, side, d + R.range(-0.45, 0.45) * step);
     if (!c.roadOK(x, z, 1.8) || !c.occFree(x, z, 0.9)) continue;
     pick(x, z, T.wet(x, z), d, i, side);
@@ -357,14 +375,24 @@ LANDMARKS.glades = (c) => {
   W.flGators = []; W.flBoats = [];
   const gB = new Batch(); T.gator(0, 0, 0, 0, 1, false, gB); const gatorGeo = gB.geometry();
   // gators: some lie still on the banks or in the water; near the road a few wait and slide in as the car comes
+  // A gator is solid (Hanno: you could drive through them): one on dry ground is a box collider round its body, head and
+  // tail; one that slides into the water as you come is a mover, a crash like the crossing gator ('Hit a gator'), and it
+  // slides to the first water it faces (within 14 m) and floats there, swimming slowly on: it never vanishes. None lie on
+  // a bend's run-off (glOutside), where a car that runs wide must find clear ground.
   const bankGator = (i, side, d, slide) => {
-    const [x, z] = st.posAt(i, side, d); if (!c.occFree(x, z, 1.6) || !c.roadOK(x, z, 1.2)) return false;
+    const [x, z] = st.posAt(i, side, d); if (!c.occFree(x, z, 1.6) || !c.roadOK(x, z, 1.2) || (glOutside(i, side) && d < half + 32)) return false;
     const w = T.wet(x, z), s = R.range(0.8, 1.25), yaw = T.face(i, -side) + R.range(-0.9, 0.9); // facing away from the road, toward the water
+    if (!w && d < half + GL_GATOR_OFF + (GL_R.turns.some(t => t.R <= 90 && i * DS > t.s0 - 20 && i * DS < t.s1 + 30) ? 3 : 0)) return false; // on dry ground, off the verge a car uses (more round the bends)
     const y = w ? T.wy : gy(x, z) + 0.2 * s;
-    if (slide && !w) {
+    let run = 0; if (slide && !w) for (let u = 1; u <= 14; u += 0.5) { const [px, pz] = T.at(x, z, yaw, u, 0); if (T.wet(px, pz)) { run = u + 2; break; } }
+    if (run) {
       const m = new THREE.Mesh(gatorGeo, MAT.vc); m.castShadow = true; m.position.set(x, y, z); m.rotation.y = yaw; m.scale.setScalar(s); W.group.add(m);
-      W.flGators.push({ m, x, y, z, yaw, s, k: 0 });
-    } else T.gator(x, y, z, yaw, s, w);
+      const g = { m, x, y, z, yaw, s, k: 0, run }; W.flGators.push(g);
+      W.movers = (W.movers || []).concat([{ mesh: m, msg: 'Hit a gator', box: { hx: 0.5 * s, hy: 0.45 * s, hz: 2.5 * s }, pose: () => ({ x: m.position.x, y: m.position.y, z: m.position.z, ry: yaw }) }]);
+    } else {
+      T.gator(x, y, z, yaw, s, w);
+      if (!w) { const [bx, bz] = T.at(x, z, yaw, -0.35 * s, 0); c.addBox(bx, bz, 0.5 * s, 2.55 * s, yaw, 'rock'); }
+    }
     c.occAdd(x, z, 1.8 * s); return true;
   };
   const birds = (x, z, n) => { for (let k = 0; k < n; k++) { const bx = x + R.range(-4, 4), bz = z + R.range(-4, 4); if (!c.roadOK(bx, bz, 1.5)) continue; const w = T.wet(bx, bz); T.bird(bx, w ? T.wy - 0.25 : gy(bx, bz), bz, R.f() * TAU, R.chance(0.7) ? FL.white : '#7f8f9f', R.range(0.9, 1.3)); } };
@@ -411,7 +439,7 @@ LANDMARKS.glades = (c) => {
   /* ---- gator alley: canals both sides, gators on every bank, egrets, cypress domes out in the water ---- */
   const [a0, a1] = [Math.round(GL.alley[0] / DS), Math.round(GL.alley[1] / DS)];
   for (let i = a0; i < a1; i += 3) for (const side of [1, -1]) {
-    if (R.chance(0.42)) bankGator(i, side, half + R.range(2.6, 4.2), R.chance(0.35));
+    if (R.chance(0.6)) bankGator(i, side, half + R.range(4.6, 8.5), R.chance(0.35)); // on the bank by the canal, off the verge
     if (R.chance(0.45)) bankGator(i, side, half + R.range(5, 16), false);
   }
   for (let i = a0; i < a1; i += 14) { const side = R.chance(0.5) ? 1 : -1, [x, z] = st.posAt(i, side, half + R.range(4, 12)); birds(x, z, R.int(1, 4)); }
@@ -429,7 +457,7 @@ LANDMARKS.glades = (c) => {
     const h = H[i], L0 = half + 4, box = { hx: 0.55, hy: 0.4, hz: 2.4 };
     // from the middle of the road to its tail off the far side, with the car's half-width (s)
     const mv = { mesh: m, box, msg: 'Hit a gator', i, plan: null, cross: ((L0 + half + box.hz + 1.2) / (2 * L0) - 0.5) * GL_GATOR,
-      pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1), lat = lerp(L0, -L0, u), [x, z] = st.posAt(i, 1, lat); return { x, y: st.heightAt(x, z, i) + 0.05, z, ry: h - Math.PI / 2 }; } };
+      pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1 + GL_GX.on / (2 * L0)), lat = L0 - 2 * L0 * u, [x, z] = st.posAt(i, 1, lat); return { x, y: Math.max(st.heightAt(x, z, i) + 0.05, (st.water ? st.water.y : 0) - 0.35), z, ry: h - Math.PI / 2 }; } }; // on past the far bank (GL_GX.on m) into the canal, afloat: it never vanishes
     W.movers = (W.movers || []).concat([mv]); W.glGator = mv;
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
@@ -443,21 +471,23 @@ LANDMARKS.glades = (c) => {
     for (let k = 0; k < 5; k++) {
       const g = new THREE.Group(); const hull = new THREE.Mesh(hullOf(cols[k], k), MAT.vc); hull.castShadow = true; g.add(hull); // one colour per boat, baked in: no new material
       const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(...hub); g.add(prop); W.group.add(g);
-      g.rotation.order = 'YXZ'; g.visible = false;
-      W.flBoats.push({ g, prop, run: runs[k % 3], lead: [-14, 6, -4, 16, -24][k], p0: [0, 9, 0, 9, 0][k], p: 0, v: 0, vmax: 42 + k * 1.5, bob: k }); // p0: two share a canal, the one that leaves first waits 9 m ahead
+      const r = runs[k % 3], p0 = [0, 9, 0, 9, 0][k]; // p0: two share a canal, the one that leaves first waits 9 m ahead
+      g.rotation.order = 'YXZ'; g.position.set(r.X[p0], T.wy + 0.25, r.Z[p0]); g.rotation.y = r.Hd[p0]; // waiting from the start (until the first frame moved them, every boat stood at the world's origin, on the road just past the start line: the glitched boat by the start)
+      W.flBoats.push({ g, prop, run: r, lead: [-14, 6, -4, 16, -24][k], p0, p: p0, v: 0, vmax: 42 + k * 1.5, bob: k });
     }
     // one more waits in the cross canal and runs under the jump as you fly over it
     const g = new THREE.Group(), hull = new THREE.Mesh(hullOf('#f1ede4', 5), MAT.vc); hull.castShadow = true; g.add(hull); const prop = new THREE.Mesh(propGeo, MAT.vc); prop.position.set(...hub); g.add(prop); W.group.add(g);
     W.flCross = { g, prop, i: Math.round((GL_JUMP + 6.5) / DS), lat: -70, v: 0 };
+    { const X0 = W.flCross, [x, z] = st.posAt(X0.i, 1, X0.lat); g.position.set(x, T.wy + 0.25, z); g.rotation.y = st.H[X0.i] + Math.PI / 2; }
   }
   for (let i = c0; i < c1; i += 2) {
     // channel markers on the canal's far bank, reed edges, a few moored boats; hammocks and birds on the marsh side
     if (i % 20 === 0 && c.occFree(...st.posAt(i, 1, half + 30), 0.3)) { const [x, z] = st.posAt(i, 1, half + 30); T.add(P.cyl5, x, T.wy - 1, z, 0, 0.12, 3.6, 0.12, FL.wood2); T.add(P.box, x, T.wy + 2.2, z, H[i], 0.7, 0.7, 0.06, (i / 20) % 2 ? '#3d8a62' : FL.red); }
-    if (R.chance(0.5)) bankGator(i, 1, half + R.range(2.6, 4), R.chance(0.3));
-    if (R.chance(0.4)) bankGator(i, -1, half + R.range(2.6, 4), R.chance(0.3));
+    if (R.chance(0.3)) bankGator(i, 1, half + R.range(2.6, 6), R.chance(0.3)); // (fewer than in the alley: they lined the levee like a fence)
+    if (R.chance(0.25)) bankGator(i, -1, half + R.range(2.6, 6), R.chance(0.3));
     if (i % 3 === 0) for (const d of [half + 9.5, half + 33]) { const [x, z] = st.posAt(i, 1, d + R.range(-1, 1)); if (c.occFree(x, z, 0.8)) T.sawgrass(x, z, R.range(0.8, 1.2)); }
   }
-  for (let i = c0 + 6; i < c1 - 6; i += 18) { const [x, z] = st.posAt(i, -1, half + R.range(24, 34)); for (let k = 0; k < 10; k++) { const tx = x + R.range(-8, 8), tz = z + R.range(-8, 8); if (c.occFree(tx, tz, 1.5) && c.roadOK(tx, tz, 8)) c.addTree(tx, tz, R.range(0.9, 1.3), R.chance(0.5) ? 'palm' : 'baldcypress'); } birds(x + 6, z, 3); }
+  for (let i = c0 + 6; i < c1 - 6; i += 18) { const [x, z] = st.posAt(i, -1, half + R.range(24, 34)); for (let k = 0; k < 10; k++) { const tx = x + R.range(-8, 8), tz = z + R.range(-8, 8); if (c.occFree(tx, tz, 1.5) && c.roadOK(tx, tz, 8)) c.addTree(tx, tz, R.range(0.9, 1.3), T.wet(tx, tz) ? 'baldcypress' : R.chance(0.5) ? 'palm' : 'baldcypress'); } birds(x + 6, z, 3); } // cypress islands in the open water, palms where there is ground
   { const k = c0 + 20, [sx, sz] = st.posAt(k, 1, half + 3.4); T.sign(sx, sz, T.face(k, 1), 4, 1.5, 'NO WAKE\nMANATEE ZONE', { bg: '#f1ede4', band: '#2f6fb0', lift: 1.4 }); }
   // the cut: a wooden bridge's broken abutments either side of the gap, warning boards, people waiting on the far bank
   {
@@ -513,7 +543,7 @@ LANDMARKS.glades = (c) => {
      off it, egrets and herons wading; in the mangroves, mangroves on their roots right at the water ---- */
   for (let i = 2; i < N - 2; i += 1.5) for (const side of [1, -1]) {
     const th = glTheme(i * DS); let was = null;
-    for (let d = half + 2; d < 46; d += 0.75) {
+    for (let d = half + 2; d < GL_REACH; d += d < 46 ? 0.75 : 1.5) {
       const [x, z] = st.posAt(i, side, d), w = gy(x, z) < T.wy + 0.05;
       if (was !== null && w !== was && c.occFree(x, z, 0.9) && c.roadOK(x, z, 1.4)) {
         const r = R.f(), out = w ? 1 : -1; // which way the water lies, in d
@@ -529,7 +559,7 @@ LANDMARKS.glades = (c) => {
 
   /* ---- and then fill every gap: in the gators' stretch the sawgrass prairie, hammocks and cypress in the water; palmettos,
      palms and hardwoods on land elsewhere; lilies, reeds and mangroves in the water ---- */
-  flFill(c, T, 2, N - 2, 46, 3.0, (x, z, w, d, i, side) => {
+  const fillPick = (x, z, w, d, i, side) => {
     const th = glTheme(i * DS), r = R.f(), mg = th === 'mangrove' || th === 'camp';
     if (w) {
       if (mg && d > half + 5 && r < 0.4) c.addTree(x, z, R.range(0.9, 1.3), 'mangrove');
@@ -552,7 +582,8 @@ LANDMARKS.glades = (c) => {
     }
     if (r < 0.3) T.palmetto(x, z, R.range(0.8, 1.2)); else if (r < 0.48) c.addTree(x, z, R.range(0.8, 1.25), mg ? 'mangrove' : R.chance(0.55) ? 'palm' : 'decid');
     else if (r < 0.8) T.sawgrass(x, z, R.range(0.7, 1.1)); else { T.add(P.ico, x, gy(x, z) + 0.3, z, R.f() * 3, R.range(0.8, 1.3), R.range(0.5, 0.8), R.range(0.8, 1.3), R.pick(c.B.bush), 0.08); c.occAdd(x, z, 1.2); }
-  });
+  };
+  flFill(c, T, 2, N - 2, 46, 3.0, fillPick); flFill(c, T, 2, N - 2, GL_REACH, 4.5, fillPick, 46); // close in, then the outskirts
 };
 SETPIECES.gatorPark = () => { }; SETPIECES.airboats = () => { }; SETPIECES.fishCamp = () => { }; // all built in LANDMARKS.glades
 
@@ -696,7 +727,8 @@ function flCarPos() { if (RV.on) return RV.fpos; /* the car the full replay foll
 // tail is off the far side of the road GL_GX.clear s before you get there, at your speed now plus GL_GX.dv (speeding up
 // doesn't catch it); fixed once it moves. Kept on the mover (plan), so a crash's replay and the full replay see the same
 // crossing; only a new run (the clock going back) plans afresh. Watching the leader's ghost it keeps the old timetable
-const GL_GX = { from: 160, clear: 0.45, dv: 4 };
+const GL_GATOR_OFF = 4.5; // a gator on dry ground lies at least this far off the road's edge (+3 m round a bend), clear of a car's line
+const GL_GX = { from: 160, clear: 0.45, dv: 4, on: 14 }; // on: how far it carries on past the far side of the road, into the water
 function glGatorPlan(m, t) {
   if (G.state !== 'run' || RV.on) return;
   if (m.plan && t < m.plan.at - 0.5) m.plan = null; // a new run
@@ -713,14 +745,19 @@ function floridaStep(dt) {
   const hint = RV.on ? RV.fhint : car.hint, ci = G.state === 'replay' ? (st.project(c.x, c.z, hint) || { i: hint }).i : car.hint, cs = Math.max(0, ci) * DS;
   const rewound = RV.on && W.flCs !== undefined && cs < W.flCs - 40; W.flCs = cs; // the full replay started again or was wound back
   if (G.state === 'countdown' || G.runTime < 0.05 || rewound) { // a new run: everything back where it started
-    for (const g of W.flGators || []) { g.k = 0; g.m.visible = true; g.m.position.set(g.x, g.y, g.z); }
+    for (const g of W.flGators || []) { g.k = 0; g.splashed = false; g.m.visible = true; g.m.position.set(g.x, g.y, g.z); }
     for (const b of W.flBoats || []) { b.p = b.p0; b.v = 0; b.h = undefined; b.roll = 0; }
     if (W.flCross) { W.flCross.lat = -70; W.flCross.v = 0; W.flCross.g.visible = true; }
   }
   // gators near the road slide off the bank into the canal as you come
   for (const g of W.flGators || []) {
     if (!g.k && live && (g.x - c.x) ** 2 + (g.z - c.z) ** 2 < 26 * 26) g.k = 0.001;
-    if (g.k > 0 && g.k < 1) { g.k = Math.min(1, g.k + dt / 1.4); const u = g.k, f = Math.sin(g.yaw), h = Math.cos(g.yaw); g.m.position.set(g.x + f * u * 3.2, g.y - u * u * 1.0, g.z + h * u * 3.2); if (u >= 1) g.m.visible = false; if (u > 0.5 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); } }
+    // into the water over 1.5 s, then afloat (the back and eyes showing) and swimming on, slowly, for 4 m more; never hidden
+    if (g.k > 0 && g.k < 2) {
+      g.k = Math.min(2, g.k + dt / (g.k < 1 ? 1.5 : 9)); const u = Math.min(1, g.k), f = Math.sin(g.yaw), h = Math.cos(g.yaw), dd = g.run * u + 4 * Math.max(0, g.k - 1), wy = (st.water ? st.water.y : 0) - 0.3 * g.s;
+      g.m.position.set(g.x + f * dd, lerp(g.y, wy, smoothstep(0.35, 1, u)), g.z + h * dd);
+      if (u > 0.6 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); }
+    }
   }
   // the airboats: waiting at the end of the side canal until their place round the car (s + lead) comes up, then in through the
   // corner, alongside the car down the channel, and left into the cross canal and away; slower through the corners (cap)
