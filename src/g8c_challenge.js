@@ -33,7 +33,7 @@ const CH = {
 .res .chrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-12px 0 18px;animation:chin .45s ease 1.6s both}.res .chrow[hidden]{display:none}.res .chrow.late{animation:none}
 @keyframes chin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .res .chverdict{flex:1 1 100%;margin:0;font-size:15px;line-height:1.35;color:var(--ink-2)}.res .chverdict b{font-weight:500;color:var(--ink)}.res .chverdict.won b{color:var(--accent)}
-.res .bestline .chshare{float:right;margin:-4px 0 0 12px}.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;transition:border-color .15s,background .15s,color .3s}
+.res .bestline .chshare{order:1;margin:-4px 0 -4px auto}.res .bestline>.unlock{order:2}.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;transition:border-color .15s,background .15s,color .3s}
 .res .chshare:hover{border-color:var(--ink);background:rgba(127,120,108,.08)}.res .chshare:disabled{cursor:progress}.res .chshare:disabled .chico{animation:chbusy .8s ease-in-out infinite}
 .res .chshare::before{content:'';position:absolute;inset:-1px;z-index:-1;background:#2f9a5a;clip-path:circle(0 at var(--cx,50%) var(--cy,50%));transition:clip-path .5s cubic-bezier(.2,.7,.2,1)}
 .res .chshare.done{color:#fff;border-color:#2f9a5a}.res .chshare.done::before{clip-path:circle(160% at var(--cx,50%) var(--cy,50%))}.res .chshare.pop{animation:chpop .45s cubic-bezier(.3,1.6,.5,1)}
@@ -159,7 +159,7 @@ const CH = {
       btn.title = 'A link to this run: your friend races it as a ghost';
       btn.onclick = (e) => { const b = btn.getBoundingClientRect(); btn.style.setProperty('--cx', e.detail ? `${e.clientX - b.left}px` : '50%'); btn.style.setProperty('--cy', e.detail ? `${e.clientY - b.top}px` : '50%'); this.share(btn); if (e.detail) btn.blur(); }; // the green fills from where it was pressed
       const note = document.createElement('span'); note.className = 'chnote'; note.id = 'chNote'; note.setAttribute('role', 'status');
-      $('resBest').prepend(btn); row.append(note); // the button at the right of the Best line, its note and link just under it
+      $('resBest').prepend(btn); row.append(note); // the button at the right of the Best line, its note just under it (the link itself only if copying fails)
     } else if (racing && !counts) { const n = document.createElement('span'); n.className = 'chnote'; n.textContent = 'Settings changed from the default: this run can’t be shared.'; row.append(n); }
     if (!row.childNodes.length) return;
     row.hidden = !row.textContent; if (row.hidden) row.classList.add('late'); $('resBest').after(row); // shown later only for a press's note
@@ -176,8 +176,6 @@ const CH = {
       if (this.rec !== R) return; // another run's card meanwhile
       if (!a || !a.id) { this.note(st === 429 ? 'Too many links today: try again tomorrow.' : st === 507 ? 'No room for more links right now: try again later.' : 'Couldn’t make a link right now.'); return; }
       R.url = location.origin + '/g/' + a.id;
-      const inp = document.createElement('input'); inp.className = 'chlink'; inp.readOnly = true; inp.value = R.url; inp.setAttribute('aria-label', 'Link to your run'); inp.onfocus = () => inp.select();
-      $('chRow').append(inp); $('chRow').hidden = false;
     }
     const text = `I drove ${R.sname} in ${fmtTime(R.time)} in Quiet Gravel. Beat my ghost:`;
     if (navigator.share && window.matchMedia('(pointer:coarse)').matches) {
@@ -185,7 +183,10 @@ const CH = {
       catch (e) { if (e && e.name === 'AbortError') { this.note(''); return; } if (e && e.name === 'NotAllowedError') { btn.lastChild.textContent = 'Share link'; this.note(''); return; } } // made too long after the press: the next press shares
     }
     const ok = await copyText(`${text} ${R.url}`);
-    this.note(ok ? '' : 'Copy the link below.'); if (ok) this.done(btn, 'Link copied');
+    if (ok) { this.note(''); this.done(btn, 'Link copied'); return; }
+    // copying failed: only then the link itself, to copy by hand (Hanno: copied is enough, no link under the line)
+    if (!$('chRow').querySelector('.chlink')) { const inp = document.createElement('input'); inp.className = 'chlink'; inp.readOnly = true; inp.value = R.url; inp.setAttribute('aria-label', 'Link to your run'); inp.onfocus = () => inp.select(); $('chRow').append(inp); }
+    this.note('Copy the link below.');
   },
   // shared or copied: the button fills green from where it was pressed, its link icon turns into a tick that draws itself
   done(btn, label) {
