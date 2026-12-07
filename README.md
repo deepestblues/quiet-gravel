@@ -1,6 +1,6 @@
 <img src="docs/banner.jpg" alt="Quiet Gravel: a rally car drifting a gravel corner, seen from above" width="100%">
 
-Student-made top-down rally in your browser. Multiplayer, no download.
+Student-made top-down rally in your browser on all devices. Multiplayer, no download.
 
 Quiet Gravel is a stylised low-poly rally game: 24 stages across five seasons, from olive terraces and blind crests to a frozen lake that
 breaks up behind you, a helicopter lift onto an alpine ski-flying hill, trams on Zürich's Rämistrasse, a jump off an

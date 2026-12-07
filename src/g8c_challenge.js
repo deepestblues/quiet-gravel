@@ -1,5 +1,5 @@
 /* ============================================================
-   "Beat my ghost" links (website only; CH). After a run that counts, the results card has Challenge a friend: the run
+   "Beat my ghost" links (website only; CH). After a run that counts, the results card has Beat my time (at the right of the Best line): the run
    goes to the server once (/api/share/ghost, kept 90 days: server/src/index.js, sweep.js) and comes back as a link,
    quietgravel.com/g/<id>, shared from a phone's share sheet or copied. Whoever opens it gets, once the intro and the
    username prompt are done, a card on the title: who, where, how fast, in what; Race builds that stage behind the
@@ -30,10 +30,10 @@ const CH = {
 #chCard .chrun{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 18px;font-size:14px;color:var(--ink-2)}
 #chCard .chrun b{font-family:var(--f-mono);font-weight:400;color:var(--ink);text-align:right}#chCard .chrun b.big{font-size:22px}
 #chCard .chdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff6fbf;box-shadow:0 0 8px #ff6fbf;margin-right:8px;vertical-align:1px}
-.res .chrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:2px 0 14px;animation:chin .45s ease 1.6s both}
+.res .chrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-12px 0 18px;animation:chin .45s ease 1.6s both}.res .chrow[hidden]{display:none}.res .chrow.late{animation:none}
 @keyframes chin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .res .chverdict{flex:1 1 100%;margin:0;font-size:15px;line-height:1.35;color:var(--ink-2)}.res .chverdict b{font-weight:500;color:var(--ink)}.res .chverdict.won b{color:var(--accent)}
-.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,background .15s}
+.res .bestline .chshare{float:right;margin:-4px 0 0 12px}.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,background .15s}
 .res .chshare:hover{border-color:var(--ink);background:rgba(127,120,108,.08)}.res .chshare:disabled{opacity:.45;cursor:default}
 .res .chshare svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .res .chnote{font-size:12px;color:var(--ink-2)}.res .chnote:empty{display:none}
@@ -129,7 +129,7 @@ const CH = {
 
   /* ---------- the results card: who won, and a link to this run ---------- */
   results() {
-    const old = $('chRow'); if (old) old.remove(); this.rec = null;
+    for (const id of ['chRow', 'chShare']) { const old = $(id); if (old) old.remove(); } this.rec = null;
     const def = G.st && G.st.def;
     if (!def || def.noBoard || def.board || G.st.loop || G.sel.tab === 'lab' || TUT.active() || (typeof MP !== 'undefined' && MP.race)) return;
     if (!(def.daily || CAMPAIGN.includes(def.id))) return;
@@ -148,16 +148,16 @@ const CH = {
       this.rec = { key: LB.stageKey(def.id), car: G.carKey, time: Math.round(total * 100) / 100, sname: def.name, cname: CARS[G.carKey].name, g, url: null };
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chshare'; btn.id = 'chShare';
       btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4 9.4 6.6M7.2 4.6l1.6-1.6a2.6 2.6 0 0 1 3.7 3.7l-1.6 1.6M8.8 11.4l-1.6 1.6a2.6 2.6 0 0 1-3.7-3.7l1.6-1.6"/></svg><span></span>';
-      btn.lastChild.textContent = racing && +this.j.time > total ? `Challenge ${String(this.j.name).slice(0, 14)} back` : 'Challenge a friend';
+      btn.lastChild.textContent = racing && +this.j.time > total ? `Challenge ${String(this.j.name).slice(0, 14)} back` : 'Beat my time';
       btn.title = 'A link to this run: your friend races it as a ghost';
       btn.onclick = (e) => { this.share(btn); if (e.detail) btn.blur(); };
       const note = document.createElement('span'); note.className = 'chnote'; note.id = 'chNote'; note.setAttribute('role', 'status');
-      row.append(btn, note);
+      $('resBest').prepend(btn); row.append(note); // the button at the right of the Best line, its note and link just under it
     } else if (racing && !counts) { const n = document.createElement('span'); n.className = 'chnote'; n.textContent = 'Settings changed from the default: this run can’t be shared.'; row.append(n); }
     if (!row.childNodes.length) return;
-    $('results').querySelector('.card.res .cardbtns').before(row);
+    row.hidden = !row.textContent; if (row.hidden) row.classList.add('late'); $('resBest').after(row); // shown later only for a press's note
   },
-  note(t) { const n = $('chNote'); if (n) n.textContent = t; },
+  note(t) { const n = $('chNote'); if (n) n.textContent = t; const r = $('chRow'); if (r) r.hidden = !r.textContent && !r.querySelector('input'); },
   // the link: made on the first press (the run goes to the server once), then shared (a phone's share sheet) or copied
   async share(btn) {
     const R = this.rec; if (!R || btn.disabled) return;
@@ -170,7 +170,7 @@ const CH = {
       if (!a || !a.id) { this.note(st === 429 ? 'Too many links today: try again tomorrow.' : st === 507 ? 'No room for more links right now: try again later.' : 'Couldn’t make a link right now.'); return; }
       R.url = location.origin + '/g/' + a.id;
       const inp = document.createElement('input'); inp.className = 'chlink'; inp.readOnly = true; inp.value = R.url; inp.setAttribute('aria-label', 'Link to your run'); inp.onfocus = () => inp.select();
-      $('chRow').append(inp);
+      $('chRow').append(inp); $('chRow').hidden = false;
     }
     const text = `I drove ${R.sname} in ${fmtTime(R.time)} in Quiet Gravel. Beat my ghost:`;
     if (navigator.share && window.matchMedia('(pointer:coarse)').matches) {
