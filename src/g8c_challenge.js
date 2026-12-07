@@ -33,8 +33,15 @@ const CH = {
 .res .chrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-12px 0 18px;animation:chin .45s ease 1.6s both}.res .chrow[hidden]{display:none}.res .chrow.late{animation:none}
 @keyframes chin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .res .chverdict{flex:1 1 100%;margin:0;font-size:15px;line-height:1.35;color:var(--ink-2)}.res .chverdict b{font-weight:500;color:var(--ink)}.res .chverdict.won b{color:var(--accent)}
-.res .bestline .chshare{float:right;margin:-4px 0 0 12px}.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,background .15s}
-.res .chshare:hover{border-color:var(--ink);background:rgba(127,120,108,.08)}.res .chshare:disabled{opacity:.45;cursor:default}
+.res .bestline .chshare{float:right;margin:-4px 0 0 12px}.res .chshare{display:inline-flex;align-items:center;gap:7px;padding:7px 14px 7px 11px;border:1px solid var(--hair);border-radius:999px;background:transparent;color:var(--ink);font:400 12px/1 var(--f-sans);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;transition:border-color .15s,background .15s,color .3s}
+.res .chshare:hover{border-color:var(--ink);background:rgba(127,120,108,.08)}.res .chshare:disabled{cursor:progress}.res .chshare:disabled .chico{animation:chbusy .8s ease-in-out infinite}
+.res .chshare::before{content:'';position:absolute;inset:-1px;z-index:-1;background:#2f9a5a;clip-path:circle(0 at var(--cx,50%) var(--cy,50%));transition:clip-path .5s cubic-bezier(.2,.7,.2,1)}
+.res .chshare.done{color:#fff;border-color:#2f9a5a}.res .chshare.done::before{clip-path:circle(160% at var(--cx,50%) var(--cy,50%))}.res .chshare.pop{animation:chpop .45s cubic-bezier(.3,1.6,.5,1)}
+.res .chshare .chico{position:relative;display:inline-block;width:14px;height:14px}.res .chshare .chico svg{position:absolute;inset:0;transition:opacity .2s,transform .25s}
+.res .chshare .chtick{opacity:0}.res .chshare .chtick path{stroke-width:2.1;stroke-dasharray:14;stroke-dashoffset:14;transition:stroke-dashoffset .35s ease .2s}
+.res .chshare.done .chlinkico{opacity:0;transform:scale(.4) rotate(-40deg)}.res .chshare.done .chtick{opacity:1}.res .chshare.done .chtick path{stroke-dashoffset:0}
+@keyframes chpop{40%{transform:scale(1.08)}}@keyframes chbusy{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.res .chshare,.res .chshare *,.res .chshare::before{transition:none!important;animation:none!important}}
 .res .chshare svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .res .chnote{font-size:12px;color:var(--ink-2)}.res .chnote:empty{display:none}
 .res .chlink{flex:1 1 100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--hair);background:transparent;color:var(--ink);font:300 12px/1.2 var(--f-mono)}`;
@@ -147,10 +154,10 @@ const CH = {
     if (g) {
       this.rec = { key: LB.stageKey(def.id), car: G.carKey, time: Math.round(total * 100) / 100, sname: def.name, cname: CARS[G.carKey].name, g, url: null };
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chshare'; btn.id = 'chShare';
-      btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4 9.4 6.6M7.2 4.6l1.6-1.6a2.6 2.6 0 0 1 3.7 3.7l-1.6 1.6M8.8 11.4l-1.6 1.6a2.6 2.6 0 0 1-3.7-3.7l1.6-1.6"/></svg><span></span>';
+      btn.innerHTML = '<span class="chico" aria-hidden="true"><svg class="chlinkico" viewBox="0 0 16 16"><path d="M6.6 9.4 9.4 6.6M7.2 4.6l1.6-1.6a2.6 2.6 0 0 1 3.7 3.7l-1.6 1.6M8.8 11.4l-1.6 1.6a2.6 2.6 0 0 1-3.7-3.7l1.6-1.6"/></svg><svg class="chtick" viewBox="0 0 16 16"><path d="M3.5 8.4 6.6 11.4 12.6 4.8"/></svg></span><span></span>';
       btn.lastChild.textContent = racing && +this.j.time > total ? `Challenge ${String(this.j.name).slice(0, 14)} back` : 'Beat my time';
       btn.title = 'A link to this run: your friend races it as a ghost';
-      btn.onclick = (e) => { this.share(btn); if (e.detail) btn.blur(); };
+      btn.onclick = (e) => { const b = btn.getBoundingClientRect(); btn.style.setProperty('--cx', e.detail ? `${e.clientX - b.left}px` : '50%'); btn.style.setProperty('--cy', e.detail ? `${e.clientY - b.top}px` : '50%'); this.share(btn); if (e.detail) btn.blur(); }; // the green fills from where it was pressed
       const note = document.createElement('span'); note.className = 'chnote'; note.id = 'chNote'; note.setAttribute('role', 'status');
       $('resBest').prepend(btn); row.append(note); // the button at the right of the Best line, its note and link just under it
     } else if (racing && !counts) { const n = document.createElement('span'); n.className = 'chnote'; n.textContent = 'Settings changed from the default: this run can’t be shared.'; row.append(n); }
@@ -174,11 +181,15 @@ const CH = {
     }
     const text = `I drove ${R.sname} in ${fmtTime(R.time)} in Quiet Gravel. Beat my ghost:`;
     if (navigator.share && window.matchMedia('(pointer:coarse)').matches) {
-      try { await navigator.share({ text, url: R.url }); this.note(''); return; }
+      try { await navigator.share({ text, url: R.url }); this.note(''); this.done(btn, 'Sent'); return; }
       catch (e) { if (e && e.name === 'AbortError') { this.note(''); return; } if (e && e.name === 'NotAllowedError') { btn.lastChild.textContent = 'Share link'; this.note(''); return; } } // made too long after the press: the next press shares
     }
     const ok = await copyText(`${text} ${R.url}`);
-    this.note(ok ? 'Link copied: send it to a friend.' : 'Copy the link below.');
+    this.note(ok ? '' : 'Copy the link below.'); if (ok) this.done(btn, 'Link copied');
+  },
+  // shared or copied: the button fills green from where it was pressed, its link icon turns into a tick that draws itself
+  done(btn, label) {
+    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('done', 'pop'); btn.lastChild.textContent = label;
   },
 };
 if (CH.id) try { history.replaceState(history.state, '', '/' + location.search + location.hash); } catch (e) { }
