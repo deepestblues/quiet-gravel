@@ -16,6 +16,9 @@ const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 // the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
 const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
+// the airboats (AU.boatVoice): voices at most, loudness (vol, at the reference distance), the mix of engine, prop buzz and thrum,
+// the prop's reduction (engine turns to one prop turn); glBoatSounds in c3_florida sets distance, side and revs
+const BOAT_SND = { voices: 5, vol: 0.27, eng: 0.5, buzz: 0.5, thrum: 0.35, red: 2.4 };
 /* each car's engine voice, heard only (the drive's rpm, gears and redline are the same for every car, so nothing drives
    differently): pitch moves the whole sound, rev stretches the revs above idle, so the top of the rev range (and the
    limiter) sounds higher (rev > 1) or lower (rev < 1) while idle stays where it is. A car not listed sounds as the Cuneo */
@@ -538,6 +541,28 @@ const AU = {
     const n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(900, t); hp.frequency.exponentialRampToValueAtTime(2600, t + 1.6);
     const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.28, t + 0.25); ng.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
     n.connect(hp); hp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 2.5);
+  },
+  /* the airboats (Everglades, glBoatSounds in c3_florida): each a V8 at full song through stub exhausts (three detuned
+     saws through a soft clipper, low-passed: the raspy roar) under its big two-bladed prop (noise in the prop's band,
+     beaten at the blade rate, and a sine at it: the thrum). A few voices (BOAT_SND.voices) built once, the first time a
+     boat is near, and never stopped: only their loudness, side and pitch move, always eased, so nothing clicks */
+  boatVoice() {
+    const c = this.ctx, t = c.currentTime, out = c.createGain(); out.gain.value = 0; let tail = out, pan = null;
+    if (c.createStereoPanner) { pan = c.createStereoPanner(); out.connect(pan); tail = pan; } tail.connect(this.sfx);
+    const sh = c.createWaveShaper(); if (!this._boatCurve) { const cv = new Float32Array(512); for (let i = 0; i < 512; i++) cv[i] = Math.tanh((i / 255.5 - 1) * 2.6); this._boatCurve = cv; } sh.curve = this._boatCurve;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.8; const eg = c.createGain(); eg.gain.value = BOAT_SND.eng; sh.connect(lp); lp.connect(eg); eg.connect(out);
+    const os = [[1, 'sawtooth', 0.5], [0.5, 'square', 0.32], [1.012, 'sawtooth', 0.28]].map(([m, type, g]) => { const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = g; o.connect(og); og.connect(sh); o.start(t); return { o, m }; });
+    const n = this.noise(true), bp = c.createBiquadFilter(), ng = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 380; bp.Q.value = 1.1; ng.gain.value = BOAT_SND.buzz; n.connect(bp); bp.connect(ng); ng.connect(out); n.start(t, Math.random() * 1.5);
+    const am = c.createOscillator(), ag = c.createGain(); am.type = 'sine'; ag.gain.value = BOAT_SND.buzz * 0.85; am.connect(ag); ag.connect(ng.gain); am.start(t);
+    const th = c.createOscillator(), tg = c.createGain(); th.type = 'sine'; tg.gain.value = BOAT_SND.thrum; th.connect(tg); tg.connect(out); th.start(t);
+    return { out, pan, os, am, th, bp, lvl: 0, boat: null };
+  },
+  // a voice's loudness (0..1 of BOAT_SND.vol), side (-1..1) and engine revs (rpm; the prop turns at rpm / BOAT_SND.red)
+  boatSet(v, gain, pan, rpm) {
+    const t = this.ctx.currentTime, f = rpm / 60 * 4, blade = rpm / BOAT_SND.red / 60 * 2; // a V8 fires four times a turn; two blades
+    v.out.gain.setTargetAtTime(gain * BOAT_SND.vol, t, 0.12); if (v.pan) v.pan.pan.setTargetAtTime(pan, t, 0.15);
+    for (const o of v.os) o.o.frequency.setTargetAtTime(f * o.m, t, 0.08);
+    v.am.frequency.setTargetAtTime(blade, t, 0.08); v.th.frequency.setTargetAtTime(blade, t, 0.08); v.bp.frequency.setTargetAtTime(260 + blade * 4, t, 0.1);
   },
   // helicopters: the blades' slap (noise and a low thump, chopped at the blade rate) over the turbine's whine (k 0..1: how
   // close). Made the first time one is near, then only its loudness changes
