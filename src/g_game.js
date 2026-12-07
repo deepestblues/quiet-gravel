@@ -956,6 +956,7 @@ function physicsStep() {
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     LAB.run('after'); // experiments, once the car has moved (gl_lab)
+    if (G.W.nets && (live || G.state === 'finish')) netCatch(c, G.W.nets, DT); // Alpine Lift's safety nets (c4_alpine)
     if (live) {
       if (TUT.active()) { TUT.hpLead(); TUT.bog(); } // the tutorial's mud (g9x_tutorial)
       G.runTime += DT; if (G.safeT > 0) G.safeT -= DT; // just back on the road: movers can't touch the car yet (safeSpot)
@@ -1263,9 +1264,12 @@ function loop(now) {
   updateSun(G.camT);
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
-  G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  popStep(dt, AU.popStep(dt, G.revs, c.throttle, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')))); // misfires and flames on the limiter (f_audio, g4_extras)
-  AU.update({ car: RV.on ? (RV.list[RV.focus] || {}).key || G.carKey : G.carKey, rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
+  // the gas you hold: the car's throttle is 0 in the air (its pedals act only on the ground), so the revs, misfires and
+  // engine sound read the pedal itself there (Hanno: pops in the air on the gas)
+  const gasIn = s === 'run' && G.input && G.input.up && !G.input.down ? (G.input.thrAbs != null ? G.input.thrAbs : 1) : 0, thrHeard = c.grounded ? c.throttle : gasIn;
+  G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown', thrHeard);
+  popStep(dt, AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')))); // misfires and flames on the limiter (f_audio, g4_extras)
+  AU.update({ car: RV.on ? (RV.list[RV.focus] || {}).key || G.carKey : G.carKey, rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? thrHeard : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
   jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)

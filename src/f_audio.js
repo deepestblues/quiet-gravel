@@ -202,11 +202,11 @@ const AU = {
      you hear (and what a replay records): the car's drive doesn't know of it, so nothing drives differently.
      slip/beta: how sideways counts as a drift (rad); up/down: how fast the revs go up and come back (1/s); hz: cuts a
      second; dip: how far each drops the revs; cut: the engine's loudness while cut */
-  revs(c, dt, live) {
-    const air = live && !c.grounded && !c.tumble && c.airT > POP.air && !c.reverse && c.throttle > REV.gas; // a big jump on the gas: the wheels spin free
-    const on = air || (live && c.grounded && !c.reverse && c.throttle > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta));
+  revs(c, dt, live, thr = c.throttle) { // thr: the gas you hold (the car's own throttle reads 0 in the air: its pedals only act on the ground)
+    const air = live && !c.grounded && !c.tumble && c.airT > POP.air && !c.reverse && thr > REV.gas; // a big jump on the gas: the wheels spin free
+    const on = air || (live && c.grounded && !c.reverse && thr > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta));
     if (on) this.revHold = REV.hold; else this.revHold = Math.max(0, (this.revHold || 0) - dt);
-    const go = on || (this.revHold > 0 && c.throttle > REV.gas && live);
+    const go = on || (this.revHold > 0 && thr > REV.gas && live);
     this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
     return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
   },
