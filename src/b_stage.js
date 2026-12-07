@@ -583,7 +583,14 @@ function pathCenterline(P, X, Z, H, K) {
    lift [{ s0, s1, h, rin, rout }]  the road raised h metres on a deck (a roof, a bridge) while the ground stays where
                                     it is; it rises over rin metres and comes down over rout (cosine ramps; 0 = a sheer edge)
    level [{ s0, s1, y, rin, rout }] the road at height y (a ship's deck, a jetty), blending in over rin and out over rout
-   kick [{ s, h, L }]               a kicker whose lip is at s: h metres high, built up over its last L metres
+   kick [{ s, h, L, back }]         a kicker whose lip is at s: h metres high, built up over its last L metres. With
+                                    back (a kicker with no gap after it, on a dune crest), the road past the lip falls
+                                    back over `back` metres on a curve that leaves it at the lip's slope, instead of a
+                                    step down of h: heightAt draws a step as a slope from one 2 m sample to the next, and
+                                    the car's last moments on the lip took that slope for its own (its vertical speed set
+                                    by the ground's slope under it), so it left the lip going down: pulled down after
+                                    take-off. With back 6 m (L 18) the first 2 m past the lip run level with the kicker's
+                                    base slope and the curve falls away from there, so the car takes off at the lip
    gap  [{ s, len, trench }]        no road from s for len metres. With trench, a dry cut that deep runs under it (falling
                                     in is a crash); without, the ground below stays where it is (the alley between two roofs)
    Returns the gaps as index ranges for st.gaps. */
@@ -599,6 +606,7 @@ function pathShapes(at, Y, N) {
   }
   for (const q of at.kick || []) for (let k = 0; k < N; k++) {
     const u = k * DS - q.s; if (u > -q.L && u <= 0) Y[k] += q.h * Math.pow((u + q.L) / q.L, 1.5);
+    else if (q.back && u > 0 && u < q.back) { const a = 1.5 * q.h / q.L, c = (q.h + a * q.back) / (q.back * q.back); Y[k] += q.h + a * u - c * u * u; }
   }
   return (at.gap || []).map(g => ({ a: Math.round(g.s / DS), b: Math.round((g.s + g.len) / DS), open: !g.trench, trench: g.trench || 0 }));
 }
