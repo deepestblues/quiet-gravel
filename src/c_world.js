@@ -25,6 +25,9 @@ function initMaterials() {
 /* A corner whose inside may be cut (gen.cuts: [{ i, r }]: its middle sample, metres round it): a patch of worn dirt, finer
    than the 6 m ground grid, that runs straight from one leg's road edge to the other's, so a car crosses it level. Its
    grip is the ground's (off the road). */
+// shaped shores (water.shore): the ground top m over the water at the shoreline function's 0, falling k m per metre out into
+// the water (the waterline about top / k m out, the bed some metres further)
+const SHORE = { top: 0.35, k: 0.3 };
 const CUT = { fade: 4, ease: 22, under: 0.25, cell: 1, reach: 8, lift: 0.02, sub: 0.25, soft: 0.15 }; // fade: the patch's rim easing into the ground; ease: the ground grid's, beyond it (m)
 function cornerCuts(st) {
   return ((st.P && st.P.cuts) || []).map(({ i: m, r }) => {
@@ -68,7 +71,7 @@ function buildWorld(st, weather) {
   attachWorldMethods(W, st);
   const _q = [];
   /* ---------- terrain grid ---------- */
-  const CS = 6, PAD = (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest)
+  const CS = (st.P && st.P.cell) || 6, PAD = (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest); gen.cell: a finer ground grid (the Everglades' shores, 4 m)
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
   minX = Math.floor((minX - PAD) / CS) * CS; minZ = Math.floor((minZ - PAD) / CS) * CS;
@@ -332,6 +335,14 @@ function buildWorld(st, weather) {
       // strips ({ s0, s1, w }): water within w metres of the road, the road included (under Frozen Lake's thin ice)
       const strip = i >= 0 && strips.some(b => s >= b.s0 && s <= b.s1 && Math.abs((vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i])) <= b.w);
       if (Dd[id] < half + 1.5 && !open && !strip) continue;
+      // a map that shapes its own shores (water.shore(i, side, d, x, z, st): how far into the water that point lies, in metres,
+      // negative on land; side 1 left of the road, -1 right; d its distance from the road): the ground slopes through the
+      // waterline as a shallow beach (SHORE) instead of dropping to the bed vertex by vertex, so the shoreline is the smooth
+      // contour of that function, not the ground grid's steps
+      if (Wt.shore && i >= 0 && !open && !strip && !(Wt.far && Dd[id] > PAD - 8)) {
+        const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]), e = Wt.shore(i, lat >= 0 ? 1 : -1, Dd[id], vx, vz, st);
+        Hh[id] = Math.max(bed, Math.min(Hh[id], Wt.y + SHORE.top - e * SHORE.k)); continue;
+      }
       let wet = open || strip || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));
       if (!wet && i >= 0) for (const b of bands) {
         if (s < b.s0 || s > b.s1) continue;
@@ -369,29 +380,35 @@ function buildWorld(st, weather) {
     // the ground's own colour at a point (no slope, rock or ice): the road's ends fade into it (road ribbon below)
     st.groundCol = (x, z, out) => groundAt(x, z, out).lerp(shC, smoothstep(half + 6, half + 1.5, st.roadDist(x, z)) * (clearRoad ? 0.9 : 0.55));
     // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
+    // shores (water.mud: { a, b }): ground just above and below the waterline is mud and wet sand, fading into the grass
+    const mudAt = st.water && st.water.mud, mudA = col(mudAt && mudAt.a || '#7d6a4a'), mudB = col(mudAt && mudAt.b || '#a8946a'), wY = st.water ? st.water.y : 0, c2 = new THREE.Color();
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
-    const vtx = (b, x, y, z, dist, slope, ny) => {
-      groundAt(x, z, c0); c0.lerp(slopeC, slope);
+    // the ground's own colour, worked out once per grid vertex (each is a corner of six triangles; the same numbers as before)
+    const gcv = new Float64Array(NV * 3).fill(NaN);
+    const vtx = (b, x, y, z, dist, slope, ny, id) => {
+      if (gcv[id * 3] === gcv[id * 3]) c0.setRGB(gcv[id * 3], gcv[id * 3 + 1], gcv[id * 3 + 2]); else { groundAt(x, z, c0); gcv[id * 3] = c0.r; gcv[id * 3 + 1] = c0.g; gcv[id * 3 + 2] = c0.b; }
+      c0.lerp(slopeC, slope);
       if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, smoothstep(rockF.from, rockF.full, ny)); }
+      if (mudAt && y < wY + SHORE.top + 0.25) { c2.copy(mudA).lerp(mudB, clamp((y - wY + 0.2) / (SHORE.top + 0.3), 0, 1) * (0.6 + 0.4 * (fbm(x / 9, z / 9, sd + 5, 2) * 0.5 + 0.5))); c0.lerp(c2, smoothstep(wY + SHORE.top + 0.25, wY + SHORE.top - 0.15, y)); }
       if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
       const j = 1 + (hash2(Math.floor(x / 9), Math.floor(z / 9), sd) - 0.5) * 0.03;
       b.p.push(x, y, z); b.c.push(c0.r * j, c0.g * j, c0.b * j);
     };
-    const tri = (b, ax, ay, az, da, bx, by, bz, db, cx, cy, cz, dc) => {
+    const tri = (b, ax, ay, az, da, ia, bx, by, bz, db, ib, cx, cy, cz, dc, ic) => {
       pA.set(ax, ay, az); pB.set(bx, by, bz); pC.set(cx, cy, cz);
       e1.subVectors(pB, pA); e2.subVectors(pC, pA); e1.cross(e2).normalize();
       const slope = clamp((0.95 - Math.abs(e1.y)) * 2.2, 0, 0.6);
-      const ny = Math.abs(e1.y); vtx(b, ax, ay, az, da, slope, ny); vtx(b, bx, by, bz, db, slope, ny); vtx(b, cx, cy, cz, dc, slope, ny);
+      const ny = Math.abs(e1.y); vtx(b, ax, ay, az, da, slope, ny, ia); vtx(b, bx, by, bz, db, slope, ny, ib); vtx(b, cx, cy, cz, dc, slope, ny, ic);
     };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const iA = j * VW + i, iB = iA + 1, iC = iA + VW + 1, iD = iA + VW;
       const hA = Hh[iA], hB = Hh[iB], hC = Hh[iC], hD = Hh[iD];
       if (hA !== hA || hB !== hB || hC !== hC || hD !== hD) continue;
       const x0 = minX + i * CS, z0 = minZ + j * CS, x1 = x0 + CS, z1 = z0 + CS;
-      const k = Math.floor(i / 12) * 10000 + Math.floor(j / 12);
+      const k = Math.floor(i * CS / 72) * 10000 + Math.floor(j * CS / 72); // (72 m chunks, whatever the grid: a finer grid in more, smaller chunks was more draw calls)
       let b = tb.get(k); if (!b) { b = new Batch(); tb.set(k, b); }
-      tri(b, x0, hA, z0, Dd[iA], x0, hD, z1, Dd[iD], x1, hC, z1, Dd[iC]);
-      tri(b, x0, hA, z0, Dd[iA], x1, hC, z1, Dd[iC], x1, hB, z0, Dd[iB]);
+      tri(b, x0, hA, z0, Dd[iA], iA, x0, hD, z1, Dd[iD], iD, x1, hC, z1, Dd[iC], iC);
+      tri(b, x0, hA, z0, Dd[iA], iA, x1, hC, z1, Dd[iC], iC, x1, hB, z0, Dd[iB], iB);
     }
     for (const b of tb.values()) {
       const m = new THREE.Mesh(b.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
@@ -1253,6 +1270,10 @@ function buildWorld(st, weather) {
 
   // what was built after the crowds (landmarks, set pieces) may stand where someone already stood: they go
   W.spect = W.spect.filter(s => !spectSolid(W, s.x, s.z, s.y, SPECT.r));
+  // a drawn map can keep people off stretches of its road (gen.at.noPeople: [[s0, s1], ...] in metres; the Everglades:
+  // wherever its alligators are), whoever placed them
+  const NP = PP.path && PP.at && PP.at.noPeople;
+  if (NP) { W.spect = W.spect.filter(p => { let b = 1e18, bi = 0; for (let k = 0; k < N; k += 2) { const d = (X[k] - p.x) ** 2 + (Z[k] - p.z) ** 2; if (d < b) { b = d; bi = k; } } return !NP.some(([a, c]) => bi * DS >= a && bi * DS <= c); }); W.stats.spect = W.spect.length; }
 
   /* ---------- emit merged meshes ---------- */
   for (const b of chunks.values()) {
