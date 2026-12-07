@@ -157,7 +157,7 @@ const WMAP = {
   },
   flash(id) { const n = this.nodes.find(q => q.id === id); if (!n) return; n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake'); },
   /* ---------- in and out ---------- */
-  look() { applyLighting(Object.assign({}, BIOMES.sierra, { light: null }), 0.25, 'clear'); /* the shared keys alone, not Sierra's stage light */ setWeatherFx('clear', 0.25); this.stFor = G.st; },
+  look() { const tod = G.sel.set.tod === 'sig' ? 0.25 : G.sel.set.tod; applyLighting(Object.assign({}, BIOMES.sierra, { light: null }), tod, 'clear'); /* the shared keys alone, not Sierra's stage light; at the hour picked in Settings, else between day and golden */ setWeatherFx('clear', tod); this.stFor = G.st; this.todFor = G.sel.set.tod; },
   enter() {
     if (!this.built) this.build();
     this.on = true; this.group.visible = true; this.box.hidden = false; document.body.classList.add('wmap');
@@ -187,7 +187,7 @@ const WMAP = {
   // each frame on the title screen: the camera glides to its target, the world stays hidden, the badges follow
   update(dt) {
     if (G.W && G.W.group.visible) G.W.group.visible = false; if (G.carMesh) G.carMesh.root.visible = false; if (GFX.blob) GFX.blob.visible = false;
-    if (this.stFor !== G.st) this.look();
+    if (this.stFor !== G.st || this.todFor !== G.sel.set.tod) this.look(); // a new stage, or the hour changed in Settings: at once
     this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt);
     const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
     cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);
