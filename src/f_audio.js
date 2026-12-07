@@ -16,7 +16,25 @@ const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
 // the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
 const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
+/* each car's engine voice, heard only (the drive's rpm, gears and redline are the same for every car, so nothing drives
+   differently): pitch moves the whole sound, rev stretches the revs above idle, so the top of the rev range (and the
+   limiter) sounds higher (rev > 1) or lower (rev < 1) while idle stays where it is. A car not listed sounds as the Cuneo */
+const ENGINE_VOICE = {
+  cuneo: { pitch: 1, rev: 1 },
+  meridian: { pitch: 1.04, rev: 1.04 },
+  seiza: { pitch: 1.06, rev: 1.05 },
+  piuma: { pitch: 1.1, rev: 1.22 },   // a tiny engine that screams: the redline sounds ~9400 rpm
+  taurus: { pitch: 0.84, rev: 0.92 }, // the V8 burbles low
+  fjord: { pitch: 0.9, rev: 0.95 },
+  mesa: { pitch: 0.78, rev: 0.9 },    // the pick-up: deep and lazy
+  vortex: { pitch: 1.22, rev: 1.3 },  // the V10 shrieks
+};
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
+// misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s the
+// exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
+// double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
+// vol: loudness on the engine's slider
+const POP = { thr: 0.9, t0: 0.45, ramp: 0.5, gap: [0.18, 0.5], dbl: 0.12, lift: 0.3, over: [1, 3], overT: 0.9, vol: 1.1 };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -180,15 +198,54 @@ const AU = {
     this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
     return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
   },
+  /* misfires on the limiter: hard on it the ignition cut lets unburnt fuel into a hot exhaust, where it goes off. Sound
+     and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
+  popStep(dt, rpm, thr, live) {
+    const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr;
+    if (on) this.limT = (this.limT || 0) + dt;
+    else {
+      if (live && this.limT > POP.t0 + POP.ramp * 0.5 && thr < POP.lift) { this.overN = Math.round(lerp(POP.over[0], POP.over[1], Math.random())); this.overEnd = POP.overT; } // lifted off: crackle on the overrun
+      this.limT = 0;
+    }
+    if (!live) this.overN = 0;
+    if (this.overN > 0) this.overEnd -= dt;
+    const k = on ? clamp((this.limT - POP.t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
+    this.popT = (this.popT || 0) - dt;
+    if (k <= 0 || this.popT > 0) return 0;
+    this.popT = lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random());
+    if (!on) this.overN--;
+    const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
+    this.pop(p); if (Math.random() < POP.dbl * k) this.pop(p * 0.7, 0.03 + Math.random() * 0.03);
+    return p;
+  },
+  // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
+  pop(p, dl = 0) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime + dl, v = POP.vol * TUNE.v.volEngine * p;
+    if (v <= 0) return;
+    const bus = c.createGain(); bus.gain.value = v; bus.connect(this.sfx);
+    if (!this._popGrit) { const cv = new Float32Array(256); for (let i = 0; i < 256; i++) cv[i] = Math.tanh((i / 127.5 - 1) * 4); this._popGrit = cv; }
+    const ws = c.createWaveShaper(); ws.curve = this._popGrit; ws.connect(bus);
+    { const n = this.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.setValueAtTime(700 + Math.random() * 700, t); bp.frequency.exponentialRampToValueAtTime(260, t + 0.06);
+      const g = c.createGain(); this.env1(g, t, 0.0015, 0.9, 0.05 + Math.random() * 0.04); n.connect(bp); bp.connect(g); g.connect(ws); n.start(t, Math.random() * 1.5); n.stop(t + 0.16); }
+    { const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.08);
+      const g = c.createGain(); this.env1(g, t, 0.002, 0.9, 0.11); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.14); }
+    const nc = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nc; i++) {
+      const tt = t + 0.015 + Math.random() * 0.07, n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.5; hp.frequency.value = 1800 + Math.random() * 3200;
+      const g = c.createGain(); this.env1(g, tt, 0.0008, 0.25 + Math.random() * 0.25, 0.006 + Math.random() * 0.012); n.connect(hp); hp.connect(g); g.connect(bus); n.start(tt, Math.random() * 1.5); n.stop(tt + 0.04);
+    }
+    setTimeout(() => bus.disconnect(), (dl + 0.4) * 1000);
+  },
   /* per-frame update */
   update(s) {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime, k = 0.04;
     const lim = s.active && s.rpm > TUNE.v.redline - REV.near, off = lim && (t * REV.hz) % 1 > 0.5, rpm = off ? s.rpm - REV.dip : s.rpm, ek = lim ? 0.012 : k;
-    const f = rpm / 30;
+    const ev = ENGINE_VOICE[s.car] || ENGINE_VOICE.cuneo, idle = 950, heard = idle + (rpm - idle) * ev.rev; // the car's own voice
+    const f = heard / 30 * ev.pitch;
     const e = this.eng;
     e.o1.frequency.setTargetAtTime(f, t, ek); e.o2.frequency.setTargetAtTime(f * 0.5, t, ek); e.o3.frequency.setTargetAtTime(f * 2.01, t, ek);
-    e.lp.frequency.setTargetAtTime(300 + s.throttle * 1400 + s.rpm * 0.18, t, k);
+    e.lp.frequency.setTargetAtTime((300 + s.throttle * 1400 + heard * 0.18) * ev.pitch, t, k);
     const eg = s.active ? (0.026 + s.throttle * 0.04) * (off ? REV.cut : s.shift && !lim ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
     e.out.gain.setTargetAtTime(eg, t, lim ? 0.01 : 0.03);
     // surface crunch
@@ -203,10 +260,12 @@ const AU = {
     this.squeal.g.gain.setTargetAtTime(sq * 0.12 * TUNE.v.volSurface, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025 * TUNE.v.volSurface, t, 0.04);
     this.sqOsc.o.frequency.setTargetAtTime(880 + s.slip * 300 + Math.sin(t * 23) * 25, t, 0.03);
     // ambience
-    const en = this.env, storm = GFX.storm || 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
+    // the stage's own weather (rain, a sandstorm) only while the stage is shown: on the title it hides, and the rain of
+    // the last stage driven (or watched, the leader's replay) went on over the menu
+    const en = this.env, here = this.here = s.stage !== false, storm = here ? GFX.storm || 0 : 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
     this.wind.g.gain.setTargetAtTime(windAmt * (0.6 + 0.4 * Math.sin(t * 0.13) * Math.sin(t * 0.07 + 1)), t, 0.5);
     this.wind.fl.frequency.setTargetAtTime((en.biome === 'taiga' ? 750 : 450) + storm * 1100, t, 1);
-    this.rain.g.gain.setTargetAtTime(en.weather === 'rain' ? 0.16 : 0, t, 0.5);
+    this.rain.g.gain.setTargetAtTime(here && en.weather === 'rain' ? 0.16 : 0, t, 0.5);
   },
   /* one-shots */
   env1(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); },
@@ -633,7 +692,7 @@ const AU = {
   },
   ambientTick(t) {
     const en = this.env, c = this.ctx;
-    const night = en.tod > 1.5, rain = en.weather === 'rain';
+    const night = en.tod > 1.5, rain = this.here !== false && en.weather === 'rain'; // (here: update)
     if (!night && !rain && en.biome !== 'taiga' && Math.random() < 0.07) {
       // bird: a few quick chirps, panned
       const pan = c.createStereoPanner ? c.createStereoPanner() : null; if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(this.amb); }

@@ -140,6 +140,7 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
 - **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device;
   `penalty <stage@v> <time> <seconds> <name>` adds seconds to one run and takes its ghost off the stage, `notice "<name>" "<text>"`
   leaves a message for that player's account or device, shown once in the game as a card on the title (table `notices`,
-  `/api/notice`, `NOTE` in `g8a_account`).
+  `/api/notice`, `NOTE` in `g8a_account`). It writes the SQL to a file and prints the `wrangler d1 execute ... --file` command that runs it:
+  never paste that SQL into `--command "..."` (a name may hold `$( )`, which the shell runs).
 - **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
   `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).
