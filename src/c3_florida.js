@@ -171,6 +171,19 @@ function glAirboatProp(b) {
   put(P.cyl8, 0, 0, -0.2, 0.15, 0.36, 0.15, GL_AB.dark, 0, Math.PI / 2); put(P.cone7c, 0, 0, -0.2, 0.15, 0.3, 0.15, GL_AB.alu, 0, -Math.PI / 2);
   for (const sd of [-1, 1]) { put(P.boxC, 0, sd * 0.6, 0, 0.22, 1.0, 0.05, '#8a6a4e', sd * 0.35); put(P.boxC, 0, sd * 1.08, 0, 0.23, 0.14, 0.055, '#e3b23c', sd * 0.35); }
 }
+// a model's triangles (Batch arrays p, c) into another batch through the matrix M (k: a shade for this copy)
+function glPutRaw(dst, g, M, k = 1) {
+  const e = M.elements, p = g.p;
+  for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; dst.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); }
+  if (k === 1) for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i]); else for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i] * k);
+}
+// a gator at the origin, lying or afloat, its tail swung by `swing` (to 0.1), built once (gatorC)
+const _glGator = new Map();
+function glGatorRaw(sub, swing) {
+  const sw = Math.round(swing * 10) / 10, key = (sub ? 's' : 'l') + sw; let g = _glGator.get(key);
+  if (!g) { const b = new Batch(); gatorC(b, { sub, swing: sw, rf: mulberry32(11) }); g = { p: b.p, c: b.c }; _glGator.set(key, g); }
+  return g;
+}
 // a moored or parked airboat into a scenery batch (dst, at the matrix M): built once per colour, its propeller standing still
 const _glAB = new Map();
 function glAirboatInto(dst, M, cl) {
@@ -182,10 +195,143 @@ function glAirboatInto(dst, M, cl) {
     for (let i = 0; i < pb.p.length; i += 3) { const u = pb.p[i], v = pb.p[i + 1], w = pb.p[i + 2]; b.p.push(e[0] * u + e[4] * v + e[8] * w + e[12], e[1] * u + e[5] * v + e[9] * w + e[13], e[2] * u + e[6] * v + e[10] * w + e[14]); }
     g = { p: b.p, c: b.c.concat(pb.c) }; _glAB.set(cl, g);
   }
-  const e = M.elements, p = g.p;
-  for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; dst.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); }
-  for (let i = 0; i < g.c.length; i++) dst.c.push(g.c[i]);
+  glPutRaw(dst, g, M);
 }
+/* ===================================================================================================================
+   THE GATORS (2026-12-07, design C of the mockups, picked by Hanno). gatorC(b, o) builds one alligator straight into
+   the Batch b, a colour per triangle, in its own frame: x across, y up from the ground under its belly, z forward (the
+   snout tip at +2.2, the tail tip near -2.9; 1 = a 5 m adult). o.m (mkMat(x, y, z, yaw, s, s, s)) puts it in the world,
+   so it goes straight into a scenery batch (getB(x, z)) or, at the origin, into a geometry of its own for a mover;
+   o.sub: floating, sunk so only the back, eyes and nostrils are above the waterline (y = 0 there) and no legs;
+   o.swing: the tail's bend (radians a metre, signed); o.rf: random numbers for the mottling (R.f).
+   =================================================================================================================== */
+// floating: the body sinks body m (the waterline just under the top of its back, the scutes out), the head only head m
+// (eyes, the nostril boss and the top of the skull out), eased between over the neck (z from h0 to h1)
+const GT = { body: 0.37, head: 0.2, h0: 0.75, h1: 1.35, clear: 0.065 };
+// the triangle writer every piece uses: faces turned away from an inside point, a colour per face with a little
+// mottling, then through o.m (rigid plus a uniform scale, so the facing holds)
+function gtKit(b, o) {
+  const e = o.m ? o.m.elements : null, rf = o.rf || mulberry32(11), sk = o.sink || GT, sink = (z) => lerp(sk.body, sk.head, smoothstep(GT.h0, GT.h1, z));
+  // afloat, nothing lies within GT.clear of the surface (y 0): a corner that close is moved out to it, up or down, so no
+  // face lies on the water and flickers through it
+  const tw = (p) => { const x = p[0], z = p[2]; let y = p[1] - (o.sub ? lerp(sk.body, sk.head, smoothstep(GT.h0, GT.h1, z)) : 0); if (o.sub && Math.abs(y) < GT.clear) y = y < 0 ? -GT.clear : GT.clear; return e ? [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]] : [x, y, z]; };
+  const tri = (a, c, d, cl, ins, vary = 0.045) => {
+    const u0 = c[0] - a[0], u1 = c[1] - a[1], u2 = c[2] - a[2], v0 = d[0] - a[0], v1 = d[1] - a[1], v2 = d[2] - a[2];
+    const n0 = u1 * v2 - u2 * v1, n1 = u2 * v0 - u0 * v2, n2 = u0 * v1 - u1 * v0;
+    const q0 = (a[0] + c[0] + d[0]) / 3 - ins[0], q1 = (a[1] + c[1] + d[1]) / 3 - ins[1], q2 = (a[2] + c[2] + d[2]) / 3 - ins[2];
+    if (o.sub && a[1] - sink(a[2]) < -0.15 && c[1] - sink(c[2]) < -0.15 && d[1] - sink(d[2]) < -0.15) return; // afloat and wholly under: unseen
+    if (n0 * q0 + n1 * q1 + n2 * q2 < 0) { const t = c; c = d; d = t; }
+    const k = 1 + (rf() * 2 - 1) * vary, C = col(cl);
+    for (const p of [a, c, d]) { const w = tw(p); b.p.push(w[0], w[1], w[2]); b.c.push(C.r * k, C.g * k, C.b * k); }
+  };
+  return { tri, quad: (a, c, d, f, cl, ins, vary) => { const k = rf(); tri(a, c, d, cl, ins, 0); tri(a, d, f, cl, ins, 0); void k; }, rf, sub: !!o.sub };
+}
+// the spine: from the snout tip at z0 straight back down -z, bending bend(s) radians a metre at s metres from the snout.
+// pt(s, x, y): the point x across it (x > 0 on the gator's left, +x in its frame) and y up, s back from the snout
+function gtSpine(z0, bend) {
+  const ds = 0.02, n = 300, X = [0], Z = [z0], H = [0];
+  for (let i = 1; i < n; i++) { const h = H[i - 1] + bend((i - 0.5) * ds) * ds; H.push(h); X.push(X[i - 1] - Math.sin(h) * ds); Z.push(Z[i - 1] - Math.cos(h) * ds); }
+  const at = (s) => { const f = clamp(s / ds, 0, n - 1.001), i = Math.floor(f), t = f - i; return [lerp(X[i], X[i + 1], t), lerp(Z[i], Z[i + 1], t), lerp(H[i], H[i + 1], t)]; };
+  return { at, pt: (s, x, y) => { const [cx, cz, h] = at(s); return [cx + Math.cos(h) * x, y, cz - Math.sin(h) * x]; } };
+}
+// a ring table [s, half-width, bottom, top] read at any s
+const gtRing = (R, s) => { if (s <= R[0][0]) return R[0]; for (let i = 1; i < R.length; i++) if (s <= R[i][0]) { const a = R[i - 1], c = R[i], t = (s - a[0]) / (c[0] - a[0]); return [s, lerp(a[1], c[1], t), lerp(a[2], c[2], t), lerp(a[3], c[3], t)]; } return R[R.length - 1]; };
+// a body lofted through rings along a spine: prof is the ring's outline ([-1..1 across, 0..1 bottom to top]), paint(i,
+// j, s) the colour of the face between rings i, i + 1 and outline points j, j + 1; pt maps (s, x, y) to the frame
+function gtLoft(K, pt, rings, prof, paint) {
+  const at = (r, j) => pt(r[0], prof[j][0] * r[1], r[2] + prof[j][1] * (r[3] - r[2]));
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i], r1 = rings[i + 1], sm = (r0[0] + r1[0]) / 2, ins = pt(sm, 0, (r0[2] + r0[3] + r1[2] + r1[3]) / 4);
+    for (let j = 0; j < prof.length - 1; j++) K.quad(at(r0, j), at(r0, j + 1), at(r1, j + 1), at(r1, j), paint(i, j, sm), ins);
+  }
+}
+// a scute: a low pyramid on the back, its keel leaning back; cf faces forward and out, cb the other two (plates of light and dark)
+function gtBump(K, pt, s, x, y, ls, ws, h, cf, cb) {
+  const A = pt(s + ls, x - ws, y), B = pt(s + ls, x + ws, y), C = pt(s - ls, x + ws, y), D = pt(s - ls, x - ws, y), T = pt(s - ls * 0.25, x, y + h), ins = pt(s, x, y - 0.06);
+  K.tri(A, B, T, cf, ins); K.tri(B, C, T, x > 0 ? cf : cb, ins); K.tri(C, D, T, cb, ins); K.tri(D, A, T, x > 0 ? cb : cf, ins);
+}
+// a crest tooth on the tail (a thin ridge leaning back), or a tooth in the jaw (h < 0: pointing down)
+function gtTooth(K, pt, s, x, y, l, t, h, c1, c2) {
+  const ins = pt(s, x, y - Math.sign(h) * 0.05), T = pt(s - (h > 0 ? l * 0.45 : 0), x, y + h);
+  K.tri(pt(s + l, x - t, y), pt(s - l, x - t, y), T, c1, ins); K.tri(pt(s + l, x + t, y), pt(s - l, x + t, y), T, c2, ins);
+}
+// a limb through joints pts with radii rs: a prism of `sides` faces, each joint's ring square to the limb there
+function gtLimb(K, pts, rs, cl, sides = 4, cl2) {
+  const V = THREE.Vector3, up = new V(0, 1, 0), rings = pts.map((p, i) => {
+    const a = new V(...pts[Math.max(0, i - 1)]), c = new V(...pts[Math.min(pts.length - 1, i + 1)]), d = c.sub(a).normalize();
+    const sd = new V().crossVectors(d, up).normalize(), u2 = new V().crossVectors(sd, d).normalize();
+    return Array.from({ length: sides }, (_, k) => { const a2 = k / sides * TAU; return [p[0] + (u2.x * Math.cos(a2) + sd.x * Math.sin(a2)) * rs[i], p[1] + (u2.y * Math.cos(a2) + sd.y * Math.sin(a2)) * rs[i] * 0.8, p[2] + (u2.z * Math.cos(a2) + sd.z * Math.sin(a2)) * rs[i]]; });
+  });
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ins = pts[i].map((v, k) => (v + pts[i + 1][k]) / 2);
+    for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides; K.quad(rings[i][k], rings[i][k1], rings[i + 1][k1], rings[i + 1][k], cl2 && (k === 0 || k1 === 0) ? cl2 : cl, ins); }
+  }
+}
+// a webbed foot flat on the ground: toes fanned round the direction yaw (0: +z), a low dome over the palm
+function gtFoot(K, c, yaw, len, toes, spread, cl, claw) {
+  const out = [], P_ = (a, r) => [c[0] + Math.sin(a) * r, c[1], c[2] + Math.cos(a) * r];
+  out.push(P_(yaw + Math.PI - 0.75, len * 0.42));
+  for (let k = 0; k < toes; k++) { const a = yaw + spread - 2 * spread * k / (toes - 1); out.push(P_(a, len)); if (k < toes - 1) out.push(P_(a - spread / (toes - 1), len * 0.48)); }
+  out.push(P_(yaw + Math.PI + 0.75, len * 0.42));
+  const top = [c[0], c[1] + len * 0.28, c[2]], ins = [c[0], c[1] - 0.2, c[2]];
+  for (let k = 0; k < out.length; k++) { const n = out[(k + 1) % out.length], tip = k % 2 === 1 || (k + 1) % 2 === 1; K.tri(top, out[k], n, claw && k % 2 === 1 && k < out.length - 1 ? cl : cl, ins); void tip; }
+}
+// a cone of n faces on a base point (eyes, nostrils), its apex nudged by (ax, az)
+function gtCone(K, c, r, h, n, cl, ax = 0, az = 0, cl2) {
+  const ap = [c[0] + ax, c[1] + h, c[2] + az], ins = [c[0], c[1] - 0.05, c[2]];
+  for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU; K.tri([c[0] + Math.sin(a0) * r, c[1], c[2] + Math.cos(a0) * r], [c[0] + Math.sin(a1) * r, c[1], c[2] + Math.cos(a1) * r], ap, cl2 && k % 2 ? cl2 : cl, ins); }
+}
+// a low dome of n faces (an eye, a nostril boss): a ring at 0.62 of its height, then a point; cl2 on every other face
+function gtDome(K, c, r, h, n, cl, ax = 0, az = 0, cl2) {
+  const ins = [c[0], c[1] - 0.05, c[2]], top = [c[0] + ax, c[1] + h, c[2] + az], ring = (f, y, dx, dz) => Array.from({ length: n }, (_, k) => [c[0] + dx + Math.sin(k / n * TAU) * r * f, c[1] + y, c[2] + dz + Math.cos(k / n * TAU) * r * f]);
+  const A = ring(1, 0, 0, 0), B = ring(0.7, h * 0.62, ax * 0.62, az * 0.62);
+  for (let k = 0; k < n; k++) { const k1 = (k + 1) % n, cc = cl2 && k % 2 ? cl2 : cl; K.quad(A[k], A[k1], B[k1], B[k], cc, ins); K.tri(B[k], B[k1], top, cc, ins); }
+}
+// the outline of a flat-backed body (left bottom, over the top, right bottom)
+const GT_FLAT = [[-0.84, 0], [-1, 0.4], [-0.84, 0.78], [-0.4, 1], [0.4, 1], [0.84, 0.78], [1, 0.4], [0.84, 0]];
+
+/* C: the character. Chunkier, a bigger head held up with the jaw ajar (the lower jaw on the ground, the skull tipped up
+   at the hinge), a pale mouth, a row of white teeth top and bottom, a cream belly showing along the flanks, big yellow
+   eyes with slit pupils, round bumps of scutes. */
+// how deep the floating C sinks: the body (its belly to the surface, m at size 1) and the head
+const GT_C = { body: 0.42, head: 0.22 };
+function gatorC(b, o = {}) {
+  const K = gtKit(b, { ...o, sink: GT_C }), sw = o.swing == null ? 0.3 : o.swing, z0 = 2.25, gape = K.sub ? 0 : (o.gape == null ? 0.17 : o.gape);
+  const sp = gtSpine(z0, (s) => sw * smoothstep(2.85, 3.6, s)), pt = sp.pt;
+  const C = { top: '#3d4529', top2: '#454e30', side: '#5a643c', belly: '#ddd2a6', head: '#4a5335', jaw: '#cfc398', mouth: '#e6b9a0', tooth: '#fbf7ea', eye: '#f2c63a', pupil: '#16170f', bump: '#56603b', bumpD: '#2f3522', foot: '#434b30' };
+  // the skull tips up about the hinge (s hs, y hy): its tip rises, the lower jaw stays on the ground
+  const hs = 1.02, hy = 0.13, ca = Math.cos(gape), sa = Math.sin(gape);
+  const ptH = (s, x, y) => { const ds = hs - s, dy = y - hy, [cx, , cz] = pt(hs, x, 0); return [cx, hy + dy * ca + ds * sa, cz + ds * ca - dy * sa]; };
+  // the skull (its underside the roof of the mouth) and the lower jaw (its top the mouth's floor)
+  const RH = [[0.0, 0.05, 0.13, 0.18], [0.06, 0.155, 0.1, 0.225], [0.2, 0.2, 0.1, 0.26], [0.42, 0.19, 0.1, 0.26], [0.7, 0.27, 0.11, 0.31], [0.92, 0.32, 0.12, 0.35], [1.1, 0.33, 0.13, 0.35]];
+  gtLoft(K, ptH, RH, [[-1, 0], [-1, 0.42], [-0.8, 0.82], [-0.38, 1], [0.38, 1], [0.8, 0.82], [1, 0.42], [1, 0], [-1, 0]], (i, j) => j === 7 ? C.mouth : j === 0 || j === 6 ? C.side : j === 3 ? C.top2 : C.head);
+  const RJ = [[0.04, 0.06, 0.03, 0.1], [0.1, 0.14, 0.01, 0.11], [0.24, 0.18, 0.0, 0.11], [0.48, 0.18, 0.0, 0.11], [0.76, 0.26, 0.01, 0.12], [1.04, 0.3, 0.03, 0.14]];
+  gtLoft(K, pt, RJ, [[0.72, 0], [1, 0.5], [0.94, 1], [-0.94, 1], [-1, 0.5], [-0.72, 0]], (i, j) => j === 2 ? C.mouth : C.jaw); // (no underside: it lies on the ground)
+  for (let s = 0.12; s < 0.8; s += 0.15) for (const sd of [-1, 1]) {
+    { const r = gtRing(RH, s); gtTooth(K, ptH, s, sd * r[1] * 0.97, r[2] + 0.005, 0.026, 0.02, -0.055, C.tooth, C.tooth); }
+    { const r = gtRing(RJ, s + 0.05); gtTooth(K, pt, s + 0.05, sd * r[1] * 0.9, r[3] - 0.005, 0.024, 0.018, 0.05, C.tooth, C.tooth); }
+  }
+  // the body from the neck
+  const R = [[0.98, 0.28, 0.04, 0.33], [1.22, 0.32, 0.03, 0.37], [1.5, 0.42, 0.03, 0.44], [1.92, 0.52, 0.02, 0.5], [2.34, 0.53, 0.02, 0.5], [2.7, 0.43, 0.03, 0.46],
+    [3.0, 0.3, 0.04, 0.41], [3.6, 0.2, 0.055, 0.34], [4.5, 0.09, 0.07, 0.21], [5.05, 0.012, 0.08, 0.12]];
+  gtLoft(K, pt, R, GT_FLAT, (i, j, s) => j === 0 || j === 6 ? (s < 2.9 ? C.belly : C.side) : j === 1 || j === 5 ? C.side : j === 2 || j === 4 ? C.top2 : C.top);
+  for (let s = 1.35; s < 2.85; s += 0.26) { const r = gtRing(R, s); for (const sd of [-1, 1]) gtBump(K, pt, s, sd * r[1] * 0.27, r[3] - 0.015, 0.08, 0.075, 0.08, C.bump, C.bumpD); }
+  for (let s = 3.0; s < 4.9; s += 0.19) { const r = gtRing(R, s); gtTooth(K, pt, s, 0, r[3] - 0.01, 0.075, 0.03, 0.08 * (1.25 - (s - 3) * 0.45), C.bump, C.bumpD); }
+  // big eyes: a boss, a yellow iris, a black slit; two nostrils
+  for (const sd of [-1, 1]) {
+    const r = gtRing(RH, 0.9), e = ptH(0.9, sd * 0.19, r[3] - 0.03), ei = ptH(0.9, sd * 0.205, r[3] + 0.02);
+    gtCone(K, e, 0.115, 0.09, 6, C.head); gtDome(K, ei, 0.075, 0.06, 5, C.eye, sd * 0.012);
+    K.tri([ei[0] + sd * 0.02, ei[1] + 0.066, ei[2] + 0.05], [ei[0] + sd * 0.02, ei[1] + 0.066, ei[2] - 0.05], [ei[0] + sd * 0.062, ei[1] + 0.03, ei[2]], C.pupil, [ei[0] - sd * 0.1, ei[1], ei[2]], 0);
+    gtCone(K, ptH(0.07, sd * 0.045, 0.19), 0.035, 0.035, 4, C.pupil);
+  }
+  if (!K.sub) for (const sd of [-1, 1]) {
+    gtLimb(K, [pt(1.5, sd * 0.26, 0.22), pt(1.64, sd * 0.68, 0.15), pt(1.36, sd * 0.82, 0.06)], [0.125, 0.095, 0.075], C.side, 4, C.top2);
+    gtFoot(K, pt(1.25, sd * 0.86, 0.012), sd * 0.45, 0.19, 4, 0.7, C.foot);
+    gtLimb(K, [pt(2.62, sd * 0.28, 0.24), pt(2.44, sd * 0.76, 0.17), pt(2.8, sd * 0.94, 0.06)], [0.15, 0.11, 0.085], C.side, 4, C.top2);
+    gtFoot(K, pt(2.93, sd * 1.0, 0.012), Math.PI - sd * 0.55, 0.25, 4, 0.6, C.foot);
+  }
+}
+
 // what every Florida builder uses: placement tests against the water and the road, a local frame, and the props
 function flTools(c) {
   const { st, R, half, gy, getB } = c, L = lmTools(c), wy = st.water ? st.water.y : -99;
@@ -270,23 +416,11 @@ function flTools(c) {
       const [ex, ez] = P2(-len * 0.38, 0); ad(P.box, ex, y + 0.1, ez, yaw, 0.5, 1.0, 0.5, '#2a2a2a');
     }
   };
-  // an alligator: armoured back, a long snout, a tail swinging off to one side. In b (a Batch) at a local origin, or
-  // in the world's batches. sub: lying in the water with only its back, eyes and snout showing
-  T.gator = (x, y, z, yaw, s, sub, b = null, ox = 0, oy = 0, oz = 0, swing = 0.25) => {
-    const ad = b ? (proto, px, py, pz, ry, sx, sy, sz, c2) => b.add(proto, mkMat(px - ox, py - oy, pz - oz, ry, sx, sy, sz), col(c2)) : (proto, px, py, pz, ry, sx, sy, sz, c2) => add(proto, px, py, pz, ry, sx, sy, sz, c2, 0.05);
-    const y0 = sub ? y - 0.3 * s : y, P2 = (u, v, ry = yaw) => at(x, z, ry, u, v);
-    ad(P.box, x, y0, z, yaw, 0.95 * s, 0.4 * s, 2.0 * s, FL.gator);
-    ad(P.box, x, y0 + 0.36 * s, z, yaw, 0.5 * s, 0.1 * s, 1.8 * s, FL.gator2);
-    let [hx, hz] = P2(1.3 * s, 0); ad(P.box, hx, y0 + 0.04 * s, hz, yaw, 0.62 * s, 0.34 * s, 0.75 * s, FL.gator);
-    [hx, hz] = P2(1.95 * s, 0); ad(P.box, hx, y0 + 0.02 * s, hz, yaw, 0.42 * s, 0.2 * s, 0.75 * s, FL.gator);
-    for (const v of [-0.17, 0.17]) { const [ex, ez] = P2(1.15 * s, v * s); ad(P.box, ex, y0 + 0.36 * s, ez, yaw, 0.12 * s, 0.12 * s, 0.14 * s, '#c9b04a'); }
-    if (!sub) for (const u of [0.65, -0.65]) for (const v of [-0.6, 0.6]) { const [lx, lz] = P2(u * s, v * s); ad(P.box, lx, y0 - 0.12 * s, lz, yaw + v * 0.6, 0.32 * s, 0.22 * s, 0.4 * s, FL.gator2); }
-    // the tail in three pieces, each turned a little further
-    let tx = x, tz = z, ty = yaw;
-    for (const [L, w2, h2] of [[0.8, 0.62, 0.34], [0.75, 0.42, 0.26], [0.7, 0.24, 0.18]]) {
-      [tx, tz] = at(tx, tz, ty, -(L * s) / 2 - (ty === yaw ? 1.0 * s : 0.35 * s), 0); ty += swing;
-      ad(P.box, tx, y0 + (sub ? -0.12 * s : 0), tz, ty, w2 * s, h2 * s, L * s, FL.gator); // (afloat, the tail lies well under the surface: at -0.05 m its top was right on the water and flickered through it)
-    }
+  // an alligator (gatorC): lying on the ground at y, or afloat (sub) with y the water's surface. In b (a Batch) at a local
+  // origin, or in the world's batches. Built once per pose and tail swing (glGatorRaw) and copied in through its matrix,
+  // each a shade lighter or darker (built one by one, two hundred of them cost the stage most of a second)
+  T.gator = (x, y, z, yaw, s, sub, b = null, ox = 0, oy = 0, oz = 0, swing = 0.3) => {
+    glPutRaw(b || getB(x, z), glGatorRaw(!!sub, swing), mkMat(x - ox, y - oy, z - oz, yaw, s, s, s), b ? 1 : 1 + (R.f() * 2 - 1) * 0.07);
   };
   // a wading bird: an egret (white) or a heron (blue-grey), standing on one spot
   T.bird = (x, y, z, yaw, cl = FL.white, s = 1) => {
@@ -386,16 +520,16 @@ LANDMARKS.glades = (c) => {
     const w = T.wet(x, z), s = R.range(0.8, 1.25), yaw = T.face(i, -side) + R.range(-0.9, 0.9); // facing away from the road, toward the water
     if (w && !deep(x, z)) return false; // the shallows by the beach: it would sit in the mud, half in the ground
     if (!w && d < half + GL_GATOR_OFF + (GL_R.turns.some(t => t.R <= 90 && i * DS > t.s0 - 20 && i * DS < t.s1 + 30) ? 3 : 0)) return false; // on dry ground, off the verge a car uses (more round the bends)
-    const y = w ? T.wy : gy(x, z) + 0.2 * s;
+    const y = w ? T.wy : gy(x, z) + 0.02; // (afloat: its origin on the surface; lying: its feet on the ground)
     let run = 0, swim = 0; if (slide && !w) for (let u = 1; u <= 16; u += 0.5) { const [px, pz] = T.at(x, z, yaw, u, 0); if (deep(px, pz)) { run = u + 0.5; break; } }
     if (run) { for (let u = 0.5; u <= 4; u += 0.5) { const [px, pz] = T.at(x, z, yaw, run + u + 2.6 * s, 0); if (!deep(px, pz)) break; swim = u; } } // (its snout stays over deep water too)
     if (run) {
       const m = new THREE.Mesh(gatorGeo, MAT.vc); m.castShadow = true; m.position.set(x, y, z); m.rotation.y = yaw; m.scale.setScalar(s); W.group.add(m);
       const g = { m, x, y, z, yaw, s, k: 0, run, swim, geo: gatorGeo, sub: gatorSubGeo }; W.flGators.push(g);
-      W.movers = (W.movers || []).concat([{ mesh: m, msg: 'Hit a gator', box: { hx: 0.5 * s, hy: 0.45 * s, hz: 2.5 * s }, pose: () => ({ x: m.position.x, y: m.position.y, z: m.position.z, ry: yaw }) }]);
+      W.movers = (W.movers || []).concat([{ mesh: m, msg: 'Hit a gator', box: { hx: GL_GBOX.hx * s, hy: GL_GBOX.hy * s, hz: GL_GBOX.hz * s }, pose: () => ({ x: m.position.x, y: m.position.y, z: m.position.z, ry: yaw }) }]);
     } else {
       T.gator(x, y, z, yaw, s, w);
-      if (!w) { const [bx, bz] = T.at(x, z, yaw, -0.35 * s, 0); c.addBox(bx, bz, 0.5 * s, 2.55 * s, yaw, 'rock'); }
+      if (!w) { const [bx, bz] = T.at(x, z, yaw, GL_GBOX.z * s, 0); c.addBox(bx, bz, GL_GBOX.hx * s, GL_GBOX.hz * s, yaw, 'rock'); }
     }
     c.occAdd(x, z, 1.8 * s); return true;
   };
@@ -421,12 +555,12 @@ LANDMARKS.glades = (c) => {
       T.house(x, z, yaw, 22, 12, 5, { wall: '#efe2c9', roof: '#5d6a6e', trim: FL.white, noAC: true });
       const [sx, sz] = st.posAt(k + 1, 1, half + 22); T.sign(sx, sz, yaw, 9, 2.4, 'GATOR PARK\nAIRBOAT RIDES · GIFTS', { bg: '#2f6f5a', fg: '#f6f2e8', lift: 3.2 });
       // a big gator statue out front
-      const [gx, gz] = st.posAt(k - 9, 1, half + 18); T.add(P.box, gx, gy(gx, gz) - 0.2, gz, yaw, 4, 0.9, 9, '#cfcac0'); T.gator(gx, gy(gx, gz) + 1.5, gz, yaw + 0.4, 2.6, false); c.occAdd(gx, gz, 5);
+      const [gx, gz] = st.posAt(k - 9, 1, half + 18); T.add(P.box, gx, gy(gx, gz) - 0.2, gz, yaw, 4, 0.9, 9, '#cfcac0'); T.gator(gx, gy(gx, gz) + 0.7, gz, yaw + 0.4, 2.6, false); // (on the plinth's top) c.occAdd(gx, gz, 5);
     }
     { const k = i0 + 85, [px, pz] = st.posAt(k, 1, half + 30);
       for (let a = 0; a < TAU; a += 0.32) { const fx = px + Math.cos(a) * 9, fz = pz + Math.sin(a) * 7; T.add(P.box, fx, gy(fx, fz) - 0.1, fz, -a, 0.12, 1.2, 1.9, FL.wood); }
       T.add(P.cyl8, px, gy(px, pz) + 0.04, pz, 0, 7, 0.06, 5, '#55705c');
-      for (let k2 = 0; k2 < 7; k2++) T.gator(px + R.range(-6, 6), gy(px, pz) + 0.25, pz + R.range(-4, 4), R.f() * TAU, R.range(0.8, 1.3), false);
+      for (let k2 = 0; k2 < 7; k2++) { const qx = px + R.range(-6, 6), qz = pz + R.range(-4, 4); T.gator(qx, gy(qx, qz) + 0.02, qz, R.f() * TAU, R.range(0.8, 1.3), false, null, 0, 0, 0, R.range(-0.4, 0.4)); }
       c.occAdd(px, pz, 10); c.crowd(k, 1, half + 20, half + 23, 7, 12);
     }
     for (let k = i0 + 20; k < i0 + 130; k += 22) { const [x, z] = st.posAt(k, 1, half + R.range(22, 28)); if (c.occFree(x, z, 3) && !glOutside(k, 1)) T.chickee(x, z, H[k] + R.range(-.3, .3)); }
@@ -458,10 +592,11 @@ LANDMARKS.glades = (c) => {
   // silver-pace driver got there, and every driver near that pace hit it
   {
     const sX = GL_AT.gator, i = Math.round(sX / DS), m = new THREE.Mesh(gatorGeo, MAT.vc); m.scale.setScalar(1.25); m.castShadow = true; W.group.add(m);
-    const h = H[i], L0 = half + 4, box = { hx: 0.55, hy: 0.4, hz: 2.4 };
+    const h = H[i], L0 = half + 4, box = { hx: GL_GBOX.hx * 1.25, hy: GL_GBOX.hy * 1.25, hz: GL_GBOX.hz * 1.25 };
     // from the middle of the road to its tail off the far side, with the car's half-width (s)
     const mv = { mesh: m, box, msg: 'Hit a gator', i, plan: null, cross: ((L0 + half + box.hz + 1.2) / (2 * L0) - 0.5) * GL_GATOR,
-      pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1 + GL_GX.on / (2 * L0)), lat = L0 - 2 * L0 * u, [x, z] = st.posAt(i, 1, lat); return { x, y: Math.max(st.heightAt(x, z, i) + 0.05, (st.water ? st.water.y : 0) - 0.3 * 1.25), z, ry: h - Math.PI / 2 }; } }; // on past the far bank (GL_GX.on m) into the canal, afloat: it never vanishes
+      // (on past the far bank, GL_GX.on m, into the canal: there afloat, its origin on the surface, in the model without legs)
+      pose: (t) => { const tc = mv.plan ? mv.plan.tc : RV.lead ? paceTime(sX) - 2 : null, u = tc == null ? 0 : clamp((t - tc + GL_GATOR / 2) / GL_GATOR, 0, 1 + GL_GX.on / (2 * L0)), lat = L0 - 2 * L0 * u, [x, z] = st.posAt(i, 1, lat), gr = st.heightAt(x, z, i) + 0.02, ws = st.water ? st.water.y : -99; mv.afloat = gr < ws - 0.3; return { x, y: mv.afloat ? ws : gr, z, ry: h - Math.PI / 2 }; }, geo: gatorGeo, sub: gatorSubGeo };
     W.movers = (W.movers || []).concat([mv]); W.glGator = mv;
     for (const sv of [1, -1]) { const [bx, bz] = st.posAt(i - 20, sv, half + 2.6); T.sign(bx, bz, T.face(i - 20, sv), 2.2, 1.2, 'GATOR\nCROSSING', { bg: '#e3b23c', lift: 1.0 }); }
   }
@@ -731,6 +866,8 @@ function flCarPos() { if (RV.on) return RV.fpos; /* the car the full replay foll
 // tail is off the far side of the road GL_GX.clear s before you get there, at your speed now plus GL_GX.dv (speeding up
 // doesn't catch it); fixed once it moves. Kept on the mover (plan), so a crash's replay and the full replay see the same
 // crossing; only a new run (the clock going back) plans afresh. Watching the leader's ghost it keeps the old timetable
+// a gator's box (gatorC at size 1): half its width and height, half its length, its middle (m along it from its origin)
+const GL_GBOX = { hx: 0.6, hy: 0.5, hz: 2.55, z: -0.27 };
 const GL_GATOR_DEEP = 0.7; // a gator floats only where the bed is this far under the surface
 const GL_GATOR_OFF = 4.5; // a gator on dry ground lies at least this far off the road's edge (+3 m round a bend), clear of a car's line
 const GL_GX = { from: 160, clear: 0.45, dv: 4, on: 14 }; // on: how far it carries on past the far side of the road, into the water
@@ -778,7 +915,7 @@ function glBoatSounds(dt) {
 function floridaStep(dt) {
   glBoatSounds(dt);
   const W = G.W, st = G.st; if (!W || !st) return;
-  if (W.glGator) glGatorPlan(W.glGator, worksTime());
+  if (W.glGator) { glGatorPlan(W.glGator, worksTime()); const g = W.glGator, geo = g.afloat ? g.sub : g.geo; if (g.mesh.geometry !== geo) g.mesh.geometry = geo; }
   if (!W.flGators && !W.fleet) { if (FLX.shells.length || FLX.splashes.some(o => o.on)) fleetStep(dt, false, G.car, 0, G.car); return; }
   const live = ['run', 'countdown', 'finish', 'crash'].includes(G.state) || G.state === 'replay', c = flCarPos(), car = G.car;
   const hint = RV.on ? RV.fhint : car.hint, ci = G.state === 'replay' ? (st.project(c.x, c.z, hint) || { i: hint }).i : car.hint, cs = Math.max(0, ci) * DS;
@@ -797,7 +934,7 @@ function floridaStep(dt) {
       // into the water with its legs (the full model, its belly to the surface less 0.3 of its size), then afloat: the
       // model without legs, its origin on the surface (the same pose, the legs gone under), so its height is the water's
       if (u >= 1 && g.m.geometry !== g.sub) g.m.geometry = g.sub;
-      g.m.position.set(g.x + f * dd, u >= 1 ? ws : lerp(g.y, ws - 0.3 * g.s, smoothstep(0.35, 1, u)), g.z + h * dd);
+      g.m.position.set(g.x + f * dd, u >= 1 ? ws : lerp(g.y, ws - GT_C.body * g.s, smoothstep(0.35, 1, u)), g.z + h * dd);
       if (u > 0.6 && !g.splashed) { g.splashed = true; emitDust(g.m.position.x, 0.2, g.m.position.z, 0, 1.5, 0, 0.6, 2.4, 0.9, 0.45, _flFoam); }
     }
   }
