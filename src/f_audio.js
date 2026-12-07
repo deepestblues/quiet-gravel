@@ -21,7 +21,7 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
 // double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
 // vol: loudness on the engine's slider
-const POP = { thr: 0.8, t0: 0.25, ramp: 0.5, gap: [0.18, 0.5], dbl: 0.12, lift: 0.3, over: [1, 3], overT: 0.9, vol: 1.1 };
+const POP = { thr: 0.9, t0: 0.45, ramp: 0.5, gap: [0.18, 0.5], dbl: 0.12, lift: 0.3, over: [1, 3], overT: 0.9, vol: 1.1 };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
