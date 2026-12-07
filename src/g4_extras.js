@@ -535,11 +535,25 @@ const CRANE = {
     const key = b.x + ',' + b.z + ',' + b.ry; if (C.at !== key) { C.at = key; const f = this.fit(b.x, b.z, b.ry); C.rx = clamp(f.rx, -0.8, 0.8); C.rz = clamp(f.rz, -0.8, 0.8); }
     C.g.position.set(b.x, b.y, b.z); C.g.rotation.set(C.rx, b.ry, C.rz, 'YXZ'); C.g.visible = true;
   },
-  pose(pose) { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, pose); },
-  // truck C, t seconds into its lift (top: the lift height), the car at `pose`
-  draw(C, t, top0, pose) {
-    const g = C.g, roofY = pose.y + 1.9, top = top0 + 8;
+  pose() { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, G.carMesh.root); },
+  /* Where the hook takes the car (into a, world): the middle of its roof, wherever the car is turned. The roof's height
+     over the car's origin is found once per car model, by a ray down through its middle (a tall Mesa, a low F1) */
+  anchor(car, a) {
+    car.updateMatrixWorld(true);
+    let h = car.userData.roof;
+    if (h == null) {
+      const meshes = []; car.traverse(o => { if (o.isMesh && o.visible && !(o.material && o.material.transparent)) meshes.push(o); });
+      const from = car.localToWorld(_ca.set(0, 10, 0)), dir = car.localToWorld(_cb.set(0, 0, 0)).sub(from).normalize();
+      const hit = new THREE.Raycaster(from, dir, 0, 10).intersectObjects(meshes, false)[0];
+      h = car.userData.roof = hit ? 10 - hit.distance : 1.5;
+    }
+    return car.localToWorld(a.set(0, h, 0));
+  },
+  // truck C, t seconds into its lift (top: the lift height), the car's mesh (its root, posed for this frame)
+  draw(C, t, top0, car) {
+    const g = C.g, top = top0 + 8, an = this.anchor(car, _cn), roofY = an.y + CRANE_HOOK;
     const hookY = t < 0.9 ? lerp(top - 1, roofY, clamp(t / 0.9, 0, 1)) : t > 4.4 ? lerp(roofY, top - 1, clamp((t - 4.4) / 0.6, 0, 1)) : roofY;
+    const pose = an;
     const pop = t < 0.35 ? t / 0.35 : t > CRANE_T - 0.3 ? (CRANE_T - t) / 0.3 : 1; g.scale.setScalar(Math.max(0.01, 1 - (1 - pop) ** 2 * 0.9));
     g.updateMatrixWorld(true);
     // turret faces the point above the car; the boom reaches up to it
@@ -553,13 +567,18 @@ const CRANE = {
     C.turret.localToWorld(_ca.set(0, 1.0, 1.2)); _cb.lerp(_cr, 0.32);
     C.ram.position.copy(g.worldToLocal(_cm.copy(_ca).lerp(_cb, 0.5))); C.ram.scale.z = _ca.distanceTo(_cb) / g.scale.x; C.ram.lookAt(_cb);
     C.beacon.visible = Math.floor(t * 6) % 2 === 1;
-    C.cable.position.copy(g.worldToLocal(_cr.clone())); C.cable.scale.y = Math.max(0.1, (top - hookY)) / g.scale.x;
-    C.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z)));
+    // the cable hangs plumb from the boom's head into the hook's eye, in the world's frame: the truck tilts to the ground
+    // under it, and a cable hung along its own axis missed the hook by up to 2 m on a slope
+    const tip = g.worldToLocal(_cr.clone()), eye = g.worldToLocal(_ca.set(pose.x, hookY + CRANE_EYE, pose.z)).sub(tip), cl = Math.max(0.1, eye.length());
+    C.cable.position.copy(tip); C.cable.quaternion.setFromUnitVectors(_cd.set(0, -1, 0), eye.divideScalar(cl)); C.cable.scale.y = cl;
+    C.hook.position.copy(g.worldToLocal(_cr.set(pose.x, hookY, pose.z))); C.hook.quaternion.copy(g.quaternion).invert().multiply(_cq.setFromAxisAngle(_cd.set(0, 1, 0), g.rotation.y)); // the hook hangs level too, turned as the truck
   },
   clear() { G.lift = null; if (this.mine) this.mine.g.visible = false; },
   drop(C) { GFX.scene.remove(C.g); C.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); },
 };
-const _cr = new THREE.Vector3(), _cb = new THREE.Vector3(), _ca = new THREE.Vector3(), _cm = new THREE.Vector3();
+const _cr = new THREE.Vector3(), _cb = new THREE.Vector3(), _ca = new THREE.Vector3(), _cm = new THREE.Vector3(), _cn = new THREE.Vector3(), _cd = new THREE.Vector3(), _cq = new THREE.Quaternion();
+// the hook's middle over the point it takes the car by (its lower bar's underside on the roof), and its eye over its middle
+const CRANE_HOOK = 0.42, CRANE_EYE = 0.2;
 
 /* ---------- drawn maps: timed movers, and decks that fade over the car ---------- */
 // when a silver-pace driver reaches s metres along the stage: set pieces time their movers against it
