@@ -120,11 +120,12 @@ const RV = {
      runs as it does when nobody comes for it. Back goes to the title */
   watch(j, name) {
     if (this.on || !G.st) return false;
-    const d = ghostDecode(j), n = d.n, f = d.f, st = G.st; if (n < 10) return false;
+    const d = ghostDecode(j); if (d.n < 10) return false;
+    const { f, n } = this.smooth(d.f, d.n), st = G.st;
     resetRun();
-    const R = this.rec = { n, cap: n, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
+    const R = this.rec = { n, cap: n, hz: GHOST_HZ * this.UP, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
     const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
-    const dt = 1 / GHOST_HZ, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
+    const dt = 1 / R.hz, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
     for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
     for (let i = 0; i < n; i++) {
       const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F;
@@ -138,6 +139,43 @@ const RV = {
       b[p + 11] = sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13); b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
     }
     this.lead = T; this.begin(); return true;
+  },
+  /* A ghost's poses (GH_F floats each, GHOST_HZ a second) made smooth for watching: they are whole centimetres (5 cm steps
+     at the usual scale) and joined by straight lines 20 times a second, so the car's speed and heading, which the cameras
+     follow, jumped at every sample and shook with the rounding (the car's sideways acceleration from frame to frame 40
+     m/s² on average, its vertical 23). Each stretch between jumps (a respawn: the same test as pose()'s cut) and kinks (KINK m/s gained or lost in
+     a sample: a crash, the helicopter's cage) is smoothed by a binomial kernel (SMOOTH: weights, a spread of about one sample) and filled in UP times as finely by a
+     Catmull-Rom spline through the smoothed poses, so speed and heading change smoothly; the angles are unwrapped first.
+     Returns { f, n } in the same layout, at GHOST_HZ * UP */
+  UP: 3, SMOOTH: [1, 4, 6, 4, 1], KINK: 20,
+  smooth(f0, n0) {
+    const F = GH_F, U = this.UP, W = this.SMOOTH, hw = W.length >> 1, dt = 1 / GHOST_HZ, src = Float64Array.from(f0);
+    for (const k of [3, 4, 5]) for (let i = 1; i < n0; i++) src[i * F + k] = src[(i - 1) * F + k] + wrapA(src[i * F + k] - src[(i - 1) * F + k]);
+    const brk = (i) => Math.hypot(src[i * F] - src[(i - 1) * F], src[i * F + 2] - src[(i - 1) * F + 2]) > 6 + 110 * dt; // a jump between i - 1 and i
+    // a kink at i: the speed changes by more than KINK m/s in a sample (a crash, the helicopter's cage), kept sharp
+    const kink = (i) => Math.hypot(...[0, 1, 2].map(k => src[(i + 1) * F + k] - 2 * src[i * F + k] + src[(i - 1) * F + k])) > this.KINK * dt;
+    const out = new Float32Array(((n0 - 1) * U + 1) * F); let m = 0, shared = false;
+    for (let a = 0; a < n0;) {
+      let b = a + 1, k2 = false; while (b < n0 && !brk(b)) { if (b + 1 < n0 && kink(b)) { k2 = true; b++; break; } b++; } // this stretch: a .. b - 1 (a kink ends it and starts the next)
+      const L = b - a, sm = new Float64Array(L * F);
+      for (let i = 0; i < L; i++) for (let k = 0; k < F; k++) {
+        const h = Math.min(hw, i, L - 1 - i); let sum = 0, ws = 0; // a window as wide either side, so a stretch's ends stay where they were
+        for (let q = -h; q <= h; q++) { sum += W[q + hw] * src[(a + i + q) * F + k]; ws += W[q + hw]; }
+        sm[i * F + k] = sum / ws;
+      }
+      const P = (i, k) => sm[clamp(i, 0, L - 1) * F + k];
+      for (let i = 0; i < L; i++) for (let u = 0; u < (i < L - 1 ? U : 1); u++) {
+        if (shared && !i && !u) continue; // a kink's own pose: the last stretch's
+        const t = u / U, t2 = t * t, t3 = t2 * t;
+        for (let k = 0; k < F; k++) { const p0 = P(i - 1, k), p1 = P(i, k), p2 = P(i + 1, k), p3 = P(i + 2, k); out[m * F + k] = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3); }
+        m++;
+      }
+      // a jump keeps its gap: the next stretch starts a whole sample later, as in the ghost (pose() cuts there)
+      if (b < n0 && !k2) { for (let r = 1; r < U; r++) { out.copyWithin(m * F, (m - 1) * F, m * F); m++; } }
+      shared = k2; a = k2 ? b - 1 : b;
+    }
+    for (let i = 0; i < m; i++) for (const k of [3, 4, 5]) out[i * F + k] = wrapA(out[i * F + k]);
+    return { f: out.subarray(0, m * F), n: m };
   },
   begin() {
     const R = this.rec;
@@ -229,7 +267,7 @@ const RV = {
     for (const T of this.list) {
       if (T.id !== 'me') { T.mesh.root.visible = !!T.here; if (T.here) this.put(T, T.s); }
       let L = null; for (const q of this.rec.lifts) if (q.id === T.id && this.t >= q.t && this.t < q.t + CRANE_T) L = q;
-      if (L && T.here) { if (!T.crane) T.crane = CRANE.build(); CRANE.place(T.crane, L.base); CRANE.draw(T.crane, this.t - L.t, L.top, T.s); } else if (T.crane) T.crane.g.visible = false;
+      if (L && T.here) { if (!T.crane) T.crane = CRANE.build(); CRANE.place(T.crane, L.base); CRANE.draw(T.crane, this.t - L.t, L.top, T.mesh.root); } else if (T.crane) T.crane.g.visible = false;
       if (T.here && this.rate) this.dust(T, dt * this.rate);
     }
   },
@@ -277,7 +315,7 @@ const RV = {
     let i = i0; while (i > 0 && sAt(i - 1) > ti.s0 + 1 && sAt(i - 1) < sAt(i) + 6 && R.S[(i - 1) * RV_S + 4] <= R.S[i * RV_S + 4] + 0.02) i--;
     const back = sAt(i) > ti.s0 + 12; // put back on the ice, not driven onto it
     ti.tEnter = R.S[i * RV_S + 4] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
-    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * this.HZ)); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 4], sAt(k));
+    for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * (R.hz || this.HZ))); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 4], sAt(k));
     ti.lastS = sAt(i0);
   },
   dust(T, dt) {
