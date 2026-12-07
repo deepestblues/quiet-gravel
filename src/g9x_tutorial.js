@@ -119,7 +119,7 @@ const TUT = {
   isNew() { const t = store.get('qg:tut', null); return !this.invited() && (t === 'first' || t == null && !store.get('qg:nick', '') && !store.get('qg:acct', null)); },
   // it goes from the intro straight onto the road (boot in g_game has built the stage behind it)
   opening() {
-    if (!this.isNew()) return; this.first = 1; store.set('qg:tut', 'first');
+    if (!this.isNew()) return; this.first = 1; store.set('qg:tut', 'first'); LB.step('tut0'); // how far new players get (g8_board)
     const H = document.documentElement, go = () => { this.build(); this.first = 2; startCountdown(); }; if (!H.classList.contains('intro')) return go();
     const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); go(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
   },
@@ -531,7 +531,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
 
   // over the line (showResults): no times, the replay, and the way back to the menu
   results() { this.build(); this.fin = true; setState('results'); AU.fanfare(); },
-  doneFrame() { if (!this.done.hidden) return; $('tdJoy').hidden = !(G.touchUI && TUNE.v.touchSteer === 'arrows'); this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); },
+  doneFrame() { if (!this.done.hidden) return; LB.step('tut'); $('tdJoy').hidden = !(G.touchUI && TUNE.v.touchSteer === 'arrows'); this.done.hidden = false; this.snd.bowl(); setTimeout(() => $('tdMenu').focus({ preventScroll: true }), 50); },
   // back in the menu after the tutorial
   menu() {
     this.wipe('Menu', () => { this.done.hidden = true; this.hide(); G.sel.tab = 'campaign'; G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }, () => {
@@ -539,7 +539,7 @@ body.touch #tutCoach{left:max(26px,env(safe-area-inset-left,0px));transform:tran
       this.say(`Well done, ${MP.nick || 'driver'}!`, ['You can drive. Now take it slow, look around and enjoy the road: your first stage is open.', 'If you need it, the menu tour is in Settings, next to your account.']); this.el.hidden = false; this.el.classList.add('lesson', 'on', 'calm'); this.ptrAt($('setBtn'));
     });
   },
-  leave() { this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
+  leave() { LB.step('skip'); this.cur = null; this.hide(); this.wipe('Menu', () => { G.sel.stageId = CAMPAIGN[0]; saveSel(); toTitle(); newStage(); renderTitle(); }); },
   // the menu tour's button in the settings (beside the account; in the Game tab where there are no accounts)
   setting(grp) {
     const g = grp('New here?'), l = el('div', 'pline'), off = G.state !== 'title'; l.style.marginBottom = '22px';

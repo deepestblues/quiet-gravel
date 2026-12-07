@@ -641,18 +641,24 @@ function safeSpot(idx, t) {
    will be then (the camera looks down from behind), in one of AIR.pats (an angle to the road: from behind, head on,
    across either way, diagonals; picked by the pass's number, so a replay sees the same), passH m up (passHigh within
    clear m of a building or a container stack, higher still near the carrier's island); none whose road point is within
-   bowSkip m of the bow's lip (the jump off it, where your own jet takes off beside you), and none over the car park
-   (you or the pass within its radius + parkSkip m). Level flight, the wingman 16 m
-   back and 12 m out. Scenery only (they never touch anything). Each pass, launch and landing is one sound (A.snd,
+   bowSkip m of the bow's lip (the jump off it, where your own jet takes off beside you), none over the car park
+   (you or the pass within its radius + parkSkip m), and none from turnSkip[0] m before the bend before the jetty to
+   turnSkip[1] m past the jetty's lip. Level flight, the wingman 16 m back and 12 m out. The one banked turn (AIR.turn)
+   is the bend's own: a pair over you as you dive into the right-hand bend before the jetty (the carrier's `bank`, metres
+   along the road), planned when you are lead s from it at your speed, so at any pace it is over you there and gone
+   before the landing jet comes in beside the jetty (Hanno, 2026-12-07: the banked pair used to come by the clock, and
+   at a fast pace it crossed the jetty jump with the landing jet below it: too hectic). Scenery only (they never touch anything). Each pass, launch and landing is one sound (A.snd,
    played by jetSounds); a catapult's thud plays as a launch goes within hear m of the car. Your own jet on the port catapult
    is launched and steered here (ownJetStep) so that it lifts off as you jump off the bow. */
-// a pattern `bank: ±1` is a turn instead: the pair flies a curve of radius bankR (left +1, right -1) rolled bankRoll
-const AIR = { startAt: JET_MIX.peak, startH: 16, startSide: 6, late: 0.3, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], parkSkip: 30, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
-  pats: [0, Math.PI, Math.PI / 2, { a: 0.5, bank: 1 }, -Math.PI / 2, Math.PI - 0.7, 0.7, { a: Math.PI - 0.5, bank: -1 }] }, _airQ = [];
+// the turn (AIR.turn: a, its angle to the road where it is over you, bank: left +1, right -1) flies a curve of radius
+// bankR rolled bankRoll; the passes by the clock are straight (pats, every 5th: 5 and 6 share no factor, so all six come round)
+const AIR = { startAt: JET_MIX.peak, startH: 16, startSide: 6, late: 0.3, near: 450, every: 9, lead: JET_MIX.peak + 0.1, bowSkip: [-60, 140], turnSkip: [200, 100], parkSkip: 30, lag: 15, passH: 10, passHigh: 20, clear: 90, passV: 60, hear: 320, bankR: 140, bankRoll: 0.52,
+  turn: { a: 0.5, bank: 1 }, pats: [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI - 0.7, 0.7], stride: 5 }, _airQ = [];
 // a pass: where the car will be lead s from now (lag m short of it), at angle `ang` to the road, h m up (or higher)
-function airPlan(A, pos, rp, ang, h, guard) {
+// (at: a road sample of its own instead, the turn's)
+function airPlan(A, pos, rp, ang, h, guard, at) {
   const st = G.st, c = G.car, i = rp ? (st.project(pos.x, pos.z) || { i: 0 }).i : c.hint, sp = rp ? 25 : Math.max(c.speed(), 12);
-  const j = clamp(Math.round(i + (sp * AIR.lead - AIR.lag) / DS), 0, st.N - 2), [x, z] = st.posAt(j, 1, 0);
+  const j = at != null ? at : clamp(Math.round(i + (sp * AIR.lead - AIR.lag) / DS), 0, st.N - 2), [x, z] = st.posAt(j, 1, 0);
   const ry = st.H[j] + ang, I = A.island, fx = Math.sin(ry), fz = Math.cos(ry); let y = st.Y[j] + h;
   if (guard) { // higher over buildings and stacks near the line, and over the island's tower and mast
     for (let d = -AIR.clear; d <= AIR.clear; d += 6) { const q = G.W.colliders.query(x + fx * d, z + fz * d, 8, _airQ); if (q.some(o => o.kind === 'house' || o.kind === 'container')) { y = st.Y[j] + AIR.passHigh; break; } }
@@ -668,7 +674,7 @@ function airStep() {
   // run (A.plans by window, A.sev the start's) are kept for a replay, so it shows the same jets where they were, and only
   // a restart plans afresh: before, a replay planned them again from wherever the replay's car was, and online, where the
   // race's clock runs on through your crash's replay, the pass you had seen jumped or vanished when the replay began
-  if (t < A.lastT - 0.5) { if (!rp) { A.plans = new Map(); A.sev = null; } A.ev = null; A.heard.clear(); jetSoundsReset(A); }
+  if (t < A.lastT - 0.5) { if (!rp) { A.plans = new Map(); A.sev = null; A.turn = null; } A.ev = null; A.heard.clear(); jetSoundsReset(A); }
   const plans = A.plans || (A.plans = new Map());
   A.lastT = t; A.t = t;
   const snd = A.snd || (A.snd = new Map()), want = (key, tc, m, gain) => { const e = snd.get(key); if (e) { e.tc = tc; e.m = m; } else snd.set(key, { tc, m, gain }); };
@@ -693,19 +699,27 @@ function airStep() {
     else { const e = airPlan(A, pos, rp, 0, AIR.startH, false), fx = Math.sin(e.ry), fz = Math.cos(e.ry); A.sev = Object.assign(e, { x: e.x - fz * AIR.startSide, z: e.z + fx * AIR.startSide, bank: 0 }); }
   }
   if (A.sev && !A.sev.none) { fly(A.sev, AIR.startAt, 0, 1); want('S', AIR.startAt, A.jets[0], 1); }
+  // the banked turn over the bend before the jetty: planned once a run, as you come within lead s of it (lag m past its
+  // point, as the passes); none if you are already closer than that (put back after a crash, online a late start)
+  if (!A.turn && CR.bank != null && (rp || G.state === 'run')) {
+    const i = rp ? (st.project(pos.x, pos.z) || { i: 0 }).i : c.hint, sp = rp ? 25 : Math.max(c.speed(), 12), d = CR.bank + AIR.lag - i * DS, eta = d / sp;
+    if (eta < AIR.lead - AIR.late) A.turn = { none: true };
+    else if (eta <= AIR.lead) A.turn = Object.assign({ t0: t + eta, bank: AIR.turn.bank }, airPlan(A, pos, rp, AIR.turn.a, AIR.passH, true, Math.round(CR.bank / DS)));
+  }
+  if (A.turn && !A.turn.none) { fly(A.turn, A.turn.t0, 4, 5); want('T', A.turn.t0, A.jets[4], A.turn.y - A.turn.yr > AIR.passH + 2 ? 0.75 : 1); }
   // near the carrier: a pass over the car, planned at the start of each `every` s
   const k = Math.floor(t / AIR.every);
   if (!A.ev || A.ev.k !== k) A.ev = plans.get(k) || null;
   if (!A.ev) {
     A.ev = { k, none: true };
-    const n = AIR.pats.length, pt = AIR.pats[((k * 3) % n + n) % n], // (k is negative in the countdown)
-      pa = typeof pt === 'number' ? pt : pt.a;
+    const n = AIR.pats.length, pa = AIR.pats[((k * AIR.stride) % n + n) % n]; // (k is negative in the countdown)
     // (only from its window's first moments: online the race's clock runs on through a pause, a crash's replay or a late
     // start, and a pass planned later than that would appear in the air near you)
     if (t > AIR.startAt + 4 && t - k * AIR.every <= AIR.late && Math.hypot(pos.x - (CR.x0 + CR.x1) / 2, pos.z - CR.z) < AIR.near) {
-      const e = airPlan(A, pos, rp, pa, AIR.passH, true), ds = e.j * DS - CR.s1, CP = st.P.at.carpark;
+      const e = airPlan(A, pos, rp, pa, AIR.passH, true), s = e.j * DS, ds = s - CR.s1, CP = st.P.at.carpark;
       const park = CP && Math.min(Math.hypot(e.x - CP.x, e.z - CP.z), Math.hypot(pos.x - CP.x, pos.z - CP.z)) < CP.r + AIR.parkSkip;
-      if ((ds < AIR.bowSkip[0] || ds > AIR.bowSkip[1]) && !park) A.ev = Object.assign({ k, bank: pt.bank || 0 }, e); // none as you fly off the bow (your own jet takes off beside you there), none over the car park (Hanno: too much)
+      const turn = CR.bank != null && s > CR.bank - AIR.turnSkip[0] && s < CR.s0 + AIR.turnSkip[1];
+      if ((ds < AIR.bowSkip[0] || ds > AIR.bowSkip[1]) && !park && !turn) A.ev = Object.assign({ k, bank: 0 }, e); // none as you fly off the bow (your own jet takes off beside you there), none over the car park (Hanno: too much), none round the turn's and the jetty's (the turn has it to itself, then the landing)
     }
     plans.set(k, A.ev);
   }

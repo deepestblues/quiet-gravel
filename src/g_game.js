@@ -226,6 +226,7 @@ function applyEnv(tod = G.opts.tod) {
   // puddles and rivers mirror the sky; the glint is strongest with a low sun
   if (G.W && G.W.puddleMat) { G.W.puddleMat.color.copy(GFX.scene.fog.color).multiplyScalar(0.66); G.W.puddleMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.16 * (1 - 0.6 * GFX.nightF)); }
   if (G.W && G.W.waterMat) G.W.waterMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.18 * (1 - 0.6 * GFX.nightF));
+  if (G.W && G.W.fordMat) G.W.fordMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF)); // a ford's water: some of the sky
   if (G.W && G.W.seaMat) G.W.seaMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF));
   // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
   if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
@@ -724,7 +725,7 @@ function showResults() {
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
-  $('resBest').innerHTML = isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`;
+  $('resBest').innerHTML = '<span class="bt">' + (isBest ? `Best: ${fmtTime(total)}<span class="nb">new best${prev != null && newGhost ? ' · ghost saved' : ''}</span>` : `${prev == null ? 'No best yet' : 'Best: ' + fmtTime(prev)}${newGhost ? '<span class="nb">ghost saved</span>' : ''}`) + '</span>'; // one line: the share button (g8c_challenge) goes beside it or under it, never into it
   // the campaign (its tab only): what this run unlocked, and Next only when the next stage is open; the Daily tab has no next stage (Retry)
   const camp = !lapRace && G.sel.tab === 'campaign' && G.sel.stageId !== 'random' && G.st.def, rec = camp ? CAMP.record(G.st.def.id, total) : { lines: [], items: [] };
   const nx = camp ? CAMP.next(G.st.def.id) : null;
@@ -1037,6 +1038,15 @@ function goalStep(p) {
    faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
 const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
 function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
+// how tight the road is round sample i, 0..1 (the misfires, AU.popStep): how far it turns from TIGHT.back samples behind
+// to TIGHT.ahead ahead (so lifting off for a hairpin counts), nothing under a0 degrees, a hairpin from a1
+const TIGHT = { back: 8, ahead: 20, a0: 45, a1: 120 };
+function roadTight(st, i) {
+  if (!st || !st.H || !(i >= 0)) return 0;
+  let t = 0;
+  for (let u = i - TIGHT.back; u < i + TIGHT.ahead; u++) { const a = cutIdx(st, u), b = cutIdx(st, u + 1); if (b === a + 1 && a !== st.flyIdx) t += wrapA(st.H[b] - st.H[a]); }
+  return clamp((Math.abs(t) * 180 / Math.PI - TIGHT.a0) / (TIGHT.a1 - TIGHT.a0), 0, 1);
+}
 // how far the road turns towards side s (+1 / -1, the sign of lat) around sample i
 function cutTurn(st, i, s) {
   let t = 0;
@@ -1254,7 +1264,7 @@ function loop(now) {
   // audio
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown');
-  popStep(dt, AU.popStep(dt, G.revs, c.throttle, ['run', 'countdown', 'finish'].includes(s) && !flightCarried())); // misfires and flames on the limiter (f_audio, g4_extras)
+  popStep(dt, AU.popStep(dt, G.revs, c.throttle, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), roadTight(G.st, c.hint))); // misfires and flames on the limiter (f_audio, g4_extras)
   AU.update({ car: RV.on ? (RV.list[RV.focus] || {}).key || G.carKey : G.carKey, rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? c.throttle : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
   jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)

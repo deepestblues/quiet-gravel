@@ -1,6 +1,7 @@
 /* Quiet Gravel server (Cloudflare Worker).
    /ws/<room>        WebSocket into a race room (Durable Object `Room`); ?d=<device> counts the public room's players today
    /api/room         the public room now: { n, max, today, stage, fin, drv, vote } (Room.status)
+   /api/step         POST { s }: one step a new player reached (tutorial, username, stage 1), counted for the day, nothing else kept (stats.js)
    /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
    /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
@@ -23,7 +24,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
-import { seen, stats, dayOf } from './stats.js';
+import { seen, stats, dayOf, step } from './stats.js';
 import { move } from './move.js';
 import { sweep } from './sweep.js';
 import { CARS, stageOk, floorOf, further, distOk } from './stages.js';
@@ -96,6 +97,7 @@ async function route(req, env, ctx) {
   if (path === '/api/room' && req.method === 'GET') return roomCard(env); // the public room's card on the title
   if (path === '/api/health') return health(req, env, ctx); // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
+  if (path === '/api/step' && req.method === 'POST') return step(req, env); // how far new players get: a tally, nothing else (stats.js)
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);

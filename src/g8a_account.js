@@ -112,11 +112,11 @@ const ACCT = {
     const n = NAMES.tidy($('anIn').value); this.sending = true; $('anGo').disabled = true; $('anErr').textContent = '';
     try {
       if (n.length < 2) throw { code: 'short' };
-      if (this.m === 'login') { await this.login(n, $('anPw').value); if (store.get('qg:pwShort', false)) { this.close(); openSettings('account'); } }
+      if (this.m === 'login') { await this.login(n, $('anPw').value); LB.step('name'); if (store.get('qg:pwShort', false)) { this.close(); openSettings('account'); } }
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
-        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n); TUT.due(); // a new player: the menu tour is offered (g9x_tutorial)
+        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n); LB.step('name'); TUT.due(); // a new player: the menu tour is offered (g9x_tutorial)
       }
     } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;

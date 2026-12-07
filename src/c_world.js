@@ -1141,12 +1141,12 @@ function buildWorld(st, weather) {
       flush();
     }
   }
-  // river water: a meandering, faceted strip across the valley over a darker muddy bed and banks
+  // river water. A ford (a generated stage's river) is a muddy stream with its banks, in the bog's look (fordLook); a
+  // canyon's river is a meandering, faceted strip of clear water deep in its cut
   W.rivers = [];
   if (st.rivers.length) {
     const wm = new THREE.MeshPhongMaterial({ color: B.key === 'taiga' ? '#6f8f9c' : '#5d7f86', specular: '#d8ecff', shininess: 55, flatShading: true, transparent: true, opacity: 0.84, side: THREE.DoubleSide });
     W.waterMat = wm;
-    const bedC = col(B.surf.mud || '#5b4a38').clone().multiplyScalar(0.62);
     for (const rv of st.rivers) {
       // sample the centreline and its normal
       const pts = [];
@@ -1158,29 +1158,22 @@ function buildWorld(st, weather) {
         const end = Math.min(1, (t - rv.tlo) / 8, (rv.thi - t) / 8);
         pts.push({ x: rv.x + rv.lx * t + rv.ax * o, z: rv.z + rv.lz * t + rv.az * o, nx, nz, t, y: st.riverY(rv, t), wf: Math.max(0.15, end) });
       }
-      const strip = (halfW, cols, y, list = pts) => {
-        const pos = [], idx = [];
-        for (const p of list) for (let c = 0; c < cols; c++) { const u = (c / (cols - 1)) * 2 - 1, hw = halfW * p.wf; pos.push(p.x + p.nx * u * hw, p.y + y, p.z + p.nz * u * hw); }
-        for (let r = 0; r < list.length - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1; idx.push(a, d, b, b, d, e); }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-      };
-      // the muddy bed stops short of the road on both sides, so it never fights with the road surface
-      const bedMat = new THREE.MeshStandardMaterial({ color: bedC, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-      for (const part of rv.canyon ? [] : [pts.filter(p => p.t < -(half + 2.2)), pts.filter(p => p.t > half + 2.2)]) {
-        if (part.length < 2) continue;
-        const bed = new THREE.Mesh(strip(rv.w / 2 + 1.6, 3, -0.42, part), bedMat); bed.receiveShadow = true; W.group.add(bed);
-      }
       if (rv.dry) continue; // a dry trench (a drawn map's pipeline cut): no water, no reeds
-      const wg = strip(rv.canyon ? rv.w / 2 - 2 : rv.w / 2, 4, rv.canyon ? -0.3 : 0), water = new THREE.Mesh(wg, wm); W.group.add(water);
-      // no ripples over the road: a flat surface meets the road in one clean line
-      const base = wg.attributes.position.array.slice(), amp = new Float32Array(base.length / 3);
-      for (let k = 0; k < amp.length; k++) amp[k] = smoothstep(half + 1.5, half + 7, Math.abs((base[k * 3] - rv.x) * rv.lx + (base[k * 3 + 2] - rv.z) * rv.lz));
-      W.rivers.push({ g: wg, base, amp, rv });
+      if (rv.canyon) {
+        const pos = [], idx = [], cols = 4, halfW = rv.w / 2 - 2;
+        for (const p of pts) for (let c = 0; c < cols; c++) { const u = (c / (cols - 1)) * 2 - 1, hw = halfW * p.wf; pos.push(p.x + p.nx * u * hw, p.y - 0.3, p.z + p.nz * u * hw); }
+        for (let r = 0; r < pts.length - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1; idx.push(a, d, b, b, d, e); }
+        const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setIndex(idx); wg.computeVertexNormals(); W.group.add(new THREE.Mesh(wg, wm));
+        const base = wg.attributes.position.array.slice(), amp = new Float32Array(base.length / 3);
+        for (let k = 0; k < amp.length; k++) amp[k] = smoothstep(half + 1.5, half + 7, Math.abs((base[k * 3] - rv.x) * rv.lx + (base[k * 3 + 2] - rv.z) * rv.lz));
+        W.rivers.push({ g: wg, base, amp });
+      }
       // reeds and stones on the banks
       for (let k = 0; k < 34; k++) { const p = pts[R.int(0, pts.length - 1)], sd = R.chance(0.5) ? 1 : -1, d = rv.w / 2 + R.range(0.4, 3);
         const x = p.x + p.nx * d * sd, z = p.z + p.nz * d * sd; if (st.roadDist(x, z) < half + 2.5) continue;
         if (R.chance(0.7)) addTuft(x, z); else addRock(x, z, R.range(0.25, 0.55), false); }
     }
+    fordLook({ st, B, W, half, gy }); // every ford's water and banks, two meshes (on its own random numbers)
   }
   // gentle moving ripples on the water
   W.waterUpdate = (t) => {
@@ -1362,6 +1355,155 @@ function buildWorld(st, weather) {
     W.updateSpectMatrices(true);
   }
   return W;
+}
+
+/* ---------- the fords: a stream in a muddy ditch ----------
+   A generated stage's river (not a canyon's): light blue water in hard-edged facets, darker by the shore and streaked
+   with sky along its flow, shallow and see-through over the road with flecks of foam at its edges, between banks in the
+   tutorial bog's look (tutBog in g9x_tutorial): a damp ring, churned mud in lumps, a dark wet line at the water, puddles
+   with a glint of sky, clods and splashes. The banks run straight on across the road, lying on its ribbon (its crown and
+   shoulders, as buildWorld builds it), so the crossing reads as a ditch the road dips through; the puddles, clods and
+   splashes stay off it. Every ford of a stage is one mesh of banks (Lambert with vertex colours, laid over the ground
+   and the road like the bog: depthWrite off, polygon offset, drawn after them) and one of water (one Phong with vertex
+   colours and alpha, rippled by W.waterUpdate). Look only: the river's heights, width and channel and the road's dip
+   are st's, as before, and it draws on its own random numbers, so the scenery's don't move. Edges wobble about the
+   river's width (rv.w), which still sets where it is water. */
+const FORD = {
+  row: 1.6, lift: 0.08, // m between rows along the river; height over the ground (polygon offset does the rest)
+  road: 0.8, // m past the road's edge the banks begin
+  mud: [0.7, 1.2], damp: [2.2, 2.2], under: 1.3, // outer edge of the mud and of the damp ring past the water (min, + up to); how far the mud runs under it
+  water: { a: '#5f97a6', b: '#6ba3b1', shore: '#4d7b80', glint: ['#86b6c1', '#93bfc9'], road: ['#5f98a7', '#6ca3b1', 0.66], foam: ['#a9cbd1', '#b6d3d8', 0.7] }, // its two blues, darker and browner by the shore by band
+  bank: { damp: '#7c6241', mud: '#533d2a', lumpA: '#46331f', lumpB: '#69503a', wet: '#35271a', clod: ['#4f3a27', '#6d5239'], splashA: '#5a432e', splashB: '#4a3625',
+    pool: ['#35271a', '#655848', '#8d8576'] },
+};
+function fordLook({ st, B, W, half, gy }) {
+  const F = FORD, bp = [], bc = [], wp = [], wc = [], wt = [], C = new THREE.Color(), C2 = new THREE.Color();
+  let hs = 0; const rnd = () => hash2(++hs, 53, 1291);
+  const damp = col(F.bank.damp).clone().lerp(col(B.ground[0]), 0.22); // col() hands out shared colours: never change one
+  // a triangle of world points, wound to face up; its colour between two by k, alpha a (water only)
+  const tri = (pos, cols, p, q, r, c1, c2, k, a) => {
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) < 0) [q, r] = [r, q];
+    C.set(c1); if (c2) C.lerp(C2.set(c2), k);
+    for (const w of [p, q, r]) { pos.push(w[0], w[1], w[2]); a == null ? cols.push(C.r, C.g, C.b) : cols.push(C.r, C.g, C.b, a); }
+  };
+  for (const rv of st.rivers) {
+    if (rv.canyon) continue;
+    const ph = rnd() * 6.3, ph2 = rnd() * 6.3, seed = 7000 + (rnd() * 1e5 | 0), rd = half + F.road;
+    // the river's frame at t: centre and the normal across it (as the river's own sampling in buildWorld)
+    const frame = (t) => {
+      const o = st.riverOff(rv, t), d = (st.riverOff(rv, t + 0.5) - o) * 2; let nx = rv.ax - rv.lx * d, nz = rv.az - rv.lz * d; const l = Math.hypot(nx, nz);
+      return { x: rv.x + rv.lx * t + rv.ax * o, z: rv.z + rv.lz * t + rv.az * o, nx: nx / l, nz: nz / l };
+    };
+    // rows along the river, a little jittered, with one exactly at each edge of the road, of the banks' start and of the
+    // ribbon's shoulder (so the banks lying on it fold where it does)
+    const hwR = st.halfW ? st.halfW[rv.i] : half, ts = [rv.tlo], cuts = [-(hwR + 1.7), -rd, -hwR, hwR, rd, hwR + 1.7, rv.thi].filter((c, k, a) => c > rv.tlo + 0.5 && c <= rv.thi && (k === 0 || c > a[k - 1] + 0.2));
+    for (const b of cuts) {
+      const a = ts[ts.length - 1], n = Math.max(1, Math.round((b - a) / F.row));
+      for (let k = 1; k <= n; k++) ts.push(k === n ? b : a + (b - a) * (k + (rnd() - 0.5) * 0.5) / n);
+    }
+    // each row: its frame, the water's height, how much of its width is left near an end, and per side (0: -, 1: +) the
+    // water's edge, the mud's and the damp ring's (ragged: a slow wave and a jitter of their own)
+    const rows = ts.map((t, r) => {
+      const f = frame(t), wf = Math.max(0.15, Math.min(1, (t - rv.tlo) / 8, (rv.thi - t) / 8)), ww = Math.max(0.4, wf), e = [], m = [], d = [];
+      for (const s of [0, 1]) {
+        const sg = s ? 1 : -1;
+        e.push(rv.w / 2 * wf * (1 + 0.08 * Math.sin(t * 0.41 + ph + s * 2.1) + 0.05 * Math.sin(t * 1.13 + ph2 * sg) + (hash2(r, s, seed) - 0.5) * 0.07));
+        m.push(e[s] + (F.mud[0] + F.mud[1] * (0.5 + 0.5 * vnoise(t / 7, s * 5, seed + 1)) + (hash2(r, s, seed + 2) - 0.5) * 0.35) * ww);
+        d.push(m[s] + (F.damp[0] * 0.5 + F.damp[1] * (0.5 + 0.5 * vnoise(t / 9, s * 5, seed + 3)) + (hash2(r, s, seed + 4) - 0.5) * 0.7) * ww);
+      }
+      return { t, f, y: st.riverY(rv, t), wf, e, m, d, road: Math.abs(t) < rd - 0.01 };
+    });
+    // the surface a bank lies on: the road's ribbon where it reaches (its crown and its shoulder down to the ground, as
+    // the ribbon is built in buildWorld), the ground beyond. The ford is on a near-straight stretch (pick in b_stage)
+    const X = st.X, Z = st.Z, Y = st.Y, H = st.H, h0 = H[rv.i], fx = Math.sin(h0), fz = Math.cos(h0);
+    const surf = (x, z) => {
+      const i = clamp(rv.i + ((x - X[rv.i]) * fx + (z - Z[rv.i]) * fz) / DS, 0, st.N - 1.001), k = Math.floor(i), f = i - k;
+      const hk = lerp(H[k], H[k + 1], f), cx = lerp(X[k], X[k + 1], f), cz = lerp(Z[k], Z[k + 1], f), d = Math.abs((x - cx) * Math.cos(hk) - (z - cz) * Math.sin(hk));
+      const hw = st.halfW ? lerp(st.halfW[k], st.halfW[k + 1], f) : half; if (d >= hw + 1.7) return gy(x, z);
+      const top = lerp(Y[k], Y[k + 1], f) + 0.03 + 0.02 * (1 - Math.min(1, d / hw));
+      return d <= hw ? top : lerp(top, gy(x, z) + 0.02, (d - hw) / 1.7);
+    };
+    const P = (row, u, h = 0, y) => { const x = row.f.x + row.f.nx * u, z = row.f.z + row.f.nz * u; return [x, y != null ? y + h : surf(x, z) + F.lift + h, z]; };
+    /* ---- the water: seven points across each row, the inner ones jittered; facets by band, streaks of sky along the flow ---- */
+    const KS = [-1, -0.72, -0.38, 0, 0.38, 0.72, 1];
+    const wv = rows.map((row, r) => KS.map((k, j) => {
+      const s = k < 0 ? 0 : 1, inner = j > 0 && j < KS.length - 1, u = k * row.e[s] + (inner ? (hash2(r, j, seed + 5) - 0.5) * 1.1 * row.wf : 0);
+      return P(row, u, 0, row.y);
+    }));
+    for (let r = 0; r < rows.length - 1; r++) for (let b = 0; b < KS.length - 1; b++) {
+      const A = wv[r][b], Bq = wv[r][b + 1], D = wv[r + 1][b], E = wv[r + 1][b + 1], tm = (rows[r].t + rows[r + 1].t) / 2, edge = b === 0 || b === KS.length - 2, mid = b === 1 || b === KS.length - 3;
+      const road = Math.abs(tm) < rd;
+      // each facet its own brown, darker and clearer towards the shore; streaks of sky along the flow; over the road shallow, with flecks of foam where it spills over its edges
+      const fc = (k) => {
+        if (road) return edge && hash2(r, b * 2 + k, seed + 9) < 0.3 ? [F.water.foam[0], F.water.foam[1], rnd(), F.water.foam[2]] : [F.water.road[0], F.water.road[1], rnd(), F.water.road[2]];
+        if (!edge && vnoise(tm / 5 + b * 1.7, b * 3.3 + k * 0.4, seed + 6) > (mid ? 0.64 : 0.55)) return [F.water.glint[0], F.water.glint[1], rnd(), 0.95];
+        C2.set(F.water.a).lerp(C.set(F.water.b), rnd()).lerp(C.set(F.water.shore), edge ? 0.45 + rnd() * 0.25 : mid ? rnd() * 0.25 : 0);
+        return [C2.clone(), null, 0, edge ? 0.86 : mid ? 0.93 : 0.95];
+      };
+      tri(wp, wc, A, D, Bq, ...fc(0)); tri(wp, wc, Bq, D, E, ...fc(1));
+    }
+    /* ---- the banks on both sides, straight on across the road (a ditch the road dips through); layers in the order they are drawn ---- */
+    const bank = rows.filter(r => !r.road); // the puddles, clods and splashes stay off the road
+    const quads = (us, colour) => { // us(row, s) → the points' offsets across; colour(r, s, band) → [c1, c2, k]
+      for (let r = 0; r < rows.length - 1; r++) {
+        for (const s of [0, 1]) {
+          const sg = s ? 1 : -1, ua = us(rows[r], s, r), ub = us(rows[r + 1], s, r + 1);
+          for (let b = 0; b < ua.length - 1; b++) {
+            const A = P(rows[r], sg * ua[b][0], ua[b][1]), Bq = P(rows[r], sg * ua[b + 1][0], ua[b + 1][1]), D = P(rows[r + 1], sg * ub[b][0], ub[b][1]), E = P(rows[r + 1], sg * ub[b + 1][0], ub[b + 1][1]);
+            let c = colour(r, s, b); tri(bp, bc, A, D, Bq, ...c); c = colour(r, s, b); tri(bp, bc, Bq, D, E, ...c);
+          }
+        }
+      }
+    };
+    // the damp ring: from under the water's edge to its ragged outer line
+    quads((w, s) => [[w.e[s] - 0.4, 0], [(w.m[s] + w.d[s]) / 2, 0], [w.d[s], 0]], () => [damp, damp, 0]);
+    hs = 400; // the mud: lumps on a jittered strip, darker and wetter towards the water
+    quads((w, s, r) => [[w.e[s] - F.under * w.wf, 0], [w.e[s] + 0.15, 0], [lerp(w.e[s], w.m[s], 0.55), hash2(r, s, seed + 7) * 0.12], [w.m[s], 0]], (r, s, b) => {
+      const dry = clamp(fbm(rows[r].t / 4, s * 3 + b, seed + 8, 2) + 0.35 + b * 0.15, 0, 1);
+      return b === 0 ? [F.bank.mud, F.bank.lumpA, rnd() * 0.6] : [F.bank.lumpA, F.bank.lumpB, clamp(dry * 0.7 + rnd() * 0.3, 0, 1)];
+    });
+    // the dark wet line where the water meets the mud
+    quads((w, s) => [[w.e[s] - 0.25, 0.01], [w.e[s] + 0.3 + 0.15 * w.wf, 0.01]], () => [F.bank.wet, F.bank.wet, 0]);
+    // a blob in (t, u) on one side: its outline wobbles; a fan of facets from its middle
+    const blob = (tc, uc, ra, rb, n, wob, c1, c2, h = 0) => {
+      const p0 = rnd() * 6.3, p1 = rnd() * 6.3, k = rnd(), rim = [], tf = (t) => frame(t);
+      for (let j = 0; j < n; j++) { const a = j / n * TAU, e = 1 + wob * (0.5 * Math.sin(2 * a + p0) + 0.4 * Math.sin(3 * a + p1) + (rnd() - 0.5) * 0.6); rim.push([tc + Math.cos(a) * ra * e, uc + Math.sin(a) * rb * e]); }
+      const at = ([t, u], dh = 0) => { const f = tf(t), x = f.x + f.nx * u, z = f.z + f.nz * u; return [x, gy(x, z) + F.lift + dh, z]; }, mid = at([tc, uc], h);
+      for (let j = 0; j < n; j++) tri(bp, bc, mid, at(rim[j]), at(rim[(j + 1) % n]), c1, c2, k);
+    };
+    // puddles in the mud and the damp ring: a dark wet edge, the brown water, a glint of sky
+    const span = Math.max(0, (rv.thi - rd) + (-rd - rv.tlo)), nPool = Math.round(span / 14);
+    for (let k = 0; k < nPool; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row || row.wf < 0.6) continue;
+      const a = 0.6 + rnd() * 0.9, b = 0.35 + rnd() * 0.4, uc = sg * lerp(row.m[s] - 0.2, row.d[s] - b - 0.3, rnd()); if (Math.abs(row.t) - a < rd) continue;
+      blob(row.t, uc, a + 0.22, b + 0.22, 13, 0.24, F.bank.pool[0], F.bank.pool[0]); blob(row.t, uc, a, b, 13, 0.24, F.bank.pool[1], F.bank.pool[1], 0.01);
+      blob(row.t - a * 0.15, uc + sg * b * 0.2, a * 0.5, b * 0.22, 7, 0.3, F.bank.pool[2], F.bank.pool[2], 0.02);
+    }
+    // clods on the mud and along its edge, splashes of it out on the damp ground
+    for (let k = 0; k < span * 1.1; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row) continue;
+      const out = rnd() < 0.55, u = sg * (out ? row.m[s] + (rnd() - 0.4) * 0.6 : lerp(row.e[s] + 0.4, row.m[s], rnd())), r = 0.1 + rnd() * 0.2;
+      if (Math.abs(row.t) - r < rd) continue;
+      const t0 = rnd() * 6, q = []; for (let j = 0; j < 5; j++) { const a = t0 + j * 1.257, e = r * (0.8 + rnd() * 0.4); q.push([row.t + Math.cos(a) * e, u + Math.sin(a) * e]); }
+      const f = frame(row.t), x = f.x + f.nx * u, z = f.z + f.nz * u, top = [x, gy(x, z) + F.lift + r * (0.6 + rnd() * 0.4), z], kk = rnd() * 0.5;
+      for (let j = 0; j < 5; j++) { const A = q[j], Bq = q[(j + 1) % 5], fa = frame(A[0]), fb = frame(Bq[0]); const pa = [fa.x + fa.nx * A[1], 0, fa.z + fa.nz * A[1]], pb = [fb.x + fb.nx * Bq[1], 0, fb.z + fb.nz * Bq[1]]; pa[1] = gy(pa[0], pa[2]) + F.lift; pb[1] = gy(pb[0], pb[2]) + F.lift; tri(bp, bc, pa, pb, top, F.bank.clod[0], F.bank.clod[1], kk); }
+    }
+    for (let k = 0; k < span * 0.5; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row) continue;
+      const r = 0.15 + rnd() * 0.35, u = sg * lerp(row.m[s] + 0.3, row.d[s] + 0.6, rnd()); if (Math.abs(row.t) - r * 1.3 < rd) continue;
+      blob(row.t, u, r * 1.3, r, 7, 0.3, F.bank.splashA, F.bank.splashB);
+    }
+    // ripples: none over the road (a flat surface meets it in one clean line), fading in beside it
+    for (let k = wt.length; k < wp.length / 3; k++) wt.push(smoothstep(half + 1.5, half + 7, Math.abs((wp[k * 3] - rv.x) * rv.lx + (wp[k * 3 + 2] - rv.z) * rv.lz)));
+  }
+  if (!wp.length) return;
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3)); bg.computeVertexNormals();
+  const banks = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  banks.renderOrder = 1; banks.receiveShadow = true; W.group.add(banks); // after the ground it lies on
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(wc, 4)); wg.computeVertexNormals();
+  W.fordMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8fb4bf', shininess: 45, flatShading: true, transparent: true, side: THREE.DoubleSide });
+  W.group.add(new THREE.Mesh(wg, W.fordMat));
+  W.rivers.push({ g: wg, base: wg.attributes.position.array.slice(), amp: Float32Array.from(wt) });
 }
 
 /* per-frame updates shared by world */
