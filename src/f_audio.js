@@ -21,7 +21,7 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of them a
 // double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
 // vol: loudness on the engine's slider
-const POP = { thr: 0.8, t0: 0.25, ramp: 0.5, gap: [0.05, 0.24], dbl: 0.3, lift: 0.3, over: [2, 5], overT: 0.7, vol: 0.55 };
+const POP = { thr: 0.8, t0: 0.25, ramp: 0.5, gap: [0.18, 0.5], dbl: 0.12, lift: 0.3, over: [1, 3], overT: 0.9, vol: 1.1 };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
   init(offline) {
@@ -215,7 +215,7 @@ const AU = {
     { const n = this.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.setValueAtTime(700 + Math.random() * 700, t); bp.frequency.exponentialRampToValueAtTime(260, t + 0.06);
       const g = c.createGain(); this.env1(g, t, 0.0015, 0.9, 0.05 + Math.random() * 0.04); n.connect(bp); bp.connect(g); g.connect(ws); n.start(t, Math.random() * 1.5); n.stop(t + 0.16); }
     { const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.08);
-      const g = c.createGain(); this.env1(g, t, 0.002, 0.7, 0.09); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.14); }
+      const g = c.createGain(); this.env1(g, t, 0.002, 0.9, 0.11); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.14); }
     const nc = 2 + Math.floor(Math.random() * 4);
     for (let i = 0; i < nc; i++) {
       const tt = t + 0.015 + Math.random() * 0.07, n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.5; hp.frequency.value = 1800 + Math.random() * 3200;
