@@ -37,6 +37,17 @@ export async function seen(env, dev, ip, src = null) {
   done.add(k);
 }
 
+// how far new players get (migrations/0016): a step a device reports once, counted for the day, nothing else kept.
+// The game sends them only for devices new since STEPS_FROM and in the player count (g8_board, LB.step)
+export const STEPS = [['tut0', 'Tutorial started'], ['tut', 'Tutorial finished'], ['skip', 'Tutorial skipped'], ['name', 'Username chosen'], ['start1', 'Stage 1 started'], ['fin1', 'Stage 1 finished'], ['solo', 'Another run finished'], ['room', 'Joined an online room'], ['mpfin', 'Online race finished']];
+const STEPS_FROM = '2026-12-07';
+export async function step(req, env) {
+  let s = ''; try { const t = await req.text(); if (t.length < 100) s = JSON.parse(t).s; } catch (e) { }
+  if (!STEPS.some(([k]) => k === s)) return json({ error: 'bad step' }, 400);
+  await env.DB.prepare('INSERT INTO steps (day, step, n) VALUES (?, ?, 1) ON CONFLICT (day, step) DO UPDATE SET n = n + 1').bind(dayOf(), s).run();
+  return json({ ok: true });
+}
+
 async function keyOk(given, key) {
   if (!key || !given) return false;
   const a = new TextEncoder().encode(given), b = new TextEncoder().encode(key);
@@ -47,18 +58,20 @@ export async function stats(url, env) {
   if (!(await keyOk(url.searchParams.get('key'), env.STATS_KEY))) return json({ error: 'not found' }, 404);
   const days = Math.min(366, Math.max(7, Math.round(+url.searchParams.get('days') || 60)));
   const today = dayOf(), from = shift(today, -(days - 1));
-  const [rows, all, w7, w30, first, srcs] = await env.DB.batch([
+  const [rows, all, w7, w30, first, srcs, stp] = await env.DB.batch([
     env.DB.prepare('SELECT s.day, COUNT(*) AS players, SUM(d.first = s.day) AS fresh FROM seen s JOIN devices d ON d.dev = s.dev WHERE s.day >= ? GROUP BY s.day').bind(from),
     env.DB.prepare('SELECT COUNT(*) AS n FROM devices'),
     env.DB.prepare('SELECT COUNT(DISTINCT dev) AS n FROM seen WHERE day >= ?').bind(shift(today, -6)),
     env.DB.prepare('SELECT COUNT(DISTINCT dev) AS n FROM seen WHERE day >= ?').bind(shift(today, -29)),
     env.DB.prepare('SELECT MIN(day) AS d FROM seen'),
     env.DB.prepare('SELECT src, COUNT(*) AS n, SUM(first = ?2) AS today, SUM(first >= ?3) AS w7, SUM(first >= ?4) AS w30 FROM devices WHERE first >= ?1 GROUP BY src ORDER BY n DESC').bind(from, today, shift(today, -6), shift(today, -29)),
+    env.DB.prepare('SELECT day, step, n FROM steps WHERE day >= ?').bind(from),
   ]);
   const by = new Map(rows.results.map(r => [r.day, r])), series = [];
   for (let i = days - 1; i >= 0; i--) { const d = shift(today, -i), r = by.get(d); series.push({ day: d, players: r ? r.players : 0, fresh: r ? r.fresh : 0 }); }
   const data = { today, since: first.results[0].d, days: series, last7: w7.results[0].n, last30: w30.results[0].n, allTime: all.results[0].n,
-    sources: srcs.results.map(r => ({ src: r.src, n: r.n, today: r.today, last7: r.w7, last30: r.w30 })) }; // new players by where they came from, in the range
+    sources: srcs.results.map(r => ({ src: r.src, n: r.n, today: r.today, last7: r.w7, last30: r.w30 })), // new players by where they came from, in the range
+    steps: stp.results }; // how far new players got: { day, step, n } // new players by where they came from, in the range
   if (url.searchParams.get('json')) return json(data);
   return new Response(page(data, url.searchParams.get('key'), days), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
 }
@@ -71,6 +84,18 @@ function sources(d, days) {
   const rows = d.sources.map(r => `<tr><td>${name(r.src)}</td><td>${r.today}</td><td>${r.last7}</td><td>${r.last30}</td><td>${r.n}</td></tr>`).join('');
   return `<div class="card src"><h2>Where new players came from</h2><table><tr><th>From</th><th>Today</th><th>7 days</th><th>30 days</th><th>${days} days</th></tr>${rows}</table>
 <p class="note">A short link is quietgravel.com/ and any code (/w, /hg, /amiv): make one up per channel, nothing needs adding. A site is the page that linked to the game (Reddit, Instagram, Google); WhatsApp and most apps send none. Counted from ${SOURCES}.</p></div>`;
+}
+
+// how far new players got, a row a day (from STEPS_FROM), the range's total on top
+function funnel(d) {
+  const days = d.days.filter(x => x.day >= STEPS_FROM).reverse(); if (!days.length) return '';
+  const at = new Map(d.steps.map(r => [r.day + '|' + r.step, r.n])), sum = (k) => days.reduce((a, x) => a + (at.get(x.day + '|' + k) || 0), 0);
+  const pct = (v, of) => of ? ' <small>' + Math.round(100 * v / of) + '%</small>' : '';
+  const head = '<tr><th>Day</th><th>New players</th>' + STEPS.map(([, l]) => '<th>' + l + '</th>').join('') + '</tr>';
+  const tot = sum('tut0'), total = '<tr class="tot"><td>All these days</td><td>' + days.reduce((a, x) => a + x.fresh, 0) + '</td>' + STEPS.map(([k]) => '<td>' + sum(k) + (k === 'tut0' ? '' : pct(sum(k), tot)) + '</td>').join('') + '</tr>';
+  const rows = days.map(x => '<tr><td>' + x.day + '</td><td>' + x.fresh + '</td>' + STEPS.map(([k]) => '<td>' + (at.get(x.day + '|' + k) || 0) + '</td>').join('') + '</tr>').join('');
+  return `<div class="card src"><h2>How far new players get</h2><table>${head}${total}${rows}</table>
+<p class="note">Each device reports each step once, on the day it happens; only plain tallies are kept, no device or name. A new player starts in the tutorial, unless an invite or "Beat my ghost" link brought them (those skip it, and their steps still count). Another run: another stage, the daily or Traffic, driven alone. The percentages are of Tutorial started. Counted from ${STEPS_FROM}, for devices new since then and in the player count.</p></div>`;
 }
 
 function page(d, key, days) {
@@ -98,12 +123,13 @@ svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--mu
 details{margin-top:16px}summary{cursor:pointer;color:var(--mute)}table{border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
 td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
 .note{color:var(--mute);font-size:13px;margin-top:18px;max-width:70ch}
-.src{margin-top:16px;padding-bottom:4px}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
+.src{margin-top:16px;padding-bottom:4px;overflow-x:auto}.src small{color:var(--mute);font-size:11px}.src tr.tot td{font-weight:600;border-bottom:1px solid var(--line)}.src td:first-child{white-space:nowrap}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
 </style></head><body>
 <h1>Players</h1><p class="sub">Quiet Gravel · different players a day (Zürich time)</p>
 <div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
 <div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
 <svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
+${funnel(d)}
 ${sources(d, days)}
 <details><summary>Table</summary><table><tr><th>Day</th><th>Players</th><th>New</th><th>Returning</th></tr>${rowsHtml}</table></details>
 <p class="note">A player is a browser that opened the game that day: the same person on a phone and a laptop counts twice, a private window counts each time. Before ${COUNTED} the days come from the leaderboard: everyone who set a time that day, new on the day of their first. That is fewer than really played (only each player's best time per stage and car is kept, and a player who never finished a stage isn't there).</p>
