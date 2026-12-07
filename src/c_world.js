@@ -63,7 +63,7 @@ function buildWorld(st, weather) {
   const R = rngTools(mulberry32((st.seed * 7 + 13) >>> 0));
   const W = {
     group: new THREE.Group(), colliders: new Hash2(8), knock: [], knHash: new Hash2(8), spect: [],
-    occ: new Hash2(4), glowMeshes: [], dontCut: new Set(), stats: { trees: 0, rocks: 0, houses: 0, spect: 0, knock: 0 },
+    occ: new Hash2(4), glowMeshes: [], dontCut: new Set(), knockLooks: {}, stats: { trees: 0, rocks: 0, houses: 0, spect: 0, knock: 0 },
   };
   attachWorldMethods(W, st);
   const _q = [];
@@ -788,14 +788,15 @@ function buildWorld(st, weather) {
     addBox(x, z, 0.9, 1.6, yaw, 'logs'); occAdd(x, z, 1.8);
   };
 
-  /* knockables: fence / hay / cone */
-  const addKnock = (kind, x, z, yaw) => {
-    const y = st.heightAt(x, z);
+  /* knockables: fence / hay / cone. A landmark may give a fence a look of its own (look: a key of W.knockLooks, { geo, half }:
+     its mesh and half its length), set before it adds one; it knocks over as a fence */
+  const addKnock = (kind, x, z, yaw, look) => {
+    const y = st.heightAt(x, z), hl = look ? W.knockLooks[look].half : 1.45;
     let ax, az, bx, bz, rad;
-    if (kind === 'fence') { [ax, az] = lw(x, z, yaw, -1.45, 0); [bx, bz] = lw(x, z, yaw, 1.45, 0); rad = 0.18; }
+    if (kind === 'fence') { [ax, az] = lw(x, z, yaw, -hl, 0); [bx, bz] = lw(x, z, yaw, hl, 0); rad = 0.18; }
     else if (kind === 'hay') { [ax, az] = lw(x, z, yaw, -0.55, 0); [bx, bz] = lw(x, z, yaw, 0.55, 0); rad = 0.72; }
     else { ax = bx = x; az = bz = z; rad = 0.3; }
-    const k = { kind, x, y, z, yaw, ax, az, bx, bz, rad, state: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), w: new THREE.Vector3(), idx: 0, t: 0 };
+    const k = { kind, look: look || kind, x, y, z, yaw, ax, az, bx, bz, rad, state: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), w: new THREE.Vector3(), idx: 0, t: 0 };
     k.home = { x, y, z, q: k.q.clone(), ax, az, bx, bz };
     W.knock.push(k); W.knHash.insert(x, z, 2, k); occAdd(x, z, kind === 'fence' ? 1.4 : 0.8);
     W.stats.knock++;
@@ -1331,10 +1332,10 @@ function buildWorld(st, weather) {
     kindGeo.cone = cb.geometry();
   }
   W.kinds = {};
-  for (const kind of ['fence', 'hay', 'cone']) {
-    const list = W.knock.filter(k => k.kind === kind);
+  for (const kind of ['fence', 'hay', 'cone', ...Object.keys(W.knockLooks)]) {
+    const list = W.knock.filter(k => k.look === kind);
     if (!list.length) continue;
-    const im = new THREE.InstancedMesh(kindGeo[kind], MAT.inst, list.length);
+    const im = new THREE.InstancedMesh(kindGeo[kind] || W.knockLooks[kind].geo, MAT.inst, list.length);
     im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
     const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     list.forEach((k, i) => { k.idx = i; k.mesh = im; p.set(k.x, k.y, k.z); m.compose(p, k.q, one); im.setMatrixAt(i, m); });
