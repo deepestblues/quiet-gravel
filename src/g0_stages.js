@@ -88,15 +88,16 @@ const STAGES = [
   // two drawn maps of South Florida (c3_florida.js dresses them). x east, z south; the road sits 0.9 m above the water
   { id: 'everglades', name: 'Everglades', mode: 'rally', biome: 'glades', seed: 3030, tod: 1, weather: 'clear',
     blurb: 'Out of the gator park onto a levee road between canals, alligators on every bank and one crossing in front of you, race the airboats down the channel, jump the cut, brake for the left, then two hairpins and the mangroves to the fish camp.',
-    // laid out as straights and bends (GL_ROUTE in c3_florida: version 4, 2026-12-07), its water from the same walk (GL_WATER)
-    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
+    // laid out as straights and bends (GL_ROUTE in c3_florida: version 4, 2026-12-07), its water from the same walk (glShore: smooth shores on a 3 m ground grid)
+    gen: { landmarks: 'glades', setpieces: ['gatorPark', 'airboats', 'fishCamp'], half: 4.0, clearRoad: true, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70, cell: 3, pad: 130,
       path: GL_R.path,
       at: {
         surf: [[0, 'tarmac'], [GL_AT.alley - 24, 'gravel']],
         // the jump over the cross canal at the end of the airboat channel
         kick: [{ s: GL_JUMP, h: 1.4, L: 24 }],
         gap: [{ s: GL_JUMP, len: 13 }],
-        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp', bands: GL_WATER, open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+        water: { y: 0, bed: 1.6, color: '#55705c', spec: '#3a463c', sheet: true, far: true, msg: 'Into the swamp', shore: glShore, mud: { a: '#6f6446', b: '#a39470' }, open: [[GL_JUMP - 1, GL_JUMP + 14]] },
+        noPeople: [[GL_AT.alley, GL_AT.mang]], // the alligators' stretch (gator alley, the channel, the cut, the hairpins): nobody stands there
       } } },
   // spring in the Japanese mountains (c5_japan.js dresses it). x east, z south, y up
   { id: 'sakura-pass', name: 'Sakura Pass', mode: 'rally', biome: 'sakura', seed: 3303, tod: 0, weather: 'clear',
