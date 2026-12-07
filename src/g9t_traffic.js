@@ -533,7 +533,7 @@ const TRAFFIC = {
     $('resRows').innerHTML = `<span>Time</span><span class="mono">${fmtTime(c.time)}</span><span>Average speed</span><span class="mono">${Math.round(d / drove * 3.6)} km/h</span>`
       + `<span>Cars passed</span><span class="mono">${passed}</span><span>Crashes</span><span class="mono">${G.pen.rec}${G.pen.rec ? ` · ${TR.BACK} m back each` : ''}</span>`;
     $('resTotal').textContent = this.fmtKm(d);
-    $('resBest').innerHTML = isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : prev == null ? 'No best yet' : `Best: ${this.fmtKm(prev)}`;
+    $('resBest').innerHTML = '<span class="bt">' + (isBest ? `Best: ${this.fmtKm(d)}<span class="nb">new best</span>` : prev == null ? 'No best yet' : `Best: ${this.fmtKm(prev)}`) + '</span>';
     $('resNext').hidden = true;
     setState('results'); RES.play([]);
     setTimeout(() => { $('resRetry').focus({ preventScroll: true }); const cd = $('results').querySelector('.card'); if (cd) cd.scrollTop = 0; }, 50);
