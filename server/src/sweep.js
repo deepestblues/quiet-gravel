@@ -5,6 +5,7 @@
    - rate-limit counters (hits): at most a day; new-device counters (newdevs): until the next day
    - sessions: a year after the last visit (/api/account/me moves `created` on, as the cookie's year does)
    - visit counts (seen) and the devices seen in them: 395 days (about 13 months) after the last visit
+   - how far new players got (steps, tallies a day): 395 days
    - a run shared as a "Beat my ghost" link (shared_ghosts): 90 days after it was shared; its IP after 30, as above
    A device's own data, its account's, leaderboard rows and the leader's ghost go when the player asks (accounts.js, forget). */
 import { dayOf } from './stats.js';
@@ -22,6 +23,7 @@ export async function sweep(env, now = Date.now()) {
     env.DB.prepare('DELETE FROM newdevs WHERE k < ?').bind(today),
     env.DB.prepare('DELETE FROM sessions WHERE created < ?').bind(now - 365 * DAY),
     env.DB.prepare('DELETE FROM seen WHERE day < ?').bind(before(VISIT_DAYS)),
+    env.DB.prepare('DELETE FROM steps WHERE day < ?').bind(before(VISIT_DAYS)),
     env.DB.prepare('DELETE FROM devices WHERE first < ?1 AND NOT EXISTS (SELECT 1 FROM seen s WHERE s.dev = devices.dev)').bind(before(VISIT_DAYS)),
   ]);
 }
