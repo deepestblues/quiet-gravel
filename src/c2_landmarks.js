@@ -969,12 +969,12 @@ SETPIECES.carrier = (c) => {
     m.matrixAutoUpdate = false; m.updateMatrix(); jetBoxes(c, 'delta', x, z, ry, dY); // (its shape: off the starboard line)
   }
   // more jets that the runtime flies (airStep in g4_extras), gear up: two raptors over the grid at the start, two deltas over the
-  // car near the carrier
+  // car near the carrier, and two more for the banked turn over the bend before the jetty (its own, so it never takes a pass's)
   { // the afterburner's two materials, drawn once (tiny, never culled) so they compile under the loading sheet, not at the first launch
     const F = jetFlame(), pw = new THREE.Group(); for (const m of [new THREE.Mesh(F.outer, F.mo), new THREE.Mesh(F.core, F.mc)]) { m.frustumCulled = false; pw.add(m); }
     pw.position.set(CR.x1 - 30, dY - 2, zc); pw.scale.setScalar(1e-3); W.group.add(pw);
   }
-  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: ['raptor', 'raptor', 'delta', 'delta'].map((ty) => { const m = airJet(c, ty, { gear: false }); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
+  W.air = { CR, dY, island: { x: ix, z: iz, hx: 18, hz: 10, top: dY + 26 }, jets: ['raptor', 'raptor', 'delta', 'delta', 'delta', 'delta'].map((ty) => { const m = airJet(c, ty, { gear: false }); m.visible = false; return m; }), ev: null, heard: new Set(), lastT: -1e9 };
 };
 // the carrier's fighters (Hanno picked three of the mockups, 2026-12-05): lofted like the hangar's transport (dkTube,
 // dkWing, dkSlab in c7_desert), each built into a Batch in its own frame (x across, y up from the deck, its wheels at 0,
