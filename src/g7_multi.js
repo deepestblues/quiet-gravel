@@ -467,7 +467,7 @@ const MP = {
         if (!R.crane) R.crane = CRANE.build();
         RV.lift('p:' + p.peer, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] }, lf[4], lf[5]);
         CRANE.place(R.crane, { x: lf[0], y: lf[1], z: lf[2], ry: lf[3] });
-        CRANE.draw(R.crane, Math.min(CRANE_T, lf[5] + (Date.now() - p.updatedAt) / 1000), lf[4], o.position);
+        CRANE.draw(R.crane, Math.min(CRANE_T, lf[5] + (Date.now() - p.updatedAt) / 1000), lf[4], o);
       } else if (R.crane && R.crane.g.visible) R.crane.g.visible = false;
       const colr = this.colorOf(p.peer);
       // a name tag over the car

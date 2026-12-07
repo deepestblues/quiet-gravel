@@ -229,7 +229,7 @@ const RV = {
     for (const T of this.list) {
       if (T.id !== 'me') { T.mesh.root.visible = !!T.here; if (T.here) this.put(T, T.s); }
       let L = null; for (const q of this.rec.lifts) if (q.id === T.id && this.t >= q.t && this.t < q.t + CRANE_T) L = q;
-      if (L && T.here) { if (!T.crane) T.crane = CRANE.build(); CRANE.place(T.crane, L.base); CRANE.draw(T.crane, this.t - L.t, L.top, T.s); } else if (T.crane) T.crane.g.visible = false;
+      if (L && T.here) { if (!T.crane) T.crane = CRANE.build(); CRANE.place(T.crane, L.base); CRANE.draw(T.crane, this.t - L.t, L.top, T.mesh.root); } else if (T.crane) T.crane.g.visible = false;
       if (T.here && this.rate) this.dust(T, dt * this.rate);
     }
   },
