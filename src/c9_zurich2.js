@@ -2500,13 +2500,13 @@ function zh2Bus(T, c, x, z, y, yaw, len) {
    of steel plate with the track and the service stair on it; a stone-walled embankment from its abutment to the hill; the track
    up the hill in its cut (ballast, sleepers, metre-gauge rails, the haul cable on its rollers, the service stair and its rail),
    splitting into the loop where the cars pass; the portals in Central's building and the Bergstation, their name boards; and
-   the two red cars, their three compartments stepped to keep level on the slope, on a timetable (worksTime). The truss and the
-   cars fade while the car drives under the bridge (a deck, layersStep) ---- */
+   the two red cars, their three compartments stepped to keep level on the slope, on a timetable (worksTime). The truss stays
+   solid while the car drives under the bridge (Hanno's call) ---- */
 function zh2Polybahn(c, H) {
   const B = ZH2PB.init(), { T, gy } = H, st = c.st, R = c.R, PI = Math.PI;
   c.W.movers = c.W.movers || [];
   const steel = '#474c50', steel2 = '#3b3f43', plate = '#3e4245', stone = '#a39a8a', cope = '#c3bcae', ballast = '#77695b', sleeper = '#5e4d3c', rail = ZHC.rail, cable = '#2a2a2b';
-  const mat = MAT.vc.clone(); mat.transparent = true; const FB = new Batch();
+  const mat = MAT.vc.clone(); const FB = new Batch(); // opaque: the truss stays solid as you drive under it (Hanno's call)
   const ry = (d) => { const [, , dx, dz] = B.at(d); return Math.atan2(dx, dz); };
   // a box along a line from a to b ([x, y, z]: its bottom's middle), w wide, h tall: into the fading truss (F) or the scenery
   const bm = (F, a, b, w, h, cl, vary = 0) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], hl = Math.hypot(dx, dz), L = Math.hypot(hl, dy), yw = hl < 1e-6 ? 0 : Math.atan2(dx, dz), rx = -Math.atan2(dy, hl);
@@ -2593,10 +2593,8 @@ function zh2Polybahn(c, H) {
       return { x, y: B.y(d), z, ry: Math.atan2(xb - xa, zb - za) };
     } });
   }
-  /* ---- the truss and the cars fade over the car under the bridge ---- */
-  const tm = new THREE.Mesh(FB.geometry(), mat); tm.castShadow = true; tm.receiveShadow = true; const group = new THREE.Group(); group.add(tm); c.W.group.add(group);
-  let best = null; for (let d = dA; d <= dB; d += 0.5) { const q = st.project(...B.p(d, 0)); if (q && (!best || Math.abs(q.lat) < Math.abs(best.q.lat))) best = { q, d }; }
-  if (best) { const i = best.q.i, ia = Math.floor(i - 3), ib = Math.ceil(i + 3); c.W.decks.push({ hall: true, group, mats, a: ia, b: ib, u0: ia, u1: ib, ymin: B.y(best.d) + yb - 0.2, k: 1 }); }
+  /* ---- the truss: solid over the road, it never fades as the car passes under it ---- */
+  const tm = new THREE.Mesh(FB.geometry(), mat); tm.castShadow = true; tm.receiveShadow = true; c.W.group.add(tm);
 }
 // a Polybahn car: len m long on a grade g, its middle at the rail's height, +z up the hill. Underframe and bogies follow the
 // slope; the three compartments are level, each a step up the hill: red sides, a white band under the windows, doors in their
