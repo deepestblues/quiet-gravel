@@ -1291,16 +1291,16 @@ const ZH2P = {
   // off m inside (kerbs) or outside (tracks); y: yellow; dash [dash, period]; min: at least that far inside the kerb on its side
   marks: {
     careum: [{ at: 'L', off: 0.3 }, { at: 'L', off: 1.7, y: 1, dash: 'bike' }, { at: 'tL', off: 2.9, dash: 'lane', min: 4.5 }, { at: 'tM', dash: 'mid' }, { at: 'tR', off: 1.8, min: 0.4 }],
-    se: [{ at: 'L', off: 0.3 }, { at: 'L', off: 1.6, y: 1, dash: 'bike' }, { at: 'R', off: 0.3 }],
+    se: [{ at: 'L', off: 0.3 }, { at: 'L', off: 1.6, y: 1, dash: 'bike', thru: [606, 614.0] }, { at: 'R', off: 0.3 }], // thru: on across Plattenstrasse's mouth
     mid: [{ at: 'tM', dash: 'mid' }, { at: 'L', off: 0.3 }, { at: 'R', off: 0.3 }],
     nw: [{ at: 'L', off: 0.3 }, { at: 'R', off: 0.3 }],
     west: [{ at: 'L', off: 0.3 }, { at: 'L', off: 1.6, y: 1, dash: 'bike' }, { at: 'tL', off: 1.9, dash: 'lane', min: 3.2 }, { at: 'tM', dash: 'mid' }, { at: 'tR', off: 1.9, dash: 'lane', min: 3.2 }, { at: 'R', off: 1.6, y: 1, dash: 'bike' }, { at: 'R', off: 0.3 }],
   },
   dash: { bike: [2, 5.6], lane: [2.6, 5.6], mid: [3, 6] },
   // the red bike lane up to Plattenstrasse (photos 21, 22): on the up carriageway's bike lane between x0 and x1, its colour
-  red: { fill: 'se', x0: 582, x1: 607.5, col: '#b5473b' },
+  red: { fill: 'se', x0: 582, x1: 614.0, thru: 606, col: '#b5473b' }, // on across Plattenstrasse's mouth (from thru) to its far corner
   // give-way teeth across the side streets' mouths (OSM's give_way nodes; from, to: across the street), pointing into the side street
-  teeth: [[[658.2, -251.3], [661.3, -255.7]], [[607.3, -193.7], [612.3, -197.8]]],
+  teeth: [[[658.2, -251.3], [661.3, -255.7]], [[608.8, -190.8], [615.1, -195.8]], [[561.1, -190.2], [565.6, -190.2]]], // Plattenstrasse's along its crossing, 2.9 m before it; the sports ground's street
   // the Zone 30 gate on Pestalozzistrasse (photos 20, 21): chequers across it (centre, direction into the street, width) and the
   // lettering in the lane in, first ZONE then 30 (start, letters h m long, w wide)
   zone: { chequer: { at: [666.4, -248.4], dir: [0.751, 0.661], w: 5.6, sq: 0.5 }, text: [[['ZONE', [669.8, -244.2]], ['30', [673.4, -241.0]]]], dir: [0.751, 0.661], side: 1.2, h: 1.6, w: 0.42 },
@@ -1357,6 +1357,106 @@ const ZH2P = {
     hedge: [[[625.6, -204.4], [642.9, -223.4]], [[643.4, -224.0], [651.0, -233.6]]], off: 2.3, w: 1.3, h: 1.1, col: ['#3f5a32', '#46613a', '#4b6a3a'], tree: [659.3, -232.4, 1.7], shrubs: 34, pale: [[656.8, -235.2], [655.0, -233.4], [657.9, -233.9]] },
 };
 
+/* ---- the two side streets off Gloriastrasse's south side by the sports ground (~385 m along the route) ----
+   The street into the ground (with its cycleway beside it) and Plattenstrasse: each corner rounded (a kerb on an arc from the main
+   kerb into the side street's edge), the raised pavement round it, the island between the cycleway and the street, the planted
+   ground behind the pavements. Lines from OpenStreetMap (the streets' ways, the crossings); the radii and the pavements' widths
+   measured off the views from above */
+const ZH2M = { seed: 6159,
+  // the side streets' ways (heading out of Gloriastrasse) and their widths
+  streets: { w: { line: [[562.4, -200.2], [563.6, -186.5], [565.9, -173.6], [568.9, -162.3]], w: 4.7 }, // OSM: the street into the sports ground
+    cyc: { line: [[562.4, -200.2], [558.1, -191.4], [558.7, -183.0], [563.9, -168.2]], w: 1.6 }, // its cycleway
+    pl: { line: [[608.0, -198.9], [609.8, -195.8], [613.8, -191.0], [621.0, -183.0], [630.1, -171.4]], w: 6.4 } }, // Plattenstrasse
+  // each corner: the main kerb's line (its far end, then a point towards the corner), the side street and its edge (1: its right,
+  // heading out), the kerb's radius, how far it runs on along the side street, the pavement's width along the main kerb and along
+  // the side street
+  corners: [{ main: [[576.7, -189.85], [568.0, -189.07]], st: 'w', sd: -1, r: 3.5, len: 15, walk: [2.6, 4.3] }, // out to the footway's far edge
+    { main: [[550.5, -193.45], [558.9, -194.3]], st: 'cyc', sd: 1, r: 1.5, len: 8, walk: [2.2, 1.4] },
+    { main: [[592.6, -191.4], [607.9, -193.7]], st: 'pl', sd: 1, r: 6, len: 12, walk: [3.0, 2.6] },
+    { main: [[627.2, -207.4], [617.0, -198.5]], st: 'pl', sd: -1, r: 2.5, len: 12, walk: [2.6, 2.6] }],
+  // the island between the cycleway (its left edge) and the street (its right edge): from its nose at z0 to where it narrows to min
+  island: { a: 'cyc-1', b: 'w1', z0: -191.4, z1: -172, inset: 0.12, min: 0.9 },
+  // where the Platte's own kerbs and lines give way to these (zh2PlatteDress)
+  clear: [[[550.6, -198.2], [576.65, -198.2], [576.65, -160], [550.6, -160]], [[592.5, -194.2], [606, -196], [614, -199.2], [627.3, -209.6], [636, -203], [636, -165], [592.5, -165]]],
+  // and where the street's lines stop short of a corner's kerb (all: the bike lane's line too)
+  noLine: [{ p: [[551.0, -198.6], [570.0, -198.6], [570.0, -188.0], [551.0, -188.0]], all: true }, { p: [[604.2, -198.0], [616.0, -198.0], [616.0, -190.0], [604.2, -190.0]] }],
+  // asphalt where neither carriageway nor side street reaches (between Gloriastrasse's mouth and the street's corner), pavement
+  // between a corner's and the footway beside it
+  fill: [[[563.0, -197.0], [565.6, -189.25], [569.2, -189.2], [568.5, -189.8], [567.2, -190.8]]],
+  paves: [[[615.0, -190.3], [617.3, -187.9], [619.9, -188.0], [618.7, -190.0], [617.7, -191.6], [617.2, -193.5]]],
+  // planted ground: beds (a bed of shrubs and tufts; hedge: along from, to, off m to its right) and the lawns' trees
+  beds: [{ poly: [[619.3, -197.6], [620.5, -199.6], [624.6, -196.0], [627.0, -193.0], [622.0, -190.6], [620.3, -190.8], [619.2, -193.6]], shrubs: 7, tree: [621.6, -194.4, 1.2] }, // the pocket between the paths on Plattenstrasse's east corner
+    { poly: [[598.5, -189.3], [605.3, -190.4], [607.6, -189.5], [608.6, -188.4], [605.7, -186.1], [604.2, -186.4], [601.0, -187.8]], shrubs: 4 }], // Plattenstrasse's west corner, between the pavement and the paths
+  hedges: [[[575.5, -186.5], [583.5, -186.8]], [[588.6, -187.0], [595.6, -187.4]]], hedge: { w: 0.9, h: 0.9, col: ['#3f5a32', '#46613a', '#4b6a3a'] },
+  // the lawn behind the pavement: a row of limes along it, big trees and bushes further back (x, z, scale)
+  trees: [[576.8, -184.4, 1.7], [586.5, -184.8, 1.9], [596.2, -184.4, 1.6], [580.0, -176.5, 2.1], [592.5, -177.0, 1.8], [553.0, -184.5, 1.3], [553.6, -188.9, 1.5]],
+  bushes: [[574.4, -179.8, 1.3], [585.0, -173.5, 1.5], [598.0, -180.5, 1.2], [602.0, -175.0, 1.4], [556.6, -178.4, 1.1]],
+};
+// a kerb on an arc of radius r round the corner C between the directions dA and dB (both pointing away from C, along the two
+// kerbs): its centre, where it leaves each line (t m from C), n + 1 points along it from the first line to the second
+function zh2Fillet(C, dA, dB, r, n) { const cs = clamp(dA[0] * dB[0] + dA[1] * dB[1], -1, 1), th = Math.acos(cs), t = r / Math.tan(th / 2), bx = dA[0] + dB[0], bz = dA[1] + dB[1], bl = Math.hypot(bx, bz) || 1, d = r / Math.sin(th / 2);
+  const O = [C[0] + bx / bl * d, C[1] + bz / bl * d], T1 = [C[0] + dA[0] * t, C[1] + dA[1] * t], T2 = [C[0] + dB[0] * t, C[1] + dB[1] * t];
+  const a1 = Math.atan2(T1[1] - O[1], T1[0] - O[0]); let da = Math.atan2(T2[1] - O[1], T2[0] - O[0]) - a1; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+  const arc = []; for (let i = 0; i <= n; i++) { const a = a1 + da * i / n; arc.push([O[0] + Math.cos(a) * r, O[1] + Math.sin(a) * r]); } return { O, t, arc }; }
+// two lines P + u s, Q + v w: where they cross
+function zh2LineX(P, u, Q, v) { const den = u[0] * v[1] - u[1] * v[0]; if (Math.abs(den) < 1e-9) return null; const s = ((Q[0] - P[0]) * v[1] - (Q[1] - P[1]) * v[0]) / den; return [P[0] + u[0] * s, P[1] + u[1] * s]; }
+// the corners' geometry (the data never changes): kerb lines, pavements, the asphalt they round off, the island
+function zh2MouthGeo() { const M = ZH2M; if (M.geo) return M.geo;
+  const nrm = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, edge = {}, G = { corners: [] };
+  for (const [k, s] of Object.entries(M.streets)) for (const sd of [-1, 1]) edge[k + sd] = zh2Offset(s.line, sd * s.w / 2);
+  for (const K of M.corners) { const E = edge[K.st + K.sd], [A, B] = K.main, u = nrm([B[0] - A[0], B[1] - A[1]]); let C = null, j = 0;
+    for (let i = 0; i + 1 < E.length && !C; i++) { const p = E[i], q = E[i + 1], e = [q[0] - p[0], q[1] - p[1]], X = zh2LineX(A, u, p, e); if (!X) continue;
+      const v = ((X[0] - p[0]) * e[0] + (X[1] - p[1]) * e[1]) / (e[0] * e[0] + e[1] * e[1]); if (v >= 0 && v <= 1) { C = X; j = i; } }
+    if (!C) continue;
+    const dA = nrm([A[0] - C[0], A[1] - C[1]]), dB = nrm([E[j + 1][0] - C[0], E[j + 1][1] - C[1]]), f = zh2Fillet(C, dA, dB, K.r, 12);
+    const es = zh2Samples([C, ...E.slice(j + 1)]), st = []; for (let m = Math.ceil(f.t + 0.5); m < es.length && m <= f.t + K.len; m++) st.push([es[m].x, es[m].z]);
+    const kerb = [A, ...f.arc, ...st];
+    // the pavement: from the kerb back to its own lines (the main kerb's and the side street's, each moved by its width), rounded where they meet
+    const toO = [f.O[0] - C[0], f.O[1] - C[1]], perp = (d) => { const n = [-d[1], d[0]]; return n[0] * toO[0] + n[1] * toO[1] > 0 ? n : [-n[0], -n[1]]; }, nA = perp(dA), nB = perp(dB);
+    const Cb = zh2LineX([C[0] + nA[0] * K.walk[0], C[1] + nA[1] * K.walk[0]], dA, [C[0] + nB[0] * K.walk[1], C[1] + nB[1] * K.walk[1]], dB), fb = zh2Fillet(Cb, dA, dB, Math.max(0.6, K.r - (K.walk[0] + K.walk[1]) / 2), 8);
+    const sgn = (() => { const q = st.length > 1 ? st : [C, E[j + 1]], o = zh2Offset(q, 1); return ((o[0][0] - q[0][0]) * nB[0] + (o[0][1] - q[0][1]) * nB[1]) > 0 ? 1 : -1; })();
+    const stB = st.length > 1 ? zh2Offset(st, sgn * K.walk[1]) : [], back = [[A[0] + nA[0] * K.walk[0], A[1] + nA[1] * K.walk[0]], ...fb.arc, ...stB.filter(q => ((q[0] - Cb[0]) * dB[0] + (q[1] - Cb[1]) * dB[1]) > fb.t + 0.3)];
+    G.corners.push({ K, C, f, kerb, walk: kerb.concat(back.slice().reverse()), cut: [C, ...f.arc] }); }
+  // the island: between two edges, sampled along z, inset from both, a round nose at z0
+  { const I = M.island, xAt = (p, z) => { for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1]; if ((z - a[1]) * (z - b[1]) <= 0 && a[1] !== b[1]) return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]); } return null; };
+    const L = [], R = []; for (let z = I.z0; z <= I.z1 + 1e-6; z += 1) { const xa = xAt(edge[I.a], z), xb = xAt(edge[I.b], z); if (xa == null || xb == null) break; const l = Math.min(xa, xb) + I.inset, r = Math.max(xa, xb) - I.inset; if (r - l < I.min) break; L.push([l, z]); R.push([r, z]); }
+    if (L.length > 1) { const hw = (R[0][0] - L[0][0]) / 2, cx = (R[0][0] + L[0][0]) / 2, nose = []; for (let a = 1; a < 8; a++) { const th = Math.PI * a / 8; nose.push([cx - Math.cos(th) * hw, I.z0 - Math.sin(th) * Math.min(hw, 1.1)]); }
+      const tail = R[R.length - 1], tl = L[L.length - 1]; G.island = [...L.slice().reverse(), ...nose, ...R, [(tail[0] + tl[0]) / 2, tail[1] + 0.6]]; } }
+  G.edge = edge; return (M.geo = G); }
+function zh2MouthClear(x, z) { return ZH2M.clear.some(p => zhIn(x, z, p)); }
+function zh2Mouths(c, H, part) {
+  const M = ZH2M, G = zh2MouthGeo(), { T, gy, ok, surfAt } = H;
+  // a polygon's metres owned: the raster cleared, then paved (code) or green
+  const own = (poly, code) => { const xs = poly.map(q => q[0]), zs = poly.map(q => q[1]); for (let x = Math.floor(Math.min(...xs)); x < Math.max(...xs); x++) for (let z = Math.floor(Math.min(...zs)); z < Math.max(...zs); z++) { const px = x + 0.5, pz = z + 0.5;
+    if (!zhIn(px, pz, poly) || !ok(px, pz)) continue; H.clearAt(px, pz); if (code) H.setAt(px, pz, code); else H.greenSet(px, pz); } };
+  if (part === 'ground') {
+    H.ribbon('asphalt', M.streets.cyc.line.slice(0, 3), M.streets.cyc.w, 1); // the cycleway at its width
+    for (const g of G.corners) { H.area('asphalt', g.cut, [], 1); own(g.cut, 1); } // the corners rounded off
+    for (const B of M.beds) { H.area('plant', B.poly, [], 0); own(B.poly, 0); }
+    if (G.island) { H.area('lawn', G.island, [], 0); own(G.island, 0); }
+    for (const g of G.corners) { H.area('side', g.walk, [], 2); own(g.walk, 2); }
+    for (const p of M.fill) { H.area('asphalt', p, [], 1); own(p, 1); }
+    for (const p of M.paves) { H.area('side', p, [], 2); own(p, 2); }
+    return; }
+  // the kerbs: granite, up where the pavement or the island is raised, low at a crossing's ends
+  const K = ZH2S.kerb, low = (x, z) => ZH2P.lowered.at.some(q => Math.hypot(q[0] - x, q[1] - z) < ZH2P.lowered.r);
+  const kerbLine = (p, closed) => { const n = p.length - (closed ? 0 : 1); for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L));
+    for (let q = 0; q < m; q++) { const x0 = a[0] + (b[0] - a[0]) * q / m, z0 = a[1] + (b[1] - a[1]) * q / m, x1 = a[0] + (b[0] - a[0]) * (q + 1) / m, z1 = a[1] + (b[1] - a[1]) * (q + 1) / m, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (!ok(x0, z0) || !ok(x1, z1)) continue;
+      const g0 = Math.min(gy(x0, z0), gy(x1, z1)), g1 = Math.max(gy(x0, z0), gy(x1, z1)); T.add(P.box, mx, g0 - 0.08, mz, Math.atan2(x1 - x0, z1 - z0), K.w, g1 - g0 + 0.08 + (low(mx, mz) ? 0.03 : K.up), L / m + 0.03, K.col); } } };
+  for (const g of G.corners) kerbLine(g.kerb);
+  if (G.island) kerbLine(G.island, true);
+  // the planting
+  const R = mulberry32(M.seed), rg = (a, b) => a + (b - a) * R(), PL = zh2Plants(c, T, R), free = (x, z, r) => ok(x, z) && c.occFree(x, z, r) && surfAt(x, z) === 0;
+  for (const [a, b] of M.hedges) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, yaw = Math.atan2(ux, uz), Hd = M.hedge;
+    for (let s = 0; s < L - 0.1; s += 1.5) { const l = Math.min(1.5, L - s), x = a[0] + ux * (s + l / 2), z = a[1] + uz * (s + l / 2); if (!ok(x, z)) continue; const y = Math.min(gy(a[0] + ux * s, a[1] + uz * s), gy(a[0] + ux * (s + l), a[1] + uz * (s + l)));
+      T.add(P.box, x, y - 0.15, z, yaw, Hd.w, Hd.h + 0.15, l + 0.05, Hd.col[Math.floor(R() * Hd.col.length)], 0.08); c.addBox(x, z, Hd.w / 2, l / 2, yaw, 'wall'); c.occAdd(x, z, 1); } }
+  for (const B of M.beds) { if (B.tree) { const [x, z, s] = B.tree; if (ok(x, z)) PL.tree(x, gy(x, z), z, s); }
+    zh2Scatter(B.poly, B.shrubs * 6, R, (x, z) => free(x, z, 0.9), (x, z) => PL.shrub(x, gy(x, z), z, rg(0.8, 1.2)));
+    zh2Scatter(B.poly, B.shrubs * 8, R, (x, z) => free(x, z, 0.3), (x, z) => PL.tuft(x, gy(x, z), z, rg(0.8, 1.2))); }
+  if (G.island) zh2Scatter(G.island, 40, R, (x, z) => free(x, z, 0.35), (x, z) => PL.tuft(x, gy(x, z) + 0.05, z, rg(0.7, 1.0)));
+  for (const [x, z, s] of M.trees) if (ok(x, z) && c.occFree(x, z, 1)) PL.tree(x, gy(x, z), z, s);
+  for (const [x, z, r] of M.bushes) if (ok(x, z) && c.occFree(x, z, 1)) PL.bush(x, gy(x, z), z, r);
+}
 // a painted line along points (null breaks it): solid, or dashed [dash, period] by its length so far
 function zh2Paint(H, P2, cl, dash, w = ZH2S.mark.w, k = 'mark') { let s = 0;
   for (let i = 0; i + 1 < P2.length; i++) { const a = P2[i], b = P2[i + 1]; if (!a || !b) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-3) continue;
@@ -1527,7 +1627,7 @@ function zh2PlatteDress(c, H, FS) {
   const kerbAt = new Set(), kk = (x, z) => Math.floor(x) * 4099 + Math.floor(z); // the metres a carriageway's kerb runs through
   const inStation = (x, z) => (H.plats || []).some(f => { const { k, v } = f.local(x, z); return k > f.ka - 3 && k < f.kb + 3 && v > -6 && v < f.e0; }); // between a platform and the other track
   const onPlat = (x, z, m = 0.4, mv = m) => (H.plats || []).some(f => { const { k, v } = f.local(x, z); return k > f.ka - m && k < f.kb + m && v > f.e0 - mv && v < f.e1 + mv; }); // the platforms have their own kerbs (zh2City's platte)
-  const kerb = (a, b) => { const [mx, mz, L, yaw] = seg(a, b); if (!ok(a[0], a[1]) || !ok(b[0], b[1]) || L < 0.05 || zhIn(mx, mz, ZH2U.corner.clear) || onPlat(mx, mz, 0.4, 1.2)) return; const g0 = Math.min(gy(a[0], a[1]), gy(b[0], b[1])), g1 = Math.max(gy(a[0], a[1]), gy(b[0], b[1]));
+  const kerb = (a, b) => { const [mx, mz, L, yaw] = seg(a, b); if (!ok(a[0], a[1]) || !ok(b[0], b[1]) || L < 0.05 || zhIn(mx, mz, ZH2U.corner.clear) || zh2MouthClear(mx, mz) || onPlat(mx, mz, 0.4, 1.2)) return; const g0 = Math.min(gy(a[0], a[1]), gy(b[0], b[1])), g1 = Math.max(gy(a[0], a[1]), gy(b[0], b[1]));
     T.add(P.box, mx, g0 - 0.08, mz, yaw, K.w, g1 - g0 + 0.08 + (low(mx, mz) ? 0.03 : K.up), L + 0.03, K.col); for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) kerbAt.add(kk(mx + x, mz + z)); };
   const tr = zh2Tracks(H.O, H.pl), zbar = H.O.cross.map(H.pl).concat(ZH2SF.zebras); // the marked crossings (and the ones OSM leaves unmarked): lines stop short of their bars
   for (const [id, F] of Object.entries(FS)) { if (!F) continue;
@@ -1541,18 +1641,18 @@ function zh2PlatteDress(c, H, FS) {
     const kerbed = (q) => q.kind === 'kerb' || q.kind === 'open';
     for (const L of Z.marks[id] || []) {
       const P2 = pts.map((q, k) => { let t = null;
-        if (L.at === 'L') t = kerbed(inn[k]) ? -inn[k].t + L.off : null;
+        if (L.at === 'L') t = kerbed(inn[k]) || (L.thru && pts[k].x >= L.thru[0] && pts[k].x <= L.thru[1]) ? -inn[k].t + L.off : null;
         else if (L.at === 'R') t = kerbed(out[k]) ? out[k].t - L.off : null;
         else if (!tracks[k]) t = null;
         else if (L.at === 'tM') t = (tracks[k][0] + tracks[k][1]) / 2;
         else if (L.at === 'tL') { t = tracks[k][0] - L.off; if (L.min != null) t = Math.max(t, -inn[k].t + L.min); if (tracks[k][0] - t < 1.2) t = null; }
         else if (L.at === 'tR') { t = tracks[k][1] + L.off; if (L.min != null) t = Math.min(t, out[k].t - L.min); if (t - tracks[k][1] < 1.2) t = null; }
         return t == null || !live(k, L.at === 'L' || L.at === 'tL' ? -1 : 1) || onPlat(...at(k, t), L.at === 'L' || L.at === 'R' ? 1.6 : 0.7) || (L.at === 'tM' && inStation(...at(k, t))) ? null : t; }); // no edge line along a platform's back (its kerb is the edge), none between the tracks through the stop
-      zh2Paint(H, zh2CleanLine(P2, at, (x, z) => zbar.some(([a, b]) => zh2SegD(x, z, a, b) < 2.3)), L.y ? yc : wc, L.dash ? Z.dash[L.dash] : null);
+      zh2Paint(H, zh2CleanLine(P2, at, (x, z) => zbar.some(([a, b]) => zh2SegD(x, z, a, b) < 2.3) || ZH2M.noLine.some(o => (o.all || L.off <= 0.5) && zhIn(x, z, o.p))), L.y ? yc : wc, L.dash ? Z.dash[L.dash] : null);
     }
     // the red bike lane
     if (id === Z.red.fill) { const rc = col(Z.red.col);
-      for (let k = 0; k + 1 < n; k++) { const q = pts[k]; if (q.x < Z.red.x0 || q.x > Z.red.x1 || !kerbed(inn[k]) || !kerbed(inn[k + 1])) continue;
+      for (let k = 0; k + 1 < n; k++) { const q = pts[k]; const thru = (j) => kerbed(inn[j]) || pts[j].x >= Z.red.thru; if (q.x < Z.red.x0 || q.x > Z.red.x1 || !thru(k) || !thru(k + 1)) continue;
         drape('red', [at(k, -inn[k].t + 0.12), at(k + 1, -inn[k + 1].t + 0.12), at(k + 1, -inn[k + 1].t + 1.55), at(k, -inn[k].t + 1.55)], rc); } }
   }
   // the gaps no way reaches (ZH2P.patch), filled as the ground round them
@@ -1562,7 +1662,7 @@ function zh2PlatteDress(c, H, FS) {
   for (const [a, b] of Z.teeth) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, T2 = M.teeth, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let nx = -uz, nz = ux;
     let best = null, bd = 1e9; for (const F of Object.values(FS)) if (F) for (const q of F.pts) { const d = Math.hypot(q.x - m[0], q.z - m[1]); if (d < bd) { bd = d; best = q; } }
     if (best && (m[0] - best.x) * nx + (m[1] - best.z) * nz < 0) { nx = -nx; nz = -nz; }
-    for (let s = T2.step / 2; s < L; s += T2.step) { const bx = a[0] + ux * s, bz = a[1] + uz * s, hb = T2.base / 2; drape('mark', [[bx - ux * hb, bz - uz * hb], [bx + ux * hb, bz + uz * hb], [bx + nx * T2.h, bz + nz * T2.h]], wc); } }
+    for (let s = T2.step / 2; s < L; s += T2.step) { const bx = a[0] + ux * s, bz = a[1] + uz * s, hb = T2.base / 2; if (surfAt(bx + nx * T2.h / 2, bz + nz * T2.h / 2) !== 1) continue; drape('mark', [[bx - ux * hb, bz - uz * hb], [bx + ux * hb, bz + uz * hb], [bx + nx * T2.h, bz + nz * T2.h]], wc); } }
   // the Zone 30 gate: chequers across Pestalozzistrasse, then ZONE and 30 in the lane in
   { const C2 = Z.zone.chequer, [dx, dz] = C2.dir, ax = -dz, az = dx, nq = Math.round(C2.w / C2.sq);
     for (let r = 0; r < 2; r++) for (let k = 0; k < nq; k++) { if ((r + k) % 2) continue; const u = (r - 1) * C2.sq, v = -C2.w / 2 + k * C2.sq, x0 = C2.at[0] + dx * u + ax * v, z0 = C2.at[1] + dz * u + az * v;
@@ -2871,6 +2971,7 @@ function zh2City(c, M) {
     cut: (v) => { hallCut = v; }, plats: platF };
   const SF = zh2StreetFill(c, H); // the start's street from kerb to kerb, before the forecourts fill what is left
   const PF = zh2Platte(c, H, SF); // and on past Careum and the Platte to Rämistrasse
+  zh2Mouths(c, H, 'ground'); // the two side streets by the sports ground: their corners, pavements, island and beds (before the verges pave what is left)
   zh2PlatteGround(c, H, PF); // Careum's forecourt, the unmapped ground beside the pavements there
   zh2Junction(c, H); // the junction on the right curve: its asphalt to the pavements, before the apron
   // the raster as OpenStreetMap left it: the woods and the car parks plant by it, so their planting outside the stretches stays as it was
@@ -2903,7 +3004,7 @@ function zh2City(c, M) {
   { const kc = col(ZH2C.kerb);
     for (const [p, w] of cars) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], Ls = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Ls < 0.5) continue; const ux = (b[0] - a[0]) / Ls, uz = (b[1] - a[1]) / Ls;
       for (const s of [-1, 1]) for (let q = 0; q < Ls; q += 1) { const q1 = Math.min(Ls, q + 1), m = (q + q1) / 2, ex = a[0] + ux * m - uz * s * (w / 2 + 0.6), ez = a[1] + uz * m + ux * s * (w / 2 + 0.6), ix = a[0] + ux * m - uz * s * (w / 2 - 0.4), iz = a[1] + uz * m + ux * s * (w / 2 - 0.4);
-        if (surfAt(ex, ez) === 2 && surfAt(ix, iz) === 1 && !zhIn(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, ZH2U.corner.clear) && !inStop(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, 1, 1)) strip('mark', [a[0] + ux * q, a[1] + uz * q], [a[0] + ux * q1, a[1] + uz * q1], 0.25, kc, s * w / 2); } } }
+        if (surfAt(ex, ez) === 2 && surfAt(ix, iz) === 1 && !zhIn(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, ZH2U.corner.clear) && !zh2MouthClear(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2) && !inStop(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, 1, 1)) strip('mark', [a[0] + ux * q, a[1] + uz * q], [a[0] + ux * q1, a[1] + uz * q1], 0.25, kc, s * w / 2); } } }
   // tram tracks: two rails a metre apart (Zürich's trams run on metre gauge)
   // (along the clean tracks, zh2Tracks: each rail one line, offset as a whole, so it never breaks at a node)
   { const rc = col(ZH2C.rail); for (const p of TR) for (const sd of [-1, 1]) { const r = zh2Offset(p, sd * ZH2C.railGauge / 2); for (let i = 0; i + 1 < r.length; i++) strip('mark', r[i], r[i + 1], ZH2C.railW, rc); } }
@@ -3013,6 +3114,7 @@ function zh2City(c, M) {
   zh2Garden(c, H); // behind the start: the wall, the garden over it, the path's railing, the planting
   zh2Lawn(c, H); zh2JunctionDress(c, H); // by the ASVZ: lawns, the bush, the strip by the car park; the junction's kerbs, markings, wedge and trees
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); });
+  zh2Mouths(c, H, 'dress'); // and their kerbs and planting (on their own random numbers, ZH2M.seed)
   zh2OwnR(c, 6157, () => zh2PlatteWorks(c, H, PF)); // the carriageway on the route's right past the platforms: closed, the site's machines in it // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
