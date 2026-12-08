@@ -236,6 +236,7 @@ const RV = {
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = false;
     G.rp = { full: true, f: 0, n: 1, t: 9, rate: 1 };
     RVL.on(); // its own light (g9r_light)
+    AU.musicLevel(this.MUSIC); // the music under the run's own sound
     const any = document.activeElement; if (any && any.blur) any.blur();
     breakSkid(); setState('replay');
     $('rvCar').hidden = this.list.length < 2 && !this.lead; $('rvSlide').max = String(this.t1() - this.t0()); // (rvCar: the leader's name, watching them)
@@ -244,7 +245,7 @@ const RV = {
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
   close(back) {
     if (!this.on) return;
-    RVL.off(); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
+    RVL.off(); AU.musicLevel(1); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
     for (const T of this.list) {
       if (T.id === 'me' || T.own) DAMAGE.restore(T.mesh);
       if (T.crane) { CRANE.drop(T.crane); T.crane = null; }
@@ -420,13 +421,17 @@ const RV = {
      foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
      lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
      height 14 m ahead. Cars with a lamp pod on the nose sit higher, so the pod stays low in the picture (BONNET);
-     the F1 has no bonnet and gets the camera over its airbox, behind the driver. NEAR is the camera's near plane
+     the F1 has no bonnet and gets the camera over its airbox, behind the driver. A car can be given its spot outright (z, y):
+     the Meridian's lamp pod stands up off its short bonnet, and from just behind it the pod was a box filling the view,
+     so its camera sits at the foot of the windscreen, over the whole bonnet with the pod at its end. NEAR is the camera's near plane
      meanwhile: the game's 1 m cut the bonnet away, and the old spot (the same for every car) was inside the cabin. */
   NEAR: 0.05,
-  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { up: 0.24 } },
+  MUSIC: 0.35, // the music's share while a replay plays (Hanno, 2026-12-08: at full level it drowned the run)
+  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { z: 0.55, y: 1.36, dip: 0.45 } },
   bonnetSpot(mesh) {
     const S = mesh.shape || {}, o = Object.assign({ up: 0.2, dip: 0.15 }, this.BONNET[mesh.key]);
     if (!S.deck) return { z: -0.3, y: (S.bodyY || 0.42) + 0.62, dip: 0.5 };
+    if (o.z != null) return { z: o.z, y: o.y, dip: o.dip };
     const [h, m, sl] = S.deck, z = m - 0.45;
     return { z, y: h + (m - z) * Math.tan(sl) + o.up, dip: o.dip };
   },
@@ -434,6 +439,7 @@ const RV = {
     const p = this.fpose, cam = GFX.cam, st = G.st, TV = TUNE.v, snap = this.snap; this.snap = false;
     let kind = RV_CAMS[this.camK][0];
     const cine = kind === 'cine', shot = Math.floor(this.t / this.SHOT);
+    if (snap || (cine && shot !== this.shot)) RVL.cut(); this.shot = shot; // a cut: the exposure finds the new shot quickly (g9r_light)
     if (cine) kind = ['track', 'lead', 'orbit', 'chase', 'track', 'heli'][shot % 6];
     if (kind === 'track') { const h = p.hint, seg = h >= 0 ? Math.floor(h * DS / this.TV) : -1, T = seg >= 0 ? this.tvSpot(seg) : null; if (!T || Math.hypot(T.p[0] - p.x, T.p[2] - p.z) > 90) kind = 'heli'; }
     const sp = p.speed, vl = Math.hypot(p.vx, p.vz), k = (r) => snap ? 1 : 1 - Math.exp(-dt * Math.max(0.25, this.rate) * r);
