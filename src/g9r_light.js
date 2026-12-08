@@ -25,6 +25,7 @@
 const RVL = {
   K: { drive: 0.45, heli: 0.6 }, // the other cameras: 1
   HEMI: 1.42, UP: 3.2, SUN: 0.85, TILT: 0.8, GAM: 0.88, EXP: 0.97, LIFT: 0.004, CON: 1.08, SAT: 1.18, VIG: 0.35, // at k = 1 (TILT: the sky light leans away from the sun, so the side in shade gets it; GAM: opens the shadows; LIFT: the blacks; CON: contrast (it was 0.96, from before the haze: the haze now sets the distance back, so the foreground can have more; Dakar's sand at noon doesn't clip at 1.08); UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
+  SUNSET: { sun: '#ffb27a', away: '#eeaa9c', mid: '#cfa2bb', zen: '#7896c2', cloud: '#f2aca4' }, // golden hour's sky on clear days: the horizon towards the sun and away from it, the band above, overhead, the clouds (Hanno, 2026-12-08: the fog's colour all the way up read as smog)
   BLUE: 0.2, ZEN: 0.72, SKYAE: 0.35, // BLUE: the haze's share of the sky's blue (clear days; the fog's own colour at night, in rain and storms); ZEN: the blue's share overhead; SKYAE: how much of the exposure's correction (AE) the sky and the haze take (it corrects the fill on lit things, mostly)
   AE: { m: 0.56, clip: 0.05, lo: 0.5, split: 0.5, every: 6, rate: 2.5, w: 64, fast: 0.6, fastK: 8 }, ae: 1, aeWant: 1, aeN: 0, aeT: 0, aeFast: 0, // fast: for that long after an opening or a cut, metered every frame and settled fastK times quicker (it opened blown out and dimmed over two seconds)
   ATM: { haze: 6, rays: 0.6, exp: 8, glow: 0.2, bloom: 0.3, thr: 0.8 }, // haze: its optical depth at the fog's far end (the built world's edge stays hidden); rays, glow (the light scattered towards the sun), bloom: strengths; thr: what counts as bright
@@ -33,16 +34,20 @@ const RVL = {
   build() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-      uniforms: { hor: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, clr: { value: 1 }, night: { value: 0 }, env: { value: 0 } },
+      uniforms: { hor: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, clr: { value: 1 }, night: { value: 0 }, env: { value: 0 }, gold: { value: 0 }, horS: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, cloud: { value: new THREE.Color() } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 hor, zen, gnd, sunC, sunD; uniform float clr, night, env; varying vec3 vD;
+      fragmentShader: `uniform vec3 hor, zen, gnd, sunC, sunD, horS, mid, cloud; uniform float clr, night, env, gold; varying vec3 vD;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec3 d = normalize(vD); float y = d.y;
           vec3 c = mix(hor, zen, smoothstep(0.0, 0.42, y));
           float s = max(dot(d, sunD), 0.0);
+          if (gold > 0.0) { /* a sunset: the glow on the horizon orange towards the sun, pink away from it, a pink and lilac band, blue from ~15 degrees up */
+            float sa = 0.5 + 0.5*dot(normalize(d.xz + vec2(1e-4)), normalize(sunD.xz + vec2(1e-4)));
+            vec3 g = mix(mix(hor, horS, sa*sa), mid, smoothstep(0.0, 0.09, y)); g = mix(g, zen, smoothstep(0.05, 0.3, y));
+            c = mix(c, g, gold); }
           c += sunC * clr * (1.0-night) * (0.22*pow(s, 10.0) + 0.9*smoothstep(0.9985, 0.9995, s));
-          if (y > 0.03) { vec2 p = d.xz/(y+0.18)*1.6; float q = n(p)*0.55+n(p*2.1+7.0)*0.3+n(p*4.3)*0.15; c = mix(c, mix(hor*1.06+0.06, zen, 0.12), smoothstep(0.5, 0.78, q)*smoothstep(0.03, 0.25, y)*0.6*clr*(1.0-night*0.8)); }
+          if (y > 0.012) { vec2 p = d.xz/(y+0.18)*1.6; float q = n(p)*0.55+n(p*2.1+7.0)*0.3+n(p*4.3)*0.15; c = mix(c, mix(mix(hor*1.06+0.06, zen, 0.12), cloud, gold*(1.0-smoothstep(0.06, 0.35, y)*0.75)), smoothstep(0.5, 0.78, q)*smoothstep(mix(0.03, 0.012, gold), mix(0.25, 0.1, gold), y)*mix(0.6, 0.68, gold)*clr*(1.0-night*0.8)); } /* at sunset, lower down and lit pink from below, the pink fading higher up (it was too much where a camera sees a lot of sky) */
           if (env > 0.5) { c += sunC*(1.0-night)*clr*3.0*smoothstep(0.985, 0.998, s); c = mix(gnd, c, smoothstep(-0.06, 0.05, y)); }
           gl_FragColor = vec4(c, env > 0.5 ? 1.0 : 0.0); /* alpha 0: the sky, for the atmosphere's mask */
           #include <encodings_fragment>
@@ -59,6 +64,9 @@ const RVL = {
     // the haze and the horizon: the fog's colour with some of the sky's blue in it (BLUE), so distance reads as air
     this.hc.copy(f).lerp(this.zen, this.BLUE * clear * (1 - nf) * (1 - st)).multiplyScalar(Es);
     u.hor.value.copy(this.hc); u.zen.value.copy(this.zen).lerp(f, st).multiplyScalar(Es); u.gnd.value.copy(GFX.hemi.groundColor).multiplyScalar(0.9 * E); u.sunC.value.copy(GFX.sun.color).multiplyScalar(Es); u.clr.value = clear * (1 - st); u.night.value = nf;
+    // a sunset of its own at golden hour on a clear day (SUNSET), not the fog's colour all the way up
+    const gold = clear * (1 - nf) * (1 - st) * clamp(1 - Math.abs(G.todCur - 1) / 0.6, 0, 1), S = this.SUNSET; u.gold.value = gold;
+    if (gold > 0) { u.horS.value.set(S.sun).multiplyScalar(Es); u.mid.value.set(S.mid).multiplyScalar(Es); u.cloud.value.set(S.cloud).multiplyScalar(Es); u.zen.value.lerp(_rvBlue.set(S.zen).multiplyScalar(Es), gold); u.hor.value.lerp(_rvBlue.set(S.away).multiplyScalar(Es), gold); }
     u.sunD.value.set(Math.cos(GFX.sunElev) * Math.sin(GFX.sunAz), Math.sin(GFX.sunElev), Math.cos(GFX.sunElev) * Math.cos(GFX.sunAz));
   },
   on() {
