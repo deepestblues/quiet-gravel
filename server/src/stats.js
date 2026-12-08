@@ -6,6 +6,7 @@
    short link they opened (quietgravel.com/w, src/index.js) or the site that linked to the game. */
 import { json, keyed, body } from './guard.js';
 import { heldList, heldGhost, review } from './held.js';
+import { NAMES, CAR_NAMES } from './stages.gen.js';
 
 const TZ = 'Europe/Zurich';
 const SOURCES = '2026-12-06'; // devices.src went live: new players before it have none
@@ -99,16 +100,14 @@ export async function heldApi(req, url, env) {
   if (!b || !(await keyOk(String(b.key || ''), env.STATS_KEY))) return json({ error: 'not found' }, 404);
   return await review(env, Math.floor(+b.id), !!b.ok) ? json({ ok: true }) : json({ error: 'not held' }, 404);
 }
-// the held times, newest first, each with Approve and Reject; nothing when none are
+// the held times, newest first: stage, name, car, time, how far ahead of the fastest and under gold, Approve over Reject
+const stageName = (k) => { const id = String(k).split('@')[0], d = /^daily-(\d{4})(\d\d)(\d\d)$/.exec(id); return d ? 'Daily ' + +d[3] + '.' + +d[2] + '.' : NAMES[id] || id; };
 function heldCard(d) {
   if (!d.held.length) return '';
-  const esc = (v) => String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), f = (v) => v == null ? '–' : (+v).toFixed(2);
-  const pc = (t, of) => of ? ' <small>' + (100 * t / of).toFixed(1) + '%</small>' : '';
-  const why = { gap: 'far ahead of the fastest', gold: 'far under gold' };
-  const rows = d.held.map(r => `<tr data-id="${r.id}"><td>${esc(r.stage)}</td><td>${esc(r.name)}</td><td>${esc(r.car)}</td><td>${f(r.time)}</td><td>${f(r.top)}${pc(r.time, r.top)}</td><td>${f(r.gold)}${pc(r.time, r.gold)}</td><td>${why[r.held] || esc(r.held)}</td><td>${new Date(r.created).toISOString().slice(0, 16).replace('T', ' ')}</td>
-<td>${r.ghost ? `<a href="/api/stats/held?key=KEY&ghost=${r.id}" target="_blank">ghost</a>` : 'no ghost'}</td><td><button data-ok="1">Approve</button> <button data-ok="">Reject</button></td></tr>`).join('');
-  return `<div class="card src" id="held"><h2>Held times</h2><table><tr><th>Stage</th><th>Name</th><th>Car</th><th>Time</th><th>Fastest now</th><th>Gold</th><th>Why</th><th>When (UTC)</th><th></th><th></th></tr>${rows}</table>
-<p class="note">A new fastest time that is too fast (further ahead of the fastest, or further under gold, than the HOLD secret allows) is held: only its player sees it on the board, and its ghost isn't the leader's. Approve puts it on the board, its ghost too if it is the fastest; Reject deletes it (then <code>node tools/moderate.js ban</code> if it was a cheat). To watch a ghost: on the site, pick its stage on the title, then in the console <code>LB.watch(&lt;the ghost's JSON&gt;)</code>.</p></div>
+  const esc = (v) => String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), pct = (a, b) => b ? (100 * (b - a) / b).toFixed(1) + '%' : '–';
+  const rows = d.held.map(r => `<tr data-id="${r.id}"><td>${esc(stageName(r.stage))}</td><td>${esc(r.name)}</td><td>${esc(CAR_NAMES[r.car] || r.car)}</td><td>${(+r.time).toFixed(2)}${r.ghost ? ` <a href="/api/stats/held?key=KEY&ghost=${r.id}" target="_blank">ghost</a>` : ''}</td><td>${pct(r.time, r.top)}</td><td>${pct(r.time, r.gold)}</td>
+<td class="act"><button class="ok" data-ok="1">Approve</button><button class="no" data-ok="">Reject</button></td></tr>`).join('');
+  return `<div class="card src held" id="held"><h2>Held times</h2><table><tr><th>Stage</th><th>Name</th><th>Car</th><th>Time</th><th>Ahead of #1</th><th>Under gold</th><th></th></tr>${rows}</table></div>
 <script>{const k=new URLSearchParams(location.search).get('key');for(const a of document.querySelectorAll('#held a'))a.href=a.href.replace('KEY',encodeURIComponent(k));
 for(const b of document.querySelectorAll('#held button'))b.onclick=async()=>{const tr=b.closest('tr'),ok=!!b.dataset.ok;if(!confirm((ok?'Approve':'Reject')+' this time?'))return;
 const r=await fetch('/api/stats/held',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k,id:+tr.dataset.id,ok})});if(r.ok)tr.remove();else alert('Failed: '+r.status)}}</script>`;
@@ -151,7 +150,9 @@ svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--mu
 details{margin-top:16px}summary{cursor:pointer;color:var(--mute)}table{border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
 td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
 .note{color:var(--mute);font-size:13px;margin-top:18px;max-width:70ch}
-.src{margin-top:16px;padding-bottom:4px;overflow-x:auto}.src small{color:var(--mute);font-size:11px}.src tr.tot td{font-weight:600;border-bottom:1px solid var(--line)}.src td:first-child{white-space:nowrap}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
+.src{margin-top:16px;padding-bottom:4px;overflow-x:auto}
+.held td{vertical-align:middle;padding-top:8px;padding-bottom:8px}.held td:nth-child(2),.held td:nth-child(3){text-align:left}.held th:nth-child(2),.held th:nth-child(3){text-align:left}.held a{color:var(--mute);font-size:12px;margin-left:4px}
+.held td.act{display:flex;flex-direction:column;gap:6px;padding-left:10px}.held button{border:0;border-radius:6px;padding:6px 16px;font:inherit;font-size:13px;font-weight:600;color:#fff;cursor:pointer}.held button.ok{background:var(--ret)}.held button.no{background:var(--new)}.src small{color:var(--mute);font-size:11px}.src tr.tot td{font-weight:600;border-bottom:1px solid var(--line)}.src td:first-child{white-space:nowrap}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
 </style></head><body>
 <h1>Players</h1><p class="sub">Quiet Gravel · different players a day (Zürich time)</p>
 <div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
