@@ -9,12 +9,18 @@
    time, since the others drive on. Beside the cars it keeps the clock the set pieces run on, crashes, crane lifts,
    knocked cones and knocked people.
 
+   Sound: the car being watched is heard as it was recorded (its revs, gas, speed, slip and surface, RV.heard), and my
+   car's own one-shots are kept on the timeline (R.snd: each misfire as it was played, its flame, gear shifts, landings,
+   bumps, knocks; RV.sound) and played again as the replay passes them, while my car is the one watched. The crowd is
+   heard round the car being watched (crowdMood in g_game, RV.crowdCar).
+
    Playing: the state is 'replay' with G.rp.full set, and G.rpEndTime and G.rpOwnEnd are kept so that worksTime() and
    ownTime() give the recorded clocks (online the set pieces' is the race's, which ran on through anyone's crash; your
    own stands still in yours): trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
    G.car is never touched, so leaving it changes nothing about the run.
    ============================================================ */
-const RV_F = 15, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint; shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
+const RV_F = 18, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint, and for its sound the gas heard, the tyres' surface (RV_SURF) and on the ground (1/0); shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
+const RV_SURF = SURF_IDX.concat('off'); // what the tyres sound on (f_audio's surfaces)
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
 const RV = {
@@ -25,7 +31,7 @@ const RV = {
   reset() { if (this.on) this.close(); this.rec = null; },
   online() { return typeof MP !== 'undefined' && !!MP.race && !!MP.r; },
   start() {
-    this.rec = { n: 0, cap: 2048, S: new Float32Array(2048 * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: this.online() ? MP.race : null, t: 0, w0: performance.now(), k: 0, done: false, stage: G.st };
+    this.rec = { n: 0, cap: 2048, S: new Float32Array(2048 * RV_S), cars: new Map(), ev: [], snd: [], lifts: [], knocks: [], logN: 0, wall: this.online() ? MP.race : null, t: 0, w0: performance.now(), k: 0, done: false, stage: G.st };
   },
   // the timeline now
   now() { const R = this.rec; return R.wall ? (performance.now() - R.w0) / 1000 : R.t; },
@@ -49,7 +55,7 @@ const RV = {
   allDone() { return this.online() && MP.standings(MP.r.peers()).every(r => r.fin != null || r.left); },
   sample() {
     const R = this.rec, live = ['run', 'finish', 'crash'].includes(G.state), c = G.car;
-    if (R.n >= this.MAX) { const d = this.MAX / 6 | 0; R.S.copyWithin(0, d * RV_S, R.n * RV_S); for (const T of R.cars.values()) T.b.copyWithin(0, d * RV_F, R.n * RV_F); R.n -= d; }
+    if (R.n >= this.MAX) { const d = this.MAX / 6 | 0, t0 = R.S[d * RV_S]; R.snd = R.snd.filter(e => e.t >= t0); R.S.copyWithin(0, d * RV_S, R.n * RV_S); for (const T of R.cars.values()) T.b.copyWithin(0, d * RV_F, R.n * RV_F); R.n -= d; }
     if (R.n >= R.cap) { R.cap *= 2; const g = (a, f) => { const b = new Float32Array(R.cap * f); b.set(a); return b; }; R.S = g(R.S, RV_S); for (const T of R.cars.values()) { const n0 = T.b.length; T.b = g(T.b, RV_F); T.b.fill(NaN, n0); } }
     const n = R.n++, o = n * RV_S, t = this.now(), after = R.wall && MP.myFin != null && !live;
     R.S[o] = t;
@@ -61,6 +67,7 @@ const RV = {
     const car = (q) => (b, p) => {
       b[p] = q.x; b[p + 1] = q.y; b[p + 2] = q.z; b[p + 3] = q.yaw; b[p + 4] = q.tumble ? q.roll : q.gRoll + q.visRoll; b[p + 5] = q.tumble ? q.pitch : q.gPitch + q.visPitch;
       b[p + 6] = q.delta || 0; b[p + 7] = q.wheelAng; b[p + 8] = q.susp; b[p + 9] = q.speed(); b[p + 10] = q.brake; b[p + 11] = q === G.car ? G.revs || q.rpm : q.rpm; b[p + 12] = q.tumble ? 0 : Math.abs(q.slipR || 0) + (q.spin ? 0.35 : 0); b[p + 13] = q.surface === 'tarmac' ? 0 : q.surface === 'snow' || q.surface === 'ice' ? 2 : 1; b[p + 14] = q.hint;
+      b[p + 15] = q === G.car ? G.thrHeard || 0 : q.throttle || 0; b[p + 16] = Math.max(0, RV_SURF.indexOf(q === G.car ? tyreSurface(q) : q.surface)); b[p + 17] = q.grounded ? 1 : 0; // what was heard
     };
     put('me', () => ({ name: R.wall ? MP.nick : 'You', key: G.carKey }), (b, p) => { if (G.state === 'replay' && n && b[p - RV_F] === b[p - RV_F]) b.copyWithin(p, p - RV_F, p); else car(c)(b, p); }); // (my crash's own replay: the car stays where it stopped)
     RIV.list.forEach((r, i) => put('r' + i, () => ({ name: r.look.name, cm: r.cm }), car(r.car)));
@@ -71,7 +78,8 @@ const RV = {
         const q = G.st.project(g.position.x, g.position.z, T.hint == null ? -1 : T.hint); if (q) T.hint = q.i;
         const on = q && Math.abs(q.lat) < G.st.half + 1.5, sf = on ? SURF_IDX[G.st.surf[q.i]] : 'off';
         b[p] = g.position.x; b[p + 1] = g.position.y; b[p + 2] = g.position.z; b[p + 3] = g.rotation.y; b[p + 4] = g.rotation.z; b[p + 5] = g.rotation.x;
-        b[p + 6] = 0; b[p + 7] = Q.cm.wheels.length ? Q.cm.wheels[0].rotation.x : 0; b[p + 8] = 0; b[p + 9] = +ps.v || 0; b[p + 10] = 0; b[p + 11] = 3000; b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+        b[p + 6] = 0; b[p + 7] = Q.cm.wheels.length ? Q.cm.wheels[0].rotation.x : 0; b[p + 8] = 0; b[p + 9] = +ps.v || 0; b[p + 10] = 0; b[p + 11] = 2400; b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+        b[p + 15] = 0.6; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = 1; // (their gas and air aren't sent: a steady engine on the ground)
       });
     }
     // what else happened: people knocked down since the last sample, my crane
@@ -80,6 +88,8 @@ const RV = {
     if (G.lift) this.lift('me', G.lift.base, G.lift.top, G.lift.t);
   },
   // a crash (its damage info) and the repair after it; id 'me' or 'p:<peer>'
+  // one of my car's sounds now (g_game: a misfire as played, its flame, a gear shift, a landing, a bump, a knock), played again in the replay
+  sound(a, v) { const R = this.rec; if (R && !R.done && !this.on && (R.wall || G.state !== 'replay')) R.snd.push({ t: this.now(), a, v }); },
   crash(id, info, imp, mat) { if (this.rec && !this.rec.done && !this.on) this.rec.ev.push({ kind: 'crash', id, t: this.now(), info, imp, mat }); },
   repair(id) { if (this.rec && !this.rec.done && !this.on) this.rec.ev.push({ kind: 'repair', id, t: this.now() }); },
   knock(k) { const R = this.rec; if (R && !R.done && !this.on) R.ev.push({ kind: 'knock', t: this.now(), k, v: [k.vx, k.vy, k.vz, k.w.x, k.w.y, k.w.z] }); },
@@ -123,7 +133,7 @@ const RV = {
     const d = ghostDecode(j); if (d.n < 10) return false;
     const { f, n } = this.smooth(d.f, d.n), st = G.st;
     resetRun();
-    const R = this.rec = { n, cap: n, hz: GHOST_HZ * this.UP, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
+    const R = this.rec = { n, cap: n, hz: GHOST_HZ * this.UP, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], snd: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
     const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
     const dt = 1 / R.hz, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
     for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
@@ -136,7 +146,8 @@ const RV = {
       if (i) wheel += sp * dt / 0.33;
       b[p] = f[a]; b[p + 1] = f[a + 1]; b[p + 2] = f[a + 2]; b[p + 3] = f[a + 3]; b[p + 4] = f[a + 4]; b[p + 5] = f[a + 5];
       b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
-      b[p + 11] = sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13); b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+      b[p + 11] = (sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13)) * 0.8; b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+      b[p + 15] = clamp(0.2 + acc / 5, 0.1, 1); b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = f[a + 1] - st.heightAt(f[a], f[a + 2], hint) < 0.6 ? 1 : 0; // the gas from speeding up, in the air from the height
     }
     this.lead = T; this.begin(); return true;
   },
@@ -188,6 +199,7 @@ const RV = {
       else { T.mesh = buildCarFor(T.key, CAMP.colorsOf(T.key, T.skin)); T.own = true; T.mesh.root.traverse(o => { if (o.isMesh) o.castShadow = false; }); GFX.scene.add(T.mesh.root); }
       T.cr = null; T.s = {}; T.vx = T.vz = 0; T.dust = 0;
     }
+    this.flame = 0; this.shiftT = 0; this.airT = 0;
     DAMAGE.restore(G.carMesh);
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = false;
     G.rp = { full: true, f: 0, n: 1, t: 9, rate: 1 };
@@ -230,7 +242,7 @@ const RV = {
     const dtS = S[q / RV_F * RV_S] - S[i * RV_S]; let cut = b[q] !== b[q] || dtS > 0.5 || Math.hypot(b[q] - b[p], b[q + 2] - b[p + 2]) > 6 + 110 * dtS;
     if (cut) u = 0;
     const L = (k) => u ? lerp(b[p + k], b[q + k], u) : b[p + k], A = (k) => u ? b[p + k] + wrapA(b[q + k] - b[p + k]) * u : b[p + k];
-    o.x = L(0); o.y = L(1); o.z = L(2); o.yaw = A(3); o.roll = A(4); o.pitch = A(5); o.steer = L(6); o.wheel = L(7); o.susp = L(8); o.speed = L(9); o.brake = L(10); o.rpm = L(11); o.slip = b[p + 12]; o.surf = b[p + 13]; o.hint = b[p + 14];
+    o.x = L(0); o.y = L(1); o.z = L(2); o.yaw = A(3); o.roll = A(4); o.pitch = A(5); o.steer = L(6); o.wheel = L(7); o.susp = L(8); o.speed = L(9); o.brake = L(10); o.rpm = L(11); o.slip = b[p + 12]; o.surf = b[p + 13]; o.hint = b[p + 14]; o.thr = L(15); o.snd = b[p + 16]; o.gr = b[p + 17];
     const h = cut || !dtS ? 0 : 1 / dtS; o.vx = h ? (b[q] - b[p]) * h : 0; o.vy = h ? (b[q + 1] - b[p + 1]) * h : 0; o.vz = h ? (b[q + 2] - b[p + 2]) * h : 0; o.cut = cut;
     return true;
   },
@@ -250,11 +262,36 @@ const RV = {
     if (jump) this.snap = true;
     this.damage(was, jump); this.world(was, jump); if (seek) this.ice(clk);
     const f = this.list[this.focus].s; this.fpose = f; this.fpos.set(f.x, f.y, f.z); this.fvel.set(f.vx, f.vy, f.vz); this.fhint = f.hint;
+    this.sounds(was, t, jump, dt); this.airT = f.gr > 0.5 ? 0 : this.airT + dt * this.rate;
     if (f.cut && this.rate) this.snap = this.snap || Math.hypot(f.x - this.lastX, f.z - this.lastZ) > 8;
     if (Math.hypot(f.x - this.lastX, f.z - this.lastZ) > 25) this.snap = true;
     this.lastX = f.x; this.lastZ = f.z;
     this.ui();
     return (this.list.find(T => T.id === 'me') || this.list[this.focus]).s; // (watching the leader: theirs, and G.carMesh is hidden in others)
+  },
+  // my car's one-shots between was and t (R.snd, in time order), as the replay passes them; not across a jump. The flames
+  // always show on my car; the sounds play while it is the car watched
+  sounds(was, t, jump, dt) {
+    const E = this.rec.snd, mine = this.list[this.focus].id === 'me'; this.flame = 0; this.shiftT = Math.max(0, this.shiftT - dt * this.rate);
+    if (jump || !(t > was) || !E.length) return;
+    let a = 0, b = E.length; while (a < b) { const m = (a + b) >> 1; if (E[m].t <= was) a = m + 1; else b = m; }
+    for (let i = a; i < E.length && E[i].t <= t; i++) {
+      const e = E[i], v = e.v;
+      if (e.a === 'flame') { this.flame = Math.max(this.flame, v); continue; }
+      if (!mine) continue;
+      if (e.a === 'pop') AU.pop(v[0], v[1]); else if (e.a === 'shift') { AU.shift(v > 0); this.shiftT = TUNE.v.shiftT; }
+      else if (e.a === 'thump') AU.thump(v); else if (e.a === 'bump') AU.bump(v[0], v[1]); else if (e.a === 'knock') AU.knock(v);
+    }
+  },
+  // what the engine and tyres sound like now (AU.update): the car being watched, as recorded
+  heard() {
+    const T = this.list[this.focus], p = this.fpose; if (!T || !p) return null;
+    return { car: T.key || (T.mesh && T.mesh.key) || G.carKey, rpm: p.rpm, throttle: p.thr || 0, speed: p.speed, surface: RV_SURF[p.snd] || 'gravel', grounded: p.gr !== 0, slip: p.slip || 0, active: !!this.rate && !!T.here && !flightCarried(), shift: this.shiftT > 0, stage: true };
+  },
+  // the car being watched, for the crowd (crowdMood in g_game: where it is, how fast, in the air)
+  crowdCar() {
+    const p = this.fpose, C = this.cc || (this.cc = { tumble: null, beta: 0, speed() { return this.v; } });
+    C.x = p.x; C.z = p.z; C.yaw = p.yaw; C.v = p.speed; C.hint = Math.max(0, p.hint); C.grounded = p.gr !== 0; C.airT = this.airT; return C;
   },
   put(T, p) {
     const cm = T.mesh; cm.root.position.set(p.x, p.y, p.z); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); cm.root.rotation.copy(_e);
