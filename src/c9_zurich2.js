@@ -3045,7 +3045,7 @@ function zh2City(c, M) {
   zh2OwnR(c, 6157, () => zh2PlatteWorks(c, H, PF)); // the carriageway on the route's right past the platforms: closed, the site's machines in it // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
   zh2OwnR(c, 6158, () => zh2Tram2000(c, H)); // the Tram 2000 climbing the start's hairpin on its outer track
-  zh2OwnR(c, 6159, () => zh2TramUzh(c, H)); // a Tram 2000 up Rämistrasse through the UZH junction, setting off as you come
+  zh2OwnR(c, 6161, () => zh2TramUzh(c, H)); // a Tram 2000 up Rämistrasse through the UZH junction, setting off as you come
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
