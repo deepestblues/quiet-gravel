@@ -153,7 +153,7 @@ function page(d, key, days) {
 <style>
 :root{--bg:#f6f2ea;--card:#fff;--ink:#1d1d1b;--mute:#6f6a62;--line:#e6e0d6;--ret:#257de0;--new:#e8742c;font:15px/1.45 system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg)}
 @media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#191919;--ink:#ecebe8;--mute:#9b978f;--line:#2c2c2a;--ret:#338ced;--new:#e76624}}
-body{margin:0;padding:28px 20px 60px;max-width:1080px;margin:auto}
+body{margin:0;padding:28px 20px 60px;max-width:1440px;margin:auto}
 h1{font-weight:500;font-size:26px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 22px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .tile{background:var(--card);border-radius:10px;padding:14px 16px}.tile b{display:block;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -168,25 +168,28 @@ details{margin-top:16px}summary{cursor:pointer;color:var(--mute)}table{border-co
 td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
 .note{color:var(--mute);font-size:13px;margin-top:18px;max-width:70ch}
 .src{margin-top:16px;padding-bottom:4px;overflow-x:auto}
+/* two cards side by side: the chart and the free plan, then held times and where players came from; one under the other on a narrow screen */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.duo>*{margin:0!important;min-width:0}.duo>:only-child{grid-column:1/-1}.duo:empty{display:none}@media(max-width:900px){.duo{grid-template-columns:1fr}}
 .lim{margin:0 0 16px}.lim h2{margin-bottom:10px}.lrow{margin:12px 0}.lhead{display:flex;justify-content:space-between;gap:12px;font-size:14px}.lhead b{font-weight:600;font-variant-numeric:tabular-nums}.lhead small{font-weight:400;color:var(--mute)}
 .lbar{position:relative;height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}.lbar i{position:absolute;inset:0 auto 0 0;background:var(--ret);border-radius:4px}.lbar u{position:absolute;top:0;bottom:0;width:2px;background:var(--mute);opacity:.6}
 .lrow.warm .lbar i{background:#e0a52c}.lrow.hot .lbar i{background:#d8423a}.lrow.hot .lhead b{color:#d8423a}.lyes{font-size:12px;color:var(--mute);margin-top:4px}.lim .warn{background:#d8423a;color:#fff;border-radius:6px;padding:8px 12px;font-weight:600;margin:0 0 6px}.lim .note{margin-top:10px}
-.held td{vertical-align:middle;padding-top:8px;padding-bottom:8px}.held td:nth-child(2),.held td:nth-child(3){text-align:left}.held th:nth-child(2),.held th:nth-child(3){text-align:left}.held a{color:var(--mute);font-size:12px;margin-left:4px}
+.held td{vertical-align:middle;padding-top:8px;padding-bottom:8px;white-space:nowrap}.held td:nth-child(2),.held td:nth-child(3){text-align:left}.held th:nth-child(2),.held th:nth-child(3){text-align:left}.held a{color:var(--mute);font-size:12px;margin-left:4px}
 .held td.act{display:flex;flex-direction:column;gap:6px;padding-left:10px}.held button{border:0;border-radius:6px;padding:6px 16px;font:inherit;font-size:13px;font-weight:600;color:#fff;cursor:pointer}.held button.ok{background:var(--ret)}.held button.no{background:var(--new)}.src small{color:var(--mute);font-size:11px}.src tr.tot td{font-weight:600;border-bottom:1px solid var(--line)}.src td:first-child{white-space:nowrap}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
 </style></head><body>
 <h1>Players</h1><p class="sub">Quiet Gravel · different players a day (Zürich time)</p>
 <div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
-${limitsCard(d)}
+<div class="duo">
 <div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
 <svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
-${heldCard(d)}
+${limitsCard(d)}
+</div>
+<div class="duo">${heldCard(d)}${sources(d, days)}</div>
 ${funnel(d)}
-${sources(d, days)}
 <details><summary>Table</summary><table><tr><th>Day</th><th>Players</th><th>New</th><th>Returning</th></tr>${rowsHtml}</table></details>
 <p class="note">A player is a browser that opened the game that day: the same person on a phone and a laptop counts twice, a private window counts each time. Before ${COUNTED} the days come from the leaderboard: everyone who set a time that day, new on the day of their first. That is fewer than really played (only each player's best time per stage and car is kept, and a player who never finished a stage isn't there).</p>
 <script>{
 const D=${JSON.stringify(d.days)},svg=document.getElementById('c'),tip=document.getElementById('tip'),NS='http://www.w3.org/2000/svg';
-const W=1000,H=300,L=34,B=22,T=8,max=Math.max(4,...D.map(x=>x.players)),step=Math.pow(10,Math.floor(Math.log10(max/4))),tick=[1,2,5,10].map(m=>m*step).find(s=>max/s<=5),ymax=Math.ceil(max/tick)*tick;
+const W=1000,H=460,L=34,B=22,T=8,max=Math.max(4,...D.map(x=>x.players)),step=Math.pow(10,Math.floor(Math.log10(max/4))),tick=[1,2,5,10].map(m=>m*step).find(s=>max/s<=5),ymax=Math.ceil(max/tick)*tick;
 svg.setAttribute('viewBox','0 0 '+W+' '+H);const y=v=>T+(H-T-B)*(1-v/ymax),bw=(W-L)/D.length,el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e};
 for(let v=0;v<=ymax;v+=tick){el('line',{x1:L,x2:W,y1:y(v),y2:y(v),stroke:'var(--line)','stroke-width':1});el('text',{x:L-8,y:y(v)+4,'text-anchor':'end'}).textContent=v}
 const every=Math.ceil(D.length/10),gap=Math.min(2,bw*.2),w=Math.max(1,Math.min(28,bw-gap*2));
