@@ -112,7 +112,12 @@ It is billed at the end of the month, automatically. To stop that instead:
 
 ## How to keep an eye on it
 
-The free plan has no usage alerts, so it means looking. In the Cloudflare dashboard:
+**The stats page shows it** (`/api/stats?key=...`, the Free plan card, `src/usage.js`): today's use of each daily limit as a
+bar, with yesterday's, red from 80 % on with a banner (time for the $5 plan). It asks Cloudflare's GraphQL Analytics API
+for the whole account, so it needs two Worker secrets: `CF_ACCOUNT_ID` and `CF_API_TOKEN`, a token with only
+"Account Analytics: Read" (My Profile → API Tokens). Online racing there is the rooms' messages divided by 20.
+
+The free plan has no usage alerts of its own. In the Cloudflare dashboard:
 
 1. **Durable Objects** (the one that matters): Compute → Durable Objects → `quiet-gravel_Room` → Metrics, "Last 24
    hours". **Divide Requests by 20** and compare with 100,000. Worry above about 1,000,000 on the dashboard (half the
