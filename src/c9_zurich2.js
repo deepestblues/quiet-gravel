@@ -278,7 +278,19 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2Terrasse(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2Terrasse(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); zh2DrawOrder(c.W); };
+// The order the ground is drawn in, for speed only (the picture is the same in any order: every layer writes depth and
+// wins by its polygon offset). By default three draws by material, so the terrain went first and every street, pavement,
+// lawn and marking was shaded again over it, each pixel with its shadow lookups. Now what stands on the ground (buildings,
+// scenery, cars: renderOrder 0) goes first, then the layers from the top one down (the most negative offset first), then
+// the terrain: the depth test throws out what lies under a layer before it is shaded (about a quarter of the frame).
+function zh2DrawOrder(W) {
+  W.group.traverse(o => {
+    if (!o.isMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m.customProgramCacheKey && m.customProgramCacheKey() === 'zh2grass') o.renderOrder = 3; // the terrain (zh2GrassMat)
+    else if (m.polygonOffset && !m.transparent && m.depthWrite && o.renderOrder === 0) o.renderOrder = 2 + m.polygonOffsetUnits / 100; // -12 (the route's line) first
+  });
+}
 // the route as a line on the ground: orange from start to finish, grey on the run-out
 function zh2Line(c) {
   const { W, st, N } = c, L = ZH2.LINE, pos = [], cols = [], oc = col(L.col), rc = col(L.run);
@@ -2662,6 +2674,7 @@ function zh2TramUzh(c, H) {
    so its normals are the faces'; a placement turns the kit by its yaw and stretches it along (sx) and up (sy). Drawn in
    place of zh2Eth's dressing of Stadt Zürich's model (which stays for when the file isn't built in); the colliders are
    still OSM's ring. ---- */
+const ETH_SHADE = { deep: 0.9, few: 4 }; // the ETH model's kits that cast shadows: at least deep m out from the wall, or placed few times or less (the rotunda's)
 function zh2EthModel(c) {
   if (typeof ZH2_ETH === 'undefined') return false;
   if (c.ethModel) return true; c.ethModel = true; // once, whichever of OpenStreetMap's rings named for it comes first
@@ -2683,12 +2696,18 @@ function zh2EthModel(c) {
   };
   // the shell is one mesh; the kits' placements go into meshes of CH m square by where they stand, so the camera's and the
   // sun's frusta skip what they don't see (the facades are most of the triangles)
+  // Only what throws a shadow worth seeing casts one (ETH_SHADE): the shell, the rotunda's pieces and what stands out a
+  // metre from the wall (the main cornice). The flat trim (windows, pediments, courses, quoins, modillions: 0.1-0.4 m deep,
+  // 85 % of the triangles) only receives: its shadow was a few texels of the 2048 map, and drawing it into the map cost
+  // the shadow pass more than the whole frame beside the building.
   const CH = 28, shell = part(D.shell, 100), kits = {}, jobs = new Map([['shell', [[shell, ox, oy, oz, 0, 1, 1]]]]);
-  for (const k in D.put) { kits[k] = part(D.kits[k], 1000); const a = I16(D.put[k]);
-    for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100, key = Math.floor(x / CH) + ':' + Math.floor(z / CH);
+  for (const k in D.put) { const kt = kits[k] = part(D.kits[k], 1000), a = I16(D.put[k]);
+    let z0 = 1e9, z1 = -1e9; for (let j = 2; j < kt.pos.length; j += 3) { z0 = Math.min(z0, kt.pos[j]); z1 = Math.max(z1, kt.pos[j]); }
+    const cast = z1 - z0 >= ETH_SHADE.deep || a.length / 6 <= ETH_SHADE.few ? 's' : '';
+    for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100, key = cast + Math.floor(x / CH) + ':' + Math.floor(z / CH);
       if (!jobs.has(key)) jobs.set(key, []); jobs.get(key).push([kits[k], x, oy + a[j + 1] / 100, z, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000]); } }
   let tris = 0;
-  for (const list of jobs.values()) {
+  for (const [key, list] of jobs) {
     let NV = 0, NI = 0; for (const [k] of list) { NV += k.n; NI += k.idx.length; }
     const P = new Float32Array(NV * 3), N = new Float32Array(NV * 3), C = new Float32Array(NV * 3), IX = new Uint32Array(NI);
     let v0 = 0, i0 = 0;
@@ -2707,7 +2726,7 @@ function zh2EthModel(c) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
     g.setIndex(new THREE.BufferAttribute(IX, 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.receiveShadow = true; m.userData.eth = true; c.W.group.add(m); tris += NI / 3;
+    const m = new THREE.Mesh(g, MAT.vc); m.castShadow = key === 'shell' || key[0] === 's'; m.receiveShadow = true; m.userData.eth = true; c.W.group.add(m); tris += NI / 3;
   }
   ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
   return true;
