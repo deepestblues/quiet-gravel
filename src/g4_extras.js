@@ -293,6 +293,7 @@ function setpieceStep(dt) {
     if (inside || ear || G.tunK > 0.001 || G.earK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); G.earK = damp(G.earK || 0, ear, ear ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.earK); GFX.dark = 1 - 0.32 * G.tunK; }
   }
   worksStep(); // Iron Works: the yard's freight trains
+  if (W.steps) for (const f of W.steps) f(dt); // a set piece's own state, before its movers are posed (the Zürich map's tram at the UZH)
   moversStep(); layersStep(dt); // drawn maps: timed movers, and decks that fade over the car
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
