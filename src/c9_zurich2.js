@@ -2525,6 +2525,69 @@ function zh2PolyName() {
   x.fillStyle = '#ffffff'; x.font = '600 62px Jost, Futura, "Helvetica Neue", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLYBAHN', 256, 52);
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshLambertMaterial({ map: t }));
 }
+/* ---- The Tram 2000 up the start's hairpin (zh2Tram2000): VBZ's Be 4/6 as modelled in Blender (tools/zh2_tram.py, ZH2_T2K
+   in c9_zurich2_tram.js) climbs Gloriastrasse slowly on the hairpin's outer track as you come down to it, so its outside
+   is taken and the hairpin has to be driven tight: running wide into it is a crash ('Hit by a tram'). Its line is
+   OpenStreetMap's track (ZH2T2K.line: from the south leg round the outside of the hairpin and on up past the GLC), its
+   height the ground's under it. Two sections on three bogies: each section's ends ride the track at its pivots (its outer
+   bogie and the articulation, 2 piv m apart), the bellows at the articulation between them; v m/s, the articulation
+   passing the hairpin's outermost point (apex) at `at` s on the set pieces' clock (worksTime), so it is in the hairpin
+   from about 3 s to 12 s after GO: a driver at the scripted driver's pace is at the apex at 6.3 s. Past the end of its
+   line it is gone. The bell rings as it comes (zhStep, W.zhTrams). Its own random numbers (none drawn). ---- */
+const ZH2T2K = {
+  line: [[675.1, -361.1], [633.1, -424.6], [630.1, -429.4], [628.2, -433.3], [626.8, -436.8], [625.7, -440.5], [625.4, -442.7], [625.2, -444.7], [625.5, -448.5], [625.8, -450.2], [626.8, -453.5],
+    [627.5, -455.1], [628.3, -456.7], [629.4, -458.4], [631.3, -460.7], [632.9, -462.4], [634.5, -463.6], [637.6, -465.5], [641.3, -467.1], [643.9, -467.7], [646.3, -468.1], [648.6, -468.3],
+    [651.8, -468.3], [653.8, -468.1], [658.3, -467.5], [662.5, -466.7], [711.2, -455.7], [773.7, -441.2], [780.4, -439.5], [793.0, -435.1], [799.2, -432.4], [806.5, -428.8], [812.3, -425.4], [819.2, -421.0]],
+  apex: [625.2, -444.7], v: 2.5, at: 7.5, smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1,
+  dest: { line: '6', to: 'Zoo', col: '#d9a441' }, // the display: line 6 up the hill to the Zoo (its colour)
+};
+function zh2Tram2000(c, H) {
+  if (typeof ZH2_T2K === 'undefined') return;
+  const Z = ZH2T2K, D = ZH2_T2K, PIV = D.piv, st = c.st, W = c.W, pal = D.pal.map(h => col(h));
+  /* ---- the line: every 0.5 m, a running mean over ±smooth m (the bends' corners rounded), metres along it ---- */
+  const raw = []; for (let k = 0; k + 1 < Z.line.length; k++) { const [ax, az] = Z.line[k], [bx, bz] = Z.line[k + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) * 2)); for (let q = 0; q < n; q++) raw.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
+  raw.push(Z.line[Z.line.length - 1].slice());
+  const w0 = Z.smooth * 2, S = raw.map((p, k) => { const w = Math.min(w0, k, raw.length - 1 - k); let x = 0, z = 0; for (let q = -w; q <= w; q++) { x += raw[k + q][0]; z += raw[k + q][1]; } return [x / (2 * w + 1), z / (2 * w + 1)]; });
+  const Ds = [0]; for (let k = 1; k < S.length; k++) Ds.push(Ds[k - 1] + Math.hypot(S[k][0] - S[k - 1][0], S[k][1] - S[k - 1][1]));
+  const Y = S.map(([x, z]) => H.gy(x, z)), L = Ds[Ds.length - 1];
+  let ka = 0; for (let k = 1; k < S.length; k++) if (Math.hypot(S[k][0] - Z.apex[0], S[k][1] - Z.apex[1]) < Math.hypot(S[ka][0] - Z.apex[0], S[ka][1] - Z.apex[1])) ka = k;
+  const sApex = Ds[ka];
+  let k0 = 0; const at = (s) => { // x, y, z at s m along the line
+    s = clamp(s, 0, L); while (k0 > 0 && Ds[k0] > s) k0--; while (k0 < Ds.length - 2 && Ds[k0 + 1] < s) k0++;
+    const f = (s - Ds[k0]) / (Ds[k0 + 1] - Ds[k0] || 1); return [S[k0][0] + (S[k0 + 1][0] - S[k0][0]) * f, Y[k0] + (Y[k0 + 1] - Y[k0]) * f, S[k0][1] + (S[k0 + 1][1] - S[k0][1]) * f]; };
+  const sArt = (t) => sApex + Z.v * (t - Z.at); // the articulation, by the clock
+  const gone = (t) => sArt(t) + 2 * PIV + Z.nose < 0 || sArt(t) - 2 * PIV - Z.nose > L - 0.5;
+  /* ---- the parts: Blender's triangles, a colour each, flat (every face its own vertices) ---- */
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  const geo = (p) => { const v = new Int16Array(bytes(p.v).buffer), idx = new Uint16Array(bytes(p.i).buffer), cl = bytes(p.c), n = v.length / 3, pos = new Float32Array(n * 3), C = new Float32Array(n * 3);
+    for (let k = 0; k < n * 3; k++) pos[k] = v[k] / 1000;
+    for (let t = 0; t < idx.length / 3; t++) { const q = pal[cl[t]]; for (let j = 0; j < 3; j++) { const o = idx[t * 3 + j] * 3; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals(); g.computeBoundingSphere(); return g; };
+  const mesh = (k) => { const m = new THREE.Mesh(geo(D.parts[k]), MAT.vc); m.castShadow = true; m.receiveShadow = true; m.rotation.order = 'YXZ'; W.group.add(m); return m; };
+  const front = mesh('front'), rear = mesh('rear'), bel = mesh('bellows');
+  // the destination displays: line and destination in front, the line at the back
+  const sign = (w, h, wide) => { const cv = document.createElement('canvas'); cv.width = wide ? 512 : 256; cv.height = 80; const x = cv.getContext('2d'); x.fillStyle = '#0c0d0f'; x.fillRect(0, 0, cv.width, 80);
+    x.fillStyle = Z.dest.col; x.fillRect(10, 10, 60, 60); x.fillStyle = '#ffffff'; x.font = '700 50px Jost, Futura, "Helvetica Neue", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(Z.dest.line, 40, 43);
+    if (wide) { x.fillStyle = '#ffb21e'; x.font = '600 46px Jost, Futura, "Helvetica Neue", sans-serif'; x.fillText(Z.dest.to, 290, 43); }
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, fog: true })); };
+  { const s = sign(1.56, 0.24, true); s.position.set(0, 3.13, PIV + Z.nose - 0.13 + 0.012); front.add(s); }
+  { const s = sign(0.86, 0.18, false); s.position.set(0, 3.02, -PIV - Z.nose - 0.012); s.rotation.y = Math.PI; rear.add(s); }
+  /* ---- on the track: each section between its two pivots, the bellows at the articulation ---- */
+  const pose2 = (sa, sb) => { const a = at(sa), b = at(sb), dx = a[0] - b[0], dz = a[2] - b[2], h = Math.hypot(dx, dz) || 1;
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2, ry: Math.atan2(dx, dz), rx: -Math.atan2(a[1] - b[1], h) }; };
+  const box = { hx: Z.hw, hy: Z.hy, hz: 5.3 }, len = (u0, u1) => [0, (u0 + u1) / 2, Z.hw, (u1 - u0) / 2]; // a section's body, off its pivots' middle
+  W.movers = W.movers || [];
+  W.movers.push({ mesh: front, box, boxes: [len(-PIV + Z.gap, PIV + Z.nose)], msg: 'Hit by a tram', pose(t) { if (gone(t)) return null; const s = sArt(t); return pose2(s + 2 * PIV, s); } });
+  W.movers.push({ mesh: rear, box, boxes: [len(-PIV - Z.nose, PIV - Z.gap)], msg: 'Hit by a tram', pose(t) { if (gone(t)) return null; const s = sArt(t); return pose2(s, s - 2 * PIV); } });
+  W.movers.push({ mesh: bel, pose(t) { if (gone(t)) return null; const s = sArt(t), a = pose2(s + 2 * PIV, s), b = pose2(s, s - 2 * PIV), [x, y, z] = at(s);
+    return { x, y, z, ry: a.ry + wrapA(b.ry - a.ry) / 2, rx: (a.rx + b.rx) / 2 }; } });
+  /* ---- its bell as it comes: the road's metres of its nose (zhStep rings once it is within 70 m ahead of the car) ---- */
+  const rs = S.map(([x, z]) => { const q = st.project(x, z); return q ? q.s : 0; });
+  W.zhTrams = W.zhTrams || [];
+  W.zhTrams.push({ dir: -1, lane: 1, rang: false, called: false, sAt(t) { const s = clamp(sArt(t) + 2 * PIV + Z.nose, 0, L), k = Math.min(rs.length - 1, Math.round(s * 2)); return gone(t) ? -1e9 : rs[k]; } });
+  ZH2.t2k = { sApex, L, at, sArt }; // for tests
+}
 /* ---- The ETH main building as modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js): swisstopo's LoD2
    shell, the modelled drum, dome and lantern, and 3D facades (rustication, surrounds, pediments, cornices, quoins, the
    rotunda's columns), kits placed on the walls. One mesh in MAT.vc, flat shaded: each kit's vertices are split per face,
@@ -2894,6 +2957,7 @@ function zh2City(c, M) {
   zh2OwnR(c, 6151, () => { zh2PlatteGreen(c, H); zh2PlatteDress(c, H, PF); });
   zh2OwnR(c, 6157, () => zh2PlatteWorks(c, H, PF)); // the carriageway on the route's right past the platforms: closed, the site's machines in it // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
+  zh2OwnR(c, 6158, () => zh2Tram2000(c, H)); // the Tram 2000 climbing the start's hairpin on its outer track
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
