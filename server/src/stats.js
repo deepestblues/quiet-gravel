@@ -7,6 +7,7 @@
 import { json, keyed, body } from './guard.js';
 import { heldList, heldGhost, review } from './held.js';
 import { NAMES, CAR_NAMES } from './stages.gen.js';
+import { usage, FREE, WARN } from './usage.js';
 
 const TZ = 'Europe/Zurich';
 const SOURCES = '2026-12-06'; // devices.src went live: new players before it have none
@@ -69,13 +70,14 @@ export async function stats(url, env) {
     env.DB.prepare('SELECT src, COUNT(*) AS n, SUM(first = ?2) AS today, SUM(first >= ?3) AS w7, SUM(first >= ?4) AS w30 FROM devices WHERE first >= ?1 GROUP BY src ORDER BY n DESC').bind(from, today, shift(today, -6), shift(today, -29)),
     env.DB.prepare('SELECT day, step, n FROM steps WHERE day >= ?').bind(from),
   ]);
-  const held = await heldList(env);
+  const [held, use] = await Promise.all([heldList(env), usage(env)]);
   const by = new Map(rows.results.map(r => [r.day, r])), series = [];
   for (let i = days - 1; i >= 0; i--) { const d = shift(today, -i), r = by.get(d); series.push({ day: d, players: r ? r.players : 0, fresh: r ? r.fresh : 0 }); }
   const data = { today, since: first.results[0].d, days: series, last7: w7.results[0].n, last30: w30.results[0].n, allTime: all.results[0].n,
     sources: srcs.results.map(r => ({ src: r.src, n: r.n, today: r.today, last7: r.w7, last30: r.w30 })), // new players by where they came from, in the range
     steps: stp.results, // how far new players got: { day, step, n }
-    held }; // suspicious leads waiting for a check (held.js)
+    held, // suspicious leads waiting for a check (held.js)
+    usage: use }; // today's use against the free plan's daily limits (usage.js)
   if (url.searchParams.get('json')) return json(data);
   return new Response(page(data, url.searchParams.get('key'), days), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
 }
@@ -100,6 +102,21 @@ export async function heldApi(req, url, env) {
   if (!b || !(await keyOk(String(b.key || ''), env.STATS_KEY))) return json({ error: 'not found' }, 404);
   return await review(env, Math.floor(+b.id), !!b.ok) ? json({ ok: true }) : json({ error: 'not held' }, 404);
 }
+// today's use of the free plan's daily limits (usage.js), a bar each, red from WARN on, and yesterday beside it
+function limitsCard(d) {
+  const u = d.usage || {}, n = (v) => Number(v).toLocaleString('en-US'), esc = (v) => String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+  const left = 24 - new Date().getUTCHours() - new Date().getUTCMinutes() / 60, resets = `resets at 00:00 UTC, in ${Math.floor(left)} h ${Math.round(left % 1 * 60)} min`;
+  const size = u.size ? `<p class="note">Database size ${(u.size / 1e6).toFixed(1)} MB of 500 MB (new times and ghosts stop at 350 MB).</p>` : '';
+  if (u.error === 'setup') return `<div class="card src lim"><h2>Free plan</h2><p class="note">Add the Worker secrets <code>CF_ACCOUNT_ID</code> and <code>CF_API_TOKEN</code> (a token with only Account Analytics: Read) to see today's use against the free plan's limits here.</p>${size}</div>`;
+  if (!u.today) return `<div class="card src lim"><h2>Free plan</h2><p class="note">Cloudflare's analytics didn't answer: ${esc(u.error || 'no data')}</p>${size}</div>`;
+  const rows = FREE.map(([k, label, max, about]) => {
+    const t = u.today[k], y = u.yesterday[k], p = t / max, cls = p >= WARN ? 'hot' : p >= 0.5 ? 'warm' : '';
+    return `<div class="lrow ${cls}"><div class="lhead"><span>${label}</span><b>${about ? '~' : ''}${n(t)} <small>of ${n(max)} · ${(100 * p).toFixed(1)}%</small></b></div><div class="lbar"><i style="width:${Math.min(100, 100 * p).toFixed(1)}%"></i><u style="left:${100 * WARN}%"></u></div><div class="lyes">yesterday ${about ? '~' : ''}${n(y)} (${(100 * y / max).toFixed(1)}%)</div></div>`;
+  }).join('');
+  const hot = FREE.some(([k, , max]) => u.today[k] / max >= WARN || u.yesterday[k] / max >= WARN);
+  return `<div class="card src lim${hot ? ' alarm' : ''}"><h2>Free plan · today (UTC)</h2>${hot ? '<p class="warn">Within 20% of a free limit: time for the $5 Workers Paid plan (server/LIMITS.md).</p>' : ''}${rows}<p class="note">The line on each bar is 80%. Every limit ${resets}; past one, that part stops until then (online racing first). Online racing: the rooms' messages divided by 20, as Cloudflare bills them. The whole account counts, the test site too.</p>${size}</div>`;
+}
+
 // the held times, newest first: stage, name, car, time, how far ahead of the fastest and under gold, Approve over Reject
 const stageName = (k) => { const id = String(k).split('@')[0], d = /^daily-(\d{4})(\d\d)(\d\d)$/.exec(id); return d ? 'Daily ' + +d[3] + '.' + +d[2] + '.' : NAMES[id] || id; };
 function heldCard(d) {
@@ -151,11 +168,15 @@ details{margin-top:16px}summary{cursor:pointer;color:var(--mute)}table{border-co
 td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
 .note{color:var(--mute);font-size:13px;margin-top:18px;max-width:70ch}
 .src{margin-top:16px;padding-bottom:4px;overflow-x:auto}
+.lim{margin:0 0 16px}.lim h2{margin-bottom:10px}.lrow{margin:12px 0}.lhead{display:flex;justify-content:space-between;gap:12px;font-size:14px}.lhead b{font-weight:600;font-variant-numeric:tabular-nums}.lhead small{font-weight:400;color:var(--mute)}
+.lbar{position:relative;height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}.lbar i{position:absolute;inset:0 auto 0 0;background:var(--ret);border-radius:4px}.lbar u{position:absolute;top:0;bottom:0;width:2px;background:var(--mute);opacity:.6}
+.lrow.warm .lbar i{background:#e0a52c}.lrow.hot .lbar i{background:#d8423a}.lrow.hot .lhead b{color:#d8423a}.lyes{font-size:12px;color:var(--mute);margin-top:4px}.lim .warn{background:#d8423a;color:#fff;border-radius:6px;padding:8px 12px;font-weight:600;margin:0 0 6px}.lim .note{margin-top:10px}
 .held td{vertical-align:middle;padding-top:8px;padding-bottom:8px}.held td:nth-child(2),.held td:nth-child(3){text-align:left}.held th:nth-child(2),.held th:nth-child(3){text-align:left}.held a{color:var(--mute);font-size:12px;margin-left:4px}
 .held td.act{display:flex;flex-direction:column;gap:6px;padding-left:10px}.held button{border:0;border-radius:6px;padding:6px 16px;font:inherit;font-size:13px;font-weight:600;color:#fff;cursor:pointer}.held button.ok{background:var(--ret)}.held button.no{background:var(--new)}.src small{color:var(--mute);font-size:11px}.src tr.tot td{font-weight:600;border-bottom:1px solid var(--line)}.src td:first-child{white-space:nowrap}.src h2{font-size:16px;font-weight:500;margin:0}.src .note{margin-top:8px}
 </style></head><body>
 <h1>Players</h1><p class="sub">Quiet Gravel · different players a day (Zürich time)</p>
 <div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
+${limitsCard(d)}
 <div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
 <svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
 ${heldCard(d)}
