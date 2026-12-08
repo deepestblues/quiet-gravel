@@ -230,6 +230,7 @@ function applyEnv(tod = G.opts.tod) {
   if (G.W && G.W.seaMat) G.W.seaMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF));
   // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
   if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
+  if (WMAP.on) WMAP.look(); // on the campaign's map its own light and no weather: a car picked in the garage (setCar) came through here and put the stage's snow and light over the map
   precompile(); // the lights changed: their shaders now, not mid-race
 }
 function addCarLights(cm) {
