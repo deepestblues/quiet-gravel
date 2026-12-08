@@ -24,6 +24,7 @@ const RV_SURF = SURF_IDX.concat('off'); // what the tyres sound on (f_audio's su
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
 const RV = {
+  LEAD: { brake: -3, coast: -1.2, air: 0.25 }, // the leader's gas from their ghost (watch): off when slowing harder than brake m/s², or than coast outside a slide; in the air above air m. Set against the real physics (tools: a scripted driver's runs on Harbour, Kuusi and Vineyard as ghosts): 78 misfires to the run's own 89 (before: a third of the limiter time, gas from the acceleration alone)
   HZ: 30, MAX: 30 * 60 * 20, SKIP: 5, SHOT: 6, TV: 70, // MAX: samples kept (20 min; the oldest go first); SKIP: an arrow key's seconds; SHOT: a cinematic shot's; TV: metres of road per trackside camera
   on: false, rec: null, playing: false, speed: 0, camK: 0, focus: 0, t: 0, rate: 0, trk: 0, fpos: new THREE.Vector3(), fvel: new THREE.Vector3(), fhint: -1, fpose: null,
 
@@ -125,7 +126,8 @@ const RV = {
   },
   /* the leaderboard's leader, watched from the title (LB.watch in g8_board): their ghost (g4_extras: a pose at GHOST_HZ,
      on their run's own clock) made into a recording of one car. What a ghost doesn't keep is worked out from it: the
-     speed, the wheels' turn, the steering from the turn rate, the brake from slowing, the revs from the speed. The set
+     speed, the wheels' turn, the steering from the turn rate, the brake from slowing, the revs from the car's gearbox and
+     limiter, the hay and cones its line knocks over, and the misfires from those revs as it plays. The set
      pieces run on that clock as in your own replay; what was timed to the leader's own run (a train, a landing jet)
      runs as it does when nobody comes for it. Back goes to the title */
   watch(j, name) {
@@ -137,17 +139,47 @@ const RV = {
     const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
     const dt = 1 / R.hz, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
     for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
+    // what a ghost doesn't keep of the sound, worked out as the car would have made it: its gearbox (d_car: the gear from the
+    // speed, a shift heard at each change), its limiter in a slide or a jump on the gas (AU.revs), landings, and the hay,
+    // cones and fences its line goes through (d_car's knock test), knocked over and heard as in your own replay. The
+    // misfires come from those revs and that gas as the replay plays (sounds())
+    const ph = Object.assign({}, CARP_BASE, carPhysFromStats(CARS[j.car])), fin = ph.final * (TUNE.v.finalMul || 1), U = TUNE.v, kq = [], knocked = new Set();
+    let gear = 1, shT = 0, rev = 0, air = 0, vy = 0, hold = 0;
+    // the speed's change over about a quarter of a second either side (one sample's is all rounding), for the gas:
+    // on or off as a keyboard gives it, off only when slowing harder than a slide scrubs speed off
+    const W = Math.max(1, Math.round(R.hz * 0.12)), accS = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - W), z = Math.min(n - 1, i + W); accS[i] = z > a ? (v[z] - v[a]) / ((z - a) * dt) : 0; }
     for (let i = 0; i < n; i++) {
-      const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F;
+      const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F, span = (Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt;
       R.S[o] = R.S[o + 1] = R.S[o + 3] = R.S[o + 4] = t;
       const q = st.project(f[a], f[a + 2], hint); if (q) hint = q.i;
       const on = q && Math.abs(q.lat) < (st.edge ? st.edge(q.i) : st.half) + 1.5, sf = on ? SURF_IDX[st.surf[q.i]] : 'off';
-      const yr = wrapA(f[k + 3] - f[h + 3]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt), sp = v[i], acc = i ? (v[i] - v[i - 1]) / dt : 0;
+      const yr = wrapA(f[k + 3] - f[h + 3]) / span, sp = v[i], acc = i ? (v[i] - v[i - 1]) / dt : 0;
+      const vx = (f[k] - f[h]) / span, vz = (f[k + 2] - f[h + 2]) / span, bs = sp > 4 ? wrapA(Math.atan2(vx, vz) - f[a + 3]) : 0, beta = Math.abs(bs);
+      const slipR = sp > 4 ? Math.abs(Math.atan2(sp * Math.sin(bs) - (ph.b || 1.32) * yr, sp * Math.cos(bs))) : 0; // the rear axle's slip angle, as d_car's slipR (checked against it: 0.02 rad off on average)
+      const grounded = f[a + 1] - st.heightAt(f[a], f[a + 2], hint) < this.LEAD.air, thr = accS[i] < this.LEAD.brake || (accS[i] < this.LEAD.coast && beta < REV.beta && slipR < REV.slip) ? 0 : 1;
       if (i) wheel += sp * dt / 0.33;
+      const wr = sp / ph.rw * fin * 60 / TAU; shT -= dt;
+      if (shT <= 0 && wr * ph.gears[gear - 1] > U.upRpm && gear < 6) { gear++; shT = U.shiftT; R.snd.push({ t, a: 'shift', v: 1 }); }
+      else if (shT <= 0 && wr * ph.gears[gear - 1] < U.downRpm && gear > 1 && wr * ph.gears[gear - 2] < U.upRpm - 600) { gear--; shT = U.shiftT * 0.75; R.snd.push({ t, a: 'shift', v: -1 }); }
+      const slide = thr > REV.gas && sp > REV.v && (beta > REV.beta || slipR > REV.slip || (!grounded && air > POP.air)); hold = slide ? REV.hold : Math.max(0, hold - dt);
+      const lim = slide || (hold > 0 && thr > REV.gas); rev = damp(rev, lim ? 1 : 0, lim ? REV.up : REV.down, dt); // as AU.revs
+      if (!grounded) { air += dt; vy = (f[a + 1] - f[h + 1]) / ((i - Math.max(0, i - 1)) * dt || dt); } else { if (air > 0.25 && -vy > 2.2) R.snd.push({ t, a: 'thump', v: Math.min(-vy, 12) }); air = 0; }
+      if (G.W && G.W.knHash) {
+        const sn = Math.sin(f[a + 3]), cs = Math.cos(f[a + 3]);
+        for (const kk of G.W.knHash.query(f[a], f[a + 2], 4, kq)) {
+          if (knocked.has(kk) || kk.state !== 0) continue;
+          const dx = kk.bx - kk.ax, dz = kk.bz - kk.az, L2 = dx * dx + dz * dz;
+          const hit = [1.35, 0, -1.35].some(off => { const cx = f[a] + sn * off, cz = f[a + 2] + cs * off, u = L2 > 0 ? clamp(((cx - kk.ax) * dx + (cz - kk.az) * dz) / L2, 0, 1) : 0, ex = cx - (kk.ax + dx * u), ez = cz - (kk.az + dz * u); return ex * ex + ez * ez < (0.95 + kk.rad) ** 2; });
+          if (!hit) continue;
+          knocked.add(kk); const r = () => Math.random() - 0.5;
+          R.ev.push({ kind: 'knock', t, k: kk, v: [vx * 1.05 + r() * 2, 2 + sp * 0.12 + Math.random() * 2, vz * 1.05 + r() * 2, r() * 10, r() * 6, r() * 10] }); R.snd.push({ t, a: 'knock', v: kk.kind });
+        }
+      }
       b[p] = f[a]; b[p + 1] = f[a + 1]; b[p + 2] = f[a + 2]; b[p + 3] = f[a + 3]; b[p + 4] = f[a + 4]; b[p + 5] = f[a + 5];
       b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
-      b[p + 11] = (sp < 2 ? 1000 : 3200 + 3800 * ((sp % 13) / 13)) * 0.8; b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
-      b[p + 15] = clamp(0.2 + acc / 5, 0.1, 1); b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = f[a + 1] - st.heightAt(f[a], f[a + 2], hint) < 0.6 ? 1 : 0; // the gas from speeding up, in the air from the height
+      b[p + 11] = lerp(Math.max(ph.idle || 950, Math.min(U.redline, wr * ph.gears[gear - 1])), U.redline, rev); b[p + 12] = slipR; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+      b[p + 15] = thr; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = grounded ? 1 : 0; // the gas from speeding up (full in a slide), in the air from the height
     }
     this.lead = T; this.begin(); return true;
   },
@@ -204,6 +236,7 @@ const RV = {
     if (typeof MP !== 'undefined') for (const o of MP.wrecks) o.visible = false;
     G.rp = { full: true, f: 0, n: 1, t: 9, rate: 1 };
     RVL.on(); // its own light (g9r_light)
+    AU.musicLevel(this.MUSIC); // the music under the run's own sound
     const any = document.activeElement; if (any && any.blur) any.blur();
     breakSkid(); setState('replay');
     $('rvCar').hidden = this.list.length < 2 && !this.lead; $('rvSlide').max = String(this.t1() - this.t0()); // (rvCar: the leader's name, watching them)
@@ -212,7 +245,7 @@ const RV = {
   // back: to the results (or the pause card), unless something else is taking over (a new run, the menu)
   close(back) {
     if (!this.on) return;
-    RVL.off(); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
+    RVL.off(); AU.musicLevel(1); this.on = false; document.body.classList.remove('rv'); GFX.cam.near = 1; GFX.cam.updateProjectionMatrix(); // the bonnet camera's near plane
     for (const T of this.list) {
       if (T.id === 'me' || T.own) DAMAGE.restore(T.mesh);
       if (T.crane) { CRANE.drop(T.crane); T.crane = null; }
@@ -272,7 +305,13 @@ const RV = {
   // my car's one-shots between was and t (R.snd, in time order), as the replay passes them; not across a jump. The flames
   // always show on my car; the sounds play while it is the car watched
   sounds(was, t, jump, dt) {
-    const E = this.rec.snd, mine = this.list[this.focus].id === 'me'; this.flame = 0; this.shiftT = Math.max(0, this.shiftT - dt * this.rate);
+    const E = this.rec.snd, mine = this.list[this.focus].id === 'me' || !!this.lead; this.flame = 0; this.shiftT = Math.max(0, this.shiftT - dt * this.rate);
+    // the leader's misfires: from the revs and gas worked out of their ghost (watch), as the game's own run makes them
+    // (AU.popStep; g_game leaves it alone in the replay); their flames on the leader's car (popStep in g4_extras)
+    if (this.lead && !jump && this.rate && this.fpose) {
+      const p = this.fpose, d = dt * this.rate, pp = AU.popStep(d, p.rpm, p.thr || 0, !!this.lead.here, Math.max(roadTight(G.st, p.hint), AU.jumpQ(this.crowdCar(), d, true)), this.lead.key);
+      AU.pops.length = 0; if (pp > 0) this.flame = pp;
+    }
     if (jump || !(t > was) || !E.length) return;
     let a = 0, b = E.length; while (a < b) { const m = (a + b) >> 1; if (E[m].t <= was) a = m + 1; else b = m; }
     for (let i = a; i < E.length && E[i].t <= t; i++) {
@@ -382,13 +421,17 @@ const RV = {
      foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
      lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
      height 14 m ahead. Cars with a lamp pod on the nose sit higher, so the pod stays low in the picture (BONNET);
-     the F1 has no bonnet and gets the camera over its airbox, behind the driver. NEAR is the camera's near plane
+     the F1 has no bonnet and gets the camera over its airbox, behind the driver. A car can be given its spot outright (z, y):
+     the Meridian's lamp pod stands up off its short bonnet, and from just behind it the pod was a box filling the view,
+     so its camera sits at the foot of the windscreen, over the whole bonnet with the pod at its end. NEAR is the camera's near plane
      meanwhile: the game's 1 m cut the bonnet away, and the old spot (the same for every car) was inside the cabin. */
   NEAR: 0.05,
-  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { up: 0.24 } },
+  MUSIC: 0.35, // the music's share while a replay plays (Hanno, 2026-12-08: at full level it drowned the run)
+  BONNET: { seiza: { up: 0.36, dip: 0 }, piuma: { up: 0.3, dip: 0 }, fjord: { up: 0.34, dip: 0 }, meridian: { z: 0.55, y: 1.36, dip: 0.45 } },
   bonnetSpot(mesh) {
     const S = mesh.shape || {}, o = Object.assign({ up: 0.2, dip: 0.15 }, this.BONNET[mesh.key]);
     if (!S.deck) return { z: -0.3, y: (S.bodyY || 0.42) + 0.62, dip: 0.5 };
+    if (o.z != null) return { z: o.z, y: o.y, dip: o.dip };
     const [h, m, sl] = S.deck, z = m - 0.45;
     return { z, y: h + (m - z) * Math.tan(sl) + o.up, dip: o.dip };
   },
@@ -396,6 +439,7 @@ const RV = {
     const p = this.fpose, cam = GFX.cam, st = G.st, TV = TUNE.v, snap = this.snap; this.snap = false;
     let kind = RV_CAMS[this.camK][0];
     const cine = kind === 'cine', shot = Math.floor(this.t / this.SHOT);
+    if (snap || (cine && shot !== this.shot)) RVL.cut(); this.shot = shot; // a cut: the exposure finds the new shot quickly (g9r_light)
     if (cine) kind = ['track', 'lead', 'orbit', 'chase', 'track', 'heli'][shot % 6];
     if (kind === 'track') { const h = p.hint, seg = h >= 0 ? Math.floor(h * DS / this.TV) : -1, T = seg >= 0 ? this.tvSpot(seg) : null; if (!T || Math.hypot(T.p[0] - p.x, T.p[2] - p.z) > 90) kind = 'heli'; }
     const sp = p.speed, vl = Math.hypot(p.vx, p.vz), k = (r) => snap ? 1 : 1 - Math.exp(-dt * Math.max(0.25, this.rate) * r);

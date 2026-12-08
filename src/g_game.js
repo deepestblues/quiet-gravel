@@ -55,7 +55,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 8, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 2, 'everglades': 4, 'mud-valley': 2, 'snowbound': 2, 'autumn-ford': 2, 'coastal-tarmac': 2, 'col-du-ciel': 2, 'raemistrasse': 2 }; // the six at 2 (2026-12-07): scenery now stands on their leaders' lines (the hairpin copses of 2026-12-04, older shifts on Col du Ciel and Rämistrasse), so their old runs and ghosts drove through it; blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker; 8: a straight run through the hangar, its jets parked along the walls); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump; everglades: the esses after the jump (3: the jump's lip on a whole sample; 4: redrawn as a levee road of straights and bends, slower on its gravel, a braking zone into a plain left after the jump, new airboats)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 8, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 3, 'everglades': 4, 'mud-valley': 2, 'snowbound': 2, 'autumn-ford': 2, 'coastal-tarmac': 2, 'col-du-ciel': 2, 'raemistrasse': 2 }; // the six at 2 (2026-12-07): scenery now stands on their leaders' lines (the hairpin copses of 2026-12-04, older shifts on Col du Ciel and Rämistrasse), so their old runs and ghosts drove through it; blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker; 8: a straight run through the hangar, its jets parked along the walls); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump (3: 36 m more of it, the double left round the lake and the rest of the stage moved north, a run-off outside that corner); everglades: the esses after the jump (3: the jump's lip on a whole sample; 4: redrawn as a levee road of straights and bends, slower on its gravel, a braking zone into a plain left after the jump, new airboats)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   const was = store.get('qg:ver:' + id, 1); if (was >= v) continue;
   // you had a time on the layout that went: the best-time card and the leaderboard say the map changed (mapChanged)
@@ -230,6 +230,7 @@ function applyEnv(tod = G.opts.tod) {
   if (G.W && G.W.seaMat) G.W.seaMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.14 * (1 - 0.6 * GFX.nightF));
   // headlight spotlights only exist after dark: in daylight they cost every pixel a light evaluation for nothing
   if (G.carMesh) { const nf = GFX.nightF; G.carMesh.lights.forEach(l => { l.intensity = nf * 3.4; l.visible = nf > 0.02; }); }
+  if (WMAP.on) WMAP.look(); // on the campaign's map its own light and no weather: a car picked in the garage (setCar) came through here and put the stage's snow and light over the map
   precompile(); // the lights changed: their shaders now, not mid-race
 }
 function addCarLights(cm) {
@@ -256,9 +257,27 @@ function placeCarAt(idx, lat = 0) {
   G.cut = null; G.goalI = null; // put down somewhere: no trip off the road or crossing of the line runs on from before (cutStep, goalStep)
   breakSkid();
 }
+/* Where the driving input came from (REAL): the keyboard's, pad's and touch handlers keep their own copy of what they
+   set, out of reach of the page's globals, and a run in which G.input differs from it (a script writing G.input,
+   untrusted key or pointer events, a pad faked by replacing navigator.getGamepads) doesn't count: no medal, best time,
+   ghost or leaderboard time (medalWatch in g4_extras, G.inputOff). Tools that drive by G.input (tools/autodrive.js)
+   still drive; their runs just don't count. A speed bump, not proof: the page's code is public and can be changed. */
+const REAL = (() => {
+  let v = {}, bad = false;
+  const F = ['left', 'right', 'up', 'down', 'hb', 'steerAbs', 'thrAbs', 'brkAbs'];
+  const native = (f) => { try { return typeof f === 'function' && /\[native code\]\s*\}\s*$/.test(Function.prototype.toString.call(f)); } catch (e) { return false; } };
+  return {
+    key(k, on, trusted) { if (!trusted) bad = true; else v = Object.assign({}, v, { [k]: on }); },
+    set(o, trusted) { if (!trusted) bad = true; v = Object.assign({}, o); },
+    clear() { v = {}; },
+    pad() { return native(navigator.getGamepads); },
+    begin() { bad = false; v = Object.assign({}, G.input); }, // a new run (resetRun): what is held now is yours
+    off(inp) { if (bad) return true; for (const f of F) if ((inp[f] || 0) !== (v[f] || 0)) return true; return false; },
+  };
+})();
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
-  G.medalOff = '';
+  G.medalOff = ''; G.inputOff = false; REAL.begin();
   CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.goalNag = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
@@ -955,6 +974,7 @@ function physicsStep() {
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
+    if (live && !G.inputOff && REAL.off(G.input)) G.inputOff = true; // input from anywhere but your keyboard, pad or screen: the run doesn't count (REAL)
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     LAB.run('after'); // experiments, once the car has moved (gl_lab)
     if (G.W.nets && (live || G.state === 'finish')) netCatch(c, G.W.nets, DT); // Alpine Lift's safety nets (c4_alpine)
@@ -985,7 +1005,7 @@ function physicsStep() {
       if (!st.loop && G.goal) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
-      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
+      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); offCourse(st, c, p, lat); }
       else G.offT = 0;
       if (c.speed() < 1.2 && (G.input.up || G.input.down || !c.onRoad)) { G.stuckT += DT; if (G.stuckT > 3 && G.msgT <= 0) showMsg(G.touchUI ? 'Stuck? Tap Reset' : 'Stuck? Press T for the road', 0.6); } else G.stuckT = 0;
     }
@@ -1035,10 +1055,16 @@ function goalStep(p) {
      catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
      (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
    Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
-   shorter than that fair line. A cut costs CORNER.base s plus CORNER.k times the time the saved metres take at the stage's
-   bronze average speed (stage length / bronze time; CORNER.v on stages without medals), so it never pays at bronze pace or
-   faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
-const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
+   shorter than that fair line. A cut costs a flat CORNER.pen seconds; one that saved more than CORNER.big metres of road
+   is a shortcut and costs CORNER.bigPen (Hanno, 2026-12-08: a small accidental cut 5 s, cutting the road plainly not
+   worth it; a price worked out from the metres saved came to 2 s for some cuts, and missed what skipping hairpins saves:
+   no braking). Measured on every stage: hugging every bend 5.5 m past the edge saves at most 5 m a cut, 8 m past it at
+   most 14 m; straight across a hairpin from 20 m before it to 20 m after saves 19-44 m.
+   Off course: more than CORNER.far metres from the edge of any stretch of road (roadGap), the crane lifts the car back
+   to where it left the road, on the clock (offCourse). Olive Terraces' leader drove 830 m of the stage cross-country, up
+   to 62 m from any road; no other leader's run ever went further than 17 m.
+   On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
+const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, pen: 5, big: 15, bigPen: 30, far: 30 };
 function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
 // how tight the road is round sample i, 0..1 (the misfires, AU.popStep): how far it turns from TIGHT.back samples behind
 // to TIGHT.ahead ahead (so lifting off for a hairpin counts), nothing under a0 degrees, a hairpin from a1
@@ -1072,6 +1098,13 @@ function cutFair(st, a, b, la, lb) {
 }
 // called every live step with the car's place along the road (unwrapped on a circuit), whether it is on the road, and
 // its projection onto the road (null on a shortcut)
+// how far (m) a point is from the edge of the nearest stretch of road, anywhere on the stage
+function roadGap(st, x, z) { let d = 1e9; for (let i = 0; i < st.N; i++) { const e = Math.hypot(st.X[i] - x, st.Z[i] - z) - roadHalf(st, i); if (e < d) d = e; } return d; }
+// off course (CORNER.far from every road): the crane takes the car back to where it left the road; the clock runs on
+function offCourse(st, c, p, lat) {
+  if (G.lift || G.fly || (p && lat - roadHalf(st, p.i) <= CORNER.far) || roadGap(st, c.x, c.z) <= CORNER.far) return; // (the stretch it is on is near: no need to look at every other)
+  resetToRoad(G.cut ? G.cut.i : null); showMsg('Off course · back to where you left the road', 2.5); AU.beep(330, 0.25, 0.1);
+}
 function cutStep(i, on, p) {
   const st = G.st, c = G.car;
   if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
@@ -1088,9 +1121,8 @@ function cutStep(i, on, p) {
     if ((k.over || saved > CORNER.tol) && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
-        const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
-        const t = Math.round((CORNER.base + CORNER.k * saved / v) * 10) / 10;
-        G.pen.cuts++; G.pen.cutS += t; penPop('Corner cut', t.toFixed(1)); AU.beep(330, 0.25, 0.1);
+        const t = saved > CORNER.big ? CORNER.bigPen : CORNER.pen;
+        G.pen.cuts++; G.pen.cutS += t; penPop(saved > CORNER.big ? 'Shortcut' : 'Corner cut', t); AU.beep(330, 0.25, 0.1);
       }
     }
   }
@@ -1119,14 +1151,14 @@ function lapDone() {
   G.lapValid = true; G.medalOff = '';
   if (typeof MP !== 'undefined' && MP.lapsOf() && G.lap >= MP.lapsOf() && G.state === 'run') finish(); // an online race on a circuit ends after its laps, as a stage at its line (g7_multi)
 }
-function resetToRoad() {
+function resetToRoad(at) {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
-  TUT.unstick(); CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
+  TUT.unstick(); CRANE.start(at); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock); at: that road sample (off course)
 }
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p => p && p.connected);
-  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; } return; }
+  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; REAL.clear(); } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
@@ -1134,7 +1166,7 @@ function pollPad() {
   if (!active && !G.padLive) return;
   G.padOn = true; G.padLive = active; // padOn: a pad is in use (the tutorial names its buttons)
   const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
-  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {};
+  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {}; REAL.set(G.input, REAL.pad());
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
   edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else titleStart(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
@@ -1269,9 +1301,9 @@ function loop(now) {
   // engine sound read the pedal itself there (Hanno: pops in the air on the gas)
   const gasIn = s === 'run' && G.input && G.input.up && !G.input.down ? (G.input.thrAbs != null ? G.input.thrAbs : 1) : 0, thrHeard = G.thrHeard = c.grounded ? c.throttle : gasIn; // (G.thrHeard: the full replay records it)
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown', thrHeard);
-  const pp = AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey);
+  const pp = RV.on ? 0 : AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey); // (in the full replay the replay makes them: RV.sounds)
   if (pp > 0) RV.sound('flame', pp); for (let i = 0; i < AU.pops.length; i += 2) RV.sound('pop', [AU.pops[i], AU.pops[i + 1]]); AU.pops.length = 0; // the full replay keeps them
-  popStep(RV.on ? RV.dtR : dt, RV.on ? RV.flame : pp); // misfires and flames on the limiter (f_audio, g4_extras); in the full replay the run's
+  popStep(RV.on ? RV.dtR : dt, RV.on ? RV.flame : pp, RV.on && RV.lead ? RV.lead.mesh : G.carMesh); // misfires and flames on the limiter (f_audio, g4_extras); in the full replay the run's
   // in the full replay the car being watched is heard as it was recorded (RV.heard); the crash's own replay is slow motion, the revs low and nothing else
   const fq = RV.on ? RV.heard() : null;
   AU.update(fq || { car: G.carKey, rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? thrHeard : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || s === 'replay', shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
@@ -1309,7 +1341,7 @@ window.addEventListener('keydown', (e) => {
     if (KEYMAP[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') e.preventDefault();
     return;
   }
-  if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
+  if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; REAL.key(KEYMAP[e.code], true, e.isTrusted); e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
   if (e.code === 'KeyK' && LAB.active() && !KEYMAP[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleDock(); return; } // the Lab tab only: physics docked on the left, driving on (g5_settings)
@@ -1326,8 +1358,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
   else if (e.code === 'Enter') { if (s === 'title') titleStart(); else if (s === 'results') { if (TUT.active()) { $(document.activeElement === $('tdRv') ? 'tdRv' : 'tdMenu').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
 });
-window.addEventListener('keyup', (e) => { FREECAM.keyup(e); if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
-window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
+window.addEventListener('keyup', (e) => { FREECAM.keyup(e); if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = false; REAL.key(KEYMAP[e.code], false, e.isTrusted); } if (G.photo) G.photo.keys[e.code] = false; });
+window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; REAL.clear(); if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
 window.addEventListener('focus', soundSync);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); }
@@ -1375,7 +1407,7 @@ document.addEventListener('visibilitychange', () => {
 function setTouchUI(on) {
   if (!!G.touchUI === !!on) return;
   G.touchUI = !!on; document.body.classList.toggle('touch', G.touchUI);
-  if (!on) { TOUCH.clear(); G.input = {}; }
+  if (!on) { TOUCH.clear(); G.input = {}; REAL.clear(); }
   TOUCH.layout();
 }
 // No double-tap zoom, and a way back if the page zooms anyway (PR 207 wasn't enough: iOS Safari still zoomed on a quick double tap,
@@ -1476,7 +1508,7 @@ const TOUCH = {
     for (const k in this.pads) { const d = this.off(this.pads[k], x, y); if (d < bd) { const r = this.pads[k].getBoundingClientRect(); bd = d; best = { k, depth: clamp((y - r.top - r.height / 2) / (r.height / 2), -1, 1) }; } }
     return best;
   },
-  down(e) {
+  down(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (!G.touchUI) return;
     e.preventDefault();
     const fl = $('tFlash'), fr = fl.offsetParent ? fl.getBoundingClientRect() : null; // the highway's Flash pad: a tap, nothing to hold (g9t_traffic)
@@ -1491,7 +1523,7 @@ const TOUCH = {
     } else if (!left) { const h = this.padAt(e.clientX, e.clientY); this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, from: h && h.k }); } // from: the pad it came down on
     this.apply();
   },
-  move(e) {
+  move(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (e.pointerId === this.steerId) {
       this.sy = e.clientY - this.oy; // how far the thumb is pulled down (the handbrake on the stick)
       let dx = e.clientX - this.ox; const lim = this.R * 1.5;
@@ -1504,7 +1536,7 @@ const TOUCH = {
     else return;
     this.apply();
   },
-  up(e) {
+  up(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (e.pointerId === this.steerId) { this.steerId = null; this.steer = 0; this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     else if (!this.ptrs.delete(e.pointerId) && !this.aptrs.delete(e.pointerId)) return;
     this.apply();
@@ -1515,7 +1547,7 @@ const TOUCH = {
     for (const k in this.arr || {}) this.arr[k].classList.remove('on');
     if (this.ring) { this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     for (const k in this.pads || {}) this.pads[k].classList.remove('on');
-    if (G.touchUI) G.input = {};
+    if (G.touchUI) { G.input = {}; REAL.clear(); }
   },
   apply() {
     let gas = 0, brk = 0, hb = false;
@@ -1539,13 +1571,13 @@ const TOUCH = {
       for (const p of this.aptrs.values()) { const k = this.arrowAt(p.x, p.y); if (k) on[k] = true; }
       for (const k of ['left', 'right']) this.arr[k].classList.toggle('on', on[k]);
       const both = on.left && on.right;
-      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
+      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb }; REAL.set(G.input, this.trusted !== false);
       return;
     }
     // the handbrake on the stick: pull the steering thumb down past touchHbPull; the knob follows it down
     const shb = this.steerId != null && (this.sy || 0) > TUNE.v.touchHbPull;
     if (this.steerId != null) { const ky = clamp(this.sy || 0, 0, TUNE.v.touchHbPull + 8); this.knob.style.transform = `translate(${-Math.sign(this.steer) * Math.pow(Math.abs(this.steer), 1 / TUNE.v.touchCurve) * TOUCH_KNOB}px,${ky}px)`; this.knob.classList.toggle('hb', shb); }
-    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || shb };
+    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || shb }; REAL.set(G.input, this.trusted !== false);
   },
 };
 function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted); syncAudioLabels(); }
@@ -1727,7 +1759,6 @@ function renderTitle() {
   const pc = Object.assign({}, ck.colors, CAMP.colorsOf(G.carKey)), skn = CAMP.skinOf(G.carKey);
   const sw = $('carSw'); sw.innerHTML = ''; for (const c of [pc.body, pc.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
-  $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
   SCARD.tabs(); SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)

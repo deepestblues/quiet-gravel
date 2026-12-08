@@ -107,7 +107,7 @@ async function enter(req, env, a, dev) {
 
 /* POST /api/account/forget { dev, key }: Settings → Account → Delete my data (the privacy policy's right to erasure).
    Everything the server holds on this device and, signed in, on its account: leaderboard rows and the leader's ghosts
-   that are theirs, the runs they shared as links, visit counts, a rename, notices and fixes, and the account itself with its saves, ghosts and every
+   that are theirs (held ones too), the runs they shared as links, visit counts, a rename, notices and fixes, and the account itself with its saves, ghosts and every
    session. An account needs its password again (key, as at sign-in), so a borrowed device or a stolen cookie can't
    delete it. A device's rows that belong to an account are left alone unless signed in to it. Times from before devices
    (no device, no account) can't be told apart: the policy says to write in for those. */
@@ -123,6 +123,7 @@ async function forget(req, env, b, dev, ip) {
   const acc = a ? a.id : -1, d = dev || '-', mine = '(acc = ?1 OR (dev = ?2 AND acc IS NULL))';
   const st = [
     env.DB.prepare(`DELETE FROM ghosts WHERE EXISTS (SELECT 1 FROM times t WHERE ${mine.replace(/acc|dev/g, 't.$&')} AND t.stage = ghosts.stage AND t.car = ghosts.car AND t.time = ghosts.time AND t.name = ghosts.name)`).bind(acc, d),
+    env.DB.prepare(`DELETE FROM held_ghosts WHERE id IN (SELECT id FROM times WHERE ${mine})`).bind(acc, d), // a held time's ghost (held.js)
     env.DB.prepare(`DELETE FROM times WHERE ${mine}`).bind(acc, d),
     env.DB.prepare(`DELETE FROM shared_ghosts WHERE ${mine}`).bind(acc, d), // its "Beat my ghost" links stop working
     env.DB.prepare('DELETE FROM notices WHERE acc = ?1 OR dev = ?2').bind(acc, d),

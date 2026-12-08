@@ -32,6 +32,7 @@ const LB = {
     lapDone = function () { const before = G.bestLap, valid = G.lapValid, off = medalWatch(), r = ld.apply(this, arguments); if (valid && G.bestLap != null && G.bestLap !== before) LB.finished(G.bestLap, off); return r; };
     renderTitle = function () { const r = rt.apply(this, arguments); LB.render(); return r; };
     if (typeof CH !== 'undefined') CH.init(); // "Beat my ghost" links (g8c_challenge)
+    this.held(); // a held run from the stats page, to watch
     this.render(); this.flush(); // steps a new player reached before the site was known
   },
   /* how far a new player gets (server/src/stats.js STEPS, the stats page): each step is reported once per device, as a
@@ -197,6 +198,24 @@ const LB = {
   watch(j) {
     const def = stageDef(); if (!def || WIPE.busy || G.state !== 'title') return;
     withLoader(() => { if (G.pend || !G.st || G.st.def !== def) newStage(G.opts.seed); if (!RV.watch(j, String(j.name))) this.note('That run can’t be shown.'); }, String(j.name));
+  },
+  /* a held time's run (server/src/held.js): the stats page's "ghost" link opens the site at /#held=<id>.<stats key> in a
+     new tab, and that run plays in the full replay as the leader's does (watch), in the Multiplayer tab (every stage is
+     open there; a daily stage in the Daily tab, only on its own day). The key stays after the # (never sent in an
+     address) and is taken off the address at once; the ghost comes from /api/stats/held with it */
+  held() {
+    const m = /^#held=(\d+)\.([A-Za-z0-9%_.~-]+)$/.exec(location.hash); if (!m) return;
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { }
+    (async () => {
+      let j = null; try { const r = await fetch('/api/stats/held?ghost=' + m[1] + '&key=' + m[2], { cache: 'no-store' }); j = r.ok ? await r.json() : null; } catch (e) { }
+      const id = j && String(j.stage || '').split('@')[0], daily = /^daily-\d{8}$/.test(id || ''), def = !id ? null : daily ? (DAILY.def().id === id ? STAGE_BY_ID[id] : null) : STAGE_BY_ID[id];
+      if (!def || !j.d) { popup(daily ? 'That held run was on another day’s daily stage.' : 'That held run can’t be shown.'); return; }
+      const tab = daily ? 'daily' : 'multi', t = setInterval(() => {
+        if (!NOTE.free() || NOTE.shown || WIPE.busy) return; // after the intro and anything else on the title
+        if (G.sel.tab !== tab) { $(daily ? 'tabDaily' : 'tabMulti').click(); return; }
+        clearInterval(t); if (G.sel.stageId !== id) { G.sel.stageId = id; saveSel(); } this.watch(j);
+      }, 400);
+    })();
   },
   poseGhost() {
     const lg = this.lg; if (!lg || !lg.g) return;

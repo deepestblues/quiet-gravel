@@ -58,7 +58,7 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 // airHold s after landing (AU.jumpQ). Each car's rate and loudness: POP_CAR
 const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.08, airHold: 0.7, airGap: [0.05, 0.13], airDbl: 0.3, overAir: [3, 5], airGapN: [0.22, 0.45], airDblN: 0.08, overAirN: [1, 3] };
 const AU = {
-  ctx: null, ready: false, muted: false, musicOn: true,
+  ctx: null, ready: false, muted: false, musicOn: true, musK: 1, // musK: the music's share while something asks for less of it (the full replay, musicLevel)
   pops: [], // every bang played this frame (p, delay, ...): the full replay records them (g_game) and plays them again
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
@@ -71,7 +71,7 @@ const AU = {
     this.amb = c.createGain(); this.amb.gain.value = TUNE.v.volAmb; this.amb.connect(this.master);
     // music runs through a ducking stage so the co-driver always cuts through
     this.duck = c.createGain(); this.duck.connect(this.master);
-    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? TUNE.v.volMusic : 0; this.mus.connect(this.duck);
+    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? TUNE.v.volMusic * this.musK : 0; this.mus.connect(this.duck);
     this.voice = c.createGain(); this.voice.gain.value = TUNE.v.volVoice;
     // intercom band: a touch of radio, still clear
     const vhp = c.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 220;
@@ -201,12 +201,13 @@ const AU = {
     this.rain = mk('highpass', 1400, 0.3); const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 7000; this.rain.g.disconnect(); this.rain.g.connect(rlp); rlp.connect(this.amb);
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : TUNE.v.volMaster, this.ctx.currentTime, 0.05); },
-  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? TUNE.v.volMusic : 0, this.ctx.currentTime, 0.4); },
+  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? TUNE.v.volMusic * this.musK : 0, this.ctx.currentTime, 0.4); },
+  musicLevel(k) { if (k === this.musK) return; this.musK = k; if (this.mus) this.mus.gain.setTargetAtTime(this.musicOn ? TUNE.v.volMusic * k : 0, this.ctx.currentTime, 0.6); },
   // settings sliders: push the bus levels live
   applyMix() {
     if (!this.ready) return; const t = this.ctx.currentTime, V = TUNE.v;
     this.master.gain.setTargetAtTime(this.muted ? 0 : V.volMaster, t, 0.05); this.sfx.gain.setTargetAtTime(V.volSfx, t, 0.05);
-    this.amb.gain.setTargetAtTime(V.volAmb, t, 0.05); this.mus.gain.setTargetAtTime(this.musicOn ? V.volMusic : 0, t, 0.05); this.voice.gain.setTargetAtTime(V.volVoice, t, 0.05);
+    this.amb.gain.setTargetAtTime(V.volAmb, t, 0.05); this.mus.gain.setTargetAtTime(this.musicOn ? V.volMusic * this.musK : 0, t, 0.05); this.voice.gain.setTargetAtTime(V.volVoice, t, 0.05);
   },
   env: { biome: 'sierra', tod: 0, weather: 'clear' },
   setEnv(e) { this.env = Object.assign({}, e); },

@@ -6,7 +6,8 @@
    Florida props (flTools, flFill in c3_florida); petals drift round the car (sakuraStep, from setpieceStep).
    ============================================================ */
 // where things are, in metres along the stage
-const SK = { town: [0, 330], terraces: [330, 640], hairpins: [640, 1500], ridge: [1500, 1700], lake: [1700, 1980], shore: [1980, 2130], tunnel: [2130, 2300], toriiStep: 5, jump: 1774, jumpLen: 24 }; // toriiStep: metres between the tunnel's gates
+const SK = { town: [0, 330], terraces: [330, 640], hairpins: [640, 1500], ridge: [1500, 1700], lake: [1700, 2016], shore: [2016, 2166], tunnel: [2166, 2336], toriiStep: 5, jump: 1774, jumpLen: 24,
+  runoff: [1800, 2040, 16] }; // toriiStep: metres between the tunnel's gates. runoff: [s0, s1, d], open ground (no trees, lanterns or walls) out to d m from the middle on the right, the outside of the double left after the jump, from the landing to its exit
 const JP = { red: '#c8382c', vermilion: '#d4462a', black: '#2a2624', plaster: '#efe9dc', wood: '#6a4a36', wood2: '#4e3628', tile: '#5f6773', stone: '#a9a79e', stone2: '#8f8d85', paddy: '#9cc4c8', moss: '#6f8a4c', lantern: '#f4d27a', ridge: '#3e434a' };
 // the props a Japanese map is made of; T is flTools(c)
 function jpTools(c, T) {
@@ -195,6 +196,13 @@ LANDMARKS.sakura = (c) => {
     for (let q = -24; q < 30; q += 3) for (const sv of [1, -1]) { const [x, z] = st.posAt(k + q, sv, half + 3); if (c.occFree(x, z, 0.7)) J.toro(x, z, 0.8); }
     c.crowd(k + 4, 1, half + 4, half + 10, 14, 16); c.crowd(k + 4, -1, half + 4, half + 10, 12, 16); }
 
+  /* ---- the run-off outside the double left after the jump (SK.runoff, kept clear by toriiJump.reserve): a meadow of
+     tufts and low azaleas, nothing a car can hit ---- */
+  { const [s0, s1, d] = SK.runoff; for (let s = s0; s < s1; s += 3) for (let k = 0; k < 3; k++) {
+    const [x, z] = st.posAt(s / DS + R.range(-1, 1), -1, R.range(half + 2.5, d)); if (T.wet(x, z)) continue;
+    if (R.chance(0.75)) T.sawgrass(x, z, R.range(0.8, 1.1)); else T.add(P.ico, x, gy(x, z) + 0.2, z, R.f() * 3, R.range(0.7, 1.1), R.range(0.3, 0.5), R.range(0.7, 1.1), R.pick(['#e88aa8', '#f2a6be', '#7fa45a']), 0.08);
+  } }
+
   /* ---- and then every gap: cherry trees, cedars, bamboo, azaleas, moss and stones ---- */
   jpFill(c, T, 46, 3.0, (x, z, w, d, i) => {
     const s = i * DS, th = sec(s), r = R.f();
@@ -222,7 +230,12 @@ SETPIECES.toriiJump = (c) => {
   for (const d of [80, 45]) for (const sv of [1, -1]) { const [x2, z2] = st.posAt(g.a - d / DS, sv, half + 2.2); T.sign(x2, z2, st.H[Math.round(g.a - d / DS)], 2.2, 1.0, d === 45 ? 'JUMP' : '橋なし · NO BRIDGE', { bg: '#e3b23c', lift: 1.0 }); }
   c.crowd(g.b + 8, 1, half + 3, half + 7, 9, 12); c.crowd(g.b + 8, -1, half + 3, half + 7, 9, 12);
 };
-SETPIECES.toriiJump.reserve = (c) => { const g = c.st.gaps[0]; if (!g) return; for (let k = g.a - 6; k <= g.b + 6; k += 2) for (const s of [1, -1]) { const [x, z] = c.st.posAt(k, s, c.half + 3); c.occAdd(x, z, 3.4); } };
+SETPIECES.toriiJump.reserve = (c) => {
+  const g = c.st.gaps[0]; if (!g) return; for (let k = g.a - 6; k <= g.b + 6; k += 2) for (const s of [1, -1]) { const [x, z] = c.st.posAt(k, s, c.half + 3); c.occAdd(x, z, 3.4); }
+  // the run-off: a car that lands fast and slightly askew, or runs wide in the double left, slides onto open ground
+  // instead of into the trees that stood 3 m off the edge
+  const [s0, s1, d] = SK.runoff; for (let s = s0; s <= s1; s += 3) for (let l = c.half + 2; l <= d; l += 3) { const [x, z] = c.st.posAt(s / DS, -1, l); c.occAdd(x, z, 2.2); }
+};
 
 /* ---------- the torii tunnel: gates every few metres over the last stretch to the shrine ---------- */
 SETPIECES.toriiTunnel = (c) => {

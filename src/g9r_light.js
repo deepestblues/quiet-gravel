@@ -12,43 +12,65 @@
    into; from that alpha, light scattered towards the sun (the haze and the sky round it glow in the sun's colour),
    sun rays (the sky and the haze near the sun, blurred radially towards it: things in front of it cut shafts out of
    the light) and a soft bloom on what is bright. post() runs the side chain, the composite (e_render) adds it.
+   Its exposure follows the picture (AE): every few frames the finished frame is drawn small (meter, after the render)
+   and, when its mean is over AE.m or more than AE.clip of it is blown out, the exposure eases down (to AE.lo at most),
+   and back up when it is darker again, never over the look above. Low cameras at golden hour on sunlit sand and dust
+   (Vineyard Villages, Olive Terraces) came out at a mean of 0.74 with 40% of the frame clipped; the fixed numbers
+   can't suit every stage, hour and camera at once.
+   The exposure (the look's brightness times AE's correction) is applied in the scene, to the lights, the haze and the
+   sky, never in the composite: the scene pass is 8 bits, so sunlit sand clipped there first, and a darker grade only
+   made the clipped white flat beige (Blind Crests at golden hour: 92% of a trackside frame clipped, then muddy). The
+   fill takes most of the correction (AE.split) so the shading keeps its contrast; the sky only SKYAE of it.
    ============================================================ */
 const RVL = {
   K: { drive: 0.45, heli: 0.6 }, // the other cameras: 1
   HEMI: 1.42, UP: 3.2, SUN: 0.85, TILT: 0.8, GAM: 0.88, EXP: 0.97, LIFT: 0.004, CON: 1.08, SAT: 1.18, VIG: 0.35, // at k = 1 (TILT: the sky light leans away from the sun, so the side in shade gets it; GAM: opens the shadows; LIFT: the blacks; CON: contrast (it was 0.96, from before the haze: the haze now sets the distance back, so the foreground can have more; Dakar's sand at noon doesn't clip at 1.08); UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
+  SUNSET: { sun: '#ffb27a', away: '#eeaa9c', mid: '#cfa2bb', zen: '#7896c2', cloud: '#f2aca4' }, // golden hour's sky on clear days: the horizon towards the sun and away from it, the band above, overhead, the clouds (Hanno, 2026-12-08: the fog's colour all the way up read as smog)
+  BLUE: 0.2, ZEN: 0.72, SKYAE: 0.35, // BLUE: the haze's share of the sky's blue (clear days; the fog's own colour at night, in rain and storms); ZEN: the blue's share overhead; SKYAE: how much of the exposure's correction (AE) the sky and the haze take (it corrects the fill on lit things, mostly)
+  AE: { m: 0.56, clip: 0.05, lo: 0.5, split: 0.5, every: 6, rate: 2.5, w: 64, fast: 0.6, fastK: 8 }, ae: 1, aeWant: 1, aeN: 0, aeT: 0, aeFast: 0, // fast: for that long after an opening or a cut, metered every frame and settled fastK times quicker (it opened blown out and dimmed over two seconds)
   ATM: { haze: 6, rays: 0.6, exp: 8, glow: 0.2, bloom: 0.3, thr: 0.8 }, // haze: its optical depth at the fog's far end (the built world's edge stays hidden); rays, glow (the light scattered towards the sun), bloom: strengths; thr: what counts as bright
   PAINT: { rough: 0.18, metal: 0.55, env: 0.68 }, GLASS: { rough: 0.06, metal: 0.6, env: 1.6 }, ROAD: { rough: 0.78, env: 0.06, wet: 0.45 },
   dome: null, env: null, saved: [], k: 1,
   build() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-      uniforms: { hor: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, clr: { value: 1 }, night: { value: 0 }, env: { value: 0 } },
+      uniforms: { hor: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, clr: { value: 1 }, night: { value: 0 }, env: { value: 0 }, gold: { value: 0 }, horS: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, cloud: { value: new THREE.Color() } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 hor, zen, gnd, sunC, sunD; uniform float clr, night, env; varying vec3 vD;
+      fragmentShader: `uniform vec3 hor, zen, gnd, sunC, sunD, horS, mid, cloud; uniform float clr, night, env, gold; varying vec3 vD;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         void main(){ vec3 d = normalize(vD); float y = d.y;
           vec3 c = mix(hor, zen, smoothstep(0.0, 0.42, y));
           float s = max(dot(d, sunD), 0.0);
+          if (gold > 0.0) { /* a sunset: the glow on the horizon orange towards the sun, pink away from it, a pink and lilac band, blue from ~15 degrees up */
+            float sa = 0.5 + 0.5*dot(normalize(d.xz + vec2(1e-4)), normalize(sunD.xz + vec2(1e-4)));
+            vec3 g = mix(mix(hor, horS, sa*sa), mid, smoothstep(0.0, 0.09, y)); g = mix(g, zen, smoothstep(0.05, 0.3, y));
+            c = mix(c, g, gold); }
           c += sunC * clr * (1.0-night) * (0.22*pow(s, 10.0) + 0.9*smoothstep(0.9985, 0.9995, s));
-          if (y > 0.03) { vec2 p = d.xz/(y+0.18)*1.6; float q = n(p)*0.55+n(p*2.1+7.0)*0.3+n(p*4.3)*0.15; c = mix(c, mix(hor*1.06+0.06, zen, 0.12), smoothstep(0.5, 0.78, q)*smoothstep(0.03, 0.25, y)*0.6*clr*(1.0-night*0.8)); }
+          if (y > 0.012) { vec2 p = d.xz/(y+0.18)*1.6; float q = n(p)*0.55+n(p*2.1+7.0)*0.3+n(p*4.3)*0.15; c = mix(c, mix(mix(hor*1.06+0.06, zen, 0.12), cloud, gold*(1.0-smoothstep(0.06, 0.35, y)*0.75)), smoothstep(0.5, 0.78, q)*smoothstep(mix(0.03, 0.012, gold), mix(0.25, 0.1, gold), y)*mix(0.6, 0.68, gold)*clr*(1.0-night*0.8)); } /* at sunset, lower down and lit pink from below, the pink fading higher up (it was too much where a camera sees a lot of sky) */
           if (env > 0.5) { c += sunC*(1.0-night)*clr*3.0*smoothstep(0.985, 0.998, s); c = mix(gnd, c, smoothstep(-0.06, 0.05, y)); }
           gl_FragColor = vec4(c, env > 0.5 ? 1.0 : 0.0); /* alpha 0: the sky, for the atmosphere's mask */
           #include <encodings_fragment>
         }` /* the environment's target is RGBE: it must be encoded */,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), mat); this.dome.frustumCulled = false; this.dome.renderOrder = -100; this.dome.visible = false;
-    GFX.scene.add(this.dome); this.zen = new THREE.Color();
+    GFX.scene.add(this.dome); this.zen = new THREE.Color(); this.hc = new THREE.Color();
   },
   // the sky's colours now (a sandstorm, the host's hour changing)
-  sky() {
-    const u = this.dome.material.uniforms, f = GFX.scene.fog.color, nf = GFX.nightF, clear = G.opts.weather === 'clear' ? 1 : 0, st = GFX.storm || 0;
-    u.hor.value.copy(f); this.zen.copy(f).lerp(_rvBlue.set(nf > 0.5 ? '#0d1730' : G.todCur > 0.6 ? '#7f9cc6' : '#6fa3d8'), clear ? 0.72 : 0.18);
+  sky(E = 1, Es = E) { // E: the exposure of what the sun and sky light, Es: of the sky and the haze themselves (see lit)
+    const u = this.dome.material.uniforms, f = this.fog0 ? this.fog0.color : GFX.scene.fog.color, nf = GFX.nightF, clear = G.opts.weather === 'clear' ? 1 : 0, st = GFX.storm || 0;
+    this.zen.copy(f).lerp(_rvBlue.set(nf > 0.5 ? '#0d1730' : G.todCur > 0.6 ? '#7f9cc6' : '#6fa3d8'), clear ? this.ZEN : 0.18);
     if (!clear) this.zen.multiplyScalar(0.9);
-    u.zen.value.copy(this.zen).lerp(f, st); u.gnd.value.copy(GFX.hemi.groundColor).multiplyScalar(0.9); u.sunC.value.copy(GFX.sun.color); u.clr.value = clear * (1 - st); u.night.value = nf;
+    // the haze and the horizon: the fog's colour with some of the sky's blue in it (BLUE), so distance reads as air
+    this.hc.copy(f).lerp(this.zen, this.BLUE * clear * (1 - nf) * (1 - st)).multiplyScalar(Es);
+    u.hor.value.copy(this.hc); u.zen.value.copy(this.zen).lerp(f, st).multiplyScalar(Es); u.gnd.value.copy(GFX.hemi.groundColor).multiplyScalar(0.9 * E); u.sunC.value.copy(GFX.sun.color).multiplyScalar(Es); u.clr.value = clear * (1 - st); u.night.value = nf;
+    // a sunset of its own at golden hour on a clear day (SUNSET), not the fog's colour all the way up
+    const gold = clear * (1 - nf) * (1 - st) * clamp(1 - Math.abs(G.todCur - 1) / 0.6, 0, 1), S = this.SUNSET; u.gold.value = gold;
+    if (gold > 0) { u.horS.value.set(S.sun).multiplyScalar(Es); u.mid.value.set(S.mid).multiplyScalar(Es); u.cloud.value.set(S.cloud).multiplyScalar(Es); u.zen.value.lerp(_rvBlue.set(S.zen).multiplyScalar(Es), gold); u.hor.value.lerp(_rvBlue.set(S.away).multiplyScalar(Es), gold); }
     u.sunD.value.set(Math.cos(GFX.sunElev) * Math.sin(GFX.sunAz), Math.sin(GFX.sunElev), Math.cos(GFX.sunElev) * Math.cos(GFX.sunAz));
   },
   on() {
+    this.ae = this.aeWant = 1; this.aeT = 0; this.aeN = 0; this.cut(); // the exposure starts from the look (AE)
     if (!this.dome) this.build();
     this.sky();
     const gen = new THREE.PMREMGenerator(GFX.r), sc = new THREE.Scene(), m = new THREE.Mesh(this.dome.geometry, this.dome.material);
@@ -66,9 +88,9 @@ const RVL = {
     const wet = G.opts.weather === 'rain';
     set(MAT.road, { roughness: Math.min(MAT.road.roughness, wet ? 0.5 : this.ROAD.rough), envMapIntensity: (wet ? this.ROAD.wet : this.ROAD.env) * dim });
     this.environment(this.env.texture); this.dome.visible = true;
-    // the haze: the fog's EXP2 variant (its colour the same object, so whatever tints the fog meanwhile still does)
+    // the haze: the fog's EXP2 variant (its colour hc, worked out from the fog's every frame in sky, so whatever tints the fog meanwhile still does)
     if (!this.fogX) this.fogX = new THREE.FogExp2(0xffffff, 0.002);
-    this.fog0 = GFX.scene.fog; this.fogX.color = this.fog0.color; this.fogX.near = this.fog0.near; this.fogX.far = this.fog0.far; GFX.scene.fog = this.fogX;
+    this.fog0 = GFX.scene.fog; this.fogX.color = this.hc; this.fogX.near = this.fog0.near; this.fogX.far = this.fog0.far; GFX.scene.fog = this.fogX;
   },
   off() {
     if (!this.env) return;
@@ -80,16 +102,31 @@ const RVL = {
   // standard materials get (or lose) the environment in their shader
   environment(tex) { GFX.scene.environment = tex; GFX.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) if (m.isMeshStandardMaterial) m.needsUpdate = true; }); },
   lit() {
-    if (!this.env) return; this.sky(); this.dome.position.copy(GFX.cam.position);
+    if (!this.env) return;
     const k = this.k, day = 1 - GFX.nightF * 0.5, q = this.base = { hp: GFX.hemi.position.clone(), gc: GFX.hemi.groundColor.clone(), h: GFX.hemi.intensity, s: GFX.sun.intensity, lg: GFX.lightGrade, g: GFX.grade }, lg = q.lg, K = (v) => 1 + (v - 1) * k;
-    GFX.hemi.intensity = q.h * K(1 + (this.HEMI - 1) * day); GFX.sun.intensity = q.s * K(this.SUN);
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.aeT || now)); this.aeT = now; this.ae = damp(this.ae, this.aeWant, this.AE.rate * (this.aeFast > 0 ? this.AE.fastK : 1), dt); this.aeFast -= dt;
+    const look = lg.bright * K(this.EXP), E = look * this.ae; // the exposure, in the scene (see the header)
+    this.sky(E, look * lerp(1, this.ae, this.SKYAE)); this.dome.position.copy(GFX.cam.position);
+    const sp = this.AE.split; GFX.hemi.intensity = q.h * K(1 + (this.HEMI - 1) * day) * look * Math.pow(this.ae, 1 + sp); GFX.sun.intensity = q.s * K(this.SUN) * look * Math.pow(this.ae, 1 - sp); // the correction mostly off the fill, so the shading keeps its contrast
     const t = this.TILT * k; GFX.hemi.position.set(-Math.sin(GFX.sunAz) * t, 1, -Math.cos(GFX.sunAz) * t); GFX.hemi.updateMatrixWorld();
     GFX.hemi.groundColor.multiplyScalar(K(this.UP));
-    GFX.lightGrade = Object.assign({}, lg, { bright: lg.bright * K(this.EXP), gam: 1 + (this.GAM - 1) * k * (1 - GFX.nightF * 0.4), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
+    GFX.lightGrade = Object.assign({}, lg, { bright: 1, gam: 1 + (this.GAM - 1) * k * (1 - GFX.nightF * 0.4), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
     GFX.grade = Object.assign({}, q.g, { vig: q.g.vig * K(this.VIG) });
     if (this.fog0) { this.fogX.density = Math.pow(this.ATM.haze, 0.25) / Math.max(30, this.fogX.far); GFX.atmos = this.post; }
   },
-  unlit() { GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  cut() { this.aeFast = this.AE.fast; }, // a new shot: the exposure finds it quickly (AE)
+  unlit() { if (this.base && (++this.aeN % this.AE.every === 0 || this.aeFast > 0)) this.meter(); GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  // the frame just drawn, small: its mean and how much of it is blown out set the exposure to aim for (AE)
+  meter() {
+    const A = this.AE, src = GFX.r.domElement; if (!src.width) return;
+    const c = this.aeC || (this.aeC = document.createElement('canvas')), w = A.w, h = Math.max(1, Math.round(src.height / src.width * w));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const x = this.aeX || (this.aeX = c.getContext('2d', { willReadFrequently: true })); x.drawImage(src, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let s = 0, hot = 0;
+    for (let i = 0; i < d.length; i += 4) { s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; if (Math.max(d[i], d[i + 1], d[i + 2]) >= 250) hot++; }
+    const n = d.length / 4, m = s / n / 255, cl = hot / n, by = Math.min(A.m / Math.max(m, 1e-3), cl > A.clip ? 1 - Math.min(0.3, (cl - A.clip) * 1.5) : 1.05);
+    this.aeWant = clamp(this.ae * by, A.lo, 1); this.aeM = m; this.aeCl = cl;
+  },
   // the atmosphere's side chain, from renderFrame (e_render) after the scene is drawn: returns 1 when it set the composite's inputs
   post(r, cu) {
     const A = RVL, M = A.pm || A.postBuild(), src = GFX.rtMain, w = Math.max(1, Math.ceil(src.width / 4)), h = Math.max(1, Math.ceil(src.height / 4));

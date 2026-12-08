@@ -222,8 +222,9 @@ function medalWhy(wx = G.opts.weather) {
   return out.length > 1 ? out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1] : out[0] || '';
 }
 function weatherOf(w, def) { const x = w === 'sig' ? (def ? def.weather : 'clear') : w; return x === 'clear' ? 'clear' : BIOMES[def ? def.biome : G.opts.biome].precip; }
-function medalWatch() { const w = medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
-const medalMsg = (w) => `Time not counted: ${w} changed`;
+function medalWatch() { const w = G.inputOff ? INPUT_OFF : medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
+const INPUT_OFF = 'input'; // the driving input came from somewhere else than your keyboard, pad or screen (REAL in g_game)
+const medalMsg = (w) => w === INPUT_OFF ? 'Time not counted: the car was driven by something other than your keyboard, pad or screen' : `Time not counted: ${w} changed`;
 function medalBest(key) { const v = store.get(key + ':medal', null); return v == null ? store.get(key, null) : v || null; }
 // your last run: kept whatever it was, shown in the menu only if it counted (key + ':off' marks one that didn't)
 function lastSet(key, t, off) { store.set(key, t); try { if (off) store.set(key + ':off', 1); else localStorage.removeItem(key + ':off'); } catch (e) { } }
@@ -453,10 +454,11 @@ const CRANE = {
     const hook = this.part([B(0.55, 0.6, 0.4, O, 0, 0, 0), B(0.6, 0.12, 0.45, D, 0, -0.36, 0)], g);
     g.visible = false; return { g, turret, boom, head, ram, cable, hook, beacon };
   },
-  start() {
+  start(at) {
     const st = G.st, c = G.car;
     let idx;
-    if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
+    if (at != null) { idx = clamp(Math.round(at), st.loop ? 3 : st.startIdx - 3, st.N - 5); if (!st.loop) G.progIdx = Math.min(G.progIdx, idx); } // off course: back where the car left the road (offCourse in g_game); progress crept on beside it
+    else if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
     const sp = safeSpot(idx, worldNow() + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
     const base = this.spot(from, to);
@@ -872,8 +874,8 @@ function popFlames(cm) {
   g.renderOrder = 1; g.frustumCulled = false; cm.body.add(g); fl.glow = g;
   return (cm.popFl = fl);
 }
-function popStep(dt, p) {
-  const cm = G.carMesh, fl = popFlames(cm); if (!fl || !fl.length) return;
+function popStep(dt, p, cm = G.carMesh) { // cm: the car the flames are on (the leader's, watching their ghost: RV.watch)
+  const fl = popFlames(cm); if (!fl || !fl.length) return;
   if (p > 0) { cm.popK = p; cm.popA = 0; cm.popL = lerp(POPF.len[0], POPF.len[1], p); for (const f of fl) { f.userData.l = 0.85 + Math.random() * 0.3; f.userData.s = Math.random() * 10; } }
   cm.popA = Math.min(1, (cm.popA == null ? 1 : cm.popA) + dt / POPF.life);
   const on = cm.popA < 1, now = performance.now() / 1000;
