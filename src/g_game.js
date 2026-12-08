@@ -256,9 +256,27 @@ function placeCarAt(idx, lat = 0) {
   G.cut = null; G.goalI = null; // put down somewhere: no trip off the road or crossing of the line runs on from before (cutStep, goalStep)
   breakSkid();
 }
+/* Where the driving input came from (REAL): the keyboard's, pad's and touch handlers keep their own copy of what they
+   set, out of reach of the page's globals, and a run in which G.input differs from it (a script writing G.input,
+   untrusted key or pointer events, a pad faked by replacing navigator.getGamepads) doesn't count: no medal, best time,
+   ghost or leaderboard time (medalWatch in g4_extras, G.inputOff). Tools that drive by G.input (tools/autodrive.js)
+   still drive; their runs just don't count. A speed bump, not proof: the page's code is public and can be changed. */
+const REAL = (() => {
+  let v = {}, bad = false;
+  const F = ['left', 'right', 'up', 'down', 'hb', 'steerAbs', 'thrAbs', 'brkAbs'];
+  const native = (f) => { try { return typeof f === 'function' && /\[native code\]\s*\}\s*$/.test(Function.prototype.toString.call(f)); } catch (e) { return false; } };
+  return {
+    key(k, on, trusted) { if (!trusted) bad = true; else v = Object.assign({}, v, { [k]: on }); },
+    set(o, trusted) { if (!trusted) bad = true; v = Object.assign({}, o); },
+    clear() { v = {}; },
+    pad() { return native(navigator.getGamepads); },
+    begin() { bad = false; v = Object.assign({}, G.input); }, // a new run (resetRun): what is held now is yours
+    off(inp) { if (bad) return true; for (const f of F) if ((inp[f] || 0) !== (v[f] || 0)) return true; return false; },
+  };
+})();
 function resetRun() {
   RV.reset(); // a new run: the last one's replay goes (g9r_replay)
-  G.medalOff = '';
+  G.medalOff = ''; G.inputOff = false; REAL.begin();
   CRANE.clear(); flightReset(); iceReset(); G.flown = false; G.goal = false; G.goalI = null; G.goalNag = null; G.sj = null; G.jumpDist = null; G.camFlash = G.camSnap = false; G.camPhoto = null;
   if (G.carMesh) DAMAGE.restore(G.carMesh);
   G.cpNext = 0; G.splits = []; G.splitT = 0; ghostRecStart(); G.lastPuddle = null; G.wasInRiver = false; if ($('split')) $('split').classList.remove('on');
@@ -954,6 +972,7 @@ function physicsStep() {
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
+    if (live && !G.inputOff && REAL.off(G.input)) G.inputOff = true; // input from anywhere but your keyboard, pad or screen: the run doesn't count (REAL)
     if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     LAB.run('after'); // experiments, once the car has moved (gl_lab)
     if (G.W.nets && (live || G.state === 'finish')) netCatch(c, G.W.nets, DT); // Alpine Lift's safety nets (c4_alpine)
@@ -1125,7 +1144,7 @@ function resetToRoad() {
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && Array.from(pads).find(p => p && p.connected);
-  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; } return; }
+  if (!gp) { if (G.padOn) { G.padOn = false; G.padLive = false; G.input = {}; REAL.clear(); } return; }
   const ax = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const dz = TUNE.v.padDead, active = Math.abs(ax) > dz || rt > 0.05 || lt > 0.05 || btn(0) || btn(1) || btn(2) || btn(3) || btn(9);
@@ -1133,7 +1152,7 @@ function pollPad() {
   if (!active && !G.padLive) return;
   G.padOn = true; G.padLive = active; // padOn: a pad is in use (the tutorial names its buttons)
   const st = Math.abs(ax) > dz ? -Math.sign(ax) * (Math.abs(ax) - dz) / (1 - dz) : 0;
-  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {};
+  G.input = active ? { steerAbs: st, up: rt > 0.05, thrAbs: rt, down: lt > 0.05, brkAbs: lt, hb: btn(0) || btn(2) } : {}; REAL.set(G.input, REAL.pad());
   const edge = (i, f) => { const was = G.padPrev && G.padPrev[i]; if (btn(i) && !was) f(); };
   edge(3, () => { if (G.state === 'run') resetToRoad(); });
   edge(9, () => { if (G.state === 'title') { if (TUT.touring || TUT.choosing) TUT.ok(); else titleStart(); } else if (G.state === 'results') nextStage(); else if (G.state === 'replay') endReplay(); });
@@ -1307,7 +1326,7 @@ window.addEventListener('keydown', (e) => {
     if (KEYMAP[e.code] || e.code === 'KeyQ' || e.code === 'KeyE') e.preventDefault();
     return;
   }
-  if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; e.preventDefault(); }
+  if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = true; REAL.key(KEYMAP[e.code], true, e.isTrusted); e.preventDefault(); }
   if (s === 'replay' && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { endReplay(); e.preventDefault(); return; }
   if (e.repeat) return;
   if (e.code === 'KeyK' && LAB.active() && !KEYMAP[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleDock(); return; } // the Lab tab only: physics docked on the left, driving on (g5_settings)
@@ -1324,8 +1343,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') { if (['run', 'countdown'].includes(s)) { G.pausedFrom = s; setState('paused'); } else if (s === 'paused') setState(G.pausedFrom); }
   else if (e.code === 'Enter') { if (s === 'title') titleStart(); else if (s === 'results') { if (TUT.active()) { $(document.activeElement === $('tdRv') ? 'tdRv' : 'tdMenu').click(); e.preventDefault(); } else nextStage(); } else if (s === 'paused') setState(G.pausedFrom); }
 });
-window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) G.input[KEYMAP[e.code]] = false; if (G.photo) G.photo.keys[e.code] = false; });
-window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
+window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) { G.input[KEYMAP[e.code]] = false; REAL.key(KEYMAP[e.code], false, e.isTrusted); } if (G.photo) G.photo.keys[e.code] = false; });
+window.addEventListener('blur', () => { TOUCH.clear(); G.input = {}; REAL.clear(); if (G.state === 'run' || G.state === 'countdown') { G.pausedFrom = G.state; setState('paused'); } soundSync(); });
 window.addEventListener('focus', soundSync);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && (G.state === 'run' || G.state === 'countdown')) { G.pausedFrom = G.state; setState('paused'); }
@@ -1372,7 +1391,7 @@ document.addEventListener('visibilitychange', () => {
 function setTouchUI(on) {
   if (!!G.touchUI === !!on) return;
   G.touchUI = !!on; document.body.classList.toggle('touch', G.touchUI);
-  if (!on) { TOUCH.clear(); G.input = {}; }
+  if (!on) { TOUCH.clear(); G.input = {}; REAL.clear(); }
   TOUCH.layout();
 }
 // No double-tap zoom, and a way back if the page zooms anyway (PR 207 wasn't enough: iOS Safari still zoomed on a quick double tap,
@@ -1473,7 +1492,7 @@ const TOUCH = {
     for (const k in this.pads) { const d = this.off(this.pads[k], x, y); if (d < bd) { const r = this.pads[k].getBoundingClientRect(); bd = d; best = { k, depth: clamp((y - r.top - r.height / 2) / (r.height / 2), -1, 1) }; } }
     return best;
   },
-  down(e) {
+  down(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (!G.touchUI) return;
     e.preventDefault();
     const fl = $('tFlash'), fr = fl.offsetParent ? fl.getBoundingClientRect() : null; // the highway's Flash pad: a tap, nothing to hold (g9t_traffic)
@@ -1488,7 +1507,7 @@ const TOUCH = {
     } else if (!left) { const h = this.padAt(e.clientX, e.clientY); this.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, from: h && h.k }); } // from: the pad it came down on
     this.apply();
   },
-  move(e) {
+  move(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (e.pointerId === this.steerId) {
       this.sy = e.clientY - this.oy; // how far the thumb is pulled down (the handbrake on the stick)
       let dx = e.clientX - this.ox; const lim = this.R * 1.5;
@@ -1501,7 +1520,7 @@ const TOUCH = {
     else return;
     this.apply();
   },
-  up(e) {
+  up(e) { this.trusted = e.isTrusted; // (REAL: a script's pointer events don't drive a run that counts)
     if (e.pointerId === this.steerId) { this.steerId = null; this.steer = 0; this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     else if (!this.ptrs.delete(e.pointerId) && !this.aptrs.delete(e.pointerId)) return;
     this.apply();
@@ -1512,7 +1531,7 @@ const TOUCH = {
     for (const k in this.arr || {}) this.arr[k].classList.remove('on');
     if (this.ring) { this.ring.classList.add('idle'); this.cap.style.opacity = ''; const h = this.home(); this.placeRing(h.x, h.y, 0); }
     for (const k in this.pads || {}) this.pads[k].classList.remove('on');
-    if (G.touchUI) G.input = {};
+    if (G.touchUI) { G.input = {}; REAL.clear(); }
   },
   apply() {
     let gas = 0, brk = 0, hb = false;
@@ -1536,13 +1555,13 @@ const TOUCH = {
       for (const p of this.aptrs.values()) { const k = this.arrowAt(p.x, p.y); if (k) on[k] = true; }
       for (const k of ['left', 'right']) this.arr[k].classList.toggle('on', on[k]);
       const both = on.left && on.right;
-      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb };
+      G.input = { left: on.left && !both, right: on.right && !both, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb }; REAL.set(G.input, this.trusted !== false);
       return;
     }
     // the handbrake on the stick: pull the steering thumb down past touchHbPull; the knob follows it down
     const shb = this.steerId != null && (this.sy || 0) > TUNE.v.touchHbPull;
     if (this.steerId != null) { const ky = clamp(this.sy || 0, 0, TUNE.v.touchHbPull + 8); this.knob.style.transform = `translate(${-Math.sign(this.steer) * Math.pow(Math.abs(this.steer), 1 / TUNE.v.touchCurve) * TOUCH_KNOB}px,${ky}px)`; this.knob.classList.toggle('hb', shb); }
-    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || shb };
+    G.input = { steerAbs: this.steer || 0, up: gas > 0, thrAbs: gas, down: brk > 0, brkAbs: brk, hb: hb || shb }; REAL.set(G.input, this.trusted !== false);
   },
 };
 function toggleMute() { AU.setMuted(!AU.muted); store.set('qg:muted', AU.muted); syncAudioLabels(); }
