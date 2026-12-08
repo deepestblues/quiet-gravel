@@ -289,7 +289,7 @@ function setpieceStep(dt) {
     const Hl = W.hall, fp = RV.on ? RV.fpos : G.carMesh && G.carMesh.root.position;
     const i = !Hl ? -1 : G.state === 'replay' && G.rp ? (st.project(fp.x, fp.z, RV.on ? RV.fhint : undefined) || { i: -1 }).i : c.hint;
     const onRd = Hl && (G.state === 'replay' || Math.abs(c.lat) < (st.edge ? st.edge(i) : st.half) + 3);
-    const inside = onRd && i > Hl.a && i < Hl.b ? 1 : 0, ear = onRd && i > Hl.a - (Hl.ear || 0) && i < Hl.b ? 1 : 0; // ear: the echo starts that many samples before the hall (the ETH Link's)
+    const inside = (onRd && i > Hl.a && i < Hl.b) || (RV.on && RV.under) ? 1 : 0, ear = onRd && i > Hl.a - (Hl.ear || 0) && i < Hl.b ? 1 : 0; // ear: the echo starts that many samples before the hall (the ETH Link's)
     if (inside || ear || G.tunK > 0.001 || G.earK > 0.001) { G.tunK = damp(G.tunK || 0, inside, inside ? 5 : 3, dt); G.earK = damp(G.earK || 0, ear, ear ? 5 : 3, dt); AU.setEcho && AU.setEcho(G.earK); GFX.dark = 1 - 0.32 * G.tunK; }
   }
   worksStep(); // Iron Works: the yard's freight trains
@@ -951,7 +951,7 @@ function layersStep(dt) {
     if (!d.hall && d.b - d.a < DECK_FADE_MIN) continue; // a jump's lip or landing over the road: too short to hide the car, and fading it as you passed under the gap flickered
     if (!d.hall && st.P.at && st.P.at.solidDecks && st.P.at.solidDecks.some(s => Math.abs(d.a * DS - s) < 6)) continue; // a deck the stage keeps solid (gen.at.solidDecks: its first metre)
     if (d.ymin == null) { d.ymin = 1e9; for (let k = d.a; k <= d.b; k++) d.ymin = Math.min(d.ymin, st.Y[k]); }
-    const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5;
+    const under = i >= d.u0 - 4 && i <= d.u1 + 4 && pos.y < d.ymin - 2.5 && !(d.hall && RV.on && RV.under); // (a replay camera inside the hall: its roof stays, RV.tvFixed)
     d.k = damp(d.k, under ? (d.hall ? HALL_SEE : 0.2) : 1, under ? 6 : 3, dt);
     for (const m of d.mats) { m.opacity = d.k; m.depthWrite = d.k > 0.97; }
   }
