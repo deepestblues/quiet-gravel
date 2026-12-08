@@ -16,7 +16,7 @@ const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] 
 const CARS = {
   cuneo: {
     mode: 'rally', name: 'Cuneo HF', homage: '80s wide-body touring car', handling: 'drift', role: 'Baseline',
-    feel: 'Light and twitchy: the handbrake breaks it loose, steering sets the angle.',
+    feel: 'Light, agile and precise. It goes exactly where you point it.',
     colors: { body: '#3d6b52', stripe: '#efe6d2', hub: '#d8d2c4' },
     shape: { build: 'boxer', L: 4.45, W: 1.9, bodyH: 0.6, bodyY: 0.62, deck: [0.935, 1.55, 0.07], door: 0.915, roof: [1.5, -0.42], wheel: { r: 0.35, w: 0.32, x: 0.84, zf: 1.38, zr: -1.35 } },
     stats: { hp: 0.95 * HP_PEAK, mass: 1000, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // exactly version 29's Cuneo (tq 0.95, final 5.6)
@@ -24,7 +24,7 @@ const CARS = {
   },
   seiza: {
     mode: 'rally', name: 'Seiza 555', homage: '90s Japanese rally legend, as a longtail', handling: 'drift_v9', role: 'Balanced', // called Fjord 245 for a day (2026-12-03); physics never changed
-    feel: 'Balanced: the handbrake breaks it loose, steering sets the angle, and countersteer eases it straight.',
+    feel: 'Planted and predictable. Throw it in on the handbrake and it holds whatever angle you give it.',
     colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
     shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
     stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
@@ -40,7 +40,7 @@ const CARS = {
   },
   piuma: {
     mode: 'rally', name: 'Piuma 600', homage: 'tiny 70s Italian hot hatch', handling: 'drift', role: 'Light',
-    feel: 'Feather-light and darty, with brakes that bite hard. Short on power: carry your speed.',
+    feel: 'Feather-light and darty, with brakes that bite hard. Short on power, so carry your speed.',
     colors: { body: '#e3b23c', stripe: '#2a2824', hub: '#efe6d2' },
     shape: { build: 'scatola', L: 3.4, W: 1.7, bodyH: 0.55, bodyY: 0.58, deck: [0.895, 1.15, 0.08], door: 0.81, roof: [1.46, -0.35], wheel: { r: 0.29, w: 0.25, x: 0.72, zf: 1.02, zr: -1.02 } },
     stats: { hp: 178, mass: 780, grip: 1.035, brake: 15.5, top: 180 },
@@ -48,7 +48,7 @@ const CARS = {
   },
   meridian: {
     mode: 'rally', name: 'Meridian R4', homage: '90s Japanese turbo four-wheel-drive saloon', handling: 'drift', role: 'All-rounder',
-    feel: 'No weak spot: decent pull, decent brakes, and a slide that’s easy to hold.',
+    feel: 'A turbo saloon with no bad habits: good pull, good brakes, an easy slide. The car to learn on.',
     colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
     shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.9, 1.61, 0.12], door: 0.9, roof: [1.48, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
     stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
@@ -56,7 +56,7 @@ const CARS = {
   },
   fjord: {
     mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift', role: 'Estate', noRival: true,
-    feel: 'A tall, heavy estate: it rolls until the inside wheels nearly lift, then slides like the Cuneo.',
+    feel: 'Boxy, tall and heavy. Lots of body roll, plenty of grip once it has leaned over.',
     colors: { body: '#d8662c', stripe: '#26262a', hub: '#d8d2c4' },
     shape: { build: 'fjord', clear: 0.22, L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
     stats: { hp: 284, mass: 1340, grip: 1.0, brake: 15, top: 180 },
@@ -64,7 +64,7 @@ const CARS = {
   },
   mesa: {
     mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'soft', role: 'Soft', noRival: true,
-    feel: 'Soft and forgiving: it leans a long way, slides on a flick without the handbrake, and catches itself.',
+    feel: 'Soft and laid-back. It wallows through corners, slides on a flick and straightens itself out.',
     colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
     shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
     stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // the lab's Kaze GT as it was before its retuning (PR 169)
