@@ -1003,7 +1003,7 @@ function physicsStep() {
       if (!st.loop && G.goal) finish();
       // off course / stuck
       const lat = side ? 0 : p ? Math.abs(p.lat) : 99;
-      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); if (lat > 75) resetToRoad(); }
+      if (lat > 24) { G.offT += DT; if (G.offT > 0.5 && G.msgT <= 0) showMsg(G.touchUI ? 'Off course · tap Reset' : 'Off course · press T for the road', 0.6); offCourse(st, c, p, lat); }
       else G.offT = 0;
       if (c.speed() < 1.2 && (G.input.up || G.input.down || !c.onRoad)) { G.stuckT += DT; if (G.stuckT > 3 && G.msgT <= 0) showMsg(G.touchUI ? 'Stuck? Tap Reset' : 'Stuck? Press T for the road', 0.6); } else G.stuckT = 0;
     }
@@ -1053,10 +1053,13 @@ function goalStep(p) {
      catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
      (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
    Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
-   shorter than that fair line. A cut costs CORNER.base s plus CORNER.k times the time the saved metres take at the stage's
-   bronze average speed (stage length / bronze time; CORNER.v on stages without medals), so it never pays at bronze pace or
-   faster. On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
-const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, base: 2, k: 1.5, v: 15 };
+   shorter than that fair line. A cut costs a flat CORNER.pen seconds, whatever it saved (Hanno, 2026-12-08: a price
+   worked out from the metres saved came to 2 s for some cuts, and missed what skipping hairpins saves: no braking).
+   Off course: more than CORNER.far metres from the edge of any stretch of road (roadGap), the crane lifts the car back
+   to where it left the road, on the clock (offCourse). Olive Terraces' leader drove 830 m of the stage cross-country, up
+   to 62 m from any road; no other leader's run ever went further than 17 m.
+   On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
+const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, pen: 5, far: 30 };
 function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
 // how tight the road is round sample i, 0..1 (the misfires, AU.popStep): how far it turns from TIGHT.back samples behind
 // to TIGHT.ahead ahead (so lifting off for a hairpin counts), nothing under a0 degrees, a hairpin from a1
@@ -1090,6 +1093,13 @@ function cutFair(st, a, b, la, lb) {
 }
 // called every live step with the car's place along the road (unwrapped on a circuit), whether it is on the road, and
 // its projection onto the road (null on a shortcut)
+// how far (m) a point is from the edge of the nearest stretch of road, anywhere on the stage
+function roadGap(st, x, z) { let d = 1e9; for (let i = 0; i < st.N; i++) { const e = Math.hypot(st.X[i] - x, st.Z[i] - z) - roadHalf(st, i); if (e < d) d = e; } return d; }
+// off course (CORNER.far from every road): the crane takes the car back to where it left the road; the clock runs on
+function offCourse(st, c, p, lat) {
+  if (G.lift || G.fly || (p && lat - roadHalf(st, p.i) <= CORNER.far) || roadGap(st, c.x, c.z) <= CORNER.far) return; // (the stretch it is on is near: no need to look at every other)
+  resetToRoad(G.cut ? G.cut.i : null); showMsg('Off course · back to where you left the road', 2.5); AU.beep(330, 0.25, 0.1);
+}
 function cutStep(i, on, p) {
   const st = G.st, c = G.car;
   if (G.fly || G.lift) { G.cut = null; return; } // carried: a helicopter or the crane
@@ -1106,8 +1116,7 @@ function cutStep(i, on, p) {
     if ((k.over || saved > CORNER.tol) && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
-        const m = MEDALS[st.def && st.def.id], v = m ? (st.finishIdx - st.startIdx) * DS / m[2] : CORNER.v;
-        const t = Math.round((CORNER.base + CORNER.k * saved / v) * 10) / 10;
+        const t = CORNER.pen;
         G.pen.cuts++; G.pen.cutS += t; penPop('Corner cut', t.toFixed(1)); AU.beep(330, 0.25, 0.1);
       }
     }
@@ -1137,9 +1146,9 @@ function lapDone() {
   G.lapValid = true; G.medalOff = '';
   if (typeof MP !== 'undefined' && MP.lapsOf() && G.lap >= MP.lapsOf() && G.state === 'run') finish(); // an online race on a circuit ends after its laps, as a stage at its line (g7_multi)
 }
-function resetToRoad() {
+function resetToRoad(at) {
   if (G.state !== 'run' || G.lift || G.fly) return; // not while a helicopter carries you
-  TUT.unstick(); CRANE.start(); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock)
+  TUT.unstick(); CRANE.start(at); // g4_extras: a crane lifts the car back onto the road (CRANE_T seconds on the clock); at: that road sample (off course)
 }
 function pollPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];

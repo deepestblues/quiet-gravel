@@ -452,10 +452,11 @@ const CRANE = {
     const hook = this.part([B(0.55, 0.6, 0.4, O, 0, 0, 0), B(0.6, 0.12, 0.45, D, 0, -0.36, 0)], g);
     g.visible = false; return { g, turret, boom, head, ram, cable, hook, beacon };
   },
-  start() {
+  start(at) {
     const st = G.st, c = G.car;
     let idx;
-    if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
+    if (at != null) { idx = clamp(Math.round(at), st.loop ? 3 : st.startIdx - 3, st.N - 5); if (!st.loop) G.progIdx = Math.min(G.progIdx, idx); } // off course: back where the car left the road (offCourse in g_game); progress crept on beside it
+    else if (st.loop) idx = clamp(c.hint >= 0 ? c.hint : st.startIdx, 3, st.N - 4);
     else { idx = clamp(c.hint >= 0 ? c.hint : G.progIdx, Math.max(st.startIdx - 3, G.progIdx - 10), st.N - 5); idx = Math.min(idx, G.progIdx + 2); }
     const sp = safeSpot(idx, worldNow() + CRANE_T), to = roadSpot(sp.i, sp.lat), from = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, roll: c.tumble ? c.roll : c.gRoll + c.visRoll, pitch: c.tumble ? c.pitch : c.gPitch + c.visPitch };
     const base = this.spot(from, to);
