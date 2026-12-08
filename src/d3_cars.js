@@ -27,7 +27,7 @@ const CARS = {
     feel: 'Planted and predictable. Throw it in on the handbrake and it holds whatever angle you give it.',
     colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
     shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
-    stats: { hp: HP_PEAK, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza
+    stats: { hp: 279, mass: 1230, grip: 0.94, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza, with 279 hp for its 267 (Hanno, 2026-12-08: 0-100 3% behind the Meridian's, not 7%) and the Meridian's grip (0.94, was 1)
     phys: { I: 1750, final: 5.6 },
   },
   taurus: {
@@ -51,7 +51,7 @@ const CARS = {
     feel: 'A turbo saloon with no bad habits: good pull, good brakes, an easy slide. The car to learn on.',
     colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
     shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.9, 1.61, 0.12], door: 0.9, roof: [1.48, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
-    stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
+    stats: { hp: 278, mass: 1160, grip: 0.94, brake: 15.5, top: 202 }, // grip 1 until 2026-12-08 (Hanno: the Cuneo about 1% faster than the Meridian on most stages; it was 2% slower)
     phys: { iK: 1.38, a: 1.2, b: 1.25 },
   },
   fjord: {
