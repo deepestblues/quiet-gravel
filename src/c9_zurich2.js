@@ -35,7 +35,8 @@
 // full width) with raised platforms behind them (platH high) out to the walls; the terrace's slab over all of it (top: the
 // plaza's own height, thick m) fades while you drive through (layersStep). west and east: the hall's outer edges (the east one
 // stops at the ETH main building, its OSM ring 11.9 m from the line)
-const ZH2K = { s0: 1060, s1: 1118, hw: 11, low: 13.7, cut: 2.9, port: 6, open: 5.2, road: 3.5, bay: 7, bay0: 1072, bay1: 1106, platH: 0.25, top: 44.665, thick: 0.6, west: 15.5, east: -11.8, probe: [180, -360] };
+const ZH2K = { s0: 1060, s1: 1118, hw: 11, low: 13.7, cut: 2.9, port: 6, open: 5.2, road: 3.5, bay: 7, bay0: 1072, bay1: 1106, platH: 0.25, top: 44.665, thick: 0.6, west: 15.5, east: -11.8, probe: [180, -360],
+  tv: { s: 1114, l: 2, down: 0.9, from: 1035, to: 1127 } }; // tv: the replay's trackside camera in the hall (zh2Link): s along, l to the side, down m under the slab's underside, filming the car from..to
 // the Polybahn (zh2Polybahn): its line from OpenStreetMap (the funicular from the Talstation in Central's building to the
 // Bergstation by the Polyterrasse; where the loop's two tracks run apart, the line between them), smoothed, in metres d from the
 // Talstation; the rail's height from Stadt Zürich's 3D model of the bridge (its slab) and the stations: g1 to dk, then g2 (eased
@@ -2494,6 +2495,10 @@ function zh2Link(c, H) {
   const ia = (st.project(...F.p(K.s0, 0)) || { i: 0 }).i, ib = (st.project(...F.p(K.s1, 0)) || { i: 0 }).i;
   c.W.decks.push({ hall: true, group, mats: [mat, topMat], a: ia, b: ib, u0: ia, u1: ib, ymin: K.top, k: 1 });
   c.W.hall = { a: ia, b: ib, ear: 10 }; // the echo comes in 20 m before the hall, as the cut's walls close in (the gloom only inside)
+  // the replay's trackside camera inside the hall (RV.tvFixed): under the ceiling near the way out, a little right of the
+  // middle, filming the car from the cut (from tv[0] m) in through the portal, along the bays and out under it (to tv[1])
+  { const T = ZH2K.tv, [x, z] = F.p(T.s, T.l), at = (s) => (st.project(...F.p(s, 0)) || { i: -1 }).i;
+    (c.W.tvSpots || (c.W.tvSpots = [])).push({ a: at(T.from), b: at(T.to), p: [x, bot - T.down, z], solid: true }); }
   /* ---- before it, in the cut: FEUERWEHR ZUFAHRT FREIHALTEN across the road, the red bike lane curving in ---- */
   const d = [F.dx, F.dz];
   zh2Text(H, 'FREIHALTEN', F.p(K.s0 - 22, 0), d, 1.7, 0.36, yel); zh2Text(H, 'ZUFAHRT', F.p(K.s0 - 19.5, 0), d, 1.7, 0.36, yel); zh2Text(H, 'FEUERWEHR', F.p(K.s0 - 17, 0), d, 1.7, 0.36, yel);

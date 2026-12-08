@@ -222,7 +222,7 @@ const RV = {
   },
   begin() {
     const R = this.rec;
-    this.from = G.state; this.on = true; this.playing = true; this.speed = 0; this.focus = 0; this.snap = true; this.tv = new Map(); this.log = G.W.knockLog; this.ends = new Map();
+    this.from = G.state; this.on = true; this.playing = true; this.speed = 0; this.focus = 0; this.snap = true; this.tv = new Map(); this.under = null; this.log = G.W.knockLog; this.ends = new Map();
     for (const k of G.W.knock) if (k.state) this.ends.set(k, { x: k.x, y: k.y, z: k.z, q: k.q.clone() });
     this.list = [...R.cars.values()];
     for (const T of this.list) {
@@ -417,6 +417,11 @@ const RV = {
     }
     const out = { p: best, s: bs }; this.tv.set(seg, out); return out;
   },
+  /* A stage's own trackside spot for a stretch of road (W.tvSpots: { a, b, p, solid }, road samples a..b, p the camera's
+     [x, y, z]; the Zürich map's inside the ETH Link's hall): used for that stretch in place of tvSpot, never lifted off the
+     ground, and with solid a hall's roof (a W.decks entry with hall) stays solid over it while it films (layersStep), and its
+     gloom follows the camera in (setpieceStep) */
+  tvFixed(h) { const L = G.W && G.W.tvSpots; if (!L || !(h >= 0)) return null; for (const q of L) if (h >= q.a && h <= q.b) return q; return null; },
   /* The bonnet camera (car coordinates: y up from the ground, z forward): on the bonnet just ahead of the windscreen's
      foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
      lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
@@ -441,7 +446,9 @@ const RV = {
     const cine = kind === 'cine', shot = Math.floor(this.t / this.SHOT);
     if (snap || (cine && shot !== this.shot)) RVL.cut(); this.shot = shot; // a cut: the exposure finds the new shot quickly (g9r_light)
     if (cine) kind = ['track', 'lead', 'orbit', 'chase', 'track', 'heli'][shot % 6];
-    if (kind === 'track') { const h = p.hint, seg = h >= 0 ? Math.floor(h * DS / this.TV) : -1, T = seg >= 0 ? this.tvSpot(seg) : null; if (!T || Math.hypot(T.p[0] - p.x, T.p[2] - p.z) > 90) kind = 'heli'; }
+    let fixed = null;
+    if (kind === 'track') { const h = p.hint, seg = h >= 0 ? Math.floor(h * DS / this.TV) : -1; fixed = this.tvFixed(h); const T = fixed || (seg >= 0 ? this.tvSpot(seg) : null); if (!T || Math.hypot(T.p[0] - p.x, T.p[2] - p.z) > 90) { kind = 'heli'; fixed = null; } }
+    const was = this.under; this.under = fixed && fixed.solid ? fixed : null; if (!was !== !this.under) G.tunK = this.under ? 1 : 0; // a cut into or out of the hall: its gloom with it, not faded in
     const sp = p.speed, vl = Math.hypot(p.vx, p.vz), k = (r) => snap ? 1 : 1 - Math.exp(-dt * Math.max(0.25, this.rate) * r);
     const vf = p.vx * Math.sin(p.yaw) + p.vz * Math.cos(p.yaw), dir = vl > 3 && vf > -1 ? Math.atan2(p.vx, p.vz) : p.yaw;
     this.yaw = snap ? dir : this.yaw + wrapA(dir - this.yaw) * k(kind === 'drive' ? TV.camYawSmooth : 5);
@@ -451,7 +458,7 @@ const RV = {
       const tx = p.x + hx * lead, ty = p.y + TV.camLift, tz = p.z + hz * lead, kk = k(TV.camSmooth); T.x += (tx - T.x) * kk; T.z += (tz - T.z) * kk; T.y += (ty - T.y) * k(TV.camSmoothY);
       const D = TV.camDist + clamp(sp, 0, 45) * TV.camZoom; this.cd = snap || !this.cd ? D : this.cd + (D - this.cd) * k(TV.camDistSmooth);
       const cp = Math.cos(TV.camPitch) * this.cd; cam.position.set(T.x - Math.sin(this.yaw) * cp, T.y + Math.sin(TV.camPitch) * this.cd, T.z - Math.cos(this.yaw) * cp); look.copy(T); blur = 1;
-    } else if (kind === 'track') { const q = this.tvSpot(Math.floor(p.hint * DS / this.TV)).p, d = Math.hypot(q[0] - p.x, q[1] - p.y, q[2] - p.z); cam.position.set(q[0], q[1], q[2]); fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(5.5 / d)), 12, 55); look.set(p.x, p.y + 0.8, p.z); }
+    } else if (kind === 'track') { const q = (fixed || this.tvSpot(Math.floor(p.hint * DS / this.TV))).p, d = Math.hypot(q[0] - p.x, q[1] - p.y, q[2] - p.z); cam.position.set(q[0], q[1], q[2]); fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(5.5 / d)), 12, 55); look.set(p.x, p.y + 0.8, p.z); }
     else if (kind === 'lead') { const a = this.yaw + 0.35; cam.position.set(p.x + Math.sin(a) * 9, p.y + 1.8, p.z + Math.cos(a) * 9); fov = 42; look.set(p.x, p.y + 0.7, p.z); }
     else if (kind === 'orbit') { const a = this.t * 0.35; cam.position.set(p.x + Math.sin(a) * 10, p.y + 3.4, p.z + Math.cos(a) * 10); fov = 40; look.set(p.x, p.y + 0.6, p.z); }
     else if (kind === 'heli') { const a = this.yaw + 2.6 + Math.sin(this.t * 0.2) * 0.4; cam.position.set(p.x + Math.sin(a) * 26, p.y + 20, p.z + Math.cos(a) * 26); fov = 32; look.set(p.x, p.y + 0.6, p.z); }
@@ -459,7 +466,7 @@ const RV = {
       const B = this.bonnetSpot(this.list[this.focus].mesh); _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); const q = this.q || (this.q = new THREE.Quaternion()); q.setFromEuler(_e);
       cam.position.set(0, B.y, B.z).applyQuaternion(q); cam.position.x += p.x; cam.position.y += p.y; cam.position.z += p.z; look.set(0, B.y - B.dip, B.z + 14).applyQuaternion(q); look.x += p.x; look.y += p.y; look.z += p.z; fov = 62; blur = 0.15; near = this.NEAR;
     } else { cam.position.set(p.x - Math.sin(this.yaw) * 7.2, p.y + 2.5, p.z - Math.cos(this.yaw) * 7.2); fov = 52; look.set(p.x + Math.sin(this.yaw) * 4, p.y + 1, p.z + Math.cos(this.yaw) * 4); }
-    if (kind !== 'drive' && kind !== 'bonnet') { const g = st.terrainAt(cam.position.x, cam.position.z) + 0.6; if (cam.position.y < g) cam.position.y = g; }
+    if (kind !== 'drive' && kind !== 'bonnet' && !fixed) { const g = st.terrainAt(cam.position.x, cam.position.z) + 0.6; if (cam.position.y < g) cam.position.y = g; }
     if (cam.fov !== fov && GFX.dust) GFX.dust.material.uniforms.uScale.value = (GFX.H || 600) / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
     cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); cam.lookAt(look);
     RVL.k = RVL.K[kind] != null ? RVL.K[kind] : 1;
