@@ -12,10 +12,16 @@
    into; from that alpha, light scattered towards the sun (the haze and the sky round it glow in the sun's colour),
    sun rays (the sky and the haze near the sun, blurred radially towards it: things in front of it cut shafts out of
    the light) and a soft bloom on what is bright. post() runs the side chain, the composite (e_render) adds it.
+   Its exposure follows the picture (AE): every few frames the finished frame is drawn small (meter, after the render)
+   and, when its mean is over AE.m or more than AE.clip of it is blown out, the exposure eases down (to AE.lo at most),
+   and back up when it is darker again, never over the look above. Low cameras at golden hour on sunlit sand and dust
+   (Vineyard Villages, Olive Terraces) came out at a mean of 0.74 with 40% of the frame clipped; the fixed numbers
+   can't suit every stage, hour and camera at once.
    ============================================================ */
 const RVL = {
   K: { drive: 0.45, heli: 0.6 }, // the other cameras: 1
   HEMI: 1.42, UP: 3.2, SUN: 0.85, TILT: 0.8, GAM: 0.88, EXP: 0.97, LIFT: 0.004, CON: 1.08, SAT: 1.18, VIG: 0.35, // at k = 1 (TILT: the sky light leans away from the sun, so the side in shade gets it; GAM: opens the shadows; LIFT: the blacks; CON: contrast (it was 0.96, from before the haze: the haze now sets the distance back, so the foreground can have more; Dakar's sand at noon doesn't clip at 1.08); UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
+  AE: { m: 0.56, clip: 0.05, lo: 0.6, every: 6, rate: 2.5, w: 64 }, ae: 1, aeWant: 1, aeN: 0, aeT: 0,
   ATM: { haze: 6, rays: 0.6, exp: 8, glow: 0.2, bloom: 0.3, thr: 0.8 }, // haze: its optical depth at the fog's far end (the built world's edge stays hidden); rays, glow (the light scattered towards the sun), bloom: strengths; thr: what counts as bright
   PAINT: { rough: 0.18, metal: 0.55, env: 0.68 }, GLASS: { rough: 0.06, metal: 0.6, env: 1.6 }, ROAD: { rough: 0.78, env: 0.06, wet: 0.45 },
   dome: null, env: null, saved: [], k: 1,
@@ -49,6 +55,7 @@ const RVL = {
     u.sunD.value.set(Math.cos(GFX.sunElev) * Math.sin(GFX.sunAz), Math.sin(GFX.sunElev), Math.cos(GFX.sunElev) * Math.cos(GFX.sunAz));
   },
   on() {
+    this.ae = this.aeWant = 1; this.aeT = 0; this.aeN = 0; // the exposure starts from the look (AE)
     if (!this.dome) this.build();
     this.sky();
     const gen = new THREE.PMREMGenerator(GFX.r), sc = new THREE.Scene(), m = new THREE.Mesh(this.dome.geometry, this.dome.material);
@@ -85,11 +92,23 @@ const RVL = {
     GFX.hemi.intensity = q.h * K(1 + (this.HEMI - 1) * day); GFX.sun.intensity = q.s * K(this.SUN);
     const t = this.TILT * k; GFX.hemi.position.set(-Math.sin(GFX.sunAz) * t, 1, -Math.cos(GFX.sunAz) * t); GFX.hemi.updateMatrixWorld();
     GFX.hemi.groundColor.multiplyScalar(K(this.UP));
-    GFX.lightGrade = Object.assign({}, lg, { bright: lg.bright * K(this.EXP), gam: 1 + (this.GAM - 1) * k * (1 - GFX.nightF * 0.4), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (this.aeT || now)); this.aeT = now; this.ae = damp(this.ae, this.aeWant, this.AE.rate, dt);
+    GFX.lightGrade = Object.assign({}, lg, { bright: lg.bright * K(this.EXP) * this.ae, gam: 1 + (this.GAM - 1) * k * (1 - GFX.nightF * 0.4), sat: lg.sat * K(this.SAT), con: (lg.con || 1) * (1 + (this.CON - 1) * k * day), lift: lg.lift.map(v => v + this.LIFT * k * day) });
     GFX.grade = Object.assign({}, q.g, { vig: q.g.vig * K(this.VIG) });
     if (this.fog0) { this.fogX.density = Math.pow(this.ATM.haze, 0.25) / Math.max(30, this.fogX.far); GFX.atmos = this.post; }
   },
-  unlit() { GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  unlit() { if (this.base && ++this.aeN % this.AE.every === 0) this.meter(); GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  // the frame just drawn, small: its mean and how much of it is blown out set the exposure to aim for (AE)
+  meter() {
+    const A = this.AE, src = GFX.r.domElement; if (!src.width) return;
+    const c = this.aeC || (this.aeC = document.createElement('canvas')), w = A.w, h = Math.max(1, Math.round(src.height / src.width * w));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const x = this.aeX || (this.aeX = c.getContext('2d', { willReadFrequently: true })); x.drawImage(src, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let s = 0, hot = 0;
+    for (let i = 0; i < d.length; i += 4) { s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; if (Math.max(d[i], d[i + 1], d[i + 2]) >= 250) hot++; }
+    const n = d.length / 4, m = s / n / 255, cl = hot / n, by = Math.min(A.m / Math.max(m, 1e-3), cl > A.clip ? 1 - Math.min(0.3, (cl - A.clip) * 1.5) : 1.05);
+    this.aeWant = clamp(this.ae * by, A.lo, 1); this.aeM = m; this.aeCl = cl;
+  },
   // the atmosphere's side chain, from renderFrame (e_render) after the scene is drawn: returns 1 when it set the composite's inputs
   post(r, cu) {
     const A = RVL, M = A.pm || A.postBuild(), src = GFX.rtMain, w = Math.max(1, Math.ceil(src.width / 4)), h = Math.max(1, Math.ceil(src.height / 4));
