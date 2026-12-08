@@ -260,7 +260,7 @@ const MEDALS = {
   'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
   'iron-works': [78, 87, 104], // gold 1:18 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 82.7 s
   'everglades': [91, 101, 121], // version 4 (2026-12-07, the levee road): autodrive Cuneo 119.9 s, silver 0.84 of it, gold 0.9 and bronze 1.2 of silver
-  'sakura-pass': [80, 89, 107], // gold 1:20 (set by hand, Hanno, 2026-12-08; 1:19 before version 3), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2; version 3 another 36 m: autodrive Cuneo 87.4 -> 88.4 s, Meridian 86.1 -> 87.1 s, k 1.8 l1 0.4)
+  'sakura-pass': [76, 84, 101], // gold 1:16 (set by hand, Hanno, 2026-12-08; 1:20 earlier that day, 1:19 before version 3), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2; version 3 another 36 m: autodrive Cuneo 87.4 -> 88.4 s, Meridian 86.1 -> 87.1 s, k 1.8 l1 0.4)
   'frozen-lake': [116, 129, 155], // gold 1:56 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 128.9 s
   'raemistrasse': [65, 72, 86], // gold 1:05 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 109.1 s (2.5 km, version 3)
