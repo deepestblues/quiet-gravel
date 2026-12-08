@@ -24,6 +24,7 @@ const RV_SURF = SURF_IDX.concat('off'); // what the tyres sound on (f_audio's su
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
 const RV = {
+  LEAD: { brake: -3, coast: -1.2, air: 0.25 }, // the leader's gas from their ghost (watch): off when slowing harder than brake m/s², or than coast outside a slide; in the air above air m. Set against the real physics (tools: a scripted driver's runs on Harbour, Kuusi and Vineyard as ghosts): 78 misfires to the run's own 89 (before: a third of the limiter time, gas from the acceleration alone)
   HZ: 30, MAX: 30 * 60 * 20, SKIP: 5, SHOT: 6, TV: 70, // MAX: samples kept (20 min; the oldest go first); SKIP: an arrow key's seconds; SHOT: a cinematic shot's; TV: metres of road per trackside camera
   on: false, rec: null, playing: false, speed: 0, camK: 0, focus: 0, t: 0, rate: 0, trk: 0, fpos: new THREE.Vector3(), fvel: new THREE.Vector3(), fhint: -1, fpose: null,
 
@@ -143,20 +144,26 @@ const RV = {
     // cones and fences its line goes through (d_car's knock test), knocked over and heard as in your own replay. The
     // misfires come from those revs and that gas as the replay plays (sounds())
     const ph = Object.assign({}, CARP_BASE, carPhysFromStats(CARS[j.car])), fin = ph.final * (TUNE.v.finalMul || 1), U = TUNE.v, kq = [], knocked = new Set();
-    let gear = 1, shT = 0, rev = 0, air = 0, vy = 0;
+    let gear = 1, shT = 0, rev = 0, air = 0, vy = 0, hold = 0;
+    // the speed's change over about a quarter of a second either side (one sample's is all rounding), for the gas:
+    // on or off as a keyboard gives it, off only when slowing harder than a slide scrubs speed off
+    const W = Math.max(1, Math.round(R.hz * 0.12)), accS = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - W), z = Math.min(n - 1, i + W); accS[i] = z > a ? (v[z] - v[a]) / ((z - a) * dt) : 0; }
     for (let i = 0; i < n; i++) {
       const a = i * GH_F, p = i * RV_F, t = (i + 1) * dt, o = i * RV_S, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F, span = (Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt;
       R.S[o] = R.S[o + 1] = R.S[o + 3] = R.S[o + 4] = t;
       const q = st.project(f[a], f[a + 2], hint); if (q) hint = q.i;
       const on = q && Math.abs(q.lat) < (st.edge ? st.edge(q.i) : st.half) + 1.5, sf = on ? SURF_IDX[st.surf[q.i]] : 'off';
       const yr = wrapA(f[k + 3] - f[h + 3]) / span, sp = v[i], acc = i ? (v[i] - v[i - 1]) / dt : 0;
-      const vx = (f[k] - f[h]) / span, vz = (f[k + 2] - f[h + 2]) / span, beta = sp > 4 ? Math.abs(wrapA(Math.atan2(vx, vz) - f[a + 3])) : 0;
-      const grounded = f[a + 1] - st.heightAt(f[a], f[a + 2], hint) < 0.6, thr = acc < -3 ? 0 : beta > REV.beta && acc > -2 ? 1 : clamp(0.35 + acc / 3, 0, 1);
+      const vx = (f[k] - f[h]) / span, vz = (f[k + 2] - f[h + 2]) / span, bs = sp > 4 ? wrapA(Math.atan2(vx, vz) - f[a + 3]) : 0, beta = Math.abs(bs);
+      const slipR = sp > 4 ? Math.abs(Math.atan2(sp * Math.sin(bs) - (ph.b || 1.32) * yr, sp * Math.cos(bs))) : 0; // the rear axle's slip angle, as d_car's slipR (checked against it: 0.02 rad off on average)
+      const grounded = f[a + 1] - st.heightAt(f[a], f[a + 2], hint) < this.LEAD.air, thr = accS[i] < this.LEAD.brake || (accS[i] < this.LEAD.coast && beta < REV.beta && slipR < REV.slip) ? 0 : 1;
       if (i) wheel += sp * dt / 0.33;
       const wr = sp / ph.rw * fin * 60 / TAU; shT -= dt;
       if (shT <= 0 && wr * ph.gears[gear - 1] > U.upRpm && gear < 6) { gear++; shT = U.shiftT; R.snd.push({ t, a: 'shift', v: 1 }); }
       else if (shT <= 0 && wr * ph.gears[gear - 1] < U.downRpm && gear > 1 && wr * ph.gears[gear - 2] < U.upRpm - 600) { gear--; shT = U.shiftT * 0.75; R.snd.push({ t, a: 'shift', v: -1 }); }
-      const lim = thr > REV.gas && sp > REV.v && (beta > REV.beta || !grounded); rev = damp(rev, lim ? 1 : 0, lim ? REV.up : REV.down, dt);
+      const slide = thr > REV.gas && sp > REV.v && (beta > REV.beta || slipR > REV.slip || (!grounded && air > POP.air)); hold = slide ? REV.hold : Math.max(0, hold - dt);
+      const lim = slide || (hold > 0 && thr > REV.gas); rev = damp(rev, lim ? 1 : 0, lim ? REV.up : REV.down, dt); // as AU.revs
       if (!grounded) { air += dt; vy = (f[a + 1] - f[h + 1]) / ((i - Math.max(0, i - 1)) * dt || dt); } else { if (air > 0.25 && -vy > 2.2) R.snd.push({ t, a: 'thump', v: Math.min(-vy, 12) }); air = 0; }
       if (G.W && G.W.knHash) {
         const sn = Math.sin(f[a + 3]), cs = Math.cos(f[a + 3]);
@@ -171,7 +178,7 @@ const RV = {
       }
       b[p] = f[a]; b[p + 1] = f[a + 1]; b[p + 2] = f[a + 2]; b[p + 3] = f[a + 3]; b[p + 4] = f[a + 4]; b[p + 5] = f[a + 5];
       b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
-      b[p + 11] = lerp(Math.max(ph.idle || 950, Math.min(U.redline, wr * ph.gears[gear - 1])), U.redline, rev); b[p + 12] = beta; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
+      b[p + 11] = lerp(Math.max(ph.idle || 950, Math.min(U.redline, wr * ph.gears[gear - 1])), U.redline, rev); b[p + 12] = slipR; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
       b[p + 15] = thr; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = grounded ? 1 : 0; // the gas from speeding up (full in a slide), in the air from the height
     }
     this.lead = T; this.begin(); return true;
