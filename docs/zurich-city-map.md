@@ -4,7 +4,8 @@ A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its o
 Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
 
 Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to the Bahnhofbrücke (see Step 1 status and the reroute of 2026-12-06). Step 4 has Stadt
-Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
+Zürich's 3D buildings along the whole route, from the start to the finish (to the turn onto Rämistrasse and round the ML
+as the model is; the rest modelled in Blender with 3D facades, see "The rest of the route's buildings, in Blender"); steps 3 and 4 from OpenStreetMap (streets, pavements,
 trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status).
 
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
@@ -600,6 +601,36 @@ first: the traced paint, inventory and surface model are only the guide to what 
 
 - Drive section 1, get its time from `autoDrive`, and tune the line, widths and barriers together.
 - Then the same steps for the rest of the route, down to the Opera.
+
+**The rest of the route's buildings, in Blender (2026-12-08)** (`tools/zh2_city.py`, `src/c9_zurich2_city.js`,
+`zh2CityModel` in `c9_zurich2.js`)
+
+- Stadt Zürich's LoD2 model now covers the route to the finish: every building within 80 m of it from 570 to 860 m
+  (Rämistrasse past the ETH: the USZ) and from 1040 m (the ML) to the Bahnhofbrücke (2228 m) that `ZH2_BLD` doesn't
+  hold: 284, the same choice `tools/zh2_buildings.js` makes (checked: the same 284 ids); the 17 shelters among them
+  (`EO13`) are left to the map's own tram stops and OSM's canopies, so **267 buildings**.
+- Modelled in **Blender** (`bpy` 5.3, as `zh2_eth.py`): the model's walls and roofs (coplanar pieces merged, the foot
+  0.6 m under the terrain, the ground faces gone), and 3D facades as kits placed on the walls: windows in runs along
+  each floor (glass, a frame and a cross, a surround in the trim's colour, a sill; shutters folded open on half the old
+  town's houses), shop fronts with mullions and some awnings on the ground floor of walls on a street, a door where an
+  old house has no shop, a plinth, eaves under every slope's foot, a cornice or coping round flat roofs, chimneys and
+  (on half the old houses near the route) dormers, roof plant on flat roofs. Walls further than 42 m from the route
+  get a plain window (glass and a flat frame).
+- **Floors from the street, not the model's base:** the model's `h_boden` is the cellar's floor, about 3 m under the
+  terrain everywhere along this stretch, so the ground floor starts at the terrain's lowest point round the footprint.
+  A window goes only where all of it is on the wall, above the ground there, and not against a neighbour (the old town
+  stands wall to wall: a point half a metre out from it must not be inside another building under its roof).
+- **Looks** from the roofs, kind, height and the OSM building it stands on (`looks()`): pitched roofs are the old
+  town's (plaster in 18 colours, clay tiles or slate, 2.5 m bays); big pitched institutional ones 19th-century
+  (sandstone or plaster, slate, hooded windows, a cornice); flat-roofed ETH, UZH and USZ buildings in bands of windows
+  (the USZ white); other flat ones punched windows; the churches (the Predigerkirche and its tower, the Friedenskirche)
+  tall arched windows; under 5.5 m plain. Colours on each building's own random numbers.
+- **In the game:** one chunk of 64 m is two meshes in `MAT.vc` (the shells with eaves, dormers and chimneys, which cast
+  shadows; what lies on the walls, which doesn't); the footprints are colliders as in `zh2Buildings` and go into
+  `ZH2.bldFoot`, so OSM's boxes there go. About 400,000 triangles in all; in a dense view from 30 m up (the drone) a
+  frame's triangles went from 585,000 to 961,000 and its draw calls from 332 to 398. The file is 883 KB (297 KB
+  gzipped: delta-coded numbers, not base64). The scripted driver's time is unchanged (101.37 s, no crash, no reset);
+  the Polybahn's portals still sit on Central's and the Bergstation's walls. The tool rebuilds the file byte for byte.
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 

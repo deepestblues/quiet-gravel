@@ -15,9 +15,10 @@
    below its top, so a car on the upper level drives off it; its face is painted stone). In the walled streets (LANES:
    the cut, Künstlergasse) those slopes took a cell off either side of the street, so their floors are laid out to the
    real width (ZH2) and their walls run smooth along the line (zh2Lanes); the grid's steps keep off the street (zh2OnRoad).
-   Step 4, the buildings (from the start to the turn onto Rämistrasse for now): Stadt Zürich's 3D model as it is (ZH2_BLD in
-   c9_zurich2_bld.js, made by tools/zh2_buildings.js), walls and roofs in one plain colour (no facades or colours yet),
-   the walls run down into the ground, and each footprint's edges are solid (zh2Buildings).
+   Step 4, the buildings: from the start to the turn onto Rämistrasse and round the ML, Stadt Zürich's 3D model as it is
+   (ZH2_BLD in c9_zurich2_bld.js, made by tools/zh2_buildings.js), dressed in c8_city's facades, the walls run down into the
+   ground, and each footprint's edges are solid (zh2Buildings); the rest of the route to the finish, the same model's
+   buildings modelled in Blender with 3D facades (tools/zh2_city.py, ZH2_CITY in c9_zurich2_city.js, zh2CityModel).
    Streets, pavements, squares, trees, street furniture and the buildings the 3D model doesn't reach yet: OpenStreetMap
    (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js), laid on the terrain by zh2City below; its paved ground drives
    as tarmac (st.sideRoadAt). Where the 3D model has a building, OSM's is left out (ZH2.bldFoot).
@@ -278,7 +279,7 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c);
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c);
   if (lift) { const st = c.st, h0 = st.heightAt; st.heightAt = (x, z, h) => h0(x, z, h) + lift(x, z); } }; // the Platte's platforms: a car drives up onto them (zh2PlatLift)
 // the route as a line on the ground: orange from start to finish, grey on the run-out
 function zh2Line(c) {
@@ -2909,6 +2910,90 @@ function zh2EthModel(c) {
   }
   ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
   return true;
+}
+/* ---- The buildings from the turn onto Rämistrasse to the finish, modelled in Blender (tools/zh2_city.py, ZH2_CITY in
+   c9_zurich2_city.js): Stadt Zürich's LoD2 walls and roofs (those not in ZH2_BLD), and on them 3D facades (windows with
+   frames, surrounds, sills and shutters; shop fronts and awnings on the streets; plinths, eaves, cornices, copings;
+   chimneys and dormers; roof plant), kits placed on the walls. One mesh in MAT.vc per 64 m chunk (the shells and the
+   placements together), flat shaded: a shell is split per triangle, each kit's vertices are split per face. A kit's
+   colours 254 and 255 are its placement's own (the low and the high byte of its row's colour: the trim, the shutters,
+   the roof, the awning). Each footprint edge a collider just inside the wall, as zh2Buildings; the footprints go into
+   ZH2.bldFoot, so OpenStreetMap's buildings there are left out (zh2InModel). ---- */
+function zh2CityModel(c) {
+  if (typeof ZH2_CITY === 'undefined') return;
+  const D = ZH2_CITY, BL = ZH2.BLD, pal = D.pal.map(h => col(h)), foot = ZH2.bldFoot || (ZH2.bldFoot = []);
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
+  // the footprints: colliders just inside the walls, from under the ground to just under the top
+  { const f = I16(D.foot); let p = 0;
+    while (p < f.length) {
+      const x0 = f[p], z0 = f[p + 1], base = f[p + 2] / 10, top = f[p + 3] / 10, n = f[p + 4]; p += 5; const f2 = [];
+      for (let k = 0; k < n; k++) { f2.push([x0 + f[p] / 10, z0 + f[p + 1] / 10]); p += 2; }
+      const xs = f2.map(q => q[0]), zs = f2.map(q => q[1]); foot.push({ f: f2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+      let area = 0; for (let i = 0; i < n; i++) { const a = f2[i], b = f2[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+      const inward = area > 0 ? 1 : -1;
+      for (let i = 0; i < n; i++) {
+        const a = f2[i], b = f2[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.2) continue;
+        c.addBox((a[0] + b[0]) / 2 - dz / L * inward * BL.thick, (a[1] + b[1]) / 2 + dx / L * inward * BL.thick, BL.thick, L / 2, Math.atan2(dx, dz), 'house', [base - 1, top - BL.clear]);
+      }
+    } }
+  // a kit: its vertices (metres), index, palette entry per vertex and flat normals
+  const kits = {};
+  for (const k in D.kits) {
+    const q = D.kits[k], v = I16(q.v), idx = U16(q.i), cl = bytes(q.c), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n);
+    for (let j = 0; j < n * 3; j++) pos[j] = v[j] / 1000;
+    for (let t = 0; t < idx.length / 3; t++) {
+      const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, d = idx[t * 3 + 2] * 3;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[d] - pos[a], wy = pos[d + 1] - pos[a + 1], wz = pos[d + 2] - pos[a + 2];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      for (const j of [a, b, d]) { nor[j] += nx; nor[j + 1] += ny; nor[j + 2] += nz; cv[j / 3] = cl[t]; }
+    }
+    for (let j = 0; j < n; j++) { const L = Math.hypot(nor[j * 3], nor[j * 3 + 1], nor[j * 3 + 2]) || 1; nor[j * 3] /= L; nor[j * 3 + 1] /= L; nor[j * 3 + 2] /= L; }
+    kits[k] = { pos, nor, cv, idx, n };
+  }
+  let tris = 0, meshes = 0;
+  for (const ch of D.ch) {
+    const [ox, oy, oz] = ch.o, list = [];
+    // the placements: rows of seven, each written less the row before
+    const rows = (d) => { const a = d.slice(); for (let j = 7; j < a.length; j++) a[j] += a[j - 7]; return a; };
+    for (const k in ch.put || {}) { const a = rows(ch.put[k]); for (let j = 0; j < a.length; j += 7) list.push([kits[k], ox + a[j] / 100, oy + a[j + 1] / 100, oz + a[j + 2] / 100, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000, a[j + 6], k]); }
+    for (const k in ch.run || {}) { const a = rows(ch.run[k]);
+      for (let j = 0; j < a.length; j += 7) { const yaw = a[j + 3] / 1e4, st = a[j + 4] / 100, cy = Math.cos(yaw), sn = Math.sin(yaw);
+        for (let m = 0; m < a[j + 5]; m++) list.push([kits[k], ox + a[j] / 100 + st * m * cy, oy + a[j + 1] / 100, oz + a[j + 2] / 100 - st * m * sn, yaw, 1, 1, a[j + 6], k]); } }
+    // the shells: polygons, triangulated in their planes (zh2Tris), each triangle its own three vertices
+    const sp = ch.p || [], sf = ch.f || [], sc = ch.c || [], pts = [], shell = []; // p: each new point less the one before; f: 0 the next new point, else how far back from it
+    for (let j = 0, x = 0, y = 0, z = 0; j < sp.length; j += 3) { x += sp[j]; y += sp[j + 1]; z += sp[j + 2]; pts.push([ox + x / 100, oy + y / 100, oz + z / 100]); }
+    for (let p = 0, k = 0, nn = 0; p < sf.length; k++) { const n = sf[p++], ring = []; for (let j = 0; j < n; j++) { const r = sf[p++]; ring.push(r === 0 ? pts[nn++] : pts[nn - r]); }
+      const F = zh2Tris([ring]); if (F) for (const tr of F.tris) shell.push([tr, F.N, pal[sc[k]]]); }
+    // two meshes: the shells with what stands off them (eaves, dormers, chimneys...), which cast shadows; and what lies on
+    // the walls (D.flat: windows, plinths, shop fronts), which don't
+    const flat = new Set(D.flat || []);
+    for (const [part, cast] of [[list.filter(q => !flat.has(q[8])), true], [list.filter(q => flat.has(q[8])), false]]) {
+      const sh = cast ? shell : [];
+      let NV = sh.length * 3, NI = sh.length * 3; for (const [k] of part) { NV += k.n; NI += k.idx.length; }
+      if (!NI) continue;
+      const P = new Float32Array(NV * 3), N = new Float32Array(NV * 3), C = new Float32Array(NV * 3), IX = new Uint32Array(NI);
+      sh.forEach(([tr, n, q], t) => { for (let j = 0; j < 3; j++) { const o = (t * 3 + j) * 3; P[o] = tr[j][0]; P[o + 1] = tr[j][1]; P[o + 2] = tr[j][2]; N[o] = n.x; N[o + 1] = n.y; N[o + 2] = n.z; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b; IX[t * 3 + j] = t * 3 + j; } });
+      let v0 = sh.length * 3, i0 = sh.length * 3;
+      for (const [k, x, y, z, yaw, sx, sy, cc] of part) {
+        const cy = Math.cos(yaw), sn = Math.sin(yaw), { pos, nor, cv, idx, n } = k, ca = pal[cc & 255], cb = pal[cc >> 8];
+        for (let j = 0; j < n; j++) {
+          const lx = pos[j * 3] * sx, ly = pos[j * 3 + 1] * sy, lz = pos[j * 3 + 2], o = (v0 + j) * 3;
+          P[o] = x + lx * cy + lz * sn; P[o + 1] = y + ly; P[o + 2] = z - lx * sn + lz * cy;
+          let nx = nor[j * 3] / sx, ny = nor[j * 3 + 1] / sy, nz = nor[j * 3 + 2]; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+          N[o] = nx * cy + nz * sn; N[o + 1] = ny; N[o + 2] = -nx * sn + nz * cy;
+          const q = cv[j] === 254 ? ca : cv[j] === 255 ? cb : pal[cv[j]]; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b;
+        }
+        for (let j = 0; j < idx.length; j++) IX[i0 + j] = v0 + idx[j];
+        v0 += n; i0 += idx.length;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+      g.setIndex(new THREE.BufferAttribute(IX, 1)); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, MAT.vc); m.castShadow = cast; m.receiveShadow = true; m.userData.city = true; c.W.group.add(m); tris += NI / 3; meshes++;
+    }
+  }
+  ZH2.cityTris = tris; ZH2.cityMeshes = meshes;
 }
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
