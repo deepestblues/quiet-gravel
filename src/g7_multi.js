@@ -786,7 +786,7 @@ const MP = {
 #mpBoard .me{color:var(--accent)}
 .res #mpRes{margin-top:10px;font-family:var(--f-mono);font-size:12.5px;line-height:1.6}
 .mpbox.tight{gap:7px;padding:10px 14px}.mpctx{font-size:12px;color:var(--ink-2);margin-top:-3px}
-.pubbox{border-color:var(--accent)}.pubbox.fold{border-color:var(--hair);padding-top:9px;padding-bottom:9px}.pubbox .mpsub{flex:1;min-width:0;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pubbox .pgo{flex:none}.pubbox .pnow{font-size:12.5px;color:var(--ink-2);line-height:1.45}.pubbox .pnow b{font-weight:400;color:var(--ink)}
+.pubbox{border-color:var(--accent)}.pubbox.fold{border-color:var(--hair);padding-top:9px;padding-bottom:9px}.pubbox .mpsub{flex:1;min-width:0;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pubbox .pgo{flex:none}.pubbox .pnow{font-size:12.5px;color:var(--ink-2);line-height:1.45}.pubbox .pnow b{font-weight:400;color:var(--ink)}.pubbox .pnow .pday{display:block;color:var(--ink-3)}
 .pubbox .pdots{display:flex;gap:5px}.pubbox .pdots i{width:9px;height:9px;border-radius:50%}.pubbox .pdots i.e{box-shadow:inset 0 0 0 1px var(--ink-3)}
 .mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
 #pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
@@ -966,11 +966,12 @@ const MP = {
     if (!dots.hidden && dots.childElementCount !== MP_ROOM_MAX + n) { dots.textContent = ''; for (let i = 0; i < MP_ROOM_MAX; i++) { const d = el('i', i < n ? null : 'e'); if (i < n) d.style.background = MP_COLORS[i % MP_COLORS.length]; dots.appendChild(d); } dots.dataset.n = n; }
     const now = c.now; now.hidden = inP || fold; now.textContent = '';
     if (!inP) {
-      const today = I0 && I0.today ? ` ${I0.today} driver${I0.today > 1 ? 's' : ''} raced in the public rooms today.` : '';
-      if (!n) now.textContent = i ? 'The room above is full. Nobody’s in here yet: join and the races start with you.' : 'Nobody’s in right now. Join and the races start with you: whoever comes in next races with you.' + today;
-      else if (I.vote) now.textContent = 'Voting for the next stage.' + today;
-      else if (I.stage && STAGE_BY_ID[I.stage]) { now.append('Racing ', el('b', null, STAGE_BY_ID[I.stage].name), ` · ${I.fin} finished, ${I.drv} driving.` + today); }
-      else now.textContent = 'In the menu.' + today;
+      // two short lines: what the room is doing now, then how many raced in the public rooms today (left out at none)
+      if (!n) now.append(i ? 'The room above is full. This one’s empty.' : 'Nobody’s racing right now.');
+      else if (I.vote) now.append('Voting on the next stage.');
+      else if (I.stage && STAGE_BY_ID[I.stage]) now.append('Racing ', el('b', null, STAGE_BY_ID[I.stage].name), ` · ${I.fin} finished, ${I.drv} driving.`);
+      else now.append('Waiting in the menu.');
+      if (I0 && I0.today) now.append(el('span', 'pday', `${I0.today} driver${I0.today > 1 ? 's' : ''} raced in the public rooms today.`));
     }
     const pp = c.peers; pp.hidden = !inP; if (inP) this.peerList(pp);
     const b = c.join; b.textContent = inP ? 'Leave room' : joining ? 'Joining…' : full ? 'Room full' : 'Join public room';
