@@ -59,6 +59,7 @@ const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7,
 const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.08, airHold: 0.7, airGap: [0.05, 0.13], airDbl: 0.3, overAir: [3, 5], airGapN: [0.22, 0.45], airDblN: 0.08, overAirN: [1, 3] };
 const AU = {
   ctx: null, ready: false, muted: false, musicOn: true,
+  pops: [], // every bang played this frame (p, delay, ...): the full replay records them (g_game) and plays them again
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
@@ -263,7 +264,7 @@ const AU = {
   },
   // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
   pop(p, dl = 0) {
-    if (!this.ready) return; const c = this.ctx, t = c.currentTime + dl, v = POP.vol * TUNE.v.volEngine * p;
+    if (!this.ready) return; this.pops.push(p, dl); const c = this.ctx, t = c.currentTime + dl, v = POP.vol * TUNE.v.volEngine * p;
     if (v <= 0) return;
     const bus = c.createGain(); bus.gain.value = v; bus.connect(this.sfx);
     if (!this._popGrit) { const cv = new Float32Array(256); for (let i = 0; i < 256; i++) cv[i] = Math.tanh((i / 127.5 - 1) * 4); this._popGrit = cv; }

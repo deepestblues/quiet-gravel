@@ -334,22 +334,22 @@ function tyreSurface(c) {
 }
 /* ---------- events from physics ---------- */
 const EV = {
-  shift(d) { AU.shift(d > 0); G.shiftFlash = 0.14; },
+  shift(d) { AU.shift(d > 0); G.shiftFlash = 0.14; RV.sound('shift', d); },
   land(imp, air) {
-    if (imp > 2.2) AU.thump(imp);
+    if (imp > 2.2) { AU.thump(imp); RV.sound('thump', imp); }
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
     if (imp > TUNE.v.crashImpact && G.state === 'run' && !TUT.safe()) crash(imp, { kind: 'ground' });
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
     if (v > TUNE.v.wallCrash && G.state === 'run' && !TUT.safe()) { crash(v, { kind }); return; }
-    if (v > 2.5) { AU.bump(v, kind); G.shake = Math.max(G.shake, v * 0.04); }
+    if (v > 2.5) { AU.bump(v, kind); RV.sound('bump', [v, kind]); G.shake = Math.max(G.shake, v * 0.04); }
   },
   knock(k) {
     if (G.state !== 'run' && G.state !== 'finish' && G.state !== 'crash') return;
     // no time penalty: hitting hay, cones or fences only costs the speed the car loses
     G.pen.knocks++; RV.knock(k);
-    AU.knock(k.kind);
+    AU.knock(k.kind); RV.sound('knock', k.kind);
   },
 };
 function crash(imp, o) {
@@ -591,12 +591,12 @@ function checkpoint(i) {
 /* ---------- crowd: a roar that follows the car, and a cheer the first time you pass each group ----------
    Excitement rises with speed, builds over the last 160 m before a jump (more for a big jump or the canyon) and peaks
    while the car is in the air. The sound bed follows how many spectators are close, weighted by distance. */
-function crowdMood(dt) {
-  const c = G.car, W = G.W; if (!W || !G.st) return;
+function crowdMood(dt, c = G.car) { // c: the car, or the full replay's (RV.crowdCar)
+  const W = G.W; if (!W || !G.st) return; const prog = c === G.car ? G.progIdx : c.hint;
   let build = 0;
   for (const f of G.st.feats) {
     if (f.type !== 'jump' && f.type !== 'canyon') continue;
-    const d = (f.i0 - G.progIdx) * DS;
+    const d = (f.i0 - prog) * DS;
     if (d > -10 && d < 160) build = Math.max(build, (1 - Math.max(0, d) / 160) * (f.type === 'canyon' || f.js > 1 ? 1 : 0.75));
   }
   const air = !c.grounded && !c.tumble && c.airT > 0.12 ? clamp(0.6 + c.airT, 0, 1) : 0, sp = c.speed();
@@ -610,7 +610,7 @@ function crowdMood(dt) {
   const near = clamp((G.crowdNear || 0) / 14, 0, 1);
   AU.crowdLevel(near * (0.3 + 0.7 * W.excite), G.crowdPan || 0);
   // the recorded crowd: a voice per group, faded by how close it is (the take-off swells it through W.excite)
-  if (G.crowdN % 4 === 0 && crowdVoicesStep()) return;
+  if (G.crowdN % 4 === 0 && crowdVoicesStep(c)) return;
   // the synthesised crowd (the recording not decoded): the moment of take-off gets a big cheer of its own
   if (air && !G.wasAirCheer && near > 0.15 && build > 0.3) { G.wasAirCheer = true; AU.cheer(clamp(0.5 + near * 0.5, 0.5, 1), G.crowdPan || 0); }
   if (c.grounded) G.wasAirCheer = false;
@@ -624,8 +624,8 @@ function crowdGroups(W) {
 // the nearest few groups within CROWD_HEAR m are heard: louder and brighter the closer, more people louder, the
 // crowd's excitement (speed, a jump coming, the car in the air) lifting all of them
 const CROWD_HEAR = 190, CROWD_VOICES = 3;
-function crowdVoicesStep() {
-  const c = G.car, W = G.W, ry = -Math.cos(c.yaw), rz = Math.sin(c.yaw), ex = W.excite || 0, out = [];
+function crowdVoicesStep(c = G.car) {
+  const W = G.W, ry = -Math.cos(c.yaw), rz = Math.sin(c.yaw), ex = W.excite || 0, out = [];
   for (const g of crowdGroups(W)) {
     const dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz); if (d > CROWD_HEAR) continue;
     const p = clamp(1 - (d - 12) / (CROWD_HEAR - 12), 0, 1); // 1 passing them, 0.5 about 100 m off (a murmur), 0 out of earshot
@@ -1219,7 +1219,7 @@ function loop(now) {
   if (G.W && s !== 'paused') { if (G.W.waterUpdate) G.W.waterUpdate(G.time); if (G.W.rippleUpdate) G.W.rippleUpdate(dt, G.camT.x, G.camT.z); }
   if (s !== 'paused' && s !== 'photo') rockfallStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
   if (s !== 'paused') setpieceStep(s === 'replay' && G.rp ? dt * G.rp.rate : dt);
-  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else { if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0); if (AU.voices && AU.voices.size) AU.crowdVoices([]); }
+  if (s === 'run' || s === 'finish') { crowdCheck(); crowdMood(dt); } else if (RV.on && RV.rate && RV.fpose) crowdMood(RV.dtR, RV.crowdCar()); /* the full replay: round the car being watched */ else { if (AU.ready && AU.crowdLvl) AU.crowdLevel(0, 0); if (AU.voices && AU.voices.size) AU.crowdVoices([]); }
   if (G.splitT > 0) { G.splitT -= dt; if (G.splitT <= 0) $('split').classList.remove('on'); }
   // crash damage: break the car at the replay's impact frame, then let the debris fly in replay time
   if (G.state === 'replay' && G.rp && G.rp.crashF != null && G.rp.f >= G.rp.crashF && G.crash) {
@@ -1266,10 +1266,14 @@ function loop(now) {
   const live = ['run', 'countdown', 'finish', 'crash'].includes(s);
   // the gas you hold: the car's throttle is 0 in the air (its pedals act only on the ground), so the revs, misfires and
   // engine sound read the pedal itself there (Hanno: pops in the air on the gas)
-  const gasIn = s === 'run' && G.input && G.input.up && !G.input.down ? (G.input.thrAbs != null ? G.input.thrAbs : 1) : 0, thrHeard = c.grounded ? c.throttle : gasIn;
+  const gasIn = s === 'run' && G.input && G.input.up && !G.input.down ? (G.input.thrAbs != null ? G.input.thrAbs : 1) : 0, thrHeard = G.thrHeard = c.grounded ? c.throttle : gasIn; // (G.thrHeard: the full replay records it)
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown', thrHeard);
-  popStep(dt, AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey)); // misfires and flames on the limiter (f_audio, g4_extras)
-  AU.update({ car: RV.on ? (RV.list[RV.focus] || {}).key || G.carKey : G.carKey, rpm: RV.on ? RV.fpose.rpm * 0.8 : s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? thrHeard : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || (s === 'replay' && !(RV.on && flightCarried()) && !(RV.on && !RV.rate)), shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
+  const pp = AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey);
+  if (pp > 0) RV.sound('flame', pp); for (let i = 0; i < AU.pops.length; i += 2) RV.sound('pop', [AU.pops[i], AU.pops[i + 1]]); AU.pops.length = 0; // the full replay keeps them
+  popStep(RV.on ? RV.dtR : dt, RV.on ? RV.flame : pp); // misfires and flames on the limiter (f_audio, g4_extras); in the full replay the run's
+  // in the full replay the car being watched is heard as it was recorded (RV.heard); the crash's own replay is slow motion, the revs low and nothing else
+  const fq = RV.on ? RV.heard() : null;
+  AU.update(fq || { car: G.carKey, rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? thrHeard : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || s === 'replay', shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)
   AU.heli(heliLevel()); // helicopters near (c4_alpine)
   jetFrame(); // Carrier Run's jets: their afterburners and their sound (g4_extras)
   if (typeof MP !== 'undefined' && MP.r) MP.frame(dt); // online races (g7_multi.js, optional)
