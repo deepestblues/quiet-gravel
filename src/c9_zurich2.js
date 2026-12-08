@@ -2533,13 +2533,14 @@ function zh2PolyName() {
    bogie and the articulation, 2 piv m apart), the bellows at the articulation between them; v m/s, the articulation
    passing the hairpin's outermost point (apex) at `at` s on the set pieces' clock (worksTime): a driver at the scripted
    driver's pace (at the apex at 6.3 s) passes it as it leaves the hairpin, a slower one on the leg above it, where it
-   still takes the outside (apex from 6.3 to 9.9 s on the centre line: no crash; 3 m wide: 'Hit by a tram'). Past the end of its
+   still takes the outside: on the scripted line a driver at the apex at 6.8-7.4 s meets its nose on the leg above, 1 m
+   further inside clears it at any pace; 3 m wide: 'Hit by a tram'. Past the end of its
    line it is gone. The bell rings as it comes (zhStep, W.zhTrams). Its own random numbers (none drawn). ---- */
 const ZH2T2K = {
   line: [[675.1, -361.1], [633.1, -424.6], [630.1, -429.4], [628.2, -433.3], [626.8, -436.8], [625.7, -440.5], [625.4, -442.7], [625.2, -444.7], [625.5, -448.5], [625.8, -450.2], [626.8, -453.5],
     [627.5, -455.1], [628.3, -456.7], [629.4, -458.4], [631.3, -460.7], [632.9, -462.4], [634.5, -463.6], [637.6, -465.5], [641.3, -467.1], [643.9, -467.7], [646.3, -468.1], [648.6, -468.3],
     [651.8, -468.3], [653.8, -468.1], [658.3, -467.5], [662.5, -466.7], [711.2, -455.7], [773.7, -441.2], [780.4, -439.5], [793.0, -435.1], [799.2, -432.4], [806.5, -428.8], [812.3, -425.4], [819.2, -421.0]],
-  apex: [625.2, -444.7], v: 4.5, at: 5.0, smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1,
+  apex: [625.2, -444.7], v: 4.5, at: 4.33, smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1,
   dest: { line: '6', to: 'Zoo', col: '#d9a441' }, // the display: line 6 up the hill to the Zoo (its colour)
 };
 function zh2Tram2000(c, H) {
