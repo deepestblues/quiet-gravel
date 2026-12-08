@@ -1724,7 +1724,7 @@ function renderTitle() {
   const pc = Object.assign({}, ck.colors, CAMP.colorsOf(G.carKey)), skn = CAMP.skinOf(G.carKey);
   const sw = $('carSw'); sw.innerHTML = ''; for (const c of [pc.body, pc.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
-  $('carFeel').textContent = `${ck.feel} Handling: ${HANDLING[ck.handling].name}.`;
+  $('carFeel').textContent = ck.feel; // (no handling preset's name: Hanno, 2026-12-08)
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
   SCARD.tabs(); SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
