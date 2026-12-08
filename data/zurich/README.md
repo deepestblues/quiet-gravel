@@ -13,9 +13,10 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 | `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
 | `src/c9_zurich2_eth.js` (the ETH main building, in Blender) | `/tmp/bpy/bin/python tools/zh2_eth.py` (see its header) | `eth-sb3d.gml.gz` and `src/c9_zurich2_dem.js` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --range 0-570 --range 860-1040` | `bld-route.gpkg.gz` (see below) |
+| `src/c9_zurich2_city.js` (the 3D model's buildings on the rest of the route, to the finish, with 3D facades, in Blender) | `/tmp/bpy/bin/python tools/zh2_city.py` (see its header) | `bld-route.gpkg.gz`, `src/c9_zurich2_dem.js`, `src/c9_zurich2_osm.js` |
 | `src/c9_zurich2_sv.js` (the measured stretches: ground, kerbs, rails, paint, stairs, walls, trees, bushes) | `python3 tools/zh2_survey.py build` | `av-route.json.gz`, `bauminventar/`, SWISSIMAGE, swissSURFACE3D, swissALTI3D; the stretches in `tools/zurich2/survey.json` |
 
-Checked 2026-12-04 (the buildings 2026-12-06): all three rebuild the committed files byte for byte. Rebuild the terrain first: the other two
+Checked 2026-12-04 (the buildings 2026-12-06, `c9_zurich2_city.js` 2026-12-08): all three rebuild the committed files byte for byte. Rebuild the terrain first: the other two
 read the route from it.
 
 **One frame for everything:** `tools/zurich2/frame.json` (LV95, EPSG:2056; x = E − 2683500, z = 1247500 − N,
