@@ -44,7 +44,11 @@ function measureCar(key) {
     }
     return best * best / R / GRAV;
   };
+  // without a handling preset's slide assist (the Mesa's soft: it starts a drift at 0.14 rad of slip with the wheel
+  // turned, so on gravel the circle became a drift long before the tyres' limit and read 1.1 g, a third under its grip)
+  const keepA = HCFG; if (HCFG.assist) HCFG = Object.assign({}, HCFG, { assist: null });
   const latG = skid('gravel'), latT = skid('tarmac');
+  HCFG = keepA;
   // turn-in: from 80 km/h on gravel, full keyboard steer for 0.6 s; how far the car has turned (deg) says how agile it is
   const turn = () => { const s = stage('gravel'); fresh(80 / 3.6); car.gear = 3; for (let t = 0; t < 0.6; t += dt) car.step(dt, { up: true, left: true }, s, LAB_W, env, LAB_EV); return Math.atan2(car.vx, car.vz) * 180 / Math.PI; };
   const turnIn = turn();
