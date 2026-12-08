@@ -105,7 +105,7 @@ const stageName = (k) => { const id = String(k).split('@')[0], d = /^daily-(\d{4
 function heldCard(d) {
   if (!d.held.length) return '';
   const esc = (v) => String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), pct = (a, b) => b ? (100 * (b - a) / b).toFixed(1) + '%' : '–';
-  const rows = d.held.map(r => `<tr data-id="${r.id}"><td>${esc(stageName(r.stage))}</td><td>${esc(r.name)}</td><td>${esc(CAR_NAMES[r.car] || r.car)}</td><td>${(+r.time).toFixed(2)}${r.ghost ? ` <a href="/api/stats/held?key=KEY&ghost=${r.id}" target="_blank">ghost</a>` : ''}</td><td>${pct(r.time, r.top)}</td><td>${pct(r.time, r.gold)}</td>
+  const rows = d.held.map(r => `<tr data-id="${r.id}"><td>${esc(stageName(r.stage))}</td><td>${esc(r.name)}</td><td>${esc(CAR_NAMES[r.car] || r.car)}</td><td>${(+r.time).toFixed(2)}${r.ghost ? ` <a href="/#held=${r.id}.KEY" target="_blank" rel="noopener">watch</a>` : ''}</td><td>${pct(r.time, r.top)}</td><td>${pct(r.time, r.gold)}</td>
 <td class="act"><button class="ok" data-ok="1">Approve</button><button class="no" data-ok="">Reject</button></td></tr>`).join('');
   return `<div class="card src held" id="held"><h2>Held times</h2><table><tr><th>Stage</th><th>Name</th><th>Car</th><th>Time</th><th>Ahead of #1</th><th>Under gold</th><th></th></tr>${rows}</table></div>
 <script>{const k=new URLSearchParams(location.search).get('key');for(const a of document.querySelectorAll('#held a'))a.href=a.href.replace('KEY',encodeURIComponent(k));
