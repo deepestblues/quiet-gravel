@@ -45,7 +45,9 @@ const BRIDGES = [{ name: 'Bahnhofbrücke', a: [-76, -419], b: [-166, -431], w: 1
 // its ends (both ends clear of a sharp corner, where beside the line is no longer well defined).
 const SMOOTH = 21;
 const FLATTEN = [
-  { name: 'Gloriastrasse, Platte', s0: 345, s1: 548, l0: -10, l1: 4, ease: 5, easeS: 10 },
+  // from the Platte's stop on (the route runs between its platforms, 291-362 m, 0.2-5.6 m left of the traced line: their edges
+  // rippled the tracks between them by up to 0.15 m)
+  { name: 'Gloriastrasse, Platte', s0: 258, s1: 548, l0: -10, l1: 4, ease: 5, easeS: 10 },
   { name: 'Straight before the cut', s0: 872, s1: 972, l0: -6, l1: 7, ease: 5, easeS: 10 },
 ];
 
