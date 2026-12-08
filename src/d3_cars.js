@@ -27,7 +27,7 @@ const CARS = {
     feel: 'Planted and predictable. Throw it in on the handbrake and it holds whatever angle you give it.',
     colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
     shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
-    stats: { hp: 279, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza, with 279 hp for its 267 (Hanno, 2026-12-08: 0-100 3% behind the Meridian's, not 7%). Its grip stays 1 (0.94 for an hour cost it its pull on snow, where pulling away is grip-limited)
+    stats: { hp: 279, mass: 1230, grip: 0.97, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza, with 279 hp for its 267 (Hanno, 2026-12-08: 0-100 3% behind the Meridian's, not 7%) and grip 0.97 (was 1: 1.5% faster than the Cuneo on every surface; 0.94 for an hour cost it too much of its pull on snow)
     phys: { I: 1750, final: 5.6 },
   },
   taurus: {
@@ -35,8 +35,8 @@ const CARS = {
     feel: 'Huge pull and a high top speed, but it pushes wide in corners and needs braking early.',
     colors: { body: '#7d2f2a', stripe: '#e9dfc9', hub: '#bdb7aa' },
     shape: { build: 'pony', L: 4.8, W: 1.96, bodyH: 0.6, bodyY: 0.6, deck: [0.965, 1.86, 0.13], door: 0.945, roof: [1.42, -0.48], wheel: { r: 0.36, w: 0.3, x: 0.83, zf: 1.4, zr: -1.35 } },
-    stats: { hp: 411, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
-    phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 }, // hp 440 until 2026-12-06: 0-100 now 5% slower (3.37 s)
+    stats: { hp: 411, mass: 1480, grip: 1.03, brake: 14.5, top: 230 },
+    phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04, looseGrip: 1.03 }, // grip 1.03 and looseGrip 1.03 (2026-12-08, both were 1): it was 1.6% slower than the Cuneo on gravel and 3.3% on snow; now level on tarmac and gravel, 1.4% on snow (more loose grip would put its gravel grip above its tarmac grip); // hp 440 until 2026-12-06: 0-100 now 5% slower (3.37 s)
   },
   piuma: {
     mode: 'rally', name: 'Piuma 600', homage: 'tiny 70s Italian hot hatch', handling: 'drift', role: 'Light',
@@ -67,7 +67,7 @@ const CARS = {
     feel: 'Soft and laid-back. It wallows through corners, slides on a flick and straightens itself out.',
     colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
     shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
-    stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // the lab's Kaze GT as it was before its retuning (PR 169)
+    stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 0.92, brake: 15, top: gearTop(5.9) }, // grip 0.92 (2026-12-08, was 1): it was 3.3% faster than the Cuneo on every surface; // the lab's Kaze GT as it was before its retuning (PR 169)
     phys: { I: 1480, final: 5.9, lean: 2.4, leanP: 1.2, lift: 0.14 },
   },
   vortex: {
