@@ -1053,13 +1053,16 @@ function goalStep(p) {
      catches a cut the inside line can't see: off the outside of a hairpin and across to the road after the next one
      (Hairpin Ladder, 2026-12-05: four of those saved 92-129 m each and cost nothing).
    Hugging the inside short of the line, running wide, or off the road beside a straight cost nothing: none of them is
-   shorter than that fair line. A cut costs a flat CORNER.pen seconds, whatever it saved (Hanno, 2026-12-08: a price
-   worked out from the metres saved came to 2 s for some cuts, and missed what skipping hairpins saves: no braking).
+   shorter than that fair line. A cut costs a flat CORNER.pen seconds; one that saved more than CORNER.big metres of road
+   is a shortcut and costs CORNER.bigPen (Hanno, 2026-12-08: a small accidental cut 5 s, cutting the road plainly not
+   worth it; a price worked out from the metres saved came to 2 s for some cuts, and missed what skipping hairpins saves:
+   no braking). Measured on every stage: hugging every bend 5.5 m past the edge saves at most 5 m a cut, 8 m past it at
+   most 14 m; straight across a hairpin from 20 m before it to 20 m after saves 19-44 m.
    Off course: more than CORNER.far metres from the edge of any stretch of road (roadGap), the crane lifts the car back
    to where it left the road, on the clock (offCourse). Olive Terraces' leader drove 830 m of the stage cross-country, up
    to 62 m from any road; no other leader's run ever went further than 17 m.
    On a circuit a cut makes the lap invalid instead. Fixed numbers, not settings: they count on the clock. */
-const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, pen: 5, far: 30 };
+const CORNER = { line: 5, turn: 0.26, win: 8, tol: 8, pen: 5, big: 15, bigPen: 30, far: 30 };
 function cutIdx(st, u) { const N1 = st.N - 1; return st.loop ? ((u % N1) + N1) % N1 : clamp(u, 0, st.N - 1); }
 // how tight the road is round sample i, 0..1 (the misfires, AU.popStep): how far it turns from TIGHT.back samples behind
 // to TIGHT.ahead ahead (so lifting off for a hairpin counts), nothing under a0 degrees, a hairpin from a1
@@ -1116,8 +1119,8 @@ function cutStep(i, on, p) {
     if ((k.over || saved > CORNER.tol) && !loopSkip) {
       if (st.loop) { if (G.lapValid) { G.lapValid = false; popup('Lap invalid · corner cut'); AU.beep(330, 0.25, 0.1); } }
       else {
-        const t = CORNER.pen;
-        G.pen.cuts++; G.pen.cutS += t; penPop('Corner cut', t.toFixed(1)); AU.beep(330, 0.25, 0.1);
+        const t = saved > CORNER.big ? CORNER.bigPen : CORNER.pen;
+        G.pen.cuts++; G.pen.cutS += t; penPop(saved > CORNER.big ? 'Shortcut' : 'Corner cut', t); AU.beep(330, 0.25, 0.1);
       }
     }
   }
