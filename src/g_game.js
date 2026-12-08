@@ -1268,9 +1268,9 @@ function loop(now) {
   // engine sound read the pedal itself there (Hanno: pops in the air on the gas)
   const gasIn = s === 'run' && G.input && G.input.up && !G.input.down ? (G.input.thrAbs != null ? G.input.thrAbs : 1) : 0, thrHeard = G.thrHeard = c.grounded ? c.throttle : gasIn; // (G.thrHeard: the full replay records it)
   G.revs = AU.revs(c, dt, live && s !== 'crash' && s !== 'countdown', thrHeard);
-  const pp = AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey);
+  const pp = RV.on ? 0 : AU.popStep(dt, G.revs, thrHeard, ['run', 'countdown', 'finish'].includes(s) && !flightCarried(), Math.max(roadTight(G.st, c.hint), AU.jumpQ(c, dt, live && s === 'run')), G.carKey); // (in the full replay the replay makes them: RV.sounds)
   if (pp > 0) RV.sound('flame', pp); for (let i = 0; i < AU.pops.length; i += 2) RV.sound('pop', [AU.pops[i], AU.pops[i + 1]]); AU.pops.length = 0; // the full replay keeps them
-  popStep(RV.on ? RV.dtR : dt, RV.on ? RV.flame : pp); // misfires and flames on the limiter (f_audio, g4_extras); in the full replay the run's
+  popStep(RV.on ? RV.dtR : dt, RV.on ? RV.flame : pp, RV.on && RV.lead ? RV.lead.mesh : G.carMesh); // misfires and flames on the limiter (f_audio, g4_extras); in the full replay the run's
   // in the full replay the car being watched is heard as it was recorded (RV.heard); the crash's own replay is slow motion, the revs low and nothing else
   const fq = RV.on ? RV.heard() : null;
   AU.update(fq || { car: G.carKey, rpm: s === 'replay' ? (G.rp ? frameAt(G.rp.f)[11] * 0.8 : 1000) : G.revs, throttle: live ? thrHeard : 0, speed: s === 'replay' ? 0 : c.speed(), surface: tyreSurface(c), grounded: c.grounded, slip: Math.abs(c.slipR || 0) + (c.hb ? 0.25 : 0), active: (live && !flightCarried()) || s === 'replay', shift: c.shiftT > 0, stage: s !== 'title' }); // stage: its weather is heard (the title hides it)

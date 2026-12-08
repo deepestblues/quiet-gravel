@@ -870,8 +870,8 @@ function popFlames(cm) {
   g.renderOrder = 1; g.frustumCulled = false; cm.body.add(g); fl.glow = g;
   return (cm.popFl = fl);
 }
-function popStep(dt, p) {
-  const cm = G.carMesh, fl = popFlames(cm); if (!fl || !fl.length) return;
+function popStep(dt, p, cm = G.carMesh) { // cm: the car the flames are on (the leader's, watching their ghost: RV.watch)
+  const fl = popFlames(cm); if (!fl || !fl.length) return;
   if (p > 0) { cm.popK = p; cm.popA = 0; cm.popL = lerp(POPF.len[0], POPF.len[1], p); for (const f of fl) { f.userData.l = 0.85 + Math.random() * 0.3; f.userData.s = Math.random() * 10; } }
   cm.popA = Math.min(1, (cm.popA == null ? 1 : cm.popA) + dt / POPF.life);
   const on = cm.popA < 1, now = performance.now() / 1000;
