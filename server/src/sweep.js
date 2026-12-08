@@ -7,6 +7,7 @@
    - visit counts (seen) and the devices seen in them: 395 days (about 13 months) after the last visit
    - how far new players got (steps, tallies a day): 395 days
    - a run shared as a "Beat my ghost" link (shared_ghosts): 90 days after it was shared; its IP after 30, as above
+   - a held time's ghost (held_ghosts, held.js): until it is checked; one whose time has gone (deleted by hand) goes here
    A device's own data, its account's, leaderboard rows and the leader's ghost go when the player asks (accounts.js, forget). */
 import { dayOf } from './stats.js';
 
@@ -18,6 +19,7 @@ export async function sweep(env, now = Date.now()) {
     env.DB.prepare('UPDATE ghosts SET ip = NULL WHERE ip IS NOT NULL AND created < ?').bind(now - IP_DAYS * DAY),
     env.DB.prepare('UPDATE shared_ghosts SET ip = NULL WHERE ip IS NOT NULL AND created < ?').bind(now - IP_DAYS * DAY),
     env.DB.prepare('DELETE FROM shared_ghosts WHERE created < ?').bind(now - SHARE_DAYS * DAY),
+    env.DB.prepare('DELETE FROM held_ghosts WHERE id NOT IN (SELECT id FROM times WHERE held IS NOT NULL)'),
     env.DB.prepare('DELETE FROM attempts WHERE created < ?').bind(now - 3600e3),
     env.DB.prepare('DELETE FROM hits WHERE t < ?').bind(now - DAY),
     env.DB.prepare('DELETE FROM newdevs WHERE k < ?').bind(today),

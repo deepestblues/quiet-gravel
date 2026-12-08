@@ -4,7 +4,8 @@
    Worker secret (`npx wrangler secret put STATS_KEY`, and with --env staging for the test site); without it, or with
    the wrong key, the page is a plain 404. Where new players came from: devices.src (migrations/0014), the code of the
    short link they opened (quietgravel.com/w, src/index.js) or the site that linked to the game. */
-import { json, keyed } from './guard.js';
+import { json, keyed, body } from './guard.js';
+import { heldList, heldGhost, review } from './held.js';
 
 const TZ = 'Europe/Zurich';
 const SOURCES = '2026-12-06'; // devices.src went live: new players before it have none
@@ -67,11 +68,13 @@ export async function stats(url, env) {
     env.DB.prepare('SELECT src, COUNT(*) AS n, SUM(first = ?2) AS today, SUM(first >= ?3) AS w7, SUM(first >= ?4) AS w30 FROM devices WHERE first >= ?1 GROUP BY src ORDER BY n DESC').bind(from, today, shift(today, -6), shift(today, -29)),
     env.DB.prepare('SELECT day, step, n FROM steps WHERE day >= ?').bind(from),
   ]);
+  const held = await heldList(env);
   const by = new Map(rows.results.map(r => [r.day, r])), series = [];
   for (let i = days - 1; i >= 0; i--) { const d = shift(today, -i), r = by.get(d); series.push({ day: d, players: r ? r.players : 0, fresh: r ? r.fresh : 0 }); }
   const data = { today, since: first.results[0].d, days: series, last7: w7.results[0].n, last30: w30.results[0].n, allTime: all.results[0].n,
     sources: srcs.results.map(r => ({ src: r.src, n: r.n, today: r.today, last7: r.w7, last30: r.w30 })), // new players by where they came from, in the range
-    steps: stp.results }; // how far new players got: { day, step, n } // new players by where they came from, in the range
+    steps: stp.results, // how far new players got: { day, step, n }
+    held }; // suspicious leads waiting for a check (held.js)
   if (url.searchParams.get('json')) return json(data);
   return new Response(page(data, url.searchParams.get('key'), days), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
 }
@@ -84,6 +87,31 @@ function sources(d, days) {
   const rows = d.sources.map(r => `<tr><td>${name(r.src)}</td><td>${r.today}</td><td>${r.last7}</td><td>${r.last30}</td><td>${r.n}</td></tr>`).join('');
   return `<div class="card src"><h2>Where new players came from</h2><table><tr><th>From</th><th>Today</th><th>7 days</th><th>30 days</th><th>${days} days</th></tr>${rows}</table>
 <p class="note">A short link is quietgravel.com/ and any code (/w, /hg, /amiv): make one up per channel, nothing needs adding. A site is the page that linked to the game (Reddit, Instagram, Google); WhatsApp and most apps send none. Counted from ${SOURCES}.</p></div>`;
+}
+
+// suspicious leads (held.js): a GET with the key gives one's ghost; a POST { key, id, ok } approves or rejects it
+export async function heldApi(req, url, env) {
+  if (req.method === 'GET') {
+    if (!(await keyOk(url.searchParams.get('key'), env.STATS_KEY))) return json({ error: 'not found' }, 404);
+    return heldGhost(env, Math.floor(+url.searchParams.get('ghost')));
+  }
+  const b = await body(req, 1000);
+  if (!b || !(await keyOk(String(b.key || ''), env.STATS_KEY))) return json({ error: 'not found' }, 404);
+  return await review(env, Math.floor(+b.id), !!b.ok) ? json({ ok: true }) : json({ error: 'not held' }, 404);
+}
+// the held times, newest first, each with Approve and Reject; nothing when none are
+function heldCard(d) {
+  if (!d.held.length) return '';
+  const esc = (v) => String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), f = (v) => v == null ? '–' : (+v).toFixed(2);
+  const pc = (t, of) => of ? ' <small>' + (100 * t / of).toFixed(1) + '%</small>' : '';
+  const why = { gap: 'far ahead of the fastest', gold: 'far under gold' };
+  const rows = d.held.map(r => `<tr data-id="${r.id}"><td>${esc(r.stage)}</td><td>${esc(r.name)}</td><td>${esc(r.car)}</td><td>${f(r.time)}</td><td>${f(r.top)}${pc(r.time, r.top)}</td><td>${f(r.gold)}${pc(r.time, r.gold)}</td><td>${why[r.held] || esc(r.held)}</td><td>${new Date(r.created).toISOString().slice(0, 16).replace('T', ' ')}</td>
+<td>${r.ghost ? `<a href="/api/stats/held?key=KEY&ghost=${r.id}" target="_blank">ghost</a>` : 'no ghost'}</td><td><button data-ok="1">Approve</button> <button data-ok="">Reject</button></td></tr>`).join('');
+  return `<div class="card src" id="held"><h2>Held times</h2><table><tr><th>Stage</th><th>Name</th><th>Car</th><th>Time</th><th>Fastest now</th><th>Gold</th><th>Why</th><th>When (UTC)</th><th></th><th></th></tr>${rows}</table>
+<p class="note">A new fastest time that is too fast (further ahead of the fastest, or further under gold, than the HOLD secret allows) is held: only its player sees it on the board, and its ghost isn't the leader's. Approve puts it on the board, its ghost too if it is the fastest; Reject deletes it (then <code>node tools/moderate.js ban</code> if it was a cheat). To watch a ghost: on the site, pick its stage on the title, then in the console <code>LB.watch(&lt;the ghost's JSON&gt;)</code>.</p></div>
+<script>{const k=new URLSearchParams(location.search).get('key');for(const a of document.querySelectorAll('#held a'))a.href=a.href.replace('KEY',encodeURIComponent(k));
+for(const b of document.querySelectorAll('#held button'))b.onclick=async()=>{const tr=b.closest('tr'),ok=!!b.dataset.ok;if(!confirm((ok?'Approve':'Reject')+' this time?'))return;
+const r=await fetch('/api/stats/held',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k,id:+tr.dataset.id,ok})});if(r.ok)tr.remove();else alert('Failed: '+r.status)}}</script>`;
 }
 
 // how far new players got, a row a day (from STEPS_FROM), the range's total on top
@@ -129,6 +157,7 @@ td,th{padding:3px 14px 3px 0;text-align:right}th{color:var(--mute);font-weight:5
 <div class="tiles">${tiles.map(([a, b, c]) => `<div class="tile"><span>${a}</span><b>${n(b)}</b><i>${c || '&nbsp;'}</i></div>`).join('')}</div>
 <div class="card"><div class="head"><div class="legend"><span><i style="background:var(--ret)"></i>Returning</span><span><i style="background:var(--new)"></i>New</span></div><div class="ranges">${ranges}</div></div>
 <svg id="c" role="img" aria-label="Players a day, last ${days} days"></svg><div class="tip" id="tip"></div></div>
+${heldCard(d)}
 ${funnel(d)}
 ${sources(d, days)}
 <details><summary>Table</summary><table><tr><th>Day</th><th>Players</th><th>New</th><th>Returning</th></tr>${rowsHtml}</table></details>

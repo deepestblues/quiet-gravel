@@ -14,7 +14,7 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
 (async () => {
   const st = 'test-' + rnd(4) + '@1', n = 'Pl' + rnd(4), key = rnd(32), salt = rnd(16), A = device(), B = device(), C = device();
   const board = async (d) => (await d.req('/api/lb?stage=' + st)).j.rows;
-  await A.drive(n, 60, st); await B.drive(n, 55, st); await B.drive(n, 80, st);
+  await A.drive(n, 60, st); await B.drive(n, 59, st); await B.drive(n, 80, st); // (leads within 3%: further ahead is held, held.js)
   ok((await board(A)).length === 2, 'two devices without an account: two rows');
   ok((await C.a('create', { name: n, salt, key, dev: C.dev })).j.error === 'board', 'a third device can’t claim the name');
   let r = await A.a('create', { name: n, salt, key, dev: A.dev }); ok(r.s === 200 && /HttpOnly/.test(A.set) && /SameSite=Lax/.test(A.set) && /^qg_session=/.test(A.set), 'a device that drove under it can; HttpOnly cookie (qg_session on plain http)');
@@ -28,7 +28,7 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   ok((await B.a('login', { name: n, key: rnd(32), dev: B.dev })).j.error === 'wrong', 'wrong password');
   ok((await B.a('sync', {})).s === 401, 'no sync without a login');
   ok((await B.a('login', { name: n.toLowerCase(), key, dev: B.dev })).j.name === n, 'login');
-  let rows = await board(A); ok(rows.length === 1 && rows[0].time === 55 && rows[0].me && rows[0].name === n, 'one row now, the better time, mine on both');
+  let rows = await board(A); ok(rows.length === 1 && rows[0].time === 59 && rows[0].me && rows[0].name === n, 'one row now, the better time, mine on both');
   rows = await board(B); ok(rows.length === 1 && rows[0].me, 'and on the other');
   await C.drive(n, 70, st); rows = await board(C); ok(rows.some(x => x.me && x.name === n + ' (2)'), 'a guest under that name shows as (2)');
   r = await A.a('rename', { name: n + 'x', dev: A.dev }); rows = await board(B); ok(r.j.name === n + 'x' && rows[0].name === n + 'x', 'rename shows on the board');
@@ -37,10 +37,10 @@ const device = () => ({ dev: rnd(16), jar: '', ip: '10.' + [0, 0, 0].map(() => M
   { const st = 'best-' + rnd(4) + '@1', D = device(), E = device(), dn = 'De' + rnd(4), en = 'En' + rnd(4);
     let r = (await D.drive(dn, 60, st)).j; ok(r.kept && r.lead, 'a first time is kept and leads');
     r = (await D.drive(dn, 70, st)).j; ok(r.ok && !r.kept, 'a slower one isn’t kept');
-    r = (await D.drive(dn, 58, st)).j; ok(r.kept && r.lead, 'a faster one is');
+    r = (await D.drive(dn, 59, st)).j; ok(r.kept && r.lead, 'a faster one is');
     const b = async (d) => (await d.req('/api/lb?stage=' + st)).j;
-    ok((await D.req('/api/ghost', { stage: st, car: 'cuneo', name: dn, time: 58, dev: D.dev, ox: 0, oz: 0, sc: 20, d: 'A'.repeat(64) })).j.kept, 'the leader’s ghost');
-    let x = await b(D); ok(x.total === 1 && x.rows[0].time === 58 && x.you.rank === 1, 'one row, the best');
+    ok((await D.req('/api/ghost', { stage: st, car: 'cuneo', name: dn, time: 59, dev: D.dev, ox: 0, oz: 0, sc: 20, d: 'A'.repeat(64) })).j.kept, 'the leader’s ghost');
+    let x = await b(D); ok(x.total === 1 && x.rows[0].time === 59 && x.you.rank === 1, 'one row, the best');
     r = await D.req('/api/lb/name', { name: dn + 'x', dev: D.dev }); x = await b(D); ok(r.s === 200 && x.rows[0].name === dn + 'x', 'a guest’s new name shows on the board');
     ok((await D.req('/api/ghost?stage=' + st)).j.name === dn + 'x', 'and on the ghost');
     await E.drive(en, 80, st); x = await b(E); ok(x.you.rank === 2 && x.you.name === en && x.total === 2, 'your place');
