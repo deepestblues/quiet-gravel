@@ -107,14 +107,14 @@ const STAGES = [
       path: [[0, 60, 2], [0, -40, 2], [10, -120, 3], [-12, -200, 4], [0, -260, 5], [40, -300, 7], [110, -322, 10], [180, -312, 14], [240, -332, 18],
         [290, -362, 21], [300, -398, 23], [272, -414, 25], [200, -418, 29], [140, -422, 33], [108, -444, 35], [128, -470, 37], [200, -474, 41],
         [262, -478, 45], [288, -500, 47], [262, -524, 49], [190, -528, 53], [130, -532, 57], [104, -554, 59], [126, -580, 61], [200, -588, 64],
-        [272, -606, 66], [330, -646, 66], [362, -706, 62], [374, -770, 56], [380, -830, 51], [383, -860, 51], [385, -892, 51], [385, -944, 49.3],
-        [362, -978, 48.5], [305, -1008, 48], [235, -1020, 48], [150, -1022, 48], [60, -1020, 49], [-20, -1024, 51]],
+        [272, -606, 66], [330, -646, 66], [362, -706, 62], [374, -770, 56], [380, -830, 51], [383, -860, 51], [385, -892, 51], [385, -980, 48.2],
+        [362, -1014, 48.5], [305, -1044, 48], [235, -1056, 48], [150, -1058, 48], [60, -1056, 49], [-20, -1060, 51]],
       at: { surf: [[0, 'tarmac']], mountains: { rise: 0.35, amp: 55 },
         // the jump over the mountain lake, over the torii standing in the water (SK in c5_japan)
         kick: [{ s: SK.jump, h: 1.8, L: 22 }],
         gap: [{ s: SK.jump, len: SK.jumpLen }],
         water: { y: 46, bed: 3.5, color: '#4f8088', spec: '#3c5a60', msg: 'Into the lake', open: [[SK.jump - 1, SK.jump + SK.jumpLen + 1]],
-          polys: [[[395, -835], [425, -830], [448, -858], [434, -890], [392, -898], [389, -940], [366, -980], [326, -1004], [286, -1008], [272, -962], [292, -905], [326, -858], [352, -828], [376, -826]]] } } } },
+          polys: [[[395, -835], [425, -830], [448, -858], [434, -890], [392, -898], [389, -976], [366, -1016], [326, -1040], [286, -1044], [272, -998], [292, -905], [326, -858], [352, -828], [376, -826]]] } } } },
   { id: 'frozen-lake', name: 'Frozen Lake', mode: 'rally', biome: 'taiga', seed: 6262, tod: 1, weather: 'clear',
     blurb: 'Down the boat ramp onto the ice road: past the fishing camps, between the islands and over a pressure ridge, then out across the thin ice to the far shore while the lake breaks up behind you.',
     gen: { landmarks: 'frozen', setpieces: ['iceCracks', 'thinIce'], half: 4.6, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 1, runout: 70,
@@ -260,7 +260,7 @@ const MEDALS = {
   'quiet-park': [72, 80, 96], // gold 1:12 (set by hand, Hanno), the others scaled with it
   'iron-works': [78, 87, 104], // gold 1:18 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 82.7 s
   'everglades': [91, 101, 121], // version 4 (2026-12-07, the levee road): autodrive Cuneo 119.9 s, silver 0.84 of it, gold 0.9 and bronze 1.2 of silver
-  'sakura-pass': [79, 88, 106], // gold 1:19 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2)
+  'sakura-pass': [79, 88, 106], // gold 1:19 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; longer straight after the torii jump (version 2; version 3 another 36 m: autodrive Cuneo 87.4 -> 88.4 s, Meridian 86.1 -> 87.1 s, k 1.8 l1 0.4)
   'frozen-lake': [116, 129, 155], // gold 1:56 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 128.9 s
   'raemistrasse': [65, 72, 86], // gold 1:05 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 68.7 s with the trams out of the way. The trams keep their own pace (ZH_TRAM.pace)
   'dakar-dunes': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 109.1 s (2.5 km, version 3)
