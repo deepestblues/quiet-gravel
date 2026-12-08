@@ -24,4 +24,6 @@ export function floorOf(stage, car, env) {
 const HW_RE = /^highway-(one|two)-(\d{1,4})-([1-5])@1$/;
 function roadOf(stage) { const m = HW_RE.exec(stage); return m && HIGHWAY.times.includes(+m[2]) ? +m[2] * HIGHWAY.rate + HIGHWAY.runout : 0; }
 export const further = (stage) => !!roadOf(stage);
+// a campaign stage's gold time (s), 0 for any other board
+export const goldOf = (stage) => own(GOLD, stage) ? GOLD[stage] : 0;
 export function distOk(stage, car, d) { const L = roadOf(stage); return !!L && CARS.includes(car) && d >= 50 && d <= L; }

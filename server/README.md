@@ -137,10 +137,16 @@ limits as the live site (`LIMITS.md`); a few people testing use next to nothing.
   added there. Whoever keeps flooding is disconnected. The game limits what others can make it do (`MP.soon`, `MP.real`).
 - **Bodies** are read up to a limit; posts from other sites are refused; ghosts stop at a 350 MB database. `_headers` is the
   page's content policy: a new outside script, font or host must be added there.
+- **Suspicious leads** (`src/held.js`, migration `0017`): a new fastest time more than `gap` ahead of the board's fastest,
+  or under `gold` times the stage's gold (not the F1), is held (`times.held`): only its own player sees it, and its ghost
+  waits in `held_ghosts`. Check them on the stats page (Held times: its ghost, Approve, Reject). The thresholds are the
+  Worker secret `HOLD` (`npx wrangler secret put HOLD`, e.g. `{"gap": 0.03, "gold": 0.86}`), never in this public repository;
+  the defaults in `held.js` apply without it. Times behind the lead aren't checked: a bot as fast as the best humans can't be
+  told from one.
 - **By hand:** `node ../tools/moderate.js find|remove|ban|unban` prints the SQL to look up a name, clear it, ban a device;
   `penalty <stage@v> <time> <seconds> <name>` adds seconds to one run and takes its ghost off the stage, `notice "<name>" "<text>"`
   leaves a message for that player's account or device, shown once in the game as a card on the title (table `notices`,
   `/api/notice`, `NOTE` in `g8a_account`). It writes the SQL to a file and prints the `wrangler d1 execute ... --file` command that runs it:
   never paste that SQL into `--command "..."` (a name may hold `$( )`, which the shell runs).
-- **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js` (stages `test-`, `best-`,
+- **Test on a local server:** `node ../tools/security_test.js`, `node ../tools/accounts_test.js`, `node ../tools/held_test.js` (stages `test-`, `best-`,
   `old-...@1` exist there only: `TEST_STAGES`, set by `npm run dev`).

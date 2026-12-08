@@ -4,6 +4,7 @@
    /api/step         POST { s }: one step a new player reached (tutorial, username, stage 1), counted for the day, nothing else kept (stats.js)
    /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
    /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
+   /api/stats/held   GET ?key=&ghost=<id>: a held time's ghost; POST { key, id, ok }: Approve or Reject it (held.js)
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
                      (the highway's boards, highway-<one|two>-<s>-<level>@1: time is the distance in metres, the further the better)
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
@@ -24,7 +25,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
-import { seen, stats, dayOf, step } from './stats.js';
+import { seen, stats, dayOf, step, heldApi } from './stats.js';
+import { holdWhy } from './held.js';
 import { move } from './move.js';
 import { sweep } from './sweep.js';
 import { CARS, stageOk, floorOf, further, distOk } from './stages.js';
@@ -97,6 +99,7 @@ async function route(req, env, ctx) {
   if (path === '/api/room' && req.method === 'GET') return roomCard(env); // the public room's card on the title
   if (path === '/api/health') return health(req, env, ctx); // once per page load: a player today
   if (path === '/api/stats' && req.method === 'GET') return stats(url, env);
+  if (path === '/api/stats/held') { const r = await heldApi(req, url, env); if (r.ok && req.method === 'POST') boards.clear(); return r; } // suspicious leads: their ghosts, Approve, Reject (held.js)
   if (path === '/api/step' && req.method === 'POST') return step(req, env); // how far new players get: a tally, nothing else (stats.js)
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
@@ -196,15 +199,15 @@ async function roomCard(env) {
 // per player); which device used which name counts over every car
 async function rowsOf(env, stage) {
   const c = boards.get(stage); if (c && Date.now() - c.at < 10000) return c.rows;
-  const rows = (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${further(stage) ? 'MAX' : 'MIN'}(t.time) AS time FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car`).bind(stage).all()).results;
+  const rows = (await env.DB.prepare(`SELECT t.dev, t.acc, a.name AS an, lower(trim(t.name)) AS nk, t.name, t.car, ${further(stage) ? 'MAX' : 'MIN'}(t.time) AS time, t.held FROM times t LEFT JOIN accounts a ON a.id = t.acc WHERE t.stage = ? GROUP BY t.dev, t.acc, 4, t.car, t.held`).bind(stage).all()).results;
   if (boards.size >= BOARDS_MAX) boards.clear();
   boards.set(stage, { at: Date.now(), rows }); return rows;
 }
 // a time just written (better than any of that player's with that car) into this isolate's copy of its board, as rowsOf
-// would read it now: an account's row by the account, else the device's
+// would read it now: an account's row by the account, else the device's (held: a suspicious lead, held.js)
 function place(stage, p) {
   const c = boards.get(stage); if (!c) return;
-  const row = { dev: p.dev, acc: p.acc, an: p.an, nk: p.name.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (x) => x.toLowerCase()), name: p.name, car: p.car, time: p.time }; // (SQLite's lower and trim)
+  const row = { dev: p.dev, acc: p.acc, an: p.an, nk: p.name.replace(/^ +| +$/g, '').replace(/[A-Z]/g, (x) => x.toLowerCase()), name: p.name, car: p.car, time: p.time, held: p.held || null }; // (SQLite's lower and trim)
   const i = c.rows.findIndex(r => r.car === p.car && (p.acc ? r.acc === p.acc : r.dev === p.dev && !r.acc));
   if (i >= 0) c.rows[i] = row; else c.rows.push(row);
 }
@@ -213,10 +216,10 @@ function view(results, far, car, mine) {
   const better = far ? (x, y) => x > y : (x, y) => x < y;
   const groups = new Map(), owners = new Map(); // group key -> best row; name key -> players that used it
   const who = (r) => r.acc ? 'a:' + r.acc : r.dev ? 'd:' + r.dev : null;
-  for (const r of results) if (who(r)) (owners.get(r.nk) || owners.set(r.nk, new Set()).get(r.nk)).add(who(r));
+  for (const r of results) if (who(r) && !r.held) (owners.get(r.nk) || owners.set(r.nk, new Set()).get(r.nk)).add(who(r));
   const anames = new Map(results.filter(r => r.acc && r.an).map(r => ['a:' + r.acc, r.an]));
   for (const r of results) {
-    if (car && r.car !== car) continue;
+    if ((car && r.car !== car) || (r.held && (!mine || who(r) !== mine))) continue; // a held time shows only to its own player (held.js)
     const o = !who(r) && owners.get(r.nk), p = who(r) || (o && o.size === 1 ? [...o][0] : null), k = p || 'n:' + r.nk, g = groups.get(k);
     if (!g || better(r.time, g.time)) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
@@ -252,15 +255,18 @@ async function submit(req, env) {
   const mine = acc ? 'a:' + acc.id : 'd:' + dev, answer = async (o) => { const rows = await rowsOf(env, stage); return json(Object.assign(o, { board: view(rows, far, null, mine), carBoard: view(rows, far, car, mine) })); };
   // the player's best row with this car: a faster run (on the highway: a further one) takes its place, a worse one isn't kept
   const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
-  const top = far ? { t: 0 } : await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ?').bind(stage).first(); // (only a time's lead sends a ghost)
-  const best = await env.DB.prepare('SELECT id, time FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time ' + (far ? 'DESC' : '') + ' LIMIT 1').bind(stage, car, id).first();
+  const top = far ? { t: 0 } : await env.DB.prepare('SELECT MIN(time) AS t FROM times WHERE stage = ? AND held IS NULL').bind(stage).first(); // (only a time's lead sends a ghost)
+  const best = await env.DB.prepare('SELECT id, time, held FROM times WHERE stage = ?1 AND car = ?2 AND ' + who + ' ORDER BY time ' + (far ? 'DESC' : '') + ' LIMIT 1').bind(stage, car, id).first();
   if (best && (far ? best.time >= t : best.time <= t)) return answer({ ok: true, kept: false, lead: false });
   // made-up devices can't fill the boards: so many new rows a day from one address (a university's worth)
   if (!best && await count(env, 'new:' + ip, 86400e3) > 6000) return json({ error: 'slow down' }, 429);
-  if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ? WHERE id = ? AND time ' + (far ? '<' : '>') + ' ?').bind(name, t, now, ip, dev, best.id, t).run();
-  else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id).run();
-  place(stage, { dev, acc: acc ? acc.id : null, an: acc ? acc.name : null, name, car, time: t });
-  return answer({ ok: true, kept: true, lead: !far && (top.t == null || t < top.t) }); // lead: the fastest on the stage, the game sends its ghost
+  // a new fastest time that is too fast is held: kept, but only its player sees it until it is checked (held.js); a held
+  // player's later runs stay held with it
+  const lead = !far && (top.t == null || t < top.t), held = (lead && holdWhy(env, stage, car, t, top.t)) || (best && best.held) || null;
+  if (best) await env.DB.prepare('UPDATE times SET name = ?, time = ?, created = ?, ip = ?, dev = ?, held = ? WHERE id = ? AND time ' + (far ? '<' : '>') + ' ?').bind(name, t, now, ip, dev, held, best.id, t).run();
+  else await env.DB.prepare('INSERT INTO times (stage, car, name, time, created, ip, dev, acc, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(stage, car, name, t, now, ip, dev, acc && acc.id, held).run();
+  place(stage, { dev, acc: acc ? acc.id : null, an: acc ? acc.name : null, name, car, time: t, held });
+  return answer({ ok: true, kept: true, lead }); // lead: the fastest on the stage, the game sends its ghost (a held one's waits for the check)
 }
 // more than 12 a minute from one device
 async function flooded(req, env, dev) {
@@ -319,10 +325,12 @@ async function ghostPut(req, env) {
   if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
   if (await full(env)) return json({ error: 'full' }, 507);
   const acc = await accountOf(req, env), name = await nameOf(b.name, dev, env, acc);
-  const run = await env.DB.prepare('SELECT 1 AS ok FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ? AND dev IS ?').bind(stage, car, name, time, dev).first();
+  const run = await env.DB.prepare('SELECT id, held FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ? AND dev IS ?').bind(stage, car, name, time, dev).first();
   if (!run) return json({ error: 'no such time' }, 400);
   const ip = ipOf(req), now = Date.now();
   if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
+  // a held time's ghost waits for the check (held.js); its player is told it was kept, as for any lead
+  if (run.held) { await env.DB.prepare('INSERT OR REPLACE INTO held_ghosts (id, ox, oz, sc, data, created) VALUES (?, ?, ?, ?, ?, ?)').bind(run.id, ox, oz, sc, d, now).run(); return json({ ok: true, kept: true }); }
   const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time')
     .bind(stage, car, name, time, ox, oz, sc, d, now, ip).run();
   return json({ ok: true, kept: !!(r.meta && r.meta.changes) });
