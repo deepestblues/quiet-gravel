@@ -1,4 +1,4 @@
 {
-  "approved": "dbbd3a0c80ab2f51",
+  "approved": "63ef99e51ababe1c",
   "note": "hash of src/a_core.js, src/a2_tune.js, src/d_car.js, src/d3_cars.js as approved by Hanno: a change to how the game drives (lab_guard --update)"
 }
