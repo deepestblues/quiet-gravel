@@ -222,8 +222,9 @@ function medalWhy(wx = G.opts.weather) {
   return out.length > 1 ? out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1] : out[0] || '';
 }
 function weatherOf(w, def) { const x = w === 'sig' ? (def ? def.weather : 'clear') : w; return x === 'clear' ? 'clear' : BIOMES[def ? def.biome : G.opts.biome].precip; }
-function medalWatch() { const w = medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
-const medalMsg = (w) => `Time not counted: ${w} changed`;
+function medalWatch() { const w = G.inputOff ? INPUT_OFF : medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
+const INPUT_OFF = 'input'; // the driving input came from somewhere else than your keyboard, pad or screen (REAL in g_game)
+const medalMsg = (w) => w === INPUT_OFF ? 'Time not counted: the car was driven by something other than your keyboard, pad or screen' : `Time not counted: ${w} changed`;
 function medalBest(key) { const v = store.get(key + ':medal', null); return v == null ? store.get(key, null) : v || null; }
 // your last run: kept whatever it was, shown in the menu only if it counted (key + ':off' marks one that didn't)
 function lastSet(key, t, off) { store.set(key, t); try { if (off) store.set(key + ':off', 1); else localStorage.removeItem(key + ':off'); } catch (e) { } }
