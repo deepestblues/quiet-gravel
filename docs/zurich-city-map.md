@@ -679,6 +679,37 @@ first: the traced paint, inventory and surface model are only the guide to what 
   hits the Cuneo under the scripted driver at 5.5 s (`autoDrive`'s line through the hairpin; on `main` as well); the
   scripted driver's line through Oetenbachgasse's bend (above).
 
+**Central's tram stop, in Blender (2026-12-09)** (`tools/zh2_central.py`, `src/c9_zurich2_central.js`, `zh2Central` in
+`c9_zurich2.js`)
+
+- **What is there:** the six platforms (by the river, under the west, east and north canopies, the long one towards the
+  Bahnhofbrücke and the northernmost along its junction), the twelve traffic islands on the square, the three curved
+  canopies on their columns, the two glass shelters, and the square's road surface. A photo of the stop and a Google
+  Earth view were only looked at, for what is there; nothing is measured from them.
+- **The data:** the platforms', islands' and road's outlines from the city's official survey (`av-route.json.gz`:
+  "Trottoir", "Verkehrsinsel", "Strasse"); the canopies' and shelters' outlines and roof heights from Stadt Zürich's 3D
+  model (kind EO13); the ground from the terrain model, split into triangles as the game splits it, so every platform
+  stands on the street exactly as the game lays it. The model's canopies stand only 2.4-2.9 m over the ground, so a
+  roof less than 2.9 m over its platform's highest point is raised to that (by 0.1-1.3 m). The platforms and islands are
+  trimmed to keep 2 m off the route's centre line (the east platform's tip was on it).
+- **Designed** (no data says it): the canopies' build-up (a roof crowned a little over its spine, a white fascia, a pale
+  soffit with two light lines, a steel beam along the spine on a row of columns), glass screens and poster boxes along
+  the spine with benches either side, departure boards hung from the beam, ticket machines, bins, stop signs, keep-right
+  posts on the islands, a granite kerb and a white line round every platform; 72 places to sit and 53 to stand.
+- **In the game:** 36,195 triangles in 32 m chunks of `MAT.vc` (the kits in `cast` cast shadows); boxes with a height
+  range (screens, columns, ticket machines) and poles as colliders; the road surface is a ground layer of its own
+  (`ctr`, asphalt, under every other one: the terrain's lawn showed between the tracks before) and drives as tarmac;
+  people on the benches and along the platforms on their own random numbers (6162). OpenStreetMap's platforms' kerbs,
+  canopies, stops and their furniture there are built quietly (`c.quiet`), so the rest of the map's scenery stays put.
+- **Driving onto a platform:** the ground under a car climbs to the platform's top from 1.2 m outside its kerb to 2 m
+  inside it on an S-curve (`ZH2CT`). Driven straight across at 54 km/h the Platte's ramp (0.3 m, straight) throws a car
+  0.55-0.72 m up; this one 0.09-0.17 m.
+- **Checks:** no page errors; the scripted driver from 1,900 to 2,400 m drives the same with and without the stop (the
+  Cuneo 26.97 s, the Meridian 26.62 s), never leaves the ground and never touches a platform; `zh2Central` takes 167 ms
+  of the build and adds 17 draw calls in a view over the square. The tool rebuilds the file byte for byte.
+- **Open:** OpenStreetMap's slab plaza at about (-24, -449) shows dark triangles (as before); OSM's fences on the platforms
+  are kept.
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
