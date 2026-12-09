@@ -34,7 +34,9 @@ const CAMP = {
   // once a stage after it is beaten: you got past it then. Before, such a stage counted as not beaten again, the map's
   // next stop bounced on it, though the stages after it had medals
   beaten(id) { return this.done(id) || (this.older(id) != null && CAMPAIGN.slice(CAMPAIGN.indexOf(id) + 1).some(s => this.done(s))); },
-  done(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
+  done(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]) || this.bronzeWas(id); },
+  // beaten under the bronze before it was tightened (BRONZE_WAS, 2026-12-09): what it opened stays open
+  bronzeWas(id) { const b = BRONZE_WAS[id], t = [this.best(id), this.older(id)].filter(x => x != null); return b != null && t.some(x => x <= b); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
     const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]) || this.beaten(id); // a stage you have beaten stays open when the order changes
