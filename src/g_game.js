@@ -946,12 +946,15 @@ function emitCarFx(dt) {
     else emitDust(wx, c.y + 0.3, wz, -c.vx * 0.12 + (Math.random() - 0.5) * 1.4, 0.6 + Math.random() * 0.9, -c.vz * 0.12 + (Math.random() - 0.5) * 1.4, 0.9, s1, 1.6 + Math.random() * 1.2, alpha, _dc, 0);
   }
   // skid marks from the rear wheels
-  if ((Math.abs(c.slipR || 0) > 0.15 || (c.hb && sp > 3) || c.spin) && sp > 2) {
-    for (const side of [1, -1]) {
-      const wx = c.x - sn * 1.3 - cs * 0.86 * side, wz = c.z - cs * 1.3 + sn * 0.86 * side;
-      addSkid(side > 0 ? 0 : 1, wx, G.st.heightAt(wx, wz, c.hint), wz);
-    }
-  } else breakSkid();
+  if (skidding(c, sp)) skidPair(c.x, c.z, c.yaw, c.hint);
+  else breakSkid();
+}
+// a car leaves skid marks now (the replay records it for its own: RV.sample)
+function skidding(c, sp) { return (Math.abs(c.slipR || 0) > 0.15 || (c.hb && sp > 3) || c.spin) && sp > 2; }
+// the two rear wheels' marks of a car at x, z, yaw; Lw: where its marks ended (addSkid)
+function skidPair(x, z, yaw, hint, Lw) {
+  const sn = Math.sin(yaw), cs = Math.cos(yaw);
+  for (const side of [1, -1]) { const wx = x - sn * 1.3 - cs * 0.86 * side, wz = z - cs * 1.3 + sn * 0.86 * side; addSkid(side > 0 ? 0 : 1, wx, G.st.heightAt(wx, wz, hint), wz, Lw); }
 }
 function burst(n, sp) {
   const c = G.car, B = G.st.biome;
@@ -1188,7 +1191,7 @@ function powerHint(fps) {
 function autoResolution() {
   const lim = TUNE.v.pixelRatio, now = G.time;
   if (!TUNE.v.autoRes) { G.prProbe = null; G.prCap = 0; if (GFX.autoPR) { GFX.autoPR = 0; resizeRenderer(); } return; }
-  if (!['run', 'countdown', 'finish'].includes(G.state)) return;
+  if (!['run', 'countdown', 'finish', 'replay'].includes(G.state)) return; // the replay too: the leader's, opened from the title, never had a drive to set it
   // what is drawn: the limit can be above the screen's own pixels, and a drop up there changes nothing
   const top = Math.min(lim, window.devicePixelRatio || 1), cur = Math.min(GFX.autoPR || top, top);
   if (G.prCap && (G.fps > G.prCap * 1.15 || G.fps < G.prCap * 0.85)) G.prCap = 0; // the rate moved: not that cap any more
