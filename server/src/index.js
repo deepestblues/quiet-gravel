@@ -8,7 +8,7 @@
    /api/lb           GET ?stage=<id@ver>[&car=<key>] (header x-qg-dev) -> best time per device;  POST { stage, car, name, time, dev } -> keeps it if it is the player's best with that car
                      (the highway's boards, highway-<one|two>-<s>-<level>@1: time is the distance in metres, the further the better)
    /api/lb/name      POST { name, dev } -> a player without an account has a new name: their rows and ghosts take it
-   /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, name, time, dev, ox, oz, sc, d } -> keeps it if fastest
+   /api/ghost        GET ?stage=<id@ver> -> the fastest run's ghost; POST { stage, car, skin, name, time, dev, ox, oz, sc, d } -> keeps it if fastest (skin: the car's paint)
    /api/share/ghost  POST { stage, car, name, time, dev, ox, oz, sc, d } -> { id }: a run shared as a "Beat my ghost" link; GET ?id= -> that run
    /g/<id>           a "Beat my ghost" link: the game, its link preview naming who, where and how fast (challenge()), noindex
    /api/account/  accounts and saves across devices (accounts.js)
@@ -311,15 +311,15 @@ async function noticeSeen(req, env) {
 async function ghostGet(url, env) {
   const stage = url.searchParams.get('stage') || '';
   if (!stageOk(stage, env)) return json({ error: 'bad query' }, 400);
-  const g = await env.DB.prepare('SELECT car, name, time, ox, oz, sc, data FROM ghosts WHERE stage = ?').bind(stage).first();
-  return json(g && CARS.includes(g.car) ? { stage, car: g.car, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data } : { stage, none: true });
+  const g = await env.DB.prepare('SELECT car, skin, name, time, ox, oz, sc, data FROM ghosts WHERE stage = ?').bind(stage).first();
+  return json(g && CARS.includes(g.car) ? { stage, car: g.car, skin: g.skin || undefined, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data } : { stage, none: true });
 }
 // a run's ghost: kept only if it is the fastest on that stage, and only for a time already on the board (so a ghost
 // can't arrive without its time). Like the times, it keeps out nonsense, not a determined cheat
-const GHOST_MAX = 400000, B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+const GHOST_MAX = 400000, B64_RE = /^[A-Za-z0-9+/]*={0,2}$/, SKIN_RE = /^[a-z0-9-]{1,24}$/; // (a paint's key: the game shows the factory's for one it doesn't know)
 async function ghostPut(req, env) {
   const b = await body(req, GHOST_MAX + 2000); if (!b) return json({ error: 'bad json' }, 400);
-  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || ''), skin = typeof b.skin === 'string' && SKIN_RE.test(b.skin) && b.skin !== 'factory' ? b.skin : null;
   const dev = devOf(b.dev), floor = floorOf(stage, car, env);
   if (!floor || !dev || !(time >= floor && time < 3600) || !(Math.abs(ox) < 1e6 && Math.abs(oz) < 1e6) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
   // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
@@ -331,9 +331,9 @@ async function ghostPut(req, env) {
   const ip = ipOf(req), now = Date.now();
   if (await banned(env, ip, dev, acc && acc.id)) return json({ error: 'forbidden' }, 403);
   // a held time's ghost waits for the check (held.js); its player is told it was kept, as for any lead
-  if (run.held) { await env.DB.prepare('INSERT OR REPLACE INTO held_ghosts (id, ox, oz, sc, data, created) VALUES (?, ?, ?, ?, ?, ?)').bind(run.id, ox, oz, sc, d, now).run(); return json({ ok: true, kept: true }); }
-  const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time OR NOT ' + carIn('ghosts.car'))
-    .bind(stage, car, name, time, ox, oz, sc, d, now, ip, ...CARS).run(); // a car taken out of the game no longer holds the ghost
+  if (run.held) { await env.DB.prepare('INSERT OR REPLACE INTO held_ghosts (id, ox, oz, sc, data, created, skin) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(run.id, ox, oz, sc, d, now, skin).run(); return json({ ok: true, kept: true }); }
+  const r = await env.DB.prepare('INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, ip, skin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(stage) DO UPDATE SET car = excluded.car, skin = excluded.skin, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = excluded.ip WHERE excluded.time < ghosts.time OR NOT ' + carIn('ghosts.car'))
+    .bind(stage, car, name, time, ox, oz, sc, d, now, ip, skin, ...CARS).run(); // a car taken out of the game no longer holds the ghost
   return json({ ok: true, kept: !!(r.meta && r.meta.changes) });
 }
 

@@ -19,7 +19,7 @@
    own stands still in yours): trains, trams, jets, ice and traffic pose themselves as in the crash replay. The physics never runs and
    G.car is never touched, so leaving it changes nothing about the run.
    ============================================================ */
-const RV_F = 18, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint, and for its sound the gas heard, the tyres' surface (RV_SURF) and on the ground (1/0); shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
+const RV_F = 19, RV_S = 5; // a car's sample: x y z yaw roll pitch steer wheel susp speed brake rpm slip surf hint, and for its sound the gas heard, the tyres' surface (RV_SURF) and on the ground (1/0), then laying skid marks (1/0, RV.skids); shared: t, the set pieces' clock, the traffic's, the run's time, your own clock (the flight, the ice: ownTime)
 const RV_SURF = SURF_IDX.concat('off'); // what the tyres sound on (f_audio's surfaces)
 const RV_SPEEDS = [1, 2, 4, 0.25, 0.5];
 const RV_CAMS = [['drive', 'Driving'], ['cine', 'Cinematic'], ['track', 'Trackside'], ['chase', 'Low chase'], ['bonnet', 'Bonnet'], ['orbit', 'Orbit']];
@@ -69,6 +69,7 @@ const RV = {
       b[p] = q.x; b[p + 1] = q.y; b[p + 2] = q.z; b[p + 3] = q.yaw; b[p + 4] = q.tumble ? q.roll : q.gRoll + q.visRoll; b[p + 5] = q.tumble ? q.pitch : q.gPitch + q.visPitch;
       b[p + 6] = q.delta || 0; b[p + 7] = q.wheelAng; b[p + 8] = q.susp; b[p + 9] = q.speed(); b[p + 10] = q.brake; b[p + 11] = q === G.car ? G.revs || q.rpm : q.rpm; b[p + 12] = q.tumble ? 0 : Math.abs(q.slipR || 0) + (q.spin ? 0.35 : 0); b[p + 13] = q.surface === 'tarmac' ? 0 : q.surface === 'snow' || q.surface === 'ice' ? 2 : 1; b[p + 14] = q.hint;
       b[p + 15] = q === G.car ? G.thrHeard || 0 : q.throttle || 0; b[p + 16] = Math.max(0, RV_SURF.indexOf(q === G.car ? tyreSurface(q) : q.surface)); b[p + 17] = q.grounded ? 1 : 0; // what was heard
+      b[p + 18] = q === G.car && q.grounded && !q.tumble && skidding(q, q.speed()) ? 1 : 0; // as emitCarFx lays them (only my car leaves marks)
     };
     put('me', () => ({ name: R.wall ? MP.nick : 'You', key: G.carKey }), (b, p) => { if (G.state === 'replay' && n && b[p - RV_F] === b[p - RV_F]) b.copyWithin(p, p - RV_F, p); else car(c)(b, p); }); // (my crash's own replay: the car stays where it stopped)
     RIV.list.forEach((r, i) => put('r' + i, () => ({ name: r.look.name, cm: r.cm }), car(r.car)));
@@ -80,7 +81,7 @@ const RV = {
         const on = q && Math.abs(q.lat) < G.st.half + 1.5, sf = on ? SURF_IDX[G.st.surf[q.i]] : 'off';
         b[p] = g.position.x; b[p + 1] = g.position.y; b[p + 2] = g.position.z; b[p + 3] = g.rotation.y; b[p + 4] = g.rotation.z; b[p + 5] = g.rotation.x;
         b[p + 6] = 0; b[p + 7] = Q.cm.wheels.length ? Q.cm.wheels[0].rotation.x : 0; b[p + 8] = 0; b[p + 9] = +ps.v || 0; b[p + 10] = 0; b[p + 11] = 2400; b[p + 12] = 0; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
-        b[p + 15] = 0.6; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = 1; // (their gas and air aren't sent: a steady engine on the ground)
+        b[p + 15] = 0.6; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = 1; b[p + 18] = 0; // (their gas and air aren't sent: a steady engine on the ground)
       });
     }
     // what else happened: people knocked down since the last sample, my crane
@@ -136,7 +137,7 @@ const RV = {
     const { f, n } = this.smooth(d.f, d.n), st = G.st;
     resetRun();
     const R = this.rec = { n, cap: n, hz: GHOST_HZ * this.UP, S: new Float32Array(n * RV_S), cars: new Map(), ev: [], snd: [], lifts: [], knocks: [], logN: 0, wall: null, t: 0, k: 0, done: true, stage: st };
-    const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, b: new Float32Array(n * RV_F) }; R.cars.set('lead', T);
+    const T = { id: 'lead', name: name + ' · ' + fmtTime(+j.time), key: j.car, skin: typeof j.skin === 'string' && Object.prototype.hasOwnProperty.call(SKINS, j.skin) ? j.skin : 'factory', b: new Float32Array(n * RV_F) }; R.cars.set('lead', T); // their paint as they drove (the server keeps it with the ghost; none before 2026-12-09: the factory's)
     const dt = 1 / R.hz, v = new Float32Array(n), b = T.b; let hint = -1, wheel = 0;
     for (let i = 0; i < n; i++) { const a = i * GH_F, k = Math.min(n - 1, i + 1) * GH_F, h = Math.max(0, i - 1) * GH_F; v[i] = Math.hypot(f[k] - f[h], f[k + 2] - f[h + 2]) / ((Math.min(n - 1, i + 1) - Math.max(0, i - 1)) * dt); }
     // what a ghost doesn't keep of the sound, worked out as the car would have made it: its gearbox (d_car: the gear from the
@@ -180,6 +181,7 @@ const RV = {
       b[p + 6] = sp > 2 ? clamp(Math.atan(2.5 * yr / sp), -0.5, 0.5) : 0; b[p + 7] = wheel; b[p + 8] = 0; b[p + 9] = sp; b[p + 10] = acc < -5 ? 1 : 0;
       b[p + 11] = lerp(Math.max(ph.idle || 950, Math.min(U.redline, wr * ph.gears[gear - 1])), U.redline, rev); b[p + 12] = slipR; b[p + 13] = sf === 'tarmac' ? 0 : sf === 'snow' || sf === 'ice' ? 2 : 1; b[p + 14] = q ? q.i : -1;
       b[p + 15] = thr; b[p + 16] = RV_SURF.indexOf(sf); b[p + 17] = grounded ? 1 : 0; // the gas from speeding up (full in a slide), in the air from the height
+      b[p + 18] = grounded && sp > 2 && slipR > 0.15 ? 1 : 0; // skid marks from the slide, as emitCarFx's test (no handbrake in a ghost)
     }
     this.lead = T; this.begin(); return true;
   },
@@ -293,7 +295,7 @@ const RV = {
     for (const T of this.list) { const had = T.here; T.here = this.pose(T, t, T.s); if (T.here && (!had || jump)) T.fresh = true; }
     const F = this.list[this.focus]; if (F && !F.here) { const k = this.list.findIndex(T => T.here); if (k >= 0) { this.focus = k; this.snap = true; } }
     if (jump) this.snap = true;
-    this.damage(was, jump); this.world(was, jump); if (seek) this.ice(clk);
+    this.damage(was, jump); this.world(was, jump); this.skids(was, jump); if (seek) this.ice(clk);
     const f = this.list[this.focus].s; this.fpose = f; this.fpos.set(f.x, f.y, f.z); this.fvel.set(f.vx, f.vy, f.vz); this.fhint = f.hint;
     this.sounds(was, t, jump, dt); this.airT = f.gr > 0.5 ? 0 : this.airT + dt * this.rate;
     if (f.cut && this.rate) this.snap = this.snap || Math.hypot(f.x - this.lastX, f.z - this.lastZ) > 8;
@@ -393,6 +395,20 @@ const RV = {
     ti.tEnter = R.S[i * RV_S + 4] + (back ? ICE.grace : 0); ti.floor0 = back ? sAt(i) - ICE.relag : ti.s0 - ICE.lag; ti.front = ti.floor0; ti.hist = [];
     for (let k = Math.max(i, i0 - Math.ceil(ICE.tau * (R.hz || this.HZ))); k <= i0; k += 2) ti.hist.push(R.S[k * RV_S + 4], sAt(k));
     ti.lastS = sAt(i0);
+  },
+  /* Skid marks, as the run laid them: my car's (or the leader's) wherever its samples say it was sliding (RV_F's last
+     field), laid sample by sample as the replay passes them, so they don't depend on the frame rate or the speed it
+     plays at. After a jump in the timeline they are laid again from the start up to now (the oldest go first, as live:
+     GFX.skidP's ring) */
+  skids(was, jump) {
+    const R = this.rec, S = R.S;
+    let i0 = jump ? -1 : this.at(was)[0], i1 = this.at(this.t)[0]; if (S[i1 * RV_S] > this.t) i1--;
+    if (jump) { clearSkid(); for (const T of this.list) T.sk = [null, null]; }
+    if (i1 <= i0) return;
+    for (const T of this.list) {
+      if (T.id !== 'me' && T !== this.lead) continue; const b = T.b, L = T.sk || (T.sk = [null, null]);
+      for (let i = i0 + 1; i <= i1; i++) { const p = i * RV_F; if (b[p + 18] === 1) skidPair(b[p], b[p + 2], b[p + 3], b[p + 14], L); else L[0] = L[1] = null; }
+    }
   },
   dust(T, dt) {
     const p = T.s; if (p.speed < 4 || p.cut) return; const gy = G.st.heightAt(p.x, p.z, p.hint); if (p.y - gy > 0.5) return;

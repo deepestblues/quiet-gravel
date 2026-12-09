@@ -267,21 +267,23 @@ function updateDust(dt) {
 }
 function resetFx() {
   GFX.dustP.life.fill(0); GFX.dustP.max.fill(0);
-  GFX.skidP.count = 0; GFX.skidP.next = 0; GFX.skidP.last = [null, null]; GFX.skid.geometry.setDrawRange(0, 0);
+  clearSkid();
 }
-function addSkid(w, x, y, z, hx, hz) {
-  const S = GFX.skidP, last = S.last[w];
-  if (!last) { S.last[w] = [x, y, z]; return; }
+function clearSkid() { GFX.skidP.count = 0; GFX.skidP.next = 0; GFX.skidP.last = [null, null]; GFX.skid.geometry.setDrawRange(0, 0); }
+// a mark from wheel w's last spot to here; Lw: where each wheel's mark ended (the live car's, or a replayed car's own)
+function addSkid(w, x, y, z, Lw = GFX.skidP.last) {
+  const S = GFX.skidP, last = Lw[w];
+  if (!last) { Lw[w] = [x, y, z]; return; }
   const dx = x - last[0], dz = z - last[2], L = Math.hypot(dx, dz);
   if (L < 0.6) return;
-  if (L > 4) { S.last[w] = [x, y, z]; return; }
+  if (L > 4) { Lw[w] = [x, y, z]; return; }
   const pa = GFX.skid.geometry.attributes.position.array, i = S.next * 18;
   const wdt = 0.16, nx = -dz / L * wdt, nz = dx / L * wdt;
   const v = [last[0] - nx, last[1] + 0.04, last[2] - nz, last[0] + nx, last[1] + 0.04, last[2] + nz, x + nx, y + 0.04, z + nz, last[0] - nx, last[1] + 0.04, last[2] - nz, x + nx, y + 0.04, z + nz, x - nx, y + 0.04, z - nz];
   for (let k = 0; k < 18; k++) pa[i + k] = v[k];
   S.next = (S.next + 1) % S.N; S.count = Math.min(S.N, S.count + 1);
   GFX.skid.geometry.setDrawRange(0, S.count * 6); GFX.skid.geometry.attributes.position.needsUpdate = true;
-  S.last[w] = [x, y, z];
+  Lw[w] = [x, y, z];
 }
 function breakSkid() { GFX.skidP.last = [null, null]; }
 function setWeatherFx(weather, tod) {

@@ -83,7 +83,7 @@ const LB = {
         this.note(a.kept ? `On the leaderboard as ${this.name()}.` : 'Your best with this car stays on the leaderboard.'); this.render();
         // the fastest run on the board: its ghost becomes the one everyone races
         if (rec && a.lead) {
-          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev() }, rec)) });
+          const g = await fetch('/api/ghost', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify(Object.assign({ stage: key, name: this.name(), time: t, dev: this.dev(), skin: CAMP.skinOf(G.carKey) }, rec)) }); // skin: the paint, for watching the leader (RV.watch)
           const j = g.ok ? await g.json() : null; if (j && j.kept) { this.note(`Fastest on ${def.name}: your ghost is the one to beat.`); this.lg = null; this.ghosts.delete(key); }
         }
       }
