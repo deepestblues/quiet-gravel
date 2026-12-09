@@ -5,7 +5,8 @@ Rämistrasse. This file holds what has been decided so far and the plan up to th
 
 Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status). Step 4 has Stadt
 Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
-trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status).
+trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status). The main station (Zürich HB) is modelled in Blender and placed, ahead of the route (see its entry
+before Step 5).
 
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
 request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
@@ -412,6 +413,25 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **Checks:** no page errors; 1.56 MB compressed; the scripted driver still reaches Central in 81.3 s with no crash and
   no contact (`autoDrive({ l0: 5, l1: 0.35 })`).
 - **Not yet:** the Platte junction itself (250-350 m), photos 04-06 compared stop by stop.
+
+**Zürich HB, the main station, modelled in Blender** (2026-12-09, ahead of the section that reaches it)
+
+- `tools/zh2_hb.py` (Blender 5.3, `bpy`; as `tools/zh2_eth.py`) writes `src/c9_zurich2_hb.js` (`ZH2_HB`, 290 KB):
+  swissBUILDINGS3D 3.0's station (tiles 1091-23 and 1091-41; Wanner's building of 1871, EGID 140889, with the main hall,
+  and the platform hall's roofs; 50 members cut into `data/zurich/hb-sb3d.gml.gz`), with 3D facades as kits on its
+  walls, the triumphal arch on the Südtrakt's front facing the Bahnhofplatz (columns, coffered arch, clock, SBB sign,
+  statues, the Helvetia group, flags), slate and zinc roofs, the hall's gables and ridge lanterns glazed, steel columns
+  under the platform hall's lanterns, and the Alfred Escher fountain where OpenStreetMap has it. The look is matched by
+  eye to photographs on Wikimedia Commons, never traced. 65,107 triangles (the ETH model: 203,727).
+- `zh2HbModel` (`c9_zurich2.js`) builds it at its real place through `zh2Model` (now shared with the ETH, whose
+  triangles and meshes are unchanged: 203,727 in 31); 62 meshes in 28 m chunks, 348 wall colliders on its footprints,
+  which join `ZH2.bldFoot` so OSM's outline of the station isn't drawn over it.
+- **Not yet:** the route stops at Central, about 300 m east of the arch, and the terrain model with it: the station stands
+  where there is no ground yet and the follow camera never sees it. It comes into the drive with the Bahnhofbrücke and
+  the Bahnhofplatz (the terrain tool's `--to`, then OSM's streets round it). Then check its ground floor against the
+  terrain (the survey's wall feet are 405.1 m) and the draw calls with `bench.js`.
+- **Checks:** no page errors; the stage builds as before (4.2 s headless); screenshots from a free camera at the arch and
+  over the platform hall.
 
 ### Step 5: barriers and checkpoints
 

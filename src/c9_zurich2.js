@@ -116,7 +116,7 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2HbModel(c); zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Line(c); };
 // the route as a line on the ground: orange from start to finish, grey on the run-out
 function zh2Line(c) {
   const { W, st, N } = c, L = ZH2.LINE, pos = [], cols = [], oc = col(L.col), rc = col(L.run);
@@ -688,7 +688,14 @@ function zh2Eth(c, M, T, outer) {
 function zh2EthModel(c) {
   if (typeof ZH2_ETH === 'undefined') return false;
   if (c.ethModel) return true; c.ethModel = true; // once, whichever of OpenStreetMap's rings named for it comes first
-  const D = ZH2_ETH, [ox, oy, oz] = D.o, pal = D.pal.map(h => col(h));
+  const r = zh2Model(c, ZH2_ETH, 'eth'); ZH2.ethTris = r.tris; ZH2.ethMeshes = r.meshes;
+  return true;
+}
+/* ---- A model made in Blender (ZH2_ETH, ZH2_HB; the format is in tools/zh2_eth.py's header): its shell (one part, or a
+   list of parts under 65,536 vertices each) and its kits' placements, into meshes of MAT.vc. Returns the triangles and
+   meshes it added. ---- */
+function zh2Model(c, D, tag) {
+  const [ox, oy, oz] = D.o, pal = D.pal.map(h => col(h));
   const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
   const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
   // a part: its vertices (metres), index, a colour per vertex (its triangles' palette entry) and flat normals
@@ -706,7 +713,7 @@ function zh2EthModel(c) {
   };
   // the shell is one mesh; the kits' placements go into meshes of CH m square by where they stand, so the camera's and the
   // sun's frusta skip what they don't see (the facades are most of the triangles)
-  const CH = 28, shell = part(D.shell, 100), kits = {}, jobs = new Map([['shell', [[shell, ox, oy, oz, 0, 1, 1]]]]);
+  const CH = 28, kits = {}, jobs = new Map([['shell', [].concat(D.shell).map(q => [part(q, 100), ox, oy, oz, 0, 1, 1])]]);
   for (const k in D.put) { kits[k] = part(D.kits[k], 1000); const a = I16(D.put[k]);
     for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100, key = Math.floor(x / CH) + ':' + Math.floor(z / CH);
       if (!jobs.has(key)) jobs.set(key, []); jobs.get(key).push([kits[k], x, oy + a[j + 1] / 100, z, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000]); } }
@@ -730,10 +737,32 @@ function zh2EthModel(c) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
     g.setIndex(new THREE.BufferAttribute(IX, 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.receiveShadow = true; m.userData.eth = true; c.W.group.add(m); tris += NI / 3;
+    const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.receiveShadow = true; m.userData[tag] = true; c.W.group.add(m); tris += NI / 3;
   }
-  ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
-  return true;
+  return { tris, meshes: jobs.size };
+}
+/* ---- Zürich HB, the main station (tools/zh2_hb.py, ZH2_HB in c9_zurich2_hb.js): the survey's shell with the Südtrakt's
+   facades, the triumphal arch on the Bahnhofplatz, the hall and the platform hall, and the Escher fountain. Its
+   footprints (ZH2_HB.foot, rings in dm) are solid, wall by wall as zh2Buildings' are, and join ZH2.bldFoot, so
+   OpenStreetMap's outline of the station isn't drawn over it (zh2City). It stands where it is in the city, beyond the
+   route's end at Central for now: the route reaches it with the Bahnhofbrücke. ---- */
+function zh2HbModel(c) {
+  if (typeof ZH2_HB === 'undefined') return;
+  const D = ZH2_HB, r = zh2Model(c, D, 'hb'), y0 = D.o[1], y1 = y0 + 40, foot = ZH2.bldFoot || (ZH2.bldFoot = []);
+  const I16 = (s) => { const t = atob(s), u = new Int16Array(t.length >> 1); for (let k = 0; k < u.length; k++) { const v = t.charCodeAt(2 * k) | (t.charCodeAt(2 * k + 1) << 8); u[k] = v > 32767 ? v - 65536 : v; } return u; };
+  let nc = 0;
+  for (const ring of D.foot) {
+    const a = I16(ring), f = []; for (let k = 0; k < a.length; k += 2) f.push([a[k] / 10, a[k + 1] / 10]);
+    const xs = f.map(q => q[0]), zs = f.map(q => q[1]);
+    foot.push({ f, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+    let area = 0; for (let k = 0; k < f.length; k++) { const p = f[k], q = f[(k + 1) % f.length]; area += p[0] * q[1] - q[0] * p[1]; }
+    const inward = area > 0 ? 1 : -1, th = ZH2.BLD.thick;
+    for (let k = 0; k < f.length; k++) { // just inside the walls, as zh2Buildings' are
+      const p = f[k], q = f[(k + 1) % f.length], dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L < 0.2) continue;
+      c.addBox((p[0] + q[0]) / 2 - dz / L * inward * th, (p[1] + q[1]) / 2 + dx / L * inward * th, th, L / 2, Math.atan2(dx, dz), 'house', [y0 - 1, y1]); nc++;
+    }
+  }
+  ZH2.hbTris = r.tris; ZH2.hbMeshes = r.meshes; ZH2.hbBoxes = nc;
 }
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
