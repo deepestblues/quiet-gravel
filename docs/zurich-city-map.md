@@ -735,6 +735,41 @@ first: the traced paint, inventory and surface model are only the guide to what 
 - **Open:** OpenStreetMap's slab plaza at about (-24, -449) shows dark triangles (as before); OSM's fences on the platforms
   are kept.
 
+**The hairpin onto Seilergraben, finished (2026-12-09)** (`ZH2RB`, `zh2SmoothRoute`, `zh2RbFace`, `zh2RbWalls`,
+`zh2RbZone`, `zh2RbGreen` and Künstlergasse's entry in `ZH2.LANES`, all in `c9_zurich2.js`; asked for from a drone view
+of the test site at about 1,380 m)
+
+- **The line:** the traced route bent in three separate places from Künstlergasse down onto Seilergraben (radius 30 m at
+  1,390-1,405 m and at 1,416 m, 22 m at the foot), so the road and its edges kinked. Its heading is now smoothed from
+  1,336 to 1,532 m (a Gaussian over 11 m, eased in and out over 18 m) into one bend whose radius changes smoothly: 51 m
+  at 1,405 m, opening to 105 m at 1,440 m, 26 m at 1,482 m into Seilergraben. It is never more than 1.8 m off the traced
+  line. The smoothed stretch counts as long as the traced one, so nothing placed by metres after it moves. Both the map's
+  line (`ZH2.line`, which gained `fr`, the direction over a metre either side) and the stage's path take it.
+- **Wider on the inside:** from 1,404 to 1,494 m the floor widens on the bend's inside (`side`) out to 9.4 m from the line,
+  easing in and out over 18 m, with a raised pavement 2.4 m wide along its edge. The ground under the pavement is laid
+  level 2 m further back (`flat`). On cells only half levelled it was shaded in facets, saw teeth along the kerb.
+- **The walls:** from 1,300 to 1,428 m (`cut`) a clean retaining wall stands wherever the ground behind the floor's edge
+  rises 0.8 m or more. The ground out to 5 m behind it is raised to the ground just beyond, so the 2 m grid no longer
+  rounds the slope's top into the street. Its face is one smooth line (`zh2RbFace`: its top the highest ground on a 6 m
+  deck, smoothed over 1.5 m) with ivy and formwork joints, a coping and a hedge along the top, and the deck behind it in
+  lawn. The floor runs on under the face for 3 m, so no grid slope comes out in front of it. Under its ends the floor is
+  levelled wherever the ground within the deck rises the wall's height (a grey slope stood in front of the inside wall's
+  end).
+- **The house at the kerb:** Hirschengraben 40a (the 3D model's, at about 285.6, −27.0) is gone. Its footprint stays in
+  `ZH2.bldFoot`, so OpenStreetMap's outline of it stays out too. Where it stood, from 1,416 to 1,452 m (`out`), a raised
+  pavement 2.4 m wide runs on the outside of the bend, with a hedge behind it (`ZH2RB.wall.out`: 0.85 m thick, 0.9-1.1 m
+  high, a collider) that breaks only at paved entrances. Its ground is a garden. Behind the pavement the ground rises at
+  most 1 in 1 (`bank`): OSM's steps came down from the Rechberg's garden there as a 3 m mound. Past 1,452 m the corner
+  building's front, 4 m off the line, is the road's edge. OSM's steps whose line lay on the road are left out.
+- **The planting** (`zh2RbGreen`, its own random numbers, 6164): a bed behind the inside pavement with a tree every 10 m
+  and shrubs between; trees, bushes and low shrubs on the lawns round the bend on a jittered grid, kept clear of the road;
+  shrubs along the walls' decks; four cars parked along the parking aisle into the inside lawn.
+- **Checks:** no page errors; screenshots from above and along the bend. The Meridian with the scripted driver
+  (`autoDrive({ l0: 5, l1: 0.35 })`) reaches the finish in 172.75 s (174.52 s before), with no crash and no reset. It
+  touches nothing in the hairpin: its only contacts are in Oetenbachgasse's bend, as before.
+- **Open:** a small hook in the white edge line at the inside wall's end; the corner building's green awning (the city
+  model's) reaches over the road's outer edge 2.6 m up.
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
