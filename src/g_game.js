@@ -335,7 +335,27 @@ function startCountdown() {
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
   if (TRAFFIC.active() && !(typeof MP !== 'undefined' && MP.race)) { G.cd = 0; G.cdShown = 0; setState('run'); } // the highway alone: no 3-2-1, you just drive off (online keeps the shared start)
   if (TUT.active()) { G.cd = 0; G.cdShown = 0; setState('run'); } // the tutorial: no 3-2-1, its first prompt is up at once
+  G.flyV = flyingStart(G.st) ? flySpeed(G.st) : 0; if (G.flyV) flyPose(G.car, G.st);
   $('gl').focus();
+}
+/* A flying start on a circuit (Quiet Park), alone: through the 3-2-1 the car rolls up to the line on its own at up to
+   FLY_V m/s (less if a bend before the line asks for it, FLY_G g), crossing it at GO, so the first lap already counts
+   from speed. Online races keep their standing grid start */
+const FLY_V = 30, FLY_G = 0.8;
+function flyingStart(st) { return !!st.loop && !(typeof MP !== 'undefined' && MP.race) && G.opts.race !== 'rivals'; }
+function flyIdx(st, u) { const N1 = st.N - 1; return ((u % N1) + N1) % N1; }
+function flySpeed(st) {
+  let v = FLY_V;
+  for (let k = 0; k <= FLY_V * 3 / DS + 10; k++) { const kap = Math.abs(st.K[flyIdx(st, st.startIdx - k)]) || 1e-5; v = Math.min(v, Math.sqrt(FLY_G * GRAV / kap)); }
+  return Math.max(8, v);
+}
+function flyPose(c, st) {
+  const v = G.flyV, u = flyIdx(st, st.startIdx - v * Math.max(0, G.cd) / DS);
+  const [x, z] = st.posAt(u, 1, 0), [x2, z2] = st.posAt(flyIdx(st, u + 0.5), 1, 0), yaw = Math.atan2(x2 - x, z2 - z);
+  c.hint = Math.round(u) % (st.N - 1); c.x = x; c.z = z; c.y = c.lastGy = st.heightAt(x, z, c.hint); c.yaw = yaw;
+  c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.vy = 0; c.w = 0; c.grounded = true;
+  let g = 0; while (g < CARP.gears.length - 1 && v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU > TUNE.v.upRpm) g++; // the gear it would be in
+  c.gear = g + 1; c.rpm = v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU;
 }
 function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); if (typeof MP !== 'undefined') MP.restoreEnv(); }
 
@@ -977,7 +997,8 @@ function physicsStep() {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
     if (live && !G.inputOff && REAL.off(G.input)) G.inputOff = true; // input from anywhere but your keyboard, pad or screen: the run doesn't count (REAL)
-    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
+    if (G.state === 'countdown' && G.flyV) flyPose(c, st); // a flying start: rolling up to the line until GO
+    else if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     LAB.run('after'); // experiments, once the car has moved (gl_lab)
     if (G.W.nets && (live || G.state === 'finish')) netCatch(c, G.W.nets, DT); // Alpine Lift's safety nets (c4_alpine)
     if (live) {
