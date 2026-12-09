@@ -8,7 +8,7 @@
 // where things are, in metres along the stage
 // (version 3: the long gravel plain went; everything after it is 432 m nearer the start)
 const DK = { bivouac: [0, 332], plain: [332, 470], dunes: [470, 1397], storm: [671, 1525], oasis: [1482, 1729], camp: [1729, 1969], lip: 2040, gap: 26, final: [2105, 2520],
-  crests: [[572, 1.3], [800, 0.9], [1014, 1.0], [1232, 0.9], [2320, 1.0]], fort: 400, fortSign: 372, caravan: 352 };
+  crests: [[572, 1.3], [800, 0.9], [1052, 0.7], [1232, 0.9], [2320, 1.0]], fort: 400, fortSign: 372, caravan: 352 }; // crest 1052: past the left it sat in (1014 until 2026-12-09, Hanno: you took off turning and landed wide)
 // a ring of points round (x, z): a water polygon for the oasis
 function dkRing(x, z, r, n = 12) { const p = []; for (let k = 0; k < n; k++) { const a = k / n * TAU, rr = r * (0.85 + 0.2 * Math.sin(k * 2.3)); p.push([x + Math.sin(a) * rr, z + Math.cos(a) * rr]); } return p; }
 const DKP = { at: [20, -1159] }; DKP.pond = dkRing(DKP.at[0], DKP.at[1], 17); // the oasis' pond
