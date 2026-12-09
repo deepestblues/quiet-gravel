@@ -52,7 +52,7 @@ function measureCar(key) {
   // turn-in: from 80 km/h on gravel, full keyboard steer for 0.6 s; how far the car has turned (deg) says how agile it is
   const turn = () => { const s = stage('gravel'); fresh(80 / 3.6); car.gear = 3; for (let t = 0; t < 0.6; t += dt) car.step(dt, { up: true, left: true }, s, LAB_W, env, LAB_EV); return Math.atan2(car.vx, car.vz) * 180 / Math.PI; };
   const turnIn = turn();
-  for (const k in CARP) if (!(k in keep)) delete CARP[k]; // what only another car has (the F1's traction control)
+  for (const k in CARP) if (!(k in keep)) delete CARP[k]; // what only another car has (a car's own traction control)
   Object.assign(CARP, keep); HCFG = keepH;
   return { acc: acc == null ? 99 : acc, top: top * 3.6, brakeG, brakeT, latG, latT, turnIn };
 }

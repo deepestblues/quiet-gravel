@@ -275,7 +275,7 @@ function toggleSettings() { if ($('settings').hidden) openSettings(); else close
 // car can be driven while its numbers change. In short groups, the Kaze's nitro and suspension with them (x_nitro). K
 // again (or O, Esc, Close) closes it, and so does leaving the Lab tab (LAB.render)
 // Drive: the Car tab's front torque share as three choices. Every rally car is four-wheel drive with 42% to the front
-// (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42). A car with no front drive (the F1) stays so
+// (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42)
 const DRIVE_CHOICE = { id: 'frontDrive', kind: 'choice', label: 'Drive', def: 1, opts: [[0, 'RWD'], [1, 'AWD'], [1.19, 'AWD 50:50']] };
 const CAR_PANEL = { title: 'Car physics', key: 'K', groups: () => [
   ['Engine', [DRIVE_CHOICE, 'engineMul', 'finalMul', 'upRpm', 'shiftT']],

@@ -3,14 +3,14 @@
    above. Bronze on a stage unlocks the next; the random stage opens once all of them are beaten. Progress is simply
    your best time against the medal times, so it lives in the same per-stage best times as before.
    ============================================================ */
-// rewards: a paint job for gold on twelve stages (one paint each, no two alike), a car for bronze on a season finale (and the F1 for the racetrack),
+// rewards: a paint job for gold on twelve stages (one paint each, no two alike), a car for bronze on a season finale,
 // Solid Gold for gold everywhere
 const SKIN_FOR_GOLD = {
   'pedal-to-the-metal': 'police', 'coastal-tarmac': 'riviera', 'harbour-gymkhana': 'dockyard', 'night-pines': 'neon',
   'quiet-park': 'chequered', 'iron-works': 'rust', 'raemistrasse': 'eth', 'carrier-run': 'flightdeck', 'everglades': 'ranger',
   'frozen-lake': 'aurora', 'alpine-lift': 'edelweiss',
 };
-const CAR_UNLOCKS = { piuma: 'super-special', cuneo: 'pedal-to-the-metal', seiza: 'marathon', taurus: 'col-du-ciel', fjord: 'alpine-lift', vortex: 'quiet-park', mesa: 'everglades' };
+const CAR_UNLOCKS = { piuma: 'super-special', cuneo: 'pedal-to-the-metal', seiza: 'marathon', taurus: 'col-du-ciel', fjord: 'alpine-lift', mesa: 'everglades' };
 const CAMP = {
   // campaign progress keeps its own best time per stage, set only by runs that count (medalWhy in g4_extras)
   // (a 3x engine would make every gold easy). 
@@ -92,6 +92,7 @@ const CAMP = {
       if (SKIN_FOR_GOLD[id] && !own.has(SKIN_FOR_GOLD[id])) out.push({ kind: 'paint', key: SKIN_FOR_GOLD[id], text: `New paint: ${SKINS[SKIN_FOR_GOLD[id]].name}` });
       if (!own.has('gold') && CAMPAIGN.every(s => s === id || this.medal(s) === 'gold')) out.push({ kind: 'paint', key: 'gold', text: 'Gold everywhere: Solid Gold paint' });
     }
-    return out;
+    const map = u => u.kind === 'stage' || u.kind === 'random'; // new cars and paints are shown first, then the stage it opened (Hanno)
+    return [...out.filter(u => !map(u)), ...out.filter(map)];
   },
 };
