@@ -4,7 +4,7 @@ Student-made top-down rally in your browser on all devices. Multiplayer, no down
 
 Quiet Gravel is a stylised low-poly rally game: 24 stages across five seasons, from olive terraces and blind crests to a frozen lake that
 breaks up behind you, a helicopter lift onto an alpine ski-flying hill, trams on Zürich's Rämistrasse, a jump off an
-aircraft carrier beside a launching jet and another over an airliner in the Dakar dunes. Eight cars, a co-driver calling
+aircraft carrier beside a launching jet and another over an airliner in the Dakar dunes. Seven cars, a co-driver calling
 the pace notes, ghosts to race, live online races with friends or the public room, a new stage every day and leaderboards.
 
 ### **▶ Play it: [quietgravel.com](https://quietgravel.com)**

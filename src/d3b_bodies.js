@@ -233,18 +233,6 @@ const BODIES = {
     num('4', 0.895, 0.6, 0.02, 0.48, 0.42); mirrors(0.8, 1.02, 0.55, 'body'); flaps(0.82, 0.33, -1.4);
     cabin({ zf0: 0.85, zf1: 0.25, zr1: -0.95, zr0: -1.55, y0: 0.92, y1: 1.38, wb: 0.78, wt: 0.6, pillars: [0.36, 0.68], cp: 0.12 });
   },
-  // a late-90s open-wheel racer: high needle nose, sculpted sidepods, airbox, front and rear wings (the Vortex)
-  v10(k) {
-    const { box, add, loft, sec, num } = k, o = { k: 0.45, d: 0.72, s: 0.92, c: 0.03 }, p = { k: 0.42, d: 0.86, s: 0.97, c: 0.03 };
-    const { band, sew, both, spoked, wing, heads } = coach(k, [[-2.0, 0.16, 0.2, 0.46], [-1.4, 0.3, 0.12, 0.62], [-0.6, 0.42, 0.1, 0.66], [0.2, 0.4, 0.1, 0.6], [1.0, 0.27, 0.16, 0.54], [1.8, 0.17, 0.28, 0.48], [2.3, 0.08, 0.34, 0.42]], o);
-    loft([sec(-1.5, 0.4, 0.1, 0.3, p), sec(-0.8, 0.76, 0.1, 0.5, p), sec(0.1, 0.8, 0.12, 0.52, p), sec(0.22, 0.72, 0.16, 0.46, p)], 'body'); both(s => box(0.3, 0.26, 0.04, 'dark', s * 0.58, 0.34, 0.24));
-    loft([sec(-1.7, 0.08, 0.4, 0.5, p), sec(-1.0, 0.16, 0.5, 0.78, p), sec(-0.35, 0.18, 0.55, 0.98, p), sec(-0.28, 0.15, 0.6, 0.94, p)], 'body'); box(0.22, 0.2, 0.04, 'dark', 0, 0.84, -0.25);
-    box(0.46, 0.06, 0.62, 'dark', 0, 0.62, 0.2); add(new THREE.IcosahedronGeometry(0.17, 1), 'stripe', 0, 0.74, 0.08); box(0.26, 0.07, 0.05, 'glass', 0, 0.75, 0.23);
-    spoked(0.8, 1.6, 0.33, 0.32, true, { n: 6, sw: 0.14, arch: 0 }); spoked(0.8, -1.45, 0.34, 0.42, false, { n: 6, sw: 0.14, arch: 0 });
-    for (const [x, z] of [[0.66, 1.6], [0.62, -1.45]]) both(s => { for (const d of [0.14, -0.14]) box(x - 0.2, 0.03, 0.05, 'dark', s * (x + 0.2) / 2, 0.36, z + d); });
-    wing(2.2, 0.14, 1.84, 0.36, { ends: 0.24, em: 'stripe' }); box(1.7, 0.03, 0.18, 'stripe', 0, 0.22, 2.05, 0.2); box(0.06, 0.2, 0.2, 'body', 0, 0.26, 2.15); wing(-1.95, 0.94, 1.1, 0.34, { ends: 0.46, em: 'stripe', two: 0.12, rx: 0.2 }); box(0.06, 0.5, 0.2, 'dark', 0, 0.66, -1.92);
-    band(-0.6, 1.0, 0.7, 0.8); sew(); box(0.14, 0.1, 0.05, 'tail', 0, 0.36, -2.04); heads(0.1, 0.46, 2.0, 0.07, 0.04); num('1', 0.815, 0.34, -0.35, 0.4, 0.22);
-  },
   // a Japanese street racer: long chin splitter, box arches, oil cooler, a huge wing and pipes into the sky (the Kaze; its
   // nitro's flames come out of them, NX.pipes)
   kaido(k) {
@@ -331,7 +319,7 @@ function buildLofted(key, S, C, m) {
   const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C }, m));
   BODIES[S.build](k); k.flush();
   const put = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; body.add(o); };
-  // paint job extras, where the body has room for them (the F1 has none; shape.deck: the bonnet's height, middle and slope, shape.door: the half width)
+  // paint job extras, where the body has room for them (shape.deck: the bonnet's height, middle and slope, shape.door: the half width)
   if (C.decal && S.deck) {
     const dw = 1.1, dh = 0.2, mat = new THREE.MeshStandardMaterial({ map: skinDecalTex(C.decal, dw, dh), roughness: 0.5, flatShading: true });
     for (const s of [1, -1]) { const g = new THREE.PlaneGeometry(dw, dh); g.rotateY(s * Math.PI / 2); put(g, mat, s * S.door, S.bodyY + 0.1, 0.1); }

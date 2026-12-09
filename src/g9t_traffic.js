@@ -1,11 +1,11 @@
 /* ============================================================
    Traffic (the Traffic tab, beside Daily): a time trial on a straight six-lane highway full of traffic. You have
    TRAFFIC.cfg().time seconds (2 min unless you set it) and the score is how far you get. Concrete barriers line
-   both sides; the traffic is the game's own cars in road paint (the F1 seldom, no lab cars), lorries in the two lanes
+   both sides; the traffic is the game's own cars in road paint (no lab cars), lorries in the two lanes
    by the verge and, your way, car transporters in the same two (VEH), each at a speed of its own whatever its lane,
    changing it now and then, overtaking and moving back to the right, blinking first (TR.BLINK). One way: all six lanes
    go your way. Both ways: the three left lanes come towards you, thinner (TR.ONC). At night (Settings, Time of day)
-   the light is the vehicles' own: a soft cone on the road ahead of each, head and tail lights (the F1 has none);
+   the light is the vehicles' own: a soft cone on the road ahead of each, head and tail lights;
    the masts are few and dark.
 
    A transporter's ramp is down: drive up it from behind and you fly off the front, over the traffic ahead (ground,
@@ -56,7 +56,6 @@ const TR = {
   RUNOUT: 400,
   CLEAR: 45, // the traffic starts this far ahead of the start line, so you are on it in seconds
   ONC: 0.45, // the oncoming lanes carry this share of the traffic your way does
-  F1: 0.12, // the F1's weight among the cars (every other car 1): a rare sight on a highway
   TRUCK: [0.09, 0.04], // the share of lorries in the lane by the verge and the one beside it (never further over)
   CARRIER: [0.025, 0.025], // the share of car transporters in the same two lanes, your way only: their ramp is down, drive up it and jump
   VT: [70, 86], // km/h a lorry or a transporter wants
@@ -101,13 +100,11 @@ const TRAFFIC = {
   // a lane's place counted from the verge its traffic keeps to (0: the verge lane)
   rank(L, k) { return L[k].dir > 0 ? k : L.length - 1 - k; },
   // what drives in a lane: now and then a lorry by the verge, a transporter (your way only), else a car
-  // (the F1 seldom)
   pick(R, ln, rank, cars) {
     const u = R.f(), pc = ln.dir > 0 && rank < TR.CARRIER.length ? TR.CARRIER[rank] : 0, pt = rank < TR.TRUCK.length ? TR.TRUCK[rank] : 0;
     if (u < pc) return 'carrier';
     if (u < pc + pt) return 'truck';
-    const w = cars.map(k => CARS[k].shape.f1 ? TR.F1 : 1); let x = R.f() * w.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < cars.length; i++) { x -= w[i]; if (x < 0) return cars[i]; } return cars[0];
+    return cars[Math.min(cars.length - 1, Math.floor(R.f() * cars.length))];
   },
   // a lane's neighbour on the overtaking side (+1) or the side cars keep to (-1), if it runs the same way
   side(L, k, toFast) { const d = L[k].dir, n = k + (toFast ? d : -d); return n >= 0 && n < L.length && L[n].dir === d ? n : -1; },
@@ -207,10 +204,10 @@ const TRAFFIC = {
       if (S.n % every === 0) for (const car of cars) if (S.n < car.dead) { car.last = S.n / every; car.S[car.last] = car.s; car.n = car.last + 1; car.vEnd = car.v * car.dir; }
     }
   },
-  models() { return Object.keys(CARS).filter(k => !CARS[k].lab); }, // every game car, the F1 too; no lab cars
+  models() { return Object.keys(CARS).filter(k => !CARS[k].lab); }, // every game car; no lab cars
   dims(model) { return VEH[model] ? VEH[model].shape : CARS[model].shape; },
   // how high a vehicle stands at lz metres along it from its middle (what a car flying over it must clear)
-  top(model, lz) { return VEH[model] ? VEH[model].top(lz) : CARS[model].shape.f1 ? 1.0 : 1.45; },
+  top(model, lz) { return VEH[model] ? VEH[model].top(lz) : 1.45; },
   // a flash of headlights reaching the traffic: the cars in that lane, ahead within FLASH.D, try to move over
   yieldNow(S, y, t, n, occ) {
     const F = TR.FLASH, k = S.L.findIndex(l => l.dir > 0 && Math.abs(l.lat - y.lat) < TR.LANE * 0.75); if (k < 0) return;
@@ -391,13 +388,13 @@ const TRAFFIC = {
       _trM.makeRotationY(yaw); _trM.setPosition(w.x, w.y, w.z);
       const n = cnt[mi]++;
       for (const part of R.models[mi]) { part.setMatrixAt(n, _trM); if (part.userData.paint) part.setColorAt(n, R.paints[car.paint]); }
-      const S = this.dims(car.model); if (S.f1) continue; // the F1 has no lights
+      const S = this.dims(car.model);
       if (q.bl && blinkOn && nb < TR.GLOW) this.blinker(_trM, S, Math.sign(q.bl * (ex * Math.cos(yaw) - ez * Math.sin(yaw))) || 1, nb++, lit);
       if (lit && nl < TR.GLOW) this.lights(_trM, S, nl++);
     }
     // your own flash: two blinks of light ahead of your car, by day too
     const fa = this.flashLevel(), A = G.car;
-    if (fa > 0 && A && nl < TR.GLOW && !(CARS[G.carKey] && CARS[G.carKey].shape.f1)) { _trM.makeRotationY(A.yaw); _trM.setPosition(A.x, A.y, A.z); this.lights(_trM, CARS[G.carKey].shape, nl++); }
+    if (fa > 0 && A && nl < TR.GLOW && CARS[G.carKey]) { _trM.makeRotationY(A.yaw); _trM.setPosition(A.x, A.y, A.z); this.lights(_trM, CARS[G.carKey].shape, nl++); }
     // the other players' cars: their lights after dark, and their flash
     const fp = this.peerLights(lit, nl), flv = Math.max(fa, fp.fl); nl = fp.nl;
     const lvl = Math.max(nf, flv);
@@ -429,14 +426,14 @@ const TRAFFIC = {
     R.cnt = new Int32Array(keys.length);
     for (const key of keys) {
       const cm = VEH[key] ? VEH[key].build() : buildCarFor(key, { body: '#ff00ff', stripe: '#ff00ff' }); cm.root.updateMatrixWorld(true);
-      const f1 = !!this.dims(key).f1, byMat = new Map();
+      const byMat = new Map();
       cm.root.traverse(o => { if (!o.isMesh) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); let a = byMat.get(o.material); if (!a) byMat.set(o.material, a = []); a.push(g); });
       const parts = [];
       for (const [mat, gs] of byMat) {
         const pos = [], nor = []; for (const g of gs) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose(); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
         const m = mat.clone(), paint = m.color && m.color.getHexString() === 'ff00ff'; if (paint) m.color.set('#ffffff');
-        if (!f1 && mat.emissive && mat.emissive.getHexString() === 'fff1d0') R.head.push(m); if (!f1 && mat.emissive && mat.emissive.getHexString() === 'ff3a24') R.tail.push(m);
+        if (mat.emissive && mat.emissive.getHexString() === 'fff1d0') R.head.push(m); if (mat.emissive && mat.emissive.getHexString() === 'ff3a24') R.tail.push(m);
         const im = new THREE.InstancedMesh(geo, m, TR.CAP); im.userData.paint = paint; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.count = 0; im.visible = false;
         if (paint) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TR.CAP * 3).fill(1), 3); // made at full size here: setColorAt would make it for count (0) instances, and the paint never showed
         GFX.scene.add(im); parts.push(im); R.list.push(im);

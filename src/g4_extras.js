@@ -541,7 +541,7 @@ const CRANE = {
   },
   pose() { if (G.lift && this.mine) this.draw(this.mine, G.lift.t, G.lift.top, G.carMesh.root); },
   /* Where the hook takes the car (into a, world): the middle of its roof, wherever the car is turned. The roof's height
-     over the car's origin is found once per car model, by a ray down through its middle (a tall Mesa, a low F1) */
+     over the car's origin is found once per car model, by a ray down through its middle (a tall Mesa, a low Piuma) */
   anchor(car, a) {
     car.updateMatrixWorld(true);
     let h = car.userData.roof;
@@ -806,7 +806,6 @@ const POP_PIPES = {
   scatola: { at: [[0.45, 0.3, -1.72]] },
   fjord: { at: [[0.5, 0.3, -2.52]] },
   mesa: { at: [[0.55, 0.45, -2.42]] },
-  v10: { at: [[0, 0.46, -2.06]] },
   kaido: { at: [[0.3, 1.32, -3.07], [-0.3, 1.32, -3.07]], up: 0.55 },
 };
 // a pop (POPF): the tongue shoots out of the pipe and pulls back, leaving a ball of burning gas that swells and rolls off
