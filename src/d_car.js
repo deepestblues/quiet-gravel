@@ -146,7 +146,7 @@ class Car {
       aLong: 0, aLat: 0, grounded: true, airT: 0, lastGy: y, hint: -1, surface: 'gravel', onRoad: true, lat: 0,
       slipF: 0, slipR: 0, spin: false, throttle: 0, brake: 0, hb: false, wheelAng: 0, susp: 0, suspV: 0,
       prog: null, delta: 0, beta: 0, drift: null, driftM: 0, driftDir: 0, vdirRate: 0, mu: 1, visRoll: 0, visPitch: 0, gPitch: 0, gRoll: 0, tumble: null, roll: 0, pitch: 0, lastImpact: 0, landed: 0,
-      hbT: 0, brkRamp: 0, driftCool: 0, driftTarget: 0, catchT: 0, loadF: 1, landG: 0, gradX: 0, gradZ: 0, lastHit: null, // nothing of the last drive (a handbrake pull just before a crash or the crane)
+      hbT: 0, brkRamp: 0, driftCool: 0, driftTarget: 0, catchT: 0, loadF: 1, gradX: 0, gradZ: 0, lastHit: null, // nothing of the last drive (a handbrake pull just before a crash or the crane)
     });
   }
   speed() { return Math.hypot(this.vx, this.vz); }
@@ -200,10 +200,7 @@ class Car {
       this.loadF = clamp(1 + speed * speed * kap / GR, -1, 1.6);
     }
     if (this.grounded) {
-      // long travel (CARP.soak): over a crest the springs stretch and keep the tyres loaded, so the load falls off 1 + soak
-      // times slower; for landT s after a landing (CARP.landGrip) the compressed springs press the tyres down harder
-      let lf = clamp(CARP.soak && this.loadF < 1 ? 1 - (1 - this.loadF) / (1 + CARP.soak) : this.loadF, 0.05, 1.6);
-      if (this.landG > 0) { lf *= 1 + this.landG; this.landG = Math.max(0, this.landG - dt * CARP.landGrip / (CARP.landT || 0.6)); }
+      const lf = clamp(this.loadF, 0.05, 1.6);
       const dN = Fm * this.aLong * CARP.hcg / Lwb * 0.8;
       // aero downforce adds tyre load with speed squared, split like the static weight
       const DF = ((CARP.aero || 0) + TV.downforce) * speed * speed;
@@ -391,17 +388,16 @@ class Car {
       if (!this.grounded) {
         const impact = gvy - this.vy; this.landed = impact;
         this.suspV -= impact * 0.9;
-        if (CARP.landGrip && impact > 1) this.landG = CARP.landGrip;
         ev.land(impact, this.airT);
       }
       this.y = gy; this.vy = gvy; this.grounded = true; this.airT = 0;
-    } else if (this.grounded && this.loadF <= -(CARP.soak || 0)) { this.grounded = false; this.airT = 0; } // long travel (soak): off a crest only once that many g past weightless
+    } else if (this.grounded && this.loadF <= 0) { this.grounded = false; this.airT = 0; }
     else if (this.grounded && this.y - gy < 0.03) { this.y = gy; this.vy = gvy; }
-    else if (this.grounded && this.y - gy < (CARP.travel || 0.32)) { this.vy -= GR * TV.droop * dt; /* suspension droop keeps the tyres planted over small ridges */ }
+    else if (this.grounded && this.y - gy < 0.32) { this.vy -= GR * TV.droop * dt; /* suspension droop keeps the tyres planted over small ridges */ }
     else { this.grounded = false; this.airT += dt; }
     this.lastGy = gy;
     // suspension spring for visuals
-    this.suspV += (-this.susp * TV.suspK - this.suspV * TV.suspC) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22 * (CARP.travel || 0.32) / 0.32, 0.12 * (CARP.travel || 0.32) / 0.32);
+    this.suspV += (-this.susp * TV.suspK - this.suspV * TV.suspC) * dt; this.susp += this.suspV * dt; this.susp = clamp(this.susp, -0.22, 0.12);
     if (!onRoad && this.grounded && speed > 3) this.suspV += (Math.random() - 0.5) * speed * 0.05;
     // visual body roll / pitch from weight transfer
     const ln = env.lean || CARP.lean || 1, rv = TV.rollVis * ln, pv = TV.pitchVis * (env.lean || CARP.leanP || ln); // a car that leans further (the car's own lean; env.lean: the lab's)
