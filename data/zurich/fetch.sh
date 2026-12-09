@@ -10,8 +10,9 @@ cd "$(dirname "$0")"
 R=raw
 mkdir -p "$R/alti" "$R/osm" "$R/bld" "$R/dsm" "$R/bauminventar"
 
-# swissALTI3D 2026, 0.5 m, the four 1 km tiles the route needs (about 17 MB each; these rebuild c9_zurich2_dem.js exactly)
-for t in 2683-1247 2683-1248 2684-1247 2684-1248; do
+# swissALTI3D 2026, 0.5 m, the six 1 km tiles the route needs (about 17 MB each; these rebuild c9_zurich2_dem.js exactly;
+# 2682-1247 and 2682-1248 for the last passage, Bahnhofquai to the Hauptbahnhof)
+for t in 2682-1247 2682-1248 2683-1247 2683-1248 2684-1247 2684-1248; do
   f="swissalti3d_2026_${t}_0.5_2056_5728.tif"
   if [ ! -s "$R/alti/$f" ]; then
     echo "swissALTI3D $t"
@@ -20,9 +21,9 @@ for t in 2683-1247 2683-1248 2684-1247 2684-1248; do
   fi
 done
 
-# swissSURFACE3D Raster 2024, 0.5 m, the same four tiles (about 14 MB each): the surface (roofs, crowns, bushes), for
+# swissSURFACE3D Raster 2024, 0.5 m, the same six tiles (about 14 MB each): the surface (roofs, crowns, bushes), for
 # tools/zh2_survey.py (bushes, hedges, wall tops, tree heights and crowns)
-for t in 2683-1247 2683-1248 2684-1247 2684-1248; do
+for t in 2682-1247 2682-1248 2683-1247 2683-1248 2684-1247 2684-1248; do
   f="swisssurface3d-raster_2024_${t}_0.5_2056_5728.tif"
   if [ ! -s "$R/dsm/$f" ]; then
     echo "swissSURFACE3D $t"
@@ -47,11 +48,14 @@ if [ "$1" = "--fresh-av" ]; then
 fi
 # SWISSIMAGE 10 cm (the orthophoto): tools/zh2_ortho.py reads only the tiles it needs, by HTTP, into raw/ortho/
 
-# OpenStreetMap: the extract c9_zurich2_osm.js was built from (in git)
+# OpenStreetMap: the extracts c9_zurich2_osm.js was built from (in git): the route to Central, then the last passage's
+# area (only what the first doesn't hold; tools/zh2_osm.js reads them in this order)
 gunzip -c osm-route.json.gz > "$R/osm/route.json"
+gunzip -c osm-west.json.gz > "$R/osm/west.json"
 if [ "$1" = "--fresh-osm" ]; then
   echo "OpenStreetMap: a fresh extract"
   curl -sfL -A "Mozilla/5.0" -o "$R/osm/route-fresh.json" "https://api.openstreetmap.org/api/0.6/map.json?bbox=8.5395,47.3715,8.5575,47.3810"
+  curl -sfL -A "Mozilla/5.0" -o "$R/osm/west-fresh.json" "https://api.openstreetmap.org/api/0.6/map.json?bbox=8.5355,47.3715,8.5425,47.3810"
 fi
 
 # Stadt Zürich's 3D buildings (in git once added; see the README)

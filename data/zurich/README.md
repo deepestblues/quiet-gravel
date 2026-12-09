@@ -9,8 +9,8 @@ unpacks what is in git and downloads the rest into `data/zurich/raw/` (gitignore
 
 | Builds | Command | Source |
 |---|---|---|
-| `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti --to 2228` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
-| `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json` | `osm-route.json.gz` |
+| `src/c9_zurich2_dem.js` (terrain, route) | `node tools/zh2_terrain.js data/zurich/raw/alti` | swissALTI3D tiles (downloaded) and `tools/zurich2/main2.kml` (the route) |
+| `src/c9_zurich2_osm.js` (streets, ground, OSM buildings, trees, furniture) | `node tools/zh2_osm.js data/zurich/raw/osm/route.json data/zurich/raw/osm/west.json` | `osm-route.json.gz`, `osm-west.json.gz` |
 | `src/c9_zurich2_eth.js` (the ETH main building, in Blender) | `/tmp/bpy/bin/python tools/zh2_eth.py` (see its header) | `eth-sb3d.gml.gz` and `src/c9_zurich2_dem.js` |
 | `src/c9_zurich2_bld.js` (the 3D model's buildings, and the ETH main building apart) | `node tools/zh2_buildings.js data/zurich/raw/bld/data.gpkg --range 0-570 --range 860-1040` | `bld-route.gpkg.gz` (see below) |
 | `src/c9_zurich2_city.js` (the 3D model's buildings on the rest of the route, to the finish, with 3D facades, in Blender) | `/tmp/bpy/bin/python tools/zh2_city.py` (see its header) | `bld-route.gpkg.gz`, `src/c9_zurich2_dem.js`, `src/c9_zurich2_osm.js` |
@@ -34,7 +34,8 @@ the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
   data.geo.admin.ch): only the ETH main building's `cityObjectMember` (EGID 3169989) is kept, as `eth-sb3d.gml.gz`
   (cut out of the tile as published, nothing changed). Open data, "© swisstopo".
 
-- **swissALTI3D** (swisstopo), 0.5 m, the 2026 edition, tiles 2683-1247, 2683-1248, 2684-1247, 2684-1248 (about 17 MB
+- **swissALTI3D** (swisstopo), 0.5 m, the 2026 edition, tiles 2682-1247, 2682-1248 (the last passage, from the
+  Bahnhofquai to the Hauptbahnhof), 2683-1247, 2683-1248, 2684-1247, 2684-1248 (about 17 MB
   each, so not in git: `fetch.sh` downloads them from data.geo.admin.ch). Open data: free use, source must be given
   ("© swisstopo").
 - **OpenStreetMap**: `osm-route.json.gz`, the extract of 2026-12-04 over bbox 8.5395,47.3715,8.5575,47.3810 (the route
@@ -42,6 +43,10 @@ the ASVZ (`ZH2S`, `ZH2P`, `ZH2SF`).
   changing: a new extract gives a different map. `fetch.sh --fresh-osm` downloads a new one as `raw/osm/route-fresh.json`;
   to use it, build from it, check the map (and the test driver) and then replace `osm-route.json.gz` with it
   (`gzip -9 -n -c raw/osm/route-fresh.json > osm-route.json.gz`). © OpenStreetMap contributors, ODbL.
+  `osm-west.json.gz`, the extract of 2026-12-08 over bbox 8.5355,47.3715,8.5425,47.3810, for the last passage (the
+  Bahnhofquai, Lindenhof, Uraniastrasse, Bahnhofstrasse and the Hauptbahnhof); `tools/zh2_osm.js` reads it after
+  `osm-route.json.gz` and takes only what that doesn't hold (`fetch.sh --fresh-osm` downloads a new one as
+  `raw/osm/west-fresh.json`).
 - **Stadt Zürich's 3D buildings**: "Bauten – Kombinierte Darstellung heute" (LoD2), a GeoPackage (table
   `geoz.kombi_lod1_2_heute_3d`) ordered from the city's geodata shop (www.stadt-zuerich.ch/geodaten) on 2026-12-04 with
   the extent LV95 E 2682061–2684739, N 1246201–1248839 (the whole route), 8,486 buildings; it comes as a zip by

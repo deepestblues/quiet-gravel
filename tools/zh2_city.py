@@ -60,10 +60,23 @@ OSM = os.path.join(ROOT, 'src', 'c9_zurich2_osm.js')
 OUT = opt.get('out', os.path.join(ROOT, 'src', 'c9_zurich2_city.js'))
 
 OLD = [(0, 570), (860, 1040)]           # tools/zh2_buildings.js's ranges (src/c9_zurich2_bld.js)
-RANGES = [(570, 860), (1040, 2228)]     # this file's
+# this file's; a third value is ROAD there: west of the Limmat (the Bahnhofquai, the Lindenhof, Bahnhofstrasse) the old
+# town's streets are 5-6 m wide and its houses stand at their edges, so only a building within a metre of the line goes
+RANGES = [(570, 860), (1040, 2228), (2228, 3672, 1.0)]
+# buildings the route drives into, kept though it runs through their footprints: openings cut out of their shells by a
+# boolean difference in Blender (by the 3D model's id): along the line from a to b (the map's frame), hw m either side,
+# from under the ground to h m over the ground at a and b (arch: the top a half circle of radius hw); a building with an
+# opening is a chunk of its own, which the game fades while the car is inside it (zh2CityModel, W.decks)
+CUTS = {
+    6501: [dict(name='Lindenhofstrasse, the passage under the Amtshaus', a=(-252.0, -245.5), b=(-254.8, -224.0), hw=6.2, h=5.2)],
+    3234: [dict(name='the Hauptbahnhof\'s main entrance, through the Südtrakt into the Haupthalle', a=(-320.0, -468.7), b=(-304.6, -515.3), hw=6.0, h=13.5, arch=True),
+           # the Haupthalle hollowed out, 3 m inside its walls (it runs across the way in, 44-86 m behind the entrance)
+           dict(name='the Haupthalle', a=(-305.0, -515.3), b=(-293.6, -549.8), hw=57.0, h=17.2)],
+}
 REACH, ROAD = 80, 3                     # as tools/zh2_buildings.js
 SKIP = ('EO12', 'EO25', 'EO08', 'EO02')
 ETH = 3169989
+HB = 140889                             # the Hauptbahnhof (one building in the model, the Südtrakt and the Haupthalle with it): sandstone
 SINK = 0.6                              # the foot this far under the terrain
 CH = 64                                 # chunks (m): each a mesh in the game, so the frusta skip what they don't see
 
@@ -196,7 +209,8 @@ def read_buildings(D, route):
         return b
     def take(ranges):
         taken, order = set(), []
-        for s0, s1 in ranges:
+        for r in ranges:
+            s0, s1 = r[:2]; clear = r[2] if len(r) > 2 else ROAD
             for rid, b in B.items():
                 if rid in taken or b['art'] in SKIP: continue
                 is_eth = b['egid'] == ETH and b['art'] == 'BB07'
@@ -214,7 +228,7 @@ def read_buildings(D, route):
                     while t <= L:
                         if pip(a[0] + (bb[0] - a[0]) * t / L, a[1] + (bb[1] - a[1]) * t / L, ft): road = 0
                         t += 1
-                if road < ROAD and not is_eth: continue
+                if road < clear and not is_eth and rid not in CUTS: continue
                 taken.add(rid); order.append(rid)
         return order
     old = set(take(OLD)); new = [r for r in take(OLD + RANGES) if r not in old and not (B[r]['egid'] == ETH and B[r]['art'] == 'BB07')]
@@ -332,7 +346,9 @@ def looks(b, o, s, rnd):
     pitched = sl > 0.45 * (sl + fl)
     pick = lambda a: a[int(rnd.random() * len(a)) % len(a)]
     L = dict(name=name, kind=kind)
-    if 'kirche' in name.lower() or kind == 'church':
+    if b['egid'] == HB:
+        L.update(name=name or 'Hauptbahnhof', style='burger', wall=pal('#d6c8a6'), trim=pal('#c7b994'), roof=pal('#5c6066'), shut=0)
+    elif 'kirche' in name.lower() or kind == 'church':
         L.update(style='church', wall=pal(pick(['#ece6da', '#e4dccb', '#ded6c6'])), trim=pal('#e6e1d6'), roof=pal(pick(['#7a4e40', '#5d5650'])), shut=0)
     elif re.search(r'ETH MM C 78', name):
         L.update(style='glass', wall=pal('#e8eef0'), trim=pal('#8a9aa2'), roof=pal('#a8c47c'), shut=0)
@@ -567,6 +583,7 @@ def shell_of(b, at, L):
             try: bm.faces.new([bm.verts.new(allp[i]) for i in t])
             except ValueError: pass
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.01)
+    if b['id'] in CUTS: bm = cut_shell(bm, CUTS[b['id']], at)
     bm.normal_update()
     for f in bm.faces:
         nz = f.normal.z
@@ -575,6 +592,39 @@ def shell_of(b, at, L):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-4], context='FACES')
     bm.normal_update()
     return bm
+
+def cutter(c, at):
+    """a cut's solid (CUTS) as (verts, faces) in Blender's frame: its section (a rectangle, or one with a half circle on
+    top) swept from a to b, from 4 m under the ground to h over it (the ground's at each end)"""
+    (ax, az), (bx, bz), hw = c['a'], c['b'], c['hw']; L = math.hypot(bx - ax, bz - az); nx, nz = -(bz - az) / L, (bx - ax) / L
+    ga, gb = at(ax, az), at(bx, bz); y0 = min(ga, gb) - 4
+    sec = [(-hw, 0, True), (hw, 0, True)]  # (l, height over the ground, at the floor)
+    if c.get('arch'):
+        top = c['h'] - hw; sec += [(hw * math.cos(math.pi * k / 16), top + hw * math.sin(math.pi * k / 16), False) for k in range(17)]
+    else: sec += [(hw, c['h'], False), (-hw, c['h'], False)]
+    V = []
+    for (x, z, g) in ((ax, az, ga), (bx, bz, gb)):
+        for l, y, fl in sec: V.append(Vector((x + nx * l, -(z + nz * l), y0 if fl else g + y)))
+    n = len(sec); F = [list(range(n))[::-1], [n + k for k in range(n)]]
+    for k in range(n): F.append([k, (k + 1) % n, n + (k + 1) % n, n + k])
+    return V, F
+
+def cut_shell(bm, cuts, at):
+    """the shell less the cuts' solids (Blender's exact boolean; the shell is open at its foot, hence hole tolerant)"""
+    me = bpy.data.meshes.new('shell'); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new('shell', me); bpy.context.scene.collection.objects.link(ob)
+    tools = []
+    for c in cuts:
+        V, F = cutter(c, at); cb = bmesh.new(); vs = [cb.verts.new(v) for v in V]
+        for f in F: cb.faces.new([vs[i] for i in f])
+        bmesh.ops.recalc_face_normals(cb, faces=cb.faces[:]); cm = bpy.data.meshes.new('cut'); cb.to_mesh(cm); cb.free()
+        co = bpy.data.objects.new('cut', cm); bpy.context.scene.collection.objects.link(co); tools.append(co)
+        md = ob.modifiers.new('cut', 'BOOLEAN'); md.operation = 'DIFFERENCE'; md.solver = 'EXACT'; md.object = co; md.use_hole_tolerant = True
+    dg = bpy.context.evaluated_depsgraph_get(); m2 = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    out = bmesh.new(); out.from_mesh(m2)
+    for o in [ob] + tools: bpy.data.objects.remove(o)
+    bpy.data.meshes.remove(m2)
+    bmesh.ops.remove_doubles(out, verts=out.verts[:], dist=0.01)
+    return out
 
 def model(b, L, at, occ, roads, route, key, rnd):
     """the facades and the roof's furniture of a building, as placements (PUT, RUN under key, the chunk); its shell"""
@@ -776,7 +826,7 @@ b64 = lambda b: base64.b64encode(b).decode()
 i16 = lambda v: max(-32768, min(32767, int(round(v))))
 u16s = lambda c: c - 65536 if c > 32767 else c   # two colour bytes in an Int16
 
-def export(shells, foots, info):
+def export(shells, foots, info, at):
     keys = sorted(set(k for k, _ in shells) | set(k for k, _ in PUT) | set(k for k, _ in RUN))
     out = {'pal': PAL, 'kits': {}, 'flat': sorted(k for k in FLAT if k in set(k for _, k in PUT) | set(k for _, k in RUN)), 'ch': []}; used = set(k for _, k in PUT) | set(k for _, k in RUN)
     ktri = {}
@@ -794,6 +844,8 @@ def export(shells, foots, info):
         ys = [v.co.z for bm in byk.get(key, []) for v in bm.verts]
         o[1] = round(min(ys), 1) if ys else 20.0
         ch = {'o': o}
+        if len(key) > 2:  # the cuts through it: the game fades the chunk while the car is in one (a and b, the line, hw, and its top: the ground's lower end plus h)
+            ch['fade'] = [[round(v, 2) for v in (*c['a'], *c['b'], c['hw'], min(at(*c['a']), at(*c['b'])) + c['h'])] for c in CUTS[key[2]]]
         # the shells as polygons (the game triangulates them): points welded by position, each face its point count,
         # its points and a colour
         V, F, C = [], [], []; vk = {}
@@ -842,12 +894,15 @@ def export(shells, foots, info):
         F += [x0, z0, i16(b['base'] * 10), i16(b['top'] * 10), len(b['foot'])]
         for p in b['foot']: F += [i16((p[0] - x0) * 10), i16((p[1] - z0) * 10)]
     out['foot'] = b64(struct.pack('<%dh' % len(F), *F))
+    # the openings, for the colliders: [the building's place in foot, ax, az, bx, bz, hw] (the game leaves the footprint's
+    # colliders out inside them and walls their sides where they lie inside the footprint)
+    out['cut'] = [[k, *[round(v, 2) for v in (*c['a'], *c['b'], c['hw'])]] for k, b in enumerate(foots) for c in CUTS.get(b['id'], [])]
     for kn, m in sorted(nkit.items()): print('  %-7s %4d tris x %6d' % (kn, ktri[kn], m))
     print('chunks', len(keys), 'triangles', ntri)
     head = ('// The Zürich city map\'s buildings from the turn onto Rämistrasse to the finish (%s m along the route), generated by\n'
             '// tools/zh2_city.py in Blender from Stadt Zürich\'s 3D building model (Bauten - Kombinierte Darstellung heute, LoD2): %d\n'
             '// buildings, the model\'s walls and roofs with 3D facades (kits placed on them). Do not edit by hand. Format: see the\n'
-            '// tool\'s header. Data © Stadt Zürich (Open Government Data).\n') % (', '.join('%d-%d' % r for r in RANGES), len(foots))
+            '// tool\'s header. Data © Stadt Zürich (Open Government Data).\n') % (', '.join('%d-%d' % r[:2] for r in RANGES), len(foots))
     js = head + 'const ZH2_CITY = ' + json.dumps(out, separators=(',', ':')) + ';\n'
     open(OUT, 'w').write(js); print('wrote', OUT, len(js), 'bytes')
 
@@ -937,11 +992,11 @@ def main():
     occ = Occ(B, prep, new, (min(xs), min(zs), max(xs), max(zs)))
     shells, foots = [], []; nwin = 0
     for b, o, s, L, rnd, (cx, cz) in info:
-        key = (int(math.floor(cx / CH)), int(math.floor(cz / CH)))
+        key = (int(math.floor(cx / CH)), int(math.floor(cz / CH))) + ((b['id'],) if b['id'] in CUTS else ())  # a building with an opening: a chunk of its own (it fades)
         bm, nw = model(b, L, at, occ, roads, route, key, rnd); nwin += nw
         shells.append((key, bm)); foots.append(b)
     print('window runs', nwin)
-    export(shells, foots, info)
+    export(shells, foots, info, at)
     if opt.get('render') or opt.get('blend'):
         V = {  # name: eye, target (Blender frame: x, -z, y), lens; the targets on the route
             'niederdorf': (1820, 40, 22), 'central': (2120, 70, 20), 'seiler': (1530, 40, 25), 'polyb': (1700, 40, 30), 'usz': (700, 40, 40)}

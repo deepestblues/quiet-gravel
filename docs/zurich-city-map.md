@@ -632,6 +632,53 @@ first: the traced paint, inventory and surface model are only the guide to what 
   gzipped: delta-coded numbers, not base64). The scripted driver's time is unchanged (101.37 s, no crash, no reset);
   the Polybahn's portals still sit on Central's and the Bergstation's walls. The tool rebuilds the file byte for byte.
 
+**The last passage: over the Bahnhofbrücke to the Hauptbahnhof (2026-12-09)** (Google Earth's "v5"; `tools/zurich2/main2.kml`,
+`tools/zh2_terrain.js`, `tools/zh2_osm.js`, `tools/zh2_city.py`, `zh2Underpass`, `zh2Lindenhof`, `zh2Parapets`, `zh2Jump`)
+
+- **The line** (3,672 m in all, from 2,228 m on: OpenStreetMap's street middles): over the Bahnhofbrücke, right onto the
+  Bahnhofquai and left down into its underpass under the bridge's junction, right and left over the Lindenhofstrasse
+  bridge, round by Oetenbachgasse past the Urania car park and back under that bridge along Uraniastrasse, up to
+  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance.
+- **The data:** two more swissALTI3D tiles (2682-1247, 2682-1248) and an OpenStreetMap extract of the area
+  (`osm-west.json.gz`, read after `osm-route.json.gz`); the terrain runs to the Hauptbahnhof.
+- **The underpass** (`ZH2UP`, the third of `ZH2.LANES`): the Bahnhofquai's ramp down under the junction, its floor laid to
+  OSM's width and widened on the left where the exit ramp opens out, concrete walls with a parapet and handrail along the
+  open ramps, portal headers, and a roof that is the junction itself: OSM's streets, tram tracks and markings over the cut
+  are clipped to it and fade with it while the car is under it (`W.decks`); inside, the light dims and the engine echoes
+  (`W.hall`, now a list: the ETH Link's hall and this one).
+- **The Lindenhofstrasse bridge** (`ZH2LB`): the terrain model is bare earth and has Uraniastrasse 7.7 m below, so the deck
+  is drawn (its height from swissSURFACE3D): slab, kerbs, pavements, parapets, lamps; a car stands on it by its road sample,
+  and it fades while the car drives back under it along Uraniastrasse. The Amtshaus's passage over Lindenhofstrasse is cut
+  open in Blender (`CUTS` in `tools/zh2_city.py`).
+- **Streets along a drop** (`ZH2PW`, `FLATTEN` in the terrain tool): a parapet on the Bahnhofquai beside the underpass's
+  open ramp and on Oetenbachgasse above the car park's ramp; the street fitted on its own surface (`fit`) and laid flat out
+  past the parapet, so the 2 m grid's triangles don't slope into the drop from inside it. The tool's flattening measured
+  its metres along a rounded copy of the line that falls 32 m behind the route by 3.1 km; past 2,228 m it now converts
+  them (`ROUND_EXACT`, `toRound`), so the older stretches are unchanged (the terrain before 2,228 m rebuilds the same).
+- **Buildings in Blender:** `tools/zh2_city.py` takes the 3D model's buildings to the finish too (about 170 more), with the
+  same 3D facades; the Hauptbahnhof (one building in the model: the Südtrakt and the Haupthalle) in sandstone, its main
+  entrance cut through as an arch 12 m wide and 13.5 m high and the Haupthalle hollowed out behind it (a boolean
+  difference); it fades while the car is inside (`fade` in its chunk).
+- **The jump into the Hauptbahnhof** (`ZH2HB`, `zh2Jump`): on Bahnhofstrasse a kicker 5 m high (a concave entry into an 8°
+  ramp, plywood on scaffolding, red and blue kickboards, rails), a 6 m gap over Bahnhofplatz, and a landing hill that
+  follows the flight of a car leaving the lip at 173 km/h less 6 % (so every slower car lands with a sink of about 6 % of
+  its speed), easing onto the hall's floor on a 200 m fillet. The finish is the arch, 40 m past the lip, with a banner and
+  a chequered line (the stage's path ends 16 m short of it, since the game puts the finish 6 samples into the run-out).
+  Inside, two rows of crash nets and foam blocks before the end wall. `jump_trial`: it clears from 70 km/h; 130 km/h
+  lands after 36 m, 140 km/h after 51 m (1.3 s in the air, through the arch), landings 2.2-2.4 up to 140 km/h, 5.3 at 150,
+  7.0 at 160; faster cars land past the finish.
+- **Checks:** no page errors; screenshots along the passage, through the underpass and at the jump. The scripted driver
+  (Cuneo, `autoDrive({ l0: 5, l1: 0.35 })`, the start's tram kept off it, see below) cuts the inside of Oetenbachgasse's
+  left bend (a 5.2 m sett lane; the line is OSM's middle) by 2.6 m, rides up onto the raised ground there and hits the
+  retaining wall at the lane's edge, so the rest was driven with the car put on past that bend: no crash to the finish
+  (169.0 s on the clock), crossing the finish line in the air 5.3 m up at 133 km/h and landing 47 m past the lip (2.4);
+  after it the car brakes to 66 km/h and the first net stops it. Earlier runs (before the last terrain and jump changes)
+  got through that bend: the Meridian to the finish in 173.5 s, the Cuneo in 177.0 s. The Escher fountain on
+  Bahnhofplatz isn't in swissSURFACE3D 2024, so it is left out.
+- **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the start's tram
+  hits the Cuneo under the scripted driver at 5.5 s (`autoDrive`'s line through the hairpin; on `main` as well); the
+  scripted driver's line through Oetenbachgasse's bend (above).
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
@@ -662,7 +709,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
 
 ## 8. Open questions
 
-- The exact finish by the Opera.
+- ~~The exact finish by the Opera.~~ The finish is the Hauptbahnhof's main entrance (2026-12-09).
 - Where section 1 ends exactly (proposal: about 1,000 m, the corner at the main building's north-west end, before
   the Polyterrasse tunnel).
 - Which car for the event.

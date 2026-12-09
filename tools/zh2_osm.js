@@ -1,9 +1,11 @@
 // Builds src/c9_zurich2_osm.js (the Zürich city map's streets, buildings and street furniture, phase 1) from an
 // OpenStreetMap extract, in the map's own frame (the one src/c9_zurich2_dem.js uses):
 //   curl -A "Mozilla/5.0" "https://api.openstreetmap.org/api/0.6/map.json?bbox=8.5395,47.3715,8.5575,47.3810" -o route.json
-//   node tools/zh2_osm.js route.json
+//   node tools/zh2_osm.js route.json [west.json ...]
 // The bbox is the route from the GLC to Central with the terrain's 150 m either side of it; the route
 // and how far along it this build goes come from src/c9_zurich2_dem.js (run tools/zh2_terrain.js first).
+// More extracts may follow the first (data/zurich/osm-west.json.gz: the last passage, Bahnhofquai to the Hauptbahnhof):
+// an element already in an earlier file keeps that file's version, so adding an area never changes the map elsewhere.
 // WGS84 -> LV95 with swisstopo's approximate formulas (about 1 m, as for the route), then x = E - E0, z = N0 - N.
 // What it keeps, within REACH m of the route: car streets, service roads, pedestrian streets, footways and pavements,
 // cycleways, paths and steps (their widths from width, else lanes, else the kind of road; their surface where given); squares, car parks and their
@@ -16,9 +18,10 @@
 // dropped and listed, so the route can always be driven. Coordinates in decimetres. Data © OpenStreetMap contributors
 // (ODbL).
 const fs = require('fs'), path = require('path');
-const src = process.argv[2];
-if (!src) { console.error('usage: node tools/zh2_osm.js <osm extract .json>'); process.exit(1); }
-const d = JSON.parse(fs.readFileSync(src, 'utf8'));
+const srcs = process.argv.slice(2);
+if (!srcs.length) { console.error('usage: node tools/zh2_osm.js <osm extract .json> [more extracts .json ...]'); process.exit(1); }
+const d = { elements: [] }; { const seen = new Set();
+  for (const f of srcs) for (const e of JSON.parse(fs.readFileSync(f, 'utf8')).elements) { const k = e.type + e.id; if (!seen.has(k)) { seen.add(k); d.elements.push(e); } } }
 const DEM = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'c9_zurich2_dem.js'), 'utf8') + '\nreturn ZH2_DEM;')();
 const E0 = DEM.E0, N0 = DEM.N0, REACH = 135, RUNOUT = 80;
 // clearance from the route's centreline (m): a building closer is dropped; furniture and trees closer are dropped too
@@ -55,6 +58,9 @@ const dm = (v) => Math.round(v * 10), flat = (p) => p.flatMap(q => [dm(q[0]), dm
 const near = (p, r = REACH) => p.some(q => reach(q[0], q[1]) < r);
 // a line's runs within reach (a long street leaves the strip and may come back)
 const runs = (p, eps, r = REACH) => { const out = []; let run = []; for (const q of dp(p, eps)) { if (reach(q[0], q[1]) < r) run.push(q); else { if (run.length) { run.push(q); if (run.length > 1) out.push(run); } run = []; } } if (run.length > 1) out.push(run); return out; };
+// ways on a bridge the terrain model doesn't carry, which the map builds itself: laid on the ground they crossed the street below
+// (the Lindenhofstrasse bridge over Uraniastrasse, its pavements and the landing of the Amtshaus III stairs: zh2Lindenhof)
+const DECKS = new Set([24978194, 623562573, 1363113533, 31976476]);
 const below = (t) => +(t.layer || 0) < 0 || /underground|indoor/.test(t.location || '') || t.tunnel && t.tunnel !== 'no' || t.indoor === 'yes' || t.level && +t.level < 0;
 const num = (s) => { const v = parseFloat(String(s || '').replace(',', '.')); return isFinite(v) ? v : 0; };
 // a way's surface as one letter after its kind ('f:a'): a asphalt, c concrete, p paving stones or setts, g gravel; none if not given
@@ -83,7 +89,7 @@ const out = { roads: [], areas: [], bld: [], roofs: [], tram: [], kerb: [], wall
 // kind: r car street, s service road, a parking aisle, p pedestrian street, f footway / pavement, c cycleway, g path (gravel), t steps
 const WIDTH = { motorway: 10, trunk: 10, primary: 9.5, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 6, living_street: 5, service: 4, pedestrian: 5, footway: 2, cycleway: 2, path: 1.6, steps: 2, track: 3, busway: 6.5 };
 for (const w of W.values()) {
-  const t = w.tags || {}; if (!t.highway || below(t) || t.area === 'yes' || closed(w) && /pedestrian|footway/.test(t.highway) && t.area !== 'no') continue;
+  const t = w.tags || {}; if (!t.highway || below(t) || DECKS.has(w.id) || t.area === 'yes' || closed(w) && /pedestrian|footway/.test(t.highway) && t.area !== 'no') continue;
   const hw = t.highway; if (/proposed|construction|corridor|elevator|platform|bus_stop|raceway|bridleway/.test(hw) || !(hw in WIDTH) && !/_link$/.test(hw)) continue;
   const kind = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|busway)/.test(hw) ? 'r' : hw === 'service' ? (t.service === 'parking_aisle' ? 'a' : 's') : hw === 'pedestrian' ? 'p' : hw === 'cycleway' ? 'c' : hw === 'steps' ? 't' : hw === 'path' || hw === 'track' ? 'g' : 'f';
   let wd = num(t.width) || num(t['est_width']);
