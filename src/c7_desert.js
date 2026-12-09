@@ -14,6 +14,48 @@ function dkRing(x, z, r, n = 12) { const p = []; for (let k = 0; k < n; k++) { c
 const DKP = { at: [20, -1159] }; DKP.pond = dkRing(DKP.at[0], DKP.at[1], 17); // the oasis' pond
 const DKC = { sand: '#e2b77a', sand2: '#d4a364', mud: '#c9a06a', mud2: '#b8905c', cloth: '#3a2e26', cloth2: '#4a3a2e', rug: ['#a8322c', '#c8642c', '#2f4a6f', '#e3b23c'], camel: '#c09060', white: '#f1ede4', rust: '#8a4a2a' };
 
+/* ---------- the Blender models (tools/dakar_models.py writes them to c7_desert_models.js) ---------- */
+// Every prop below was refined in Blender. The old builders still run, muted (dkMute): they draw the stage's random
+// numbers, place their colliders and claim their ground exactly as before, so nothing on the map moves; only what
+// they would have drawn is caught, and a model goes in its place (dkPut), in the colours they chose.
+const DKAO = { lo: 0.58 }; // how dark a fully occluded corner is (the bake's ambient occlusion)
+const DKM = {}, _dkGrey = new THREE.Color('#888888');
+function dkModel(name) {
+  if (DKM[name]) return DKM[name];
+  const r = DKM_RAW[name]; if (!r) return null;
+  const [cx, cy, cz, ex, ey, ez] = r.b, dec = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  const parts = r.p.map(([spec, ps, as, is]) => {
+    const q = new Int16Array(dec(ps)), a = new Uint8Array(dec(as)), ix = new Uint16Array(dec(is)), n = ix.length, p = new Float32Array(n * 3), o = new Float32Array(n);
+    for (let k = 0; k < n; k++) { const v = ix[k]; p[k * 3] = cx + q[v * 3] / 32767 * ex; p[k * 3 + 1] = cy + q[v * 3 + 1] / 32767 * ey; p[k * 3 + 2] = cz + q[v * 3 + 2] / 32767 * ez; o[k] = DKAO.lo + (1 - DKAO.lo) * a[v] / 255; }
+    const [h, k] = spec.split('*'); return { slot: h[0] === '@' ? h.slice(1) : null, col: h[0] === '@' ? null : col(h), k: k ? +k : 1, p, o };
+  });
+  return (DKM[name] = { parts });
+}
+// a model into a batch through matrix m (sizes in m are the old primitive's: the model was made to them), its '@' colours
+// from slots, all of it a shade lighter or darker by tint
+function dkPut(b, name, m, slots, tint = 1) {
+  const md = dkModel(name); if (!md) return; const e = m.elements, P_ = b.p, C_ = b.c;
+  for (const pt of md.parts) {
+    const c = pt.slot ? (slots && slots[pt.slot]) || _dkGrey : pt.col, f = pt.k * tint, r = c.r * f, g = c.g * f, bl = c.b * f, p = pt.p, o = pt.o;
+    for (let i = 0, n = o.length; i < n; i++) {
+      const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], a = o[i];
+      P_.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); C_.push(r * a, g * a, bl * a);
+    }
+  }
+}
+// run fn with every batch muted: what it would have drawn comes back as [{ proto, m, c }], each random number it would
+// have drawn for a colour's jitter is still drawn (Batch.add's own), so the stage's numbers run on as before
+function dkMute(fn) {
+  const caps = [], A = Batch.prototype.add;
+  Batch.prototype.add = function (proto, m, c, vary = 0, rf = null) { if (vary && rf) rf(); caps.push({ proto, m: m.clone(), c }); };
+  try { fn(); } finally { Batch.prototype.add = A; }
+  return caps;
+}
+// a steady shade per place (no random numbers drawn): 1 +- v
+function dkShade(x, z, v) { const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return 1 + ((h - Math.floor(h)) * 2 - 1) * v; }
+const dkVar = (x, z, n) => { const h = Math.sin(x * 7.731 + z * 31.17) * 9137.31; return Math.floor((h - Math.floor(h)) * n); };
+const dkPick = (x, z, p) => { const h = Math.sin(x * 39.3468 + z * 11.135) * 24634.6345; return h - Math.floor(h) < p; };
+
 // the props a desert map is made of; T is flTools(c)
 function dkTools(c, T) {
   const { st, R, gy, getB } = c, add = T.add, at = T.at, D = {};
@@ -70,6 +112,33 @@ function dkTools(c, T) {
   D.waypoint = (x, z, cl) => { const y = gy(x, z); add(P.cyl5, x, y - 0.2, z, 0, 0.06, 3.6, 0.06, '#2a2a2a'); add(P.box, x + 0.45, y + 2.7, z, 0, 0.9, 0.7, 0.04, cl || '#e8742c'); c.addCircle(x, z, 0.12, 'pole'); c.occAdd(x, z, 0.8); };
   D.well = (x, z) => { const y = gy(x, z); add(P.cyl8, x, y - 0.2, z, 0, 1.2, 1.1, 1.2, DKC.mud); add(P.cyl8, x, y + 0.85, z, 0, 0.9, 0.08, 0.9, '#3a4a50'); for (const v of [-1, 1]) add(P.cyl5, x + v, y + 0.8, z, 0, 0.08, 1.8, 0.08, '#6a4a30'); add(P.box, x, y + 2.6, z, 0, 2.2, 0.12, 0.12, '#6a4a30'); c.addCircle(x, z, 1.2, 'wall'); c.occAdd(x, z, 2); };
   D.fire = (x, z) => { const y = gy(x, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; add(P.dodec, x + Math.sin(a) * 0.7, y - 0.1, z + Math.cos(a) * 0.7, a, 0.25, 0.2, 0.25, '#6a5a4a'); } add(P.cone5, x, y, z, 0, 0.35, 0.6, 0.35, '#e8742c'); c.occAdd(x, z, 1.2); };
+  // the Blender models in the old builders' places (dkMute): same numbers drawn, same colliders, same ground claimed
+  const old = Object.assign({}, D);
+  D.tent = (x, z, yaw, w = 9, d = 5) => { const k = dkMute(() => old.tent(x, z, yaw, w, d)), y = T.ground(x, z, yaw, w, d) - 0.1;
+    dkPut(getB(x, z), 'tent', mkMat(x, y, z, yaw, w, 1, d), { cloth: k[0].c, rug: k[12].c, c0: k[13].c, c1: k[14].c, c2: k[15].c }); };
+  D.camel = (x, z, yaw, sit) => { dkMute(() => old.camel(x, z, yaw, sit)); const s = dkPick(x, z, 0.35) ? 'S' : '';
+    dkPut(getB(x, z), (sit ? 'camelSit' : 'camel') + s, mkMat(x, gy(x, z), z, yaw), null, dkShade(x, z, 0.06)); };
+  D.gazebo = (x, z, yaw, cl) => { const k = dkMute(() => old.gazebo(x, z, yaw, cl)); dkPut(getB(x, z), 'gazebo', mkMat(x, gy(x, z) - 0.05, z, yaw), { team: k[4].c }); };
+  D.truck = (x, z, yaw, cl) => { const k = dkMute(() => old.truck(x, z, yaw, cl)); dkPut(getB(x, z), 'truck', mkMat(x, gy(x, z) - 0.05, z, yaw), { cab: k[0].c, body: k[2].c }); };
+  const swap = (name, caps, slots) => { for (const q of caps) { const e = q.m.elements; dkPut(getB(e[12], e[14]), typeof name === 'function' ? name(e[12], e[14]) : name, q.m, slots || { c: q.c }, dkShade(e[12], e[14], 0.04)); } };
+  const rockV = (x, z) => 'rock' + dkVar(x, z, 3), wallV = (x, z) => 'wall' + dkVar(x, z, 3);
+  D.wall = (x0, z0, x1, z1, h = 4) => swap(wallV, dkMute(() => old.wall(x0, z0, x1, z1, h)));
+  D.tower = (x, z, h = 7) => swap('tower', dkMute(() => old.tower(x, z, h)).slice(0, 1), {});
+  D.lump = (x, z, s = 1) => swap('mound', dkMute(() => old.lump(x, z, s)));
+  D.rock = (x, z, s = 1, solid = true) => swap(rockV, dkMute(() => old.rock(x, z, s, solid)));
+  D.shrub = (x, z) => swap('shrub', dkMute(() => old.shrub(x, z)));
+  D.tpole = (x, z) => { dkMute(() => old.tpole(x, z)); dkPut(getB(x, z), 'tpole', mkMat(x, gy(x, z) - 0.3, z, 0.5)); };
+  D.hulk = (x, z, yaw) => swap('hulk', dkMute(() => old.hulk(x, z, yaw)).slice(0, 1), {});
+  D.waypoint = (x, z, cl) => { const k = dkMute(() => old.waypoint(x, z, cl)); dkPut(getB(x, z), 'waypoint', mkMat(x, gy(x, z) - 0.2, z, 0), { flag: k[1].c }); };
+  D.well = (x, z) => { dkMute(() => old.well(x, z)); dkPut(getB(x, z), 'well', mkMat(x, gy(x, z), z, 0)); };
+  D.fire = (x, z) => { dkMute(() => old.fire(x, z)); dkPut(getB(x, z), 'fire', mkMat(x, gy(x, z), z, 0)); };
+  // a date palm: the old one's trunk segments (their lean kept) in ringed bark, a crown of arching fronds at its top
+  D.palm = (x, z, s) => { const k = dkMute(() => c.addTree(x, z, s, 'palm'));
+    for (const q of k.slice(0, 4)) dkPut(getB(x, z), 'palmseg', q.m, { c: q.c });
+    const e = k[11].m.elements, sc = Math.hypot(e[0], e[1], e[2]) / 0.42; dkPut(getB(x, z), 'palmcrown', mkMat(e[12], e[13] + 0.2 * sc, e[14], dkShade(x, z, 1) * 3, sc, sc, sc), { c: k[4].c }); };
+  D.reeds = (x, z, s) => swap('reed', dkMute(() => T.sawgrass(x, z, s)));
+  D.swap = swap;
+  D.car = (x, z, yaw, cl) => { const k = dkMute(() => T.car(x, z, yaw, cl)); dkPut(getB(x, z), 'car4x4', mkMat(x, gy(x, z) - 0.05, z, yaw), { body: k[0].c }); };
   return D;
 }
 
@@ -82,11 +151,12 @@ LANDMARKS.dakar = (c) => {
   for (const side of [1, -1]) for (let i = st.startIdx - 6; i < sI(DK.bivouac[1]); i += 4) {
     const r = R.f(), d = half + R.range(5, 9), [x, z] = st.posAt(i + R.range(-1, 1), side, d), yaw = T.face(i, side) + R.range(-0.1, 0.1);
     if (!c.occFree(x, z, 4)) continue;
-    if (r < 0.45) D.gazebo(x, z, yaw); else if (r < 0.75) D.truck(x, z, T.face(i, side) + Math.PI / 2 + R.range(-0.1, 0.1)); else T.car(x, z, T.face(i, side) + Math.PI / 2, R.pick(['#f1ede4', '#2f6fb0', '#c8382c']));
+    if (r < 0.45) D.gazebo(x, z, yaw); else if (r < 0.75) D.truck(x, z, T.face(i, side) + Math.PI / 2 + R.range(-0.1, 0.1)); else D.car(x, z, T.face(i, side) + Math.PI / 2, R.pick(['#f1ede4', '#2f6fb0', '#c8382c']));
     const [bx, bz] = st.posAt(i + 2, side, d + R.range(10, 16)); if (c.occFree(bx, bz, 4.5)) R.chance(0.5) ? D.truck(bx, bz, yaw + R.range(-0.4, 0.4)) : D.gazebo(bx, bz, yaw);
   }
   for (let i = st.startIdx; i < sI(DK.bivouac[1]); i += 5) for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 2.2); if (c.occFree(x, z, 0.6)) D.waypoint(x, z, R.pick(['#e8742c', '#2f6fb0', '#f1ede4', '#c8382c'])); }
-  { const k = st.startIdx + 6; for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.box, x, gy(x, z) - 0.2, z, H[k], 1.2, 6.4, 1.2, '#1f2a33'); c.addBox(x, z, 0.6, 0.6, H[k], 'wall'); } const [x, z] = st.posAt(k, 1, 0); T.add(P.box, x, Y[k] + 5.0, z, H[k], 2 * half + 4, 1.2, 0.5, '#e8742c'); }
+  { const k = st.startIdx + 6, a = dkMute(() => { for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.box, x, gy(x, z) - 0.2, z, H[k], 1.2, 6.4, 1.2, '#1f2a33'); c.addBox(x, z, 0.6, 0.6, H[k], 'wall'); } const [x, z] = st.posAt(k, 1, 0); T.add(P.box, x, Y[k] + 5.0, z, H[k], 2 * half + 4, 1.2, 0.5, '#e8742c'); });
+    D.swap('pillar', a.slice(0, 2)); D.swap('banner', a.slice(2)); }
   sign(120, 1, 'BIVOUAC', { bg: '#e8742c', fg: '#1f2a33' });
 
   /* ---- the gravel plain: telegraph poles, old car hulks, rocks, a ruined fort ---- */
@@ -100,20 +170,21 @@ LANDMARKS.dakar = (c) => {
   sign(DK.fortSign, -1, 'FORT', { d: 4 });
 
   /* ---- the dunes: spectators on the crests with their 4x4s, waypoint flags down the piste ---- */
-  for (const [s] of DK.crests) { const k = sI(s); for (const side of [1, -1]) { c.crowd(k + 4, side, half + 4, half + 10, R.int(5, 9), 8); const [vx, vz] = st.posAt(k + 10, side, half + 14); if (c.occFree(vx, vz, 2.5)) T.car(vx, vz, H[k] + R.range(-0.5, 0.5), R.pick(['#f1ede4', '#3a3836', '#c8382c', '#6b7c4a'])); } }
+  for (const [s] of DK.crests) { const k = sI(s); for (const side of [1, -1]) { c.crowd(k + 4, side, half + 4, half + 10, R.int(5, 9), 8); const [vx, vz] = st.posAt(k + 10, side, half + 14); if (c.occFree(vx, vz, 2.5)) D.car(vx, vz, H[k] + R.range(-0.5, 0.5), R.pick(['#f1ede4', '#3a3836', '#c8382c', '#6b7c4a'])); } }
   for (let i = sI(DK.dunes[0]); i < sI(DK.final[1]); i += 30) { const side = (i / 30) % 2 ? 1 : -1, [x, z] = st.posAt(i, side, half + 2.6); if (c.occFree(x, z, 0.6)) D.waypoint(x, z); }
 
   /* ---- the oasis: palms round a pond, a well, a few mud houses; the Bedouin camp with its tents and camels ---- */
   { const [px, pz] = DKP.at;
-    for (let q = 0; q < 26; q++) { const a = q / 26 * TAU + R.f() * 0.2, r = R.range(19, 30), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.roadOK(x, z, 3) && c.occFree(x, z, 1.4)) c.addTree(x, z, R.range(0.9, 1.4), 'palm'); }
-    for (let q = 0; q < 10; q++) { const a = R.f() * TAU, r = R.range(17, 20), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.occFree(x, z, 0.8)) T.sawgrass(x, z, 0.8); }
+    for (let q = 0; q < 26; q++) { const a = q / 26 * TAU + R.f() * 0.2, r = R.range(19, 30), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.roadOK(x, z, 3) && c.occFree(x, z, 1.4)) D.palm(x, z, R.range(0.9, 1.4)); }
+    for (let q = 0; q < 10; q++) { const a = R.f() * TAU, r = R.range(17, 20), x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r; if (c.occFree(x, z, 0.8)) D.reeds(x, z, 0.8); }
     const k = sI(DK.oasis[0] + 120); D.well(...st.posAt(k, 1, half + 6)); }
-  for (let q = 0; q < 6; q++) { const k = sI(DK.oasis[0] + 30 + q * 35), side = -1, [x, z] = st.posAt(k, side, half + R.range(8, 16)); if (c.occFree(x, z, 4)) { T.add(P.box, x, gy(x, z) - 0.2, z, T.face(k, side), R.range(5, 7), R.range(2.8, 3.6), R.range(4.5, 6), R.pick([DKC.mud, DKC.mud2, '#d8b484']), 0.04); T.solid(x, z, T.face(k, side), 6.5, 6); } }
+  for (let q = 0; q < 6; q++) { const k = sI(DK.oasis[0] + 30 + q * 35), side = -1, [x, z] = st.posAt(k, side, half + R.range(8, 16)); if (c.occFree(x, z, 4)) { D.swap('adobe', dkMute(() => T.add(P.box, x, gy(x, z) - 0.2, z, T.face(k, side), R.range(5, 7), R.range(2.8, 3.6), R.range(4.5, 6), R.pick([DKC.mud, DKC.mud2, '#d8b484']), 0.04))); T.solid(x, z, T.face(k, side), 6.5, 6); } }
   // camels couched by the piste, the herd's string of hobbled ones, rugs drying on a line
   for (let i = sI(DK.camp[0]); i < sI(DK.camp[1]); i += 4) for (const side of [1, -1]) { if (!R.chance(0.45)) continue; const [x, z] = st.posAt(i + R.range(-1, 1), side, half + R.range(4, 8)); if (c.occFree(x, z, 1.5)) D.camel(x, z, R.f() * TAU, R.chance(0.6)); }
   for (let i = sI(DK.camp[0]) + 10; i < sI(DK.camp[1]); i += 24) { const side = R.chance(0.5) ? 1 : -1, [x, z] = st.posAt(i, side, half + 6), yaw = H[i];
-    if (!c.occFree(x, z, 3)) continue; for (const v of [-3, 3]) { const [px, pz] = T.at(x, z, yaw, v, 0); T.add(P.cyl5, px, gy(px, pz), pz, 0, 0.06, 2.2, 0.06, '#6a4a30'); }
-    for (let q = 0; q < 4; q++) { const [rx, rz] = T.at(x, z, yaw, -2.2 + q * 1.5, 0); T.add(P.box, rx, gy(rx, rz) + 0.9, rz, yaw, 0.05, 1.2, 1.3, R.pick(DKC.rug)); } c.occAdd(x, z, 3.5); }
+    if (!c.occFree(x, z, 3)) continue; const a = dkMute(() => { for (const v of [-3, 3]) { const [px, pz] = T.at(x, z, yaw, v, 0); T.add(P.cyl5, px, gy(px, pz), pz, 0, 0.06, 2.2, 0.06, '#6a4a30'); }
+    for (let q = 0; q < 4; q++) { const [rx, rz] = T.at(x, z, yaw, -2.2 + q * 1.5, 0); T.add(P.box, rx, gy(rx, rz) + 0.9, rz, yaw, 0.05, 1.2, 1.3, R.pick(DKC.rug)); } });
+    dkPut(c.getB(x, z), 'rugline', mkMat(x, gy(x, z), z, yaw), { r0: a[2].c, r1: a[3].c, r2: a[4].c, r3: a[5].c }); c.occAdd(x, z, 3.5); }
   for (let i = sI(DK.camp[0]); i < sI(DK.camp[1]); i += 6) for (const side of [1, -1]) for (const band of [[9, 17], [20, 34]]) {
     const [x, z] = st.posAt(i + R.range(-2, 2), side, half + R.range(band[0], band[1])); if (!c.occFree(x, z, 4.5)) continue;
     const yaw = T.face(i, side) + R.range(-0.3, 0.3); D.tent(x, z, yaw, R.range(7, 11), R.range(4.5, 6));
@@ -125,8 +196,9 @@ LANDMARKS.dakar = (c) => {
   for (let q = 0; q < 7; q++) { const k = sI(DK.caravan + q * 4.5), [x, z] = st.posAt(k, -1, half + 30); if (c.occFree(x, z, 1.5)) D.camel(x, z, H[k]); }
 
   /* ---- the finish: the arch, trucks, a crowd ---- */
-  { const k = st.finishIdx; for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.box, x, gy(x, z) - 0.2, z, H[k], 1.3, 7, 1.3, '#1f2a33'); c.addBox(x, z, 0.65, 0.65, H[k], 'wall'); }
-    const [x, z] = st.posAt(k, 1, 0); T.add(P.box, x, Y[k] + 5.6, z, H[k], 2 * half + 4.4, 1.3, 0.5, '#e8742c');
+  { const k = st.finishIdx, a = dkMute(() => { for (const sv of [1, -1]) { const [x, z] = st.posAt(k, sv, half + 1.4); T.add(P.box, x, gy(x, z) - 0.2, z, H[k], 1.3, 7, 1.3, '#1f2a33'); c.addBox(x, z, 0.65, 0.65, H[k], 'wall'); }
+    const [x, z] = st.posAt(k, 1, 0); T.add(P.box, x, Y[k] + 5.6, z, H[k], 2 * half + 4.4, 1.3, 0.5, '#e8742c'); }); D.swap('pillar', a.slice(0, 2)); D.swap('banner', a.slice(2));
+    const [x, z] = st.posAt(k, 1, 0);
     T.sign(...st.posAt(k + 0.4, 1, 0), H[k], 7, 1.1, 'ARRIVÉE · FINISH', { bg: '#e8742c', fg: '#1f2a33', lift: Y[k] + 5.7 - gy(x, z), posts: false });
     for (let q = 0; q < 6; q++) { const [tx, tz] = st.posAt(k + 8 + q * 5, q % 2 ? 1 : -1, half + 10); if (c.occFree(tx, tz, 4.5)) D.truck(tx, tz, H[k] + Math.PI / 2 + R.range(-0.2, 0.2)); } }
 
@@ -134,16 +206,17 @@ LANDMARKS.dakar = (c) => {
   jpFill(c, T, 44, 3.6, (x, z, w, d, i) => {
     if (w) return;
     const s = i * DS, r = R.f();
-    if (inR(s, DK.oasis)) { if (r < 0.25) c.addTree(x, z, R.range(0.8, 1.3), 'palm'); else if (r < 0.45) D.shrub(x, z); else if (r < 0.55) D.rock(x, z, 0.7, d > half + 8); return; }
+    if (inR(s, DK.oasis)) { if (r < 0.25) D.palm(x, z, R.range(0.8, 1.3)); else if (r < 0.45) D.shrub(x, z); else if (r < 0.55) D.rock(x, z, 0.7, d > half + 8); return; }
     if (inR(s, DK.plain) || inR(s, DK.bivouac)) {
       if (r < 0.24) D.rock(x, z, R.range(0.5, 1), d > half + 8); else if (r < 0.58) D.shrub(x, z);
-      else if (r < 0.66) { T.add(P.box, x, gy(x, z) - 0.05, z, R.f() * 3, R.range(0.3, 0.6), 0.12, R.range(2, 5), '#b89a70', 0.05); c.occAdd(x, z, 1.4); } // wheel ruts
-      else if (r < 0.86) { for (let q = 0; q < 4; q++) T.add(P.dodec, x + R.range(-1, 1), gy(x, z) - 0.05, z + R.range(-1, 1), R.f() * 3, R.range(0.15, 0.35), R.range(0.1, 0.2), R.range(0.15, 0.35), R.pick(c.B.rock), 0.08); c.occAdd(x, z, 1.3); } // stones
+      else if (r < 0.66) { D.swap('rut', dkMute(() => T.add(P.box, x, gy(x, z) - 0.05, z, R.f() * 3, R.range(0.3, 0.6), 0.12, R.range(2, 5), '#b89a70', 0.05))); c.occAdd(x, z, 1.4); } // wheel ruts
+      else if (r < 0.86) { D.swap('pebble', dkMute(() => { for (let q = 0; q < 4; q++) T.add(P.dodec, x + R.range(-1, 1), gy(x, z) - 0.05, z + R.range(-1, 1), R.f() * 3, R.range(0.15, 0.35), R.range(0.1, 0.2), R.range(0.15, 0.35), R.pick(c.B.rock), 0.08); })); c.occAdd(x, z, 1.3); } // stones
       else c.occAdd(x, z, 1.2); return; }
     // the dunes: wind ripples across the sand, dry shrubs, the odd dead tree and rock
-    if (r < 0.42) { const L = R.range(3, 7); T.add(P.box, x, gy(x, z) - 0.04, z, 0.98 + R.range(-0.15, 0.15), L, 0.1, R.range(0.25, 0.45), R.pick(['#ecc995', '#f0d2a2', '#d9a868']), 0.03); c.occAdd(x, z, 1.4); }
+    if (r < 0.42) { const L = R.range(3, 7); D.swap('ripple', dkMute(() => T.add(P.box, x, gy(x, z) - 0.04, z, 0.98 + R.range(-0.15, 0.15), L, 0.1, R.range(0.25, 0.45), R.pick(['#ecc995', '#f0d2a2', '#d9a868']), 0.03))); c.occAdd(x, z, 1.4); }
     else if (r < 0.52) D.shrub(x, z); else if (r < 0.56) D.rock(x, z, R.range(0.6, 1.1), d > half + 8); else if (r < 0.6) D.lump(x, z, R.range(0.5, 0.8));
-    else if (r < 0.62) { const y = gy(x, z); T.add(P.cyl5, x, y - 0.2, z, R.f() * 3, 0.14, 2.6, 0.14, '#6a5444', 0, 0.25); for (let q = 0; q < 3; q++) T.add(P.cyl5, x + R.range(-0.4, 0.4), y + 1.6 + q * 0.3, z + R.range(-0.4, 0.4), R.f() * 6, 0.06, 1.3, 0.06, '#6a5444', 0, R.range(0.6, 1.1)); c.addCircle(x, z, 0.3, 'tree'); c.occAdd(x, z, 1.6); } // a dead acacia
+    else if (r < 0.62) { const y = gy(x, z), a = dkMute(() => { T.add(P.cyl5, x, y - 0.2, z, R.f() * 3, 0.14, 2.6, 0.14, '#6a5444', 0, 0.25); for (let q = 0; q < 3; q++) T.add(P.cyl5, x + R.range(-0.4, 0.4), y + 1.6 + q * 0.3, z + R.range(-0.4, 0.4), R.f() * 6, 0.06, 1.3, 0.06, '#6a5444', 0, R.range(0.6, 1.1)); }), e = a[0].m.elements;
+      dkPut(c.getB(x, z), 'acacia', mkMat(x, y - 0.2, z, Math.atan2(e[8], e[10]))); c.addCircle(x, z, 0.3, 'tree'); c.occAdd(x, z, 1.6); } // a dead acacia
     else c.occAdd(x, z, 1.2);
   });
 };
@@ -210,6 +283,9 @@ SETPIECES.wreckJump = (c) => {
   const windows = (S, z0, z1) => { for (let z = z0; z < z1; z += 0.95) for (const sd of [-1, 1]) { const a = sd * 0.44 * PI; put(S, P.boxC, Math.sin(a) * r, Math.cos(a) * r, z, 0.08, 0.42, 0.3, DKA.glass, 0, 0, -a + sd * PI / 2); } };
   const door = (S, z, sd) => { const a = sd * 0.47 * PI; put(S, P.boxC, Math.sin(a) * r * 1.005, Math.cos(a) * r * 0.98 - 0.1, z, 0.05, 1.9, 0.95, '#d9d5cc', 0, 0, -a + sd * PI / 2); put(S, P.boxC, Math.sin(a) * r * 1.01, Math.cos(a) * r * 0.98 + 0.75, z, 0.05, 0.12, 0.75, DKA.glass, 0, 0, -a + sd * PI / 2); };
 
+  // the Blender models (tools/dakar_models.py) in the old pieces' places: the old ones run muted, so the stage's numbers
+  // run on as before (dkMute); each section is the same frame as before
+  const caps = dkMute(() => {
   /* the front section: nose to just behind the wings, its nose dug in beyond the road's edge */
   const F = sec(3.5, -0.5, 0.75, 0.04, -0.045, -0.14); // rolled onto its starboard wing
   const fr = [[18.4, 0.05, -0.15], [18.0, 0.7, -0.08], [17.3, 1.25, -0.03], [16.3, 1.68], [15.0, 1.92], [13.4, r], [-3.2, r]];
@@ -248,6 +324,13 @@ SETPIECES.wreckJump = (c) => {
   // the rest of the debris: panels, a wheel off its gear, cases burst open
   for (let k = 0; k < 16; k++) { const [x, z] = P2(R.range(-16, 16), R.range(-9, 9)); T.add(R.chance(0.6) ? P.box : P.dodec, x, yb - 0.05, z, R.f() * TAU, R.range(0.4, 1.6), R.range(0.06, 0.25), R.range(0.4, 1.3), R.pick([DKA.metal, DKA.white, DKA.belly, DKA.soot, '#2f6fb0', '#a8322c', '#e3b23c']), 0.08); }
   { const [x, z] = P2(1.5, -6.5); T.add(P.cyl8, x, yb + 0.2, z, 0.4, 0.62, 0.45, 0.62, DKA.dark, 0, PI / 2); }
+  });
+  dkPut(B, 'wkFront', sec(3.5, -0.5, 0.75, 0.04, -0.045, -0.14)); dkPut(B, 'wkTail', sec(-1.6, 0.8, 0.95, -0.22, 0.03, 1.25));
+  dkPut(B, 'wkWing', sec(-9.5, 7.2, 0.25, 2.5, 0.02, 0.06)); dkPut(B, 'wkEngine', sec(9.5, -7.5, 0.15, 0.9, 0.08, 0.35));
+  const at = (q) => getB(q.m.elements[12], q.m.elements[14]);
+  for (const q of caps) if (q.proto === P.ico) dkPut(at(q), 'mound', q.m, { c: q.c });   // sand drifted against it
+  for (const q of caps.slice(-17, -1)) dkPut(at(q), q.proto === P.box ? 'wkPanel' : 'wkChunk', q.m, { c: q.c });   // debris
+  dkPut(at(caps[caps.length - 1]), 'wkWheel', caps[caps.length - 1].m);
   // its colliders sit low in the hollow, so a car that clears the gap flies over them
   c.addBox(cx, cz, 2.6, 21, along + Math.PI / 2, 'wall', [yb - 3, yb + 3.2]);
   // warning boards on the run-up, the crowd on the far side
