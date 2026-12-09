@@ -244,7 +244,7 @@ const MEDALS = {
   'col-du-ciel': [120, 134, 160],
   'harbour-gymkhana': [102, 113, 136], // gold 1:42 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2; autodrive Cuneo 103.5 s
   'kuusi-jumps': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
-  'olive-terraces': [97, 108, 130],
+  'olive-terraces': [90, 100, 120], // gold 1:30 (set by hand, Hanno, 2026-12-09: the leaders were at 82-84, 14% under the old 97, and every new lead was held by held.js's gold rule); silver gold / 0.9, bronze silver x 1.2
   'hairpin-ladder': [105, 117, 140], // gold 1:45 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
   'snowbound': [110, 122, 146], // gold 1:50 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
   'night-pines': [88, 98, 118], // gold 1:28 (set by hand, Hanno, 2026-12-07), silver gold / 0.9, bronze silver × 1.2
