@@ -9,10 +9,7 @@ const CARP_BASE = Object.assign({}, CARP);
    stop the car short of it); handling picks a HANDLING preset. Optional: fd front torque share, aero downforce in
    N/(m/s)^2, cd drag factor, a/b axle distances, hcg, looseGrip on gravel/snow/mud/off-road, lean (how much further the body rolls and, unless leanP says otherwise,
    pitches), leanP, leanRate (how fast it follows), lift (the share of the roll that lifts the inside wheels,
-   leanWheels); the last four are looks only. Long travel: travel (m, 0.32 if unset) is how far the ground may fall away
-   under a grounded car before it is in the air, soak how many g past weightless a crest must throw it before it leaves
-   the road (its tyres keep more load over the crest too), landGrip the extra tyre load just after a landing, easing off
-   over landT s. */
+   leanWheels); the last four are looks only. */
 const HP_PEAK = (() => { let b = 0; for (let r = 1000; r <= 7800; r += 10) b = Math.max(b, torqueAt(r) * r * TAU / 60); return b / 745.7; })();
 // top speed the gearing gives for a final drive (so the two original cars keep their exact ratios)
 const gearTop = (final) => 7800 * TAU * CARP_BASE.rw / (60 * CARP_BASE.gears[5] * final) * 3.6;
@@ -67,14 +64,13 @@ const CARS = {
   },
   mesa: {
     mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'drift', role: 'Soft', noRival: true,
-    feel: 'Tall, soft and lazy. It leans right over, takes its time to turn in and lands like it was expecting it. Eats crests for breakfast.',
+    feel: 'Tall, soft and laid-back. It leans right over and grips once it has settled. Eats crests for breakfast.',
     colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
     shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
-    stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // on the Fjord's handling 0-100 takes 4.15 s for 4.02: 3% slower, as Hanno asked, with the same engine
-    // the Fjord's handling (2026-12-09, Hanno; before, the lab's Kaze GT before its retuning on HANDLING.soft), a little
-    // lazier (iK, leanRate), leaning further, and long travel: travel and soak keep it on the road over crests, landGrip
-    // and landT press its tyres down harder just after a landing (d_car)
-    phys: { iK: 1.6, a: 1.25, b: 1.15, hcg: 0.68, final: 5.9, lean: 2.9, leanP: 1.3, leanRate: 4.2, lift: 0.26, travel: 0.6, soak: 0.9, landGrip: 0.5, landT: 0.6 },
+    stats: { hp: 244, mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // 245 (the Kaze's 0.92 of HP_PEAK) until 2026-12-09: on the Fjord's handling, 0-100 3% slower than before it (4.14 s for 4.02, Hanno)
+    // the Fjord's handling and chassis (2026-12-09, Hanno; before, the lab's Kaze GT before its retuning on HANDLING.soft),
+    // its own engine, gearing and mass; it leans further (looks only)
+    phys: { iK: 1.4, a: 1.25, b: 1.15, hcg: 0.64, final: 5.9, lean: 2.9, leanP: 1.3, leanRate: 4.2, lift: 0.26 },
   },
 };
 const CARS_BY_MODE = { rally: ['meridian', 'cuneo', 'seiza', 'taurus', 'piuma', 'fjord', 'mesa'] };
