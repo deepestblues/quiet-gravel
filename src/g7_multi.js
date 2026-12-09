@@ -104,6 +104,7 @@ const MP_WORDS = ['fox', 'owl', 'rally', 'gravel', 'dune', 'pine', 'ridge', 'com
 const MP_WX = [['clear', 'Clear'], ['wet', 'Rain · snow'], ['sig', 'Stage’s own']], MP_HR = [[0, 'Day'], [1, 'Golden'], [2, 'Night'], ['sig', 'Stage’s own']]; // the vote's weather and hour, the first of each what nobody voting for either gets
 const MP_WX0 = MP_WX[0][0], MP_HR0 = MP_HR[0][0];
 const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
+const MP_MIN = 2, MP_ALONE = 'Waiting for a second player'; // the fewest players in a room for a race: alone in one, no race starts (leave the room to drive alone)
 const MP_NEXT_ARM = 4000; // ms: the host's second press of Next stage, with players still driving, counts within this long
 const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
@@ -180,6 +181,7 @@ const MP = {
   // only the vote starts one (pick: its stage and weather), with collisions on and the default physics
   start(pick) {
     if (!this.r || (this.pub && !pick)) return;
+    if (this.r.peers().length < MP_MIN) { popup(MP_ALONE); return; } // an online race needs someone to race
     const def = pick ? STAGE_BY_ID[pick.stage] : stageDef(); if (!pick && def && def.maxPlayers && this.r.peers().length > def.maxPlayers) return; // a stage with a few places only (a helicopter start)
     this.restoreOwn(); // a host races on their own settings
     const race = pick ? { id: Math.max(Date.now(), (this.race && this.race.id + 1) || 0), stage: pick.stage, col: true, phys: null, set: pick.set }
@@ -213,6 +215,7 @@ const MP = {
     if (!this.r || !this.race || this.race.tr) return false;
     if (this.phase === 'load' || this.phase === 'wait') return true; // it is starting already
     if (this.race.by) { popup('Only the host can start the next stage'); return true; }
+    if (this.r.peers().length < MP_MIN) { popup(MP_ALONE); return true; }
     const n = this.stillDriving(), t = performance.now();
     if (n && !(this.nextArm && t - this.nextArm < MP_NEXT_ARM)) { this.nextArm = t; popup(`${n} still driving · press again to start without waiting`); return true; }
     this.nextArm = 0;
@@ -239,6 +242,7 @@ const MP = {
     let txt = 'Next stage', off = false;
     if (this.r && this.race && !this.race.tr && G.state === 'results') {
       if (this.race.by) { txt = 'Waiting for host…'; off = true; }
+      else if (this.r.peers().length < MP_MIN) { txt = MP_ALONE; off = true; } // everyone else has left
       else { const nx = this.nextStage(), n = this.stillDriving(); txt = (nx ? 'Next: ' + STAGE_BY_ID[nx.id].name : 'Next stage') + (n ? ` · ${n} still driving` : ''); }
     }
     if (b.textContent !== txt) b.textContent = txt;
@@ -663,7 +667,8 @@ const MP = {
       if (!this.vote && this.lastPv && this.lastPv.end > t) { const end = Math.max(this.lastPv.end, t + 3000); this.vote = { r: this.lastPv.r, o: this.lastPv.o, open: end - MP_VOTE_MAX, done: null, end }; } // the one running it left: its vote carries on
       this.lastPv = null;
       const cur = this.roomRace(peers), starting = this.race && (this.phase === 'load' || this.phase === 'wait');
-      if (!this.vote) { if (!starting && (!cur || cur.fin > 0 || cur.drv === 0)) this.openVote(peers, cur); }
+      if (peers.length < MP_MIN) { if (this.vote) { this.vote = null; this.send(true); } } // alone in it: no vote and no race (one open is called off)
+      else if (!this.vote) { if (!starting && (!cur || cur.fin > 0 || cur.drv === 0)) this.openVote(peers, cur); }
       else {
         const V = this.vote;
         if (!cur || cur.drv === 0) { if (V.done == null) V.done = t; } else V.done = null;
@@ -683,7 +688,7 @@ const MP = {
   },
   // the most votes wins (a tie is drawn; no votes: any of the six); the weather and the hour the same way, else Clear and Day
   closeVote(peers, cur) {
-    const V = this.vote; this.vote = null;
+    const V = this.vote; this.vote = null; if (peers.length < MP_MIN) return;
     const votes = peers.map(p => p.sameTab ? this.myVote : (p.presence || {}).vt).filter(v => v && v.r === V.r);
     const any = (a) => a[Math.floor(Math.random() * a.length)];
     const top = (key, opts) => { const c = new Map(); for (const v of votes) if (opts.includes(v[key])) c.set(v[key], (c.get(v[key]) || 0) + 1); const m = Math.max(0, ...c.values()), best = [...c].filter(([, x]) => x === m).map(([k]) => k); return best.length ? any(best) : null; };
@@ -903,9 +908,9 @@ const MP = {
     this.renderPub(); this.pubNextUI();
     if (priv) {
       const n = this.peerList(pe); $('mpN').textContent = ` · ${n} in it`;
-      const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers;
-      $('mpStartHint').textContent = full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
-      $('mpStart').disabled = !!full;
+      const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers, alone = n < MP_MIN;
+      $('mpStartHint').textContent = alone ? MP_ALONE + ' · invite a friend, or leave the room to drive alone' : full ? `${def.name} takes at most ${def.maxPlayers} players` : def ? `on ${def.name}` : 'on this random stage';
+      $('mpStart').disabled = !!full || alone;
     }
     if (typeof SCARD !== 'undefined') SCARD.fit(); // last: the stage grid takes the room the cards above it leave (measured before the players were listed, its last row was cut)
   },
@@ -983,8 +988,8 @@ const MP = {
   pubNextUI() {
     const nx = $('pubNext'); if (!nx) return;
     const on = this.pub && G.state === 'title' && G.sel.tab === 'multi'; nx.style.display = on ? '' : 'none'; if (!on) return;
-    const cur = this.roomRace(this.r.peers()), stg = cur && STAGE_BY_ID[cur.stage] ? STAGE_BY_ID[cur.stage].name : '';
-    const t = cur && cur.drv ? `${stg} is running` : 'Starting soon', h = cur && cur.drv ? `${cur.drv} on the road · you join the next race, picked by vote when it ends` : 'The next stage is picked by vote';
+    const peers = this.r.peers(), cur = this.roomRace(peers), stg = cur && STAGE_BY_ID[cur.stage] ? STAGE_BY_ID[cur.stage].name : '', alone = peers.length < MP_MIN && !(cur && cur.drv);
+    const t = cur && cur.drv ? `${stg} is running` : alone ? 'Waiting for players' : 'Starting soon', h = cur && cur.drv ? `${cur.drv} on the road · you join the next race, picked by vote when it ends` : alone ? 'A race starts once a second driver joins' : 'The next stage is picked by vote';
     if ($('pubNextT').textContent !== t) $('pubNextT').textContent = t; if ($('pubNextH').textContent !== h) $('pubNextH').textContent = h;
   },
   soloOff() { return (G.sel.tab === 'multi' || G.sel.tab === 'traffic') && !!this.r && this.status !== 'blocked' ; }, // the stage card's own start button hidden in any room: a private room's race button starts it, the public room's vote starts its races
