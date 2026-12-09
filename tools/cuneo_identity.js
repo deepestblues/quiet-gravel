@@ -1,8 +1,10 @@
-// Proves the Cuneo drives exactly as in version 29 (git commit 96495df): same scripted 14 s drive on four surfaces,
+// Proves the Cuneo drives exactly as in version 29 (its three physics files, by their blob ids: a commit id changes
+// whenever history is rewritten, a file's content id never does): same scripted 14 s drive on four surfaces,
 // positions, heading, speed, rpm and gear compared to 9 decimals. node tools/cuneo_identity.js
 const fs=require('fs'), cp=require('child_process'), os=require('os'), path=require('path');
 const BASE=fs.mkdtempSync(path.join(os.tmpdir(),'qg-v29-'));
-for (const f of ['a_core.js','d_car.js','d3_cars.js']) fs.writeFileSync(path.join(BASE,f), cp.execSync('git show 96495df:src/'+f,{cwd:path.join(__dirname,'..')}));
+const V29={'a_core.js':'31b7268113c23f20a00e29c829305aafb0a5c3f3','d_car.js':'35ee8ce341296b602efc06615e6ec2169cbbb3b9','d3_cars.js':'41efaa2be1fe486cb5eae2dcabed3f55b4267b1d'};
+for (const f in V29) fs.writeFileSync(path.join(BASE,f), cp.execSync('git cat-file blob '+V29[f],{cwd:path.join(__dirname,'..')}));
 const stub=()=>new Proxy(function(){},{get:(t,k)=>k==='prototype'?{}:stub(),construct:()=>stub(),apply:()=>stub()});global.THREE=stub();
 function load(dir, files, extra){ const src=files.map(f=>fs.readFileSync(dir+'/'+f,'utf8')).join('\n'); return new Function(src+'\n'+extra+'\nreturn {Car,applyCarPhysics,SURF_IDX,CARP};')(); }
 const P=path.join(__dirname,'..','src');
