@@ -27,7 +27,7 @@ const RVL = {
   HEMI: 1.42, UP: 3.2, SUN: 0.85, TILT: 0.8, GAM: 0.88, EXP: 0.97, LIFT: 0.004, CON: 1.08, SAT: 1.18, VIG: 0.35, // at k = 1 (TILT: the sky light leans away from the sun, so the side in shade gets it; GAM: opens the shadows; LIFT: the blacks; CON: contrast (it was 0.96, from before the haze: the haze now sets the distance back, so the foreground can have more; Dakar's sand at noon doesn't clip at 1.08); UP: the light from below, which the sides of things get too; VIG: the vignette's share left)
   SUNSET: { sun: '#ffb27a', away: '#eeaa9c', mid: '#cfa2bb', zen: '#7896c2', cloud: '#f2aca4' }, // golden hour's sky on clear days: the horizon towards the sun and away from it, the band above, overhead, the clouds (Hanno, 2026-12-08: the fog's colour all the way up read as smog)
   BLUE: 0.2, ZEN: 0.72, SKYAE: 0.35, // BLUE: the haze's share of the sky's blue (clear days; the fog's own colour at night, in rain and storms); ZEN: the blue's share overhead; SKYAE: how much of the exposure's correction (AE) the sky and the haze take (it corrects the fill on lit things, mostly)
-  AE: { m: 0.56, clip: 0.05, lo: 0.5, split: 0.5, every: 6, rate: 2.5, w: 64, fast: 0.6, fastK: 8 }, ae: 1, aeWant: 1, aeN: 0, aeT: 0, aeFast: 0, // fast: for that long after an opening or a cut, metered every frame and settled fastK times quicker (it opened blown out and dimmed over two seconds)
+  AE: { m: 0.56, clip: 0.05, lo: 0.5, split: 0.5, every: 6, rate: 2.5, w: 64, sub: 4, fast: 0.6, fastK: 8 }, ae: 1, aeWant: 1, aeN: 0, aeT: 0, aeFast: 0, // fast: for that long after an opening or a cut, metered every frame and settled fastK times quicker (it opened blown out and dimmed over two seconds)
   ATM: { haze: 6, rays: 0.6, exp: 8, glow: 0.2, bloom: 0.3, thr: 0.8 }, // haze: its optical depth at the fog's far end (the built world's edge stays hidden); rays, glow (the light scattered towards the sun), bloom: strengths; thr: what counts as bright
   PAINT: { rough: 0.18, metal: 0.55, env: 0.68 }, GLASS: { rough: 0.06, metal: 0.6, env: 1.6 }, ROAD: { rough: 0.78, env: 0.06, wet: 0.45 },
   dome: null, env: null, saved: [], k: 1,
@@ -70,7 +70,7 @@ const RVL = {
     u.sunD.value.set(Math.cos(GFX.sunElev) * Math.sin(GFX.sunAz), Math.sin(GFX.sunElev), Math.cos(GFX.sunElev) * Math.cos(GFX.sunAz));
   },
   on() {
-    this.ae = this.aeWant = 1; this.aeT = 0; this.aeN = 0; this.cut(); // the exposure starts from the look (AE)
+    this.ae = this.aeWant = 1; this.aeT = 0; this.aeN = 0; this.cut(); this.drop(); // the exposure starts from the look (AE)
     if (!this.dome) this.build();
     this.sky();
     const gen = new THREE.PMREMGenerator(GFX.r), sc = new THREE.Scene(), m = new THREE.Mesh(this.dome.geometry, this.dome.material);
@@ -92,8 +92,10 @@ const RVL = {
     if (!this.fogX) this.fogX = new THREE.FogExp2(0xffffff, 0.002);
     this.fog0 = GFX.scene.fog; this.fogX.color = this.hc; this.fogX.near = this.fog0.near; this.fogX.far = this.fog0.far; GFX.scene.fog = this.fogX;
   },
+  // a reading still in flight is thrown away (it was of another replay's frame)
+  drop() { const M = this.rb; if (M && M.sync) { GFX.r.getContext().deleteSync(M.sync); M.sync = null; } },
   off() {
-    if (!this.env) return;
+    this.drop(); if (!this.env) return;
     for (const [m, r, me, e] of this.saved) { m.roughness = r; m.metalness = me; m.envMapIntensity = e; }
     this.saved = []; this.environment(null); this.env.dispose(); this.env = null; this.dome.visible = false;
     if (this.fog0) { this.fog0.near = this.fogX.near; this.fog0.far = this.fogX.far; GFX.scene.fog = this.fog0; this.fog0 = null; }
@@ -115,16 +117,48 @@ const RVL = {
     if (this.fog0) { this.fogX.density = Math.pow(this.ATM.haze, 0.25) / Math.max(30, this.fogX.far); GFX.atmos = this.post; }
   },
   cut() { this.aeFast = this.AE.fast; }, // a new shot: the exposure finds it quickly (AE)
-  unlit() { if (this.base && (++this.aeN % this.AE.every === 0 || this.aeFast > 0)) this.meter(); GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
-  // the frame just drawn, small: its mean and how much of it is blown out set the exposure to aim for (AE)
-  meter() {
-    const A = this.AE, src = GFX.r.domElement; if (!src.width) return;
-    const c = this.aeC || (this.aeC = document.createElement('canvas')), w = A.w, h = Math.max(1, Math.round(src.height / src.width * w));
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    const x = this.aeX || (this.aeX = c.getContext('2d', { willReadFrequently: true })); x.drawImage(src, 0, 0, w, h);
-    const d = x.getImageData(0, 0, w, h).data; let s = 0, hot = 0;
-    for (let i = 0; i < d.length; i += 4) { s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; if (Math.max(d[i], d[i + 1], d[i + 2]) >= 250) hot++; }
-    const n = d.length / 4, m = s / n / 255, cl = hot / n, by = Math.min(A.m / Math.max(m, 1e-3), cl > A.clip ? 1 - Math.min(0.3, (cl - A.clip) * 1.5) : 1.05);
+  unlit() { if (this.base) this.meter(++this.aeN % this.AE.every === 0 || this.aeFast > 0); GFX.atmos = null; const q = this.base; if (!q) return; GFX.hemi.intensity = q.h; GFX.hemi.groundColor.copy(q.gc); GFX.hemi.position.copy(q.hp); GFX.hemi.updateMatrixWorld(); GFX.sun.intensity = q.s; GFX.lightGrade = q.lg; GFX.grade = q.g; this.base = null; },
+  /* The frame just drawn, small: its mean and how much of it is blown out set the exposure to aim for (AE). It is read
+     back without waiting for the GPU: the composite is drawn again into a small target (AE.w x AE.sub wide; its shader
+     writes the same values to a target as to the screen) and read into a pixel buffer behind a fence, which is collected
+     on a later frame once the GPU has passed it. Before (until 2026-12-09) the canvas was drawn into a 2D canvas and read
+     with getImageData, which waited for the GPU to finish the frame: ~35 ms every sixth frame even on a fast Mac, 90% of
+     the replay's CPU time, and on a weak laptop the leader's replay stuttered. Each AE.sub x AE.sub block is averaged
+     into one pixel first, as the old downscale did, so the means and the share blown out are measured as before.
+     go: start a new reading now (one at a time); WebGL 1 reads at once, as before. */
+  meter(go) {
+    const A = this.AE, r = GFX.r, gl = r.getContext(), src = r.domElement; if (!src.width) return;
+    const w = A.w, h = Math.max(1, Math.round(src.height / src.width * w)), S = A.sub, W = w * S, H = h * S, M = this.rb || (this.rb = { sync: null });
+    if (M.sync) { // a reading in flight
+      if (gl.getSyncParameter(M.sync, gl.SYNC_STATUS) !== gl.SIGNALED) return;
+      gl.deleteSync(M.sync); M.sync = null;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, M.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, M.px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return this.judge(M.px, M.w, M.h, S);
+    }
+    if (!go) return;
+    if (!r.capabilities.isWebGL2) { // (no fences: read now, waiting for the GPU)
+      const c = this.aeC || (this.aeC = document.createElement('canvas')); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const x = this.aeX || (this.aeX = c.getContext('2d', { willReadFrequently: true })); x.drawImage(src, 0, 0, w, h);
+      return this.judge(x.getImageData(0, 0, w, h).data, w, h, 1);
+    }
+    if (!M.rt || M.w !== w || M.h !== h) {
+      if (M.rt) { M.rt.dispose(); gl.deleteBuffer(M.buf); }
+      M.rt = GFX.mkRT(W, H, false); M.rt.texture.generateMipmaps = false; M.w = w; M.h = h; M.px = new Uint8Array(W * H * 4);
+      M.buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, M.buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, M.px.byteLength, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    }
+    GFX.quad.material = GFX.compMat; r.setRenderTarget(M.rt); r.render(GFX.postScene, GFX.postCam); // the composite as renderFrame left it
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, M.buf); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    r.setRenderTarget(null); M.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+  },
+  // the reading: d is (w * S) x (h * S) RGBA; each S x S block averaged into one pixel
+  judge(d, w, h, S) {
+    const A = this.AE, W = w * S, k = 1 / (S * S); let s = 0, hot = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let R = 0, G_ = 0, B = 0;
+      for (let v = 0; v < S; v++) for (let u = 0, i = ((y * S + v) * W + x * S) * 4; u < S; u++, i += 4) { R += d[i]; G_ += d[i + 1]; B += d[i + 2]; }
+      R *= k; G_ *= k; B *= k; s += 0.2126 * R + 0.7152 * G_ + 0.0722 * B; if (Math.max(R, G_, B) >= 250) hot++;
+    }
+    const n = w * h, m = s / n / 255, cl = hot / n, by = Math.min(A.m / Math.max(m, 1e-3), cl > A.clip ? 1 - Math.min(0.3, (cl - A.clip) * 1.5) : 1.05);
     this.aeWant = clamp(this.ae * by, A.lo, 1); this.aeM = m; this.aeCl = cl;
   },
   // the atmosphere's side chain, from renderFrame (e_render) after the scene is drawn: returns 1 when it set the composite's inputs
