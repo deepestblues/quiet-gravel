@@ -35,7 +35,7 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
   { const ip = addr(); let c = {}; for (let i = 0; i < 100; i++) for (const r of await Promise.all(Array.from({ length: 130 }, () => hit('/api/health', { ip })))) c[r.s] = (c[r.s] || 0) + 1; ok(c[429] > 0, 'the ceiling per address: ' + JSON.stringify(c)); }
   // a university on one address: 200 players, each looking at boards and a ghost and sending a time, within a minute
   { const ip = addr(), bad = {}; await Promise.all(Array.from({ length: 200 }, async () => { const dev = rnd(16), h = { 'x-qg-dev': dev };
-      for (const [p, o] of [['/api/health', {}], ['/api/account/me', { headers: h }], ['/api/lb?stage=olive-terraces@1', { headers: h }], ['/api/lb?stage=snowbound@1', { headers: h }], ['/api/ghost?stage=snowbound@1', { headers: h }], ['/api/lb', { headers: h, body: time({ dev }) }]]) { const r = await hit(p, { ip, ...o }); if (r.s !== 200) bad[p + ' ' + r.s] = (bad[p + ' ' + r.s] || 0) + 1; } }));
+      for (const [p, o] of [['/api/health', {}], ['/api/account/me', { headers: h }], ['/api/lb?stage=olive-terraces@1', { headers: h }], ['/api/lb?stage=snowbound@2', { headers: h }], ['/api/ghost?stage=snowbound@2', { headers: h }], ['/api/lb', { headers: h, body: time({ dev }) }]]) { const r = await hit(p, { ip, ...o }); if (r.s !== 200) bad[p + ' ' + r.s] = (bad[p + ' ' + r.s] || 0) + 1; } }));
     ok(!Object.keys(bad).length, '200 players on one network all get through ' + JSON.stringify(bad)); }
   // rooms
   { const nm = 'sec-' + rnd(3), A = await room(nm), B = await room(nm); await wait(150);
@@ -47,7 +47,22 @@ const room = (name, ip = addr()) => new Promise((res) => { const ws = new WebSoc
     for (const raw of ['null', '[]', '{"t":"p","p":[]}', '{', 'x'.repeat(5000)]) A.ws.send(raw); await wait(100); A.send({ nick: 'Still' }); await wait(100); ok(last().nick === 'Still', 'nonsense messages don’t break the room');
     const keys = JSON.stringify(B.got); ok(!/10\.\d+\.\d+\.\d+/.test(keys), 'no addresses go out');
     for (let i = 0; i < 500; i++) A.send({ nick: 'Still', prog: i / 1000 }); await wait(300); ok(!A.got.closed, 'a burst after a stall isn’t punished');
-    for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); await wait(800); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); }
-  { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); }
+    for (let i = 0; i < 4000; i++) A.send({ prog: 1 }); for (let i = 0; i < 40 && !A.got.closed; i++) await wait(100); ok(A.got.closed === 1008, 'a flood is put out'); B.ws.close(); } // (a local server takes ~2 s to read 4000)
+  { const nm = 'sec-' + rnd(3), ip = addr(), all = []; for (let i = 0; i < 13; i++) all.push(await room(nm, ip)); ok(all.filter(Boolean).length === 12, 'twelve friends on one network share a room, a thirteenth doesn’t fit'); all.forEach(r => r && r.ws.close()); }
+  { const ip = addr(), mine = []; for (let i = 0; i < 6; i++) mine.push(await room('public', ip)); const other = await room('public');
+    ok(mine.filter(Boolean).length === 6 && !!other, 'the public room takes six friends on one network, and others still get in'); [...mine, other].forEach(r => r && r.ws.close()); }
+  // a full public room isn't a locked door: the next one is listed under it (its own card in the game), and takes the thirteenth player
+  { const card = async () => (await (await fetch(BASE + '/api/room')).json());
+    const fill = []; for (let i = 0; i < 12; i++) { const r = await room('public'); if (r) { r.send({ nick: 'Fill' + i }); fill.push(r); } }
+    await wait(2300); const c = await card();
+    ok(c.i === 1 && !c.full && typeof c.today === 'number' && c.rooms.length === 2 && c.rooms[0].n === 12 && c.rooms[1].i === 1, 'a full public room: the next one is listed below it: ' + JSON.stringify(c.rooms.map(r => [r.i, r.n])));
+    const next = await room('public-2'); ok(!!next, 'and it takes the thirteenth player');
+    [...fill, next].forEach(r => r && r.ws.close()); await wait(500); }
+  // connections that never say anything are closed (Room.alarm), so idle sockets can't hold a room full; a heartbeat keeps a quiet player in
+  { const nm = 'idle-' + rnd(3), mute = await room(nm), calm = await room(nm); calm.send({ nick: 'Calm' });
+    let closed = false; mute.ws.onclose = () => { closed = true; }; let kept = true; calm.ws.onclose = () => { kept = false; };
+    for (let t = 0; t < 45 && !closed; t++) { await wait(1000); if (t % 15 === 0) calm.ws.send('{"t":"k"}'); }
+    ok(closed && kept, 'a connection that never says anything is closed after about 20 s; one that keeps in touch stays');
+    calm.ws.close(); }
   console.log(fails ? fails + ' failed' : 'all passed'); process.exit(fails ? 1 : 0);
 })();

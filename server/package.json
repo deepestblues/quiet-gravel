@@ -3,8 +3,8 @@
   "private": true,
   "description": "Quiet Gravel on the web: serves the game, runs online race rooms and the leaderboards (Cloudflare Worker).",
   "scripts": {
-    "site": "node stages.js && cd .. && sh build.sh && mkdir -p server/public && cp server/_headers server/public/_headers && cp docs/banner.jpg server/public/banner.jpg && { cat server/head.html; cat quiet-gravel.html; printf '%s' '</body></html>'; } > server/public/index.html",
-    "dev": "npm run site && wrangler d1 migrations apply quiet-gravel --local && wrangler dev --var TEST_STAGES:1",
+    "site": "node stages.js && cd .. && sh build.sh && node tools/site.js",
+    "dev": "npm run site && wrangler d1 migrations apply quiet-gravel --local && wrangler dev --infer-origin-from-routes=false --var TEST_STAGES:1",
     "deploy": "npm run site && wrangler d1 migrations apply quiet-gravel --remote && wrangler deploy",
     "deploy:staging": "npm run site && wrangler d1 migrations apply DB --remote --env staging && wrangler deploy --env staging"
   },

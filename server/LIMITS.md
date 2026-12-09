@@ -8,7 +8,7 @@ anything on money.
 
 | Part | What it does for the game | Cloudflare product |
 |---|---|---|
-| The page itself (`public/`) | loading the game | Workers **static assets** |
+| The page itself (`public/`) | loading the game | Workers **static assets**, through the Worker (`run_worker_first`) |
 | `/api/*` | leaderboards, ghosts, accounts, names | the **Worker** `rally` |
 | `/ws/<room>` | joining an online room | the **Worker** `rally` (once per connection) |
 | Race rooms | every message a player sends while in a room | **Durable Objects** (`quiet-gravel_Room`) |
@@ -28,11 +28,17 @@ Free plan, worst day of the last week (29 Nov, the day the website went up) and 
 | D1 rows read: 5,000,000 | (last 24 h) 48,546 | | 1 % |
 | D1 rows written: 100,000 | (last 24 h) 1,494 | | 1.5 % |
 | D1 database size: 500 MB | 2.85 MB | | 0.6 % |
-| Static assets | free and unlimited | | n/a |
+| Static assets | free, but each one runs the Worker first and counts as a Worker request (`run_worker_first`, for the redirects, short links and the test site's noindex): a few per page load | | n/a |
 
 **Durable Object requests are the one that runs out first**, about six times sooner than anything else, because they
 grow with time spent racing online, not with players: a racing player sends about 50 messages a second. Everything
 else grows with page loads and finished runs, which are small.
+
+**Players who only race alone** (a campaign tab played half an hour a day, about 20 finished runs each): about 60
+Worker requests and 70 rows written a player a day, so the free plan holds about 1,400 daily players. Each finished run
+sends its time and gets the board back in the answer (`submit` in `src/index.js`); the board is read from the database
+at most once every 10 s per stage in each isolate (`rowsOf`). Before 2026-12-06 every finish read the stage's whole board
+again (`fresh=1`), so reads grew with players times runs and ran out first, at about 400 daily players.
 
 ### Why the dashboard said 69k
 
@@ -66,7 +72,7 @@ Every free daily limit resets at **00:00 UTC (01:00 in Zürich, 02:00 in summer)
 | Runs out | What players notice | Until |
 |---|---|---|
 | Durable Object requests | Online rooms stop: messages fail, races freeze or nobody can join. Single player, leaderboards and accounts keep working. | 00:00 UTC |
-| Worker requests | `/api` and `/ws` answer 429: no leaderboards, ghosts, sign-in or online. The game still loads and plays alone (static assets are free). | 00:00 UTC |
+| Worker requests | `/api` and `/ws` fail: no leaderboards, ghosts, sign-in or online. Since every request runs the Worker first (`run_worker_first`), the page itself most likely stops loading too (Cloudflare serves assets past the limit only when the Worker isn't run first). | 00:00 UTC |
 | D1 rows read or written | Leaderboard, ghost and account calls fail ("you will not be able to run queries against D1"). | 00:00 UTC |
 | Worker CPU (10 ms) | Only that one request fails; nothing daily. | n/a |
 | D1 size (500 MB) | New times and ghosts aren't saved until something is deleted (the server already stops saving new times and ghosts at 350 MB, `full` in `src/guard.js`, so this never comes). | until data is deleted |
@@ -97,8 +103,8 @@ It is billed at the end of the month, automatically. To stop that instead:
   after that new requests into rooms are refused ("Exceeded the account's spending cap for Durable Objects") until
   the next billing month. Players already in a room keep racing, so a little can still slip through: "a limit does not
   guarantee a maximum invoice amount".
-- **Workers spending limit**: the same for Worker requests and CPU. Past it, `/api` and `/ws` fail with error 1103;
-  the page itself still loads.
+- **Workers spending limit**: the same for Worker requests and CPU. Past it, `/api` and `/ws` fail with error 1103,
+  and with `run_worker_first` most likely the page too.
 - **D1** has no spending limit in the docs. At our use (1 % of the free daily rows) it would need a few
   thousand times more traffic to cost anything.
 - **Email alerts** instead of a block: a spend policy with the action "notification" emails at 80 % and 100 % of the
@@ -106,12 +112,17 @@ It is billed at the end of the month, automatically. To stop that instead:
 
 ## How to keep an eye on it
 
-The free plan has no usage alerts, so it means looking. In the Cloudflare dashboard:
+**The stats page shows it** (`/api/stats?key=...`, the Free plan card, `src/usage.js`): today's use of each daily limit as a
+bar, with yesterday's, red from 80 % on with a banner (time for the $5 plan). It asks Cloudflare's GraphQL Analytics API
+for the whole account, so it needs two Worker secrets: `CF_ACCOUNT_ID` and `CF_API_TOKEN`, a token with only
+"Account Analytics: Read" (My Profile → API Tokens). Online racing there is the rooms' messages divided by 20.
+
+The free plan has no usage alerts of its own. In the Cloudflare dashboard:
 
 1. **Durable Objects** (the one that matters): Compute → Durable Objects → `quiet-gravel_Room` → Metrics, "Last 24
    hours". **Divide Requests by 20** and compare with 100,000. Worry above about 1,000,000 on the dashboard (half the
    allowance).
-2. **Worker**: Compute → Workers & Pages → `rally` → Metrics: requests (only `/api` and `/ws` count) against 100,000,
+2. **Worker**: Compute → Workers & Pages → `rally` → Metrics: requests (every request counts, the page and its files too: `run_worker_first`) against 100,000,
    and errors; error 1027 or 429 there means the daily limit was hit.
 3. **D1**: in the sidebar under Storage & databases → D1 → `quiet-gravel` → Metrics → Row metrics: rows read against 5,000,000 a day,
    written against 100,000. Or from the terminal: `cd server && npx wrangler d1 info quiet-gravel` (last 24 hours, and the

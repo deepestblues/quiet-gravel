@@ -49,6 +49,7 @@ function rngTools(r) {
   };
 }
 const _cc = new Map();
+// one shared THREE.Color per hex, cached: never change what it returns (clone() first), or every later user gets it changed
 function col(h) { let c = _cc.get(h); if (!c) { c = new THREE.Color(h); _cc.set(h, c); } return c; }
 function mixHex(a, b, t) { return col(a).clone().lerp(col(b), t); }
 

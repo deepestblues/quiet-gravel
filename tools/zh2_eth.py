@@ -6,13 +6,15 @@
   or, with Blender installed:
     blender -b -P tools/zh2_eth.py -- [--render DIR] [--blend FILE]
 
---render DIR renders previews of the model (Cycles, CPU) into DIR; --blend FILE saves the Blender scene (the shell, each
+--render DIR renders previews of the model (Cycles, CPU) into DIR (--views front,dome,... only those); --blend FILE saves the Blender scene (the shell, each
 kit once, every placement a linked duplicate of its kit), to open and look at in Blender.
 
 The shell is swisstopo's swissBUILDINGS3D 3.0 (LoD2, the 2025 survey, tile 1091-41; EGID 3169989), cut out of the tile
 into data/zurich/eth-sb3d.gml.gz (the building's one cityObjectMember, as published): its walls, mansards, pavilions'
-hips, courtyards, the main hall's roof and the risalits' half columns are the survey's. Its drum, dome and lantern (a
-coarse polyhedron in the survey) are replaced by a modelled one on the survey's centre and radii. Data © swisstopo.
+hips, courtyards, the main hall's roof and the risalits' half columns are the survey's. The east front's rotunda, its
+drum, the dome and the lantern (a coarse polyhedron in the survey, and its interior walls up to it) are modelled whole
+(rotunda_model): on the survey's centres, radii and rings (the dome is the sphere through them), their storeys and
+details from a photo of the east front (RZ, RR, DOME: heights and radii; ROT_OPEN, ROT_COLS, DRUM_N). Data © swisstopo.
 
 The facades are geometry, not paint: the walls stay the survey's planes, and on them stand kits modelled here in
 Blender (bmesh), each placed by the walls' own shape (a placement is kit, position, yaw and a stretch along and up):
@@ -22,9 +24,14 @@ Blender (bmesh), each placed by the walls' own shape (a placement is kit, positi
     floor's under straight hoods; the top floor's square ones; the main cornice with modillions under it at each outer
     wall's top; quoins up the wall ends;
   - the courtyards' walls (and walls over a lower roof) in plainer windows, closer together;
-  - the rotunda: giant columns round its front with their bases and capitals, windows between;
-  - the drum (arched windows between engaged columns, its cornice), the ribbed slate dome, the lantern's ring of columns,
-    its copper cap and finial.
+  - the rotunda: a rusticated base on a plinth (round-arched doors under iron fanlights, arched windows with a dark
+    plaque over each, voussoirs and keystones), a cornice whose top is the balcony; the balustrade, a pedestal under each
+    of ten Ionic columns (paired at the ends; volutes, abacus, Attic base) before the loggia's wall (French doors, a band,
+    tall windows, pilasters); the entablature (fasciae, frieze, dentils, cornice), the attic's parapet, the terrace;
+  - the drum (22 arched windows behind pale blinds between pilastered piers, an impost band, its cornice and blocks), the
+    dark tiled dome with faint ribs, the lantern (twelve columns round a core, copper scrolls, a ribbed copper cupola,
+    ball and finial). What repeats is one kit placed round the centre at each angle (a slice of the arc, a drum bay, a
+    sixteenth of the dome, a twelfth of the lantern, a column, a block, an opening), so the file stays small.
 Windows sit in bays of about BAY m, evenly over each wall's width, on the building's own floor levels (FLOORS, metres in
 the map's frame); a window is placed only where its whole frame is on the wall and above the ground (the map's terrain
 model, src/c9_zurich2_dem.js, read here). Colours are a palette (PAL), a colour per triangle.
@@ -84,7 +91,6 @@ WIN = {'gf': (1.6, 3.3, 0.3), 'pn': (1.45, 2.85, 0.3), 'w2': (1.4, 2.35, 0.25), 
 TOPS = {'gf': 0.35, 'pn': 1.25, 'w2': 0.55, 'w3': 0.2, 'wc': 0.15}  # what a kit has over its opening (hood, pediment)
 CORNICE_H = 1.25 # the main cornice's height under the wall's top
 MOD = 0.95       # modillions' spacing under it
-ROT_COLS = 4.3   # the rotunda's giant columns' spacing along the arc
 
 # ---------------------------------------------------------------- reading
 def read_gml(path):
@@ -223,26 +229,6 @@ def make_kits():
     b = kit('mod'); box(b, -0.12, 0.12, -0.18, 0.22, 0.12, 0.88, TRIM)                            # a modillion (under the cornice's soffit, y 0.62)
     for nm, s in (('quoinL', 1), ('quoinR', -1)):  # a pair of quoins, 1.06 high, from a wall's left or right end inwards
         b = kit(nm); box(b, min(0, s * 0.95), max(0, s * 0.95), 0.02, 0.5, 0, 0.12, TRIM); box(b, min(0, s * 0.6), max(0, s * 0.6), 0.56, 1.04, 0, 0.12, TRIM)
-    # the rotunda's giant column: shaft (unit height, stretched), base, capital
-    shaft(kit('shaft'), 0.72, 0.62, 1.0, 16, COL)
-    b = kit('cbase'); cyl(b, 1.0, 0.0, 0.35, 16, TRIM); box(b, -1.05, 1.05, -0.25, 0.0, -1.05, 1.05, TRIM)
-    b = kit('ccap'); cyl(b, 0.66, 0.0, 0.25, 16, TRIM); box(b, -0.95, 0.95, 0.25, 0.75, -0.95, 0.95, TRIM); box(b, -1.05, 1.05, 0.75, 1.0, -1.05, 1.05, TRIM)
-
-def cyl(bm, r, z0, z1, n, m, r1=None):
-    r1 = r if r1 is None else r1
-    lo = [bm.verts.new((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), z0)) for k in range(n)]
-    hi = [bm.verts.new((r1 * math.cos(2 * math.pi * k / n), r1 * math.sin(2 * math.pi * k / n), z1)) for k in range(n)]
-    fs = [bm.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k])) for k in range(n)]
-    fs.append(bm.faces.new(hi)); fs.append(bm.faces.new(lo[::-1])); setmat(fs, m)
-    bmesh.ops.recalc_face_normals(bm, faces=fs)
-
-def shaft(bm, r0, r1, h, n, m):
-    """a column's shaft with entasis, 0 to h (smooth normals are not kept: n flat facets)"""
-    rs = [(0, r0), (0.33, r0), (1.0, r1)]
-    rings = [[bm.verts.new((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), z * h)) for k in range(n)] for z, r in rs]
-    fs = []
-    for a, b in zip(rings, rings[1:]): fs += [bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k])) for k in range(n)]
-    setmat(fs, m); bmesh.ops.recalc_face_normals(bm, faces=fs)
 
 def cull(bm, keep_under=False):
     """faces never seen: those lying on the wall facing into it, and (above the street, under a camera that looks down)
@@ -251,56 +237,346 @@ def cull(bm, keep_under=False):
     gone = [f for f in bm.faces if (f.normal.y > 0.99 and all(abs(v.co.y) < 0.005 for v in f.verts)) or (not keep_under and f.normal.z < -0.99)]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
 
-def make_dome(c, R):
-    """the drum, the dome and the lantern, round (0, 0) of their own kit at the drum's foot (y R['y0'])"""
-    b = kit('dome'); n = 48
-    y0, rd, hd = 0.0, R['drum'], R['drumH']
-    cyl(b, rd, y0 - 0.5, hd, n, DRUM)
-    for k in range(24):  # arched windows and engaged columns
-        a = 2 * math.pi * (k + 0.5) / 24; ca, sa = math.cos(a), math.sin(a)
-        w, h = 1.25, 3.6
-        win = [(-w / 2, 0), (w / 2, 0)] + [(w / 2 * math.cos(t), h - w / 2 + w / 2 * math.sin(t)) for t in [math.pi * q / 8 for q in range(9)]]
-        vs = [b.verts.new(((rd + 0.03) * ca - x * sa, (rd + 0.03) * sa + x * ca, 2.2 + z)) for x, z in win]
-        f = b.faces.new(vs); f.material_index = GLASS; f.normal_update()
-        if f.normal.dot(Vector((ca, sa, 0))) < 0: f.normal_flip()
-        a2 = 2 * math.pi * k / 24; px, py = (rd + 0.25) * math.cos(a2), (rd + 0.25) * math.sin(a2)
-        r = bmesh.new(); cyl(r, 0.38, 0.6, hd - 1.0, 10, COL); me = bpy.data.meshes.new('t'); r.to_mesh(me); r.free()
-        bmesh.ops.transform(b, matrix=Matrix.Translation((px, py, 0)), verts=add_mesh(b, me))
-    cyl(b, rd + 0.6, 0.0, 0.6, n, TRIM)                     # its base
-    cyl(b, rd + 0.7, hd - 1.0, hd - 0.2, n, TRIM)           # the cornice
-    cyl(b, rd + 1.0, hd - 0.2, hd + 0.3, n, TRIM)
-    cyl(b, rd + 0.2, hd + 0.3, hd + 1.2, n, TRIM)           # the attic ring
-    # the dome: a profile spun round, slate, ribs over it
-    rD, hD, yb = R['dome'], R['domeH'], hd + 1.2; K = 12; tTop = math.acos(R['lant'] / rD)
-    prof = [(rD * math.cos(tTop * j / K), yb + hD * math.sin(tTop * j / K)) for j in range(K + 1)]
-    rings = [[b.verts.new((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), z)) for k in range(n)] for r, z in prof]
-    fs = []
-    for p, q in zip(rings, rings[1:]): fs += [b.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k])) for k in range(n)]
-    setmat(fs, DSLATE)
-    for k in range(16):
-        a = 2 * math.pi * k / 16; ca, sa = math.cos(a), math.sin(a); wr = 0.2
-        for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
-            pts = [(r0 + 0.08, z0, -wr), (r0 + 0.08, z0, wr), (r1 + 0.08, z1, wr), (r1 + 0.08, z1, -wr)]
-            vs = [b.verts.new((r * ca - s * sa, r * sa + s * ca, z)) for r, z, s in pts]
-            top = [b.verts.new((r * ca - s * sa + 0.12 * ca, r * sa + s * ca + 0.12 * sa, z + 0.12)) for r, z, s in pts]
-            ff = [b.faces.new(top)] + [b.faces.new((vs[i], vs[(i + 1) % 4], top[(i + 1) % 4], top[i])) for i in range(4)]
-            setmat(ff, TRIM)
-    yT = prof[-1][1]; rl, hl = R['lant'], R['lantH']
-    cyl(b, rl + 0.35, yT - 0.3, yT + 0.6, 24, TRIM)          # the lantern's foot
-    cyl(b, rl - 0.9, yT + 0.6, yT + 0.6 + hl, 16, DARK)      # its core
-    for k in range(12):
-        a = 2 * math.pi * k / 12; r = bmesh.new(); cyl(r, 0.22, yT + 0.6, yT + 0.6 + hl, 8, COL); me = bpy.data.meshes.new('t'); r.to_mesh(me); r.free()
-        bmesh.ops.transform(b, matrix=Matrix.Translation(((rl - 0.25) * math.cos(a), (rl - 0.25) * math.sin(a), 0)), verts=add_mesh(b, me))
-    yC = yT + 0.6 + hl
-    cyl(b, rl + 0.25, yC, yC + 0.6, 24, TRIM)
-    capK = 6; prof2 = [(rl * math.cos(math.pi / 2 * j / capK) + 0.01, yC + 0.6 + R['cap'] * math.sin(math.pi / 2 * j / capK)) for j in range(capK + 1)]
-    rings = [[b.verts.new((r * math.cos(2 * math.pi * k / 24), r * math.sin(2 * math.pi * k / 24), z)) for k in range(24)] for r, z in prof2]
-    fs = []
-    for p, q in zip(rings, rings[1:]): fs += [b.faces.new((p[k], p[(k + 1) % 24], q[(k + 1) % 24], q[k])) for k in range(24)]
-    setmat(fs, COPPER)
-    yF = prof2[-1][1]
-    cyl(b, 0.35, yF - 0.1, yF + 1.2, 8, COPPER, 0.18); cyl(b, 0.07, yF + 1.2, yF + 3.0, 6, DARK)
-    bmesh.ops.recalc_face_normals(b, faces=b.faces[:])
+# ---------------------------------------------------------------- the rotunda, its drum, the dome and the lantern
+# Modelled whole on the survey's centres and radii, its storeys from a photo of the east front (ETH, 2025) scaled to the
+# survey's heights (heights in metres in the map's frame, angles in degrees from the rotunda's axis, + to the north):
+#   the base: rusticated courses over a plinth, round-arched doors with fanlights (B) and arched windows with a plaque over
+#     each (S) between them, voussoirs and keystones, a cornice whose top is the balcony's floor;
+#   the balcony's balustrade: pedestals under the columns, turned balusters between;
+#   ten Ionic columns (paired at the ends) before a loggia wall (French doors, a band, tall windows, pilasters);
+#   the entablature (architrave in fasciae, frieze, dentils, cornice), the attic's parapet with blocks over the columns;
+#   the drum: arched windows behind pale blinds between pilastered piers, an impost band, its cornice, blocks on it;
+#   the dome: a sphere's cap through the survey's rings (r 13.4 m at 75.5 m to 3.6 m at 86), dark tiles, faint ribs;
+#   the lantern: twelve columns round a core, its cornice, copper scrolls, a ribbed copper cupola, ball and finial.
+RZ = dict(low=44.2, gnd=47.4, plinth=48.0, base=54.3, floor=54.9, ped=56.0, col=64.1, ent=66.5,
+          dsill=67.3, dspring=70.9, dfr=72.6, dcor=74.0, dring=75.2)
+RR = dict(back=17.42, rust=0.24, col=17.2, wall=15.0, drum=14.8)
+DOME = dict(zc=71.95, R=13.87, lant=85.1)              # the dome's sphere (fitted to the survey's rings) and the lantern's foot
+ROT_OPEN = [(0, 'S'), (18, 'B'), (-18, 'B'), (35.5, 'S'), (-35.5, 'S'), (52, 'B'), (-52, 'B'), (76, 'S'), (-76, 'S')]
+OPEN = {'B': dict(hw=1.5, sill=0.0, spring=4.8, vo=0.62, nv=11, door=3.1),   # metres above RZ['gnd']
+        'S': dict(hw=0.8, sill=1.3, spring=3.3, vo=0.5, nv=7, plaque=(4.9, 5.95, 0.85))}
+ROT_COLS = [9, 27, 44, 60, 73]                          # the columns, either side of the axis
+DRUM_N = 22                                             # the drum's windows (one on the axis)
+RPAL = {'#c4baa6': 'ROT', '#b2a690': 'RRUST', '#6b4a33': 'DOOR', '#ebe2da': 'BLIND', '#4a4542': 'DTILE', '#504b48': 'DRIB',
+        '#5a8475': 'COPD', '#5d5c58': 'PLAQ', '#3e3a35': 'IRON', '#d0c7b4': 'ROTL'}
+for hx in RPAL: PAL.append(hx)
+ROT, RRUST, DOOR, BLIND, DTILE, DRIB, COPD, PLAQ, IRON, ROTL = range(15, 15 + len(RPAL))
+
+def face(bm, pts, m, hint):
+    """a face through pts (duplicates dropped), turned to face along hint"""
+    q = []
+    for p in pts:
+        if not q or (Vector(p) - Vector(q[-1])).length > 1e-5: q.append(p)
+    if len(q) > 2 and (Vector(q[0]) - Vector(q[-1])).length < 1e-5: q.pop()
+    if len(q) < 3: return None
+    f = bm.faces.new([bm.verts.new(p) for p in q]); f.material_index = m; f.normal_update()
+    if f.normal.dot(Vector(hint)) < 0: f.normal_flip()
+    return f
+
+def spin(bm, prof, a0, a1, n, m, cx=0.0, cy=0.0, z0=0.0, bump=None):
+    """a profile [(r, z), ...], bottom up over the outside, turned round (cx, cy) from a0 to a1 (radians) in n steps;
+    bump(k, j): an extra radius for the k-th meridian at the profile's j-th point (ribs)"""
+    A = [a0 + (a1 - a0) * k / n for k in range(n + 1)]
+    R = lambda j, k: prof[j][0] + (bump(k, j) if bump else 0.0)
+    for j in range(len(prof) - 1):
+        (r0, z0_), (r1, z1_) = prof[j], prof[j + 1]
+        hn = (z1_ - z0_, -(r1 - r0))
+        for k in range(n):
+            b0, b1 = A[k], A[k + 1]; am = (b0 + b1) / 2
+            pts = [(cx + R(j, k) * math.cos(b0), cy + R(j, k) * math.sin(b0), z0 + z0_), (cx + R(j, k + 1) * math.cos(b1), cy + R(j, k + 1) * math.sin(b1), z0 + z0_),
+                   (cx + R(j + 1, k + 1) * math.cos(b1), cy + R(j + 1, k + 1) * math.sin(b1), z0 + z1_), (cx + R(j + 1, k) * math.cos(b0), cy + R(j + 1, k) * math.sin(b0), z0 + z1_)]
+            face(bm, pts, m(k, j) if callable(m) else m, (hn[0] * math.cos(am), hn[0] * math.sin(am), hn[1]))
+
+def cylmap(cx, cy, r, a0):
+    """a curved wall: (s along it from angle a0, z, d out of it) to a point"""
+    return lambda s, z, d=0.0: (cx + (r + d) * math.cos(a0 + s / r), cy + (r + d) * math.sin(a0 + s / r), z)
+
+def planemap(cx, cy, rho, a):
+    """a flat wall tangent to the circle of radius rho at angle a: (u along it, z, d out of it)"""
+    c, s = math.cos(a), math.sin(a)
+    return lambda u, z, d=0.0: (cx + (rho + d) * c - u * s, cy + (rho + d) * s + u * c, z)
+
+def hint_of(W, u, z, du, dz, dd):
+    p, q = Vector(W(u, z, 0.0)), Vector(W(u + du, z + dz, dd)); return tuple(q - p)
+
+def slab(bm, W, poly, d0, d1, m, sides=True, ch=0.0, back=False):
+    """a prism on a wall: the polygon [(u, z), ...] in front at d1, its sides back to d0 (its front shrunk by ch: a chamfer)"""
+    n = len(poly); area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)) / 2
+    sg = 1 if area > 0 else -1
+    cu = sum(p[0] for p in poly) / n; cz = sum(p[1] for p in poly) / n
+    fr = [(u + (cu - u) * 0 if not ch else u - ch * math.copysign(1, u - cu) if abs(u - cu) > 1e-6 else u,
+           z if not ch else z - ch * math.copysign(1, z - cz) if abs(z - cz) > 1e-6 else z) for u, z in poly]
+    face(bm, [W(u, z, d1) for u, z in fr], m, hint_of(W, cu, cz, 0, 0, 1))
+    if back: face(bm, [W(u, z, d0) for u, z in poly], m, hint_of(W, cu, cz, 0, 0, -1))
+    if not sides: return
+    for i in range(n):
+        (u0, z0), (u1, z1) = poly[i], poly[(i + 1) % n]; (f0, g0), (f1, g1) = fr[i], fr[(i + 1) % n]
+        eu, ez = (z1 - z0) * sg, -(u1 - u0) * sg  # outward in the wall's plane
+        face(bm, [W(u0, z0, d0), W(u1, z1, d0), W(f1, g1, d1), W(f0, g0, d1)], m, hint_of(W, (u0 + u1) / 2, (z0 + z1) / 2, eu * 0.01, ez * 0.01, 0))
+
+def box3(bm, W, u0, u1, z0, z1, d0, d1, m, ch=0.0, back=False):
+    slab(bm, W, [(u0, z0), (u1, z0), (u1, z1), (u0, z1)], d0, d1, m, ch=ch, back=back)
+
+def arch_pts(hw, zs, n=10, R=None):
+    """an arch's points, from its right spring over the top to its left (u, z)"""
+    R = hw if R is None else R
+    return [(R * math.cos(math.pi * k / n), zs + R * math.sin(math.pi * k / n)) for k in range(n + 1)]
+
+def opening(bm, W, c, zg, kind, depth=0.3, glass=GLASS, fill=None):
+    """an arched opening at c (u along W): reveals back to depth, its fill, voussoirs and a keystone; fill(bm, W, c, o, zg) draws what is in it"""
+    o = OPEN[kind]; hw, zs, z0 = o['hw'], zg + o['spring'], zg + o['sill']
+    A = [(c + u, z) for u, z in arch_pts(hw, zs, 10 if kind == 'B' else 8)]
+    # reveals: the jambs, the arch's soffit, the sill
+    for u, s in ((c + hw, -1), (c - hw, 1)):
+        face(bm, [W(u, z0, 0), W(u, zs, 0), W(u, zs, -depth), W(u, z0, -depth)], ROT, hint_of(W, u, (z0 + zs) / 2, s * 0.01, 0, 0))
+    for (u0, a0), (u1, a1) in zip(A, A[1:]):
+        face(bm, [W(u0, a0, 0), W(u1, a1, 0), W(u1, a1, -depth), W(u0, a0, -depth)], ROT, hint_of(W, (u0 + u1) / 2, (a0 + a1) / 2, (c - (u0 + u1) / 2) * 0.01, (zs - (a0 + a1) / 2) * 0.01, 0))
+    if o['sill'] > 0: face(bm, [W(c - hw, z0, 0), W(c + hw, z0, 0), W(c + hw, z0, -depth), W(c - hw, z0, -depth)], ROT, (0, 0, 1))
+    # the fill, set back
+    if fill: fill(bm, W, c, o, zg, -depth)
+    # voussoirs round the arch and a keystone standing out
+    nv = o['nv']; R0, R1 = hw, hw + o['vo']
+    for k in range(nv):
+        t0, t1 = math.pi * k / nv, math.pi * (k + 1) / nv; key = k == nv // 2
+        r1 = R1 + ((0.25 if kind == 'B' else 0.1) if key else 0.0); dd = RR['rust'] + (0.08 if key else 0.0)
+        q = [(c + R0 * math.cos(t0), zs + R0 * math.sin(t0)), (c + r1 * math.cos(t0), zs + r1 * math.sin(t0)),
+             (c + r1 * math.cos(t1), zs + r1 * math.sin(t1)), (c + R0 * math.cos(t1), zs + R0 * math.sin(t1))]
+        slab(bm, W, q, 0.0, dd, RRUST, ch=0.03)
+
+def door_fill(bm, W, c, o, zg, d):
+    hw, zs, zd = o['hw'], zg + o['spring'], zg + o['door']
+    face(bm, [W(c - hw, zg, d), W(c + hw, zg, d), W(c + hw, zd, d), W(c - hw, zd, d)], DOOR, hint_of(W, c, zg + 1, 0, 0, 1))
+    for u0, u1 in ((c - hw + 0.18, c - 0.1), (c + 0.1, c + hw - 0.18)):           # the leaves' panels
+        for z0, z1 in ((zg + 0.25, zg + 1.25), (zg + 1.45, zd - 0.25)): box3(bm, W, u0, u1, z0, z1, d, d + 0.05, DOOR)
+    box3(bm, W, c - hw, c + hw, zd, zd + 0.25, d, d + 0.12, ROT)                 # the transom
+    fan = [(c - hw, zd + 0.25), (c + hw, zd + 0.25)] + [(c + u, z) for u, z in arch_pts(hw, zs, 10)]
+    face(bm, [W(u, z, d) for u, z in fan], GLASS, hint_of(W, c, zs, 0, 0, 1))
+    for k in range(1, 6):                                                        # the fanlight's iron grid
+        u = c - hw + 2 * hw * k / 6; top = zs + math.sqrt(max(0.0, hw * hw - (u - c) ** 2))
+        box3(bm, W, u - 0.03, u + 0.03, zd + 0.25, top, d, d + 0.04, IRON)
+    for z in (zd + 0.85, zd + 1.45, zs + 0.35, zs + 0.9):
+        h = math.sqrt(max(0.0, hw * hw - max(0.0, z - zs) ** 2)) if z > zs else hw
+        box3(bm, W, c - h, c + h, z - 0.03, z + 0.03, d, d + 0.04, IRON)
+
+def win_fill(bm, W, c, o, zg, d):
+    hw, zs, z0 = o['hw'], zg + o['spring'], zg + o['sill']
+    face(bm, [W(u, z, d) for u, z in [(c - hw, z0), (c + hw, z0)] + [(c + u, z) for u, z in arch_pts(hw, zs, 8)]], GLASS, hint_of(W, c, z0 + 1, 0, 0, 1))
+    top = zs + hw
+    box3(bm, W, c - 0.04, c + 0.04, z0, top, d, d + 0.05, IRON)
+    box3(bm, W, c - hw, c + hw, zs - 0.04, zs + 0.04, d, d + 0.05, IRON)
+    box3(bm, W, c - hw - 0.12, c + hw + 0.12, z0 - 0.16, z0, 0.0, RR['rust'] + 0.08, ROT)   # the sill
+
+KF = lambda u, z, d=0.0: (u, -d, z)  # the kit frame as a wall: u along X, z up, d out of it (-Y)
+
+def rot_openings(a0, a1):
+    rb = RR['back']; axis = (a0 + a1) / 2; zg = RZ['gnd']; ops = []
+    for deg, kind in ROT_OPEN:
+        o = OPEN[kind]; ops.append((rb * (axis + math.radians(deg) - a0), kind, o, zg + o['sill'], zg + o['spring'], axis + math.radians(deg)))
+    return ops
+
+def rot_base(bm, a0, a1):
+    """the rotunda's base round (0, 0): the wall behind the rustication (its strips following the openings' outlines) and
+    the plinth, broken by the doors; returns the rusticated blocks (s0, s1, z0) in running bond, cut round the openings"""
+    rb = RR['back']; W = cylmap(0.0, 0.0, rb, a0); L = rb * (a1 - a0); ops = rot_openings(a0, a1)
+    cuts = set(round(L * k / 90, 4) for k in range(91))
+    for c, kind, o, z0, zs, a in ops:
+        for u, z in arch_pts(o['hw'], zs, 10 if kind == 'B' else 8): cuts.add(round(c + u, 4))
+    cuts = sorted(cuts)
+    for s0, s1 in zip(cuts, cuts[1:]):
+        if s1 - s0 < 1e-3: continue
+        top = RZ['base']; parts = [(RZ['low'], RZ['low'], top, top)]
+        for c, kind, o, z0, zs, a in ops:
+            if c - o['hw'] - 1e-4 <= s0 and s1 <= c + o['hw'] + 1e-4:
+                h = lambda s: zs + math.sqrt(max(0.0, o['hw'] ** 2 - (s - c) ** 2))
+                parts = [(h(s0), h(s1), top, top)] + ([(RZ['low'], RZ['low'], z0, z0)] if z0 > RZ['low'] + 0.01 else [])
+        for b0, b1, t0, t1 in parts:
+            face(bm, [W(s0, b0), W(s1, b1), W(s1, t1), W(s0, t0)], RRUST, hint_of(W, (s0 + s1) / 2, (b0 + t0) / 2, 0, 0, 1))
+    gaps = sorted((c - o['hw'], c + o['hw']) for c, kind, o, z0, zs, a in ops if o['sill'] == 0)
+    prof = [(rb - 0.02, RZ['low']), (rb + 0.38, RZ['low']), (rb + 0.38, RZ['plinth'] - 0.2), (rb + 0.3, RZ['plinth'] - 0.1), (rb + 0.3, RZ['plinth']), (rb, RZ['plinth'])]
+    s = 0.0
+    for g0, g1 in gaps + [(L, L)]:
+        if g0 > s + 0.05:
+            b0, b1 = a0 + s / rb, a0 + g0 / rb; spin(bm, prof[1:], b0, b1, max(1, int((g0 - s) / 1.2)), BASE)
+            for b, sg in ((b0, -1), (b1, 1)):
+                if 0.01 < (b - a0) * rb < L - 0.01:
+                    face(bm, [(r * math.cos(b), r * math.sin(b), z) for r, z in prof], BASE, (-math.sin(b) * sg, math.cos(b) * sg, 0))
+        s = g1
+    blocks = []; nC = int(round((RZ['base'] - RZ['plinth']) / 0.7)); hC = (RZ['base'] - RZ['plinth']) / nC; BL = 1.55
+    for r in range(nC):
+        z0, z1 = RZ['plinth'] + r * hC, RZ['plinth'] + (r + 1) * hC; free = [(0.0, L)]
+        for c, kind, o, zo, zs, a in ops:
+            R1 = o['hw'] + o['vo'] + 0.05
+            if z1 <= zo + 1e-4 or z0 >= zs + R1: continue
+            cut = o['hw'] if z1 <= zs + 1e-4 else math.sqrt(max(0.0, R1 * R1 - max(0.0, z0 - zs) ** 2))
+            free = [q for p, e in free for q in ((p, min(e, c - cut)), (max(p, c + cut), e)) if q[1] - q[0] > 1e-4]
+        off = (r % 2) * BL / 2
+        for p, e in free:
+            k = math.floor((p - off) / BL)
+            while True:
+                u0 = max(p, off + k * BL); u1 = min(e, off + (k + 1) * BL)
+                if u0 >= e: break
+                if u1 - u0 > 0.3: blocks.append((u0, u1, z0))
+                k += 1
+    return blocks, hC
+
+def rot_opening(bm, kind):
+    """an opening of the base (B: a door under a fanlight, S: a window under a plaque) at angle 0 round (0, 0)"""
+    rb = RR['back']; W = cylmap(0.0, 0.0, rb, 0.0); zg = RZ['gnd']; o = OPEN[kind]
+    opening(bm, W, 0.0, zg, kind, fill=door_fill if kind == 'B' else win_fill)
+    if kind == 'S':
+        p0, p1, ph = o['plaque']; box3(bm, W, -ph - 0.12, ph + 0.12, zg + p0 - 0.12, zg + p1 + 0.12, 0.0, RR['rust'] + 0.05, ROT)
+        box3(bm, W, -ph, ph, zg + p0, zg + p1, 0.0, RR['rust'] + 0.09, PLAQ)
+
+def rot_sector(bm, D):
+    """one of the arc's N equal slices round (0, 0), from angle 0 to D: the base's cornice and the balcony's floor, its rails
+    and balusters (inside a pedestal where a column stands), the loggia's wall and band, the entablature with its dentils,
+    the attic's parapet, the terrace"""
+    rb, rc, rw = RR['back'], RR['col'], RR['wall']; zf, zp, zc, ze = RZ['floor'], RZ['ped'], RZ['col'], RZ['ent']; zb = RZ['base']
+    spin(bm, [(rb + 0.2, zb - 0.02), (rb + 0.32, zb), (rb + 0.32, zb + 0.15), (rb + 0.45, zb + 0.27), (rb + 0.6, zb + 0.42), (rb + 0.64, zb + 0.46),
+              (rb + 0.64, zf), (rw, zf)], 0, D, 1, ROT)
+    spin(bm, [(rc + 0.28, zf), (rc + 0.28, zf + 0.14), (rc - 0.22, zf + 0.14)], 0, D, 1, ROT)
+    spin(bm, [(rc + 0.34, zp - 0.36), (rc + 0.34, zp - 0.17), (rc - 0.3, zp - 0.17), (rc - 0.3, zp - 0.36)], 0, D, 1, ROTL)
+    for k in range(3):
+        b = D * (k + 0.5) / 3
+        spin(bm, [(0.08, 0), (0.12, 0.18), (0.06, 0.42), (0.09, 0.52), (0.09, 0.6)], 0, 2 * math.pi, 6, ROT, rc * math.cos(b), rc * math.sin(b), zf + 0.14)
+    spin(bm, [(rw, zf), (rw, zc)], 0, D, 1, ROT)
+    spin(bm, [(rw, 59.85), (rw + 0.14, 59.9), (rw + 0.14, 60.4), (rw, 60.45)], 0, D, 1, ROTL)
+    re = rc + 0.45
+    spin(bm, [(rw, zc), (re, zc), (re, zc + 0.28), (re + 0.05, zc + 0.3), (re + 0.05, zc + 0.56), (re + 0.1, zc + 0.58), (re + 0.1, zc + 0.82),
+              (re + 0.2, zc + 0.9), (re + 0.2, zc + 0.98), (re + 0.03, zc + 1.0), (re + 0.03, zc + 1.62), (re + 0.12, zc + 1.66), (re + 0.16, zc + 1.74),
+              (re + 0.16, zc + 1.92), (re + 0.75, zc + 1.95), (re + 0.75, zc + 2.22), (re + 0.82, zc + 2.3), (re + 0.82, ze), (rc + 0.1, ze)], 0, D, 1, ROT)
+    W2 = cylmap(0.0, 0.0, re + 0.16, 0.0); L2 = (re + 0.16) * D
+    for k in range(2): s = L2 * (k + 0.5) / 2; box3(bm, W2, s - 0.11, s + 0.11, zc + 1.74, zc + 1.92, 0.0, 0.2, ROTL)
+    rp = rc + 0.3
+    spin(bm, [(rp + 0.45, ze), (rp + 0.45, ze + 0.15), (rp + 0.38, ze + 0.22), (rp + 0.38, ze + 0.95), (rp + 0.48, ze + 1.0), (rp + 0.48, ze + 1.15),
+              (rp - 0.1, ze + 1.15), (rp - 0.1, ze)], 0, D, 1, ROT)
+    spin(bm, [(rp - 0.1, ze), (13.9, ze)], 0, D, 1, FLAT)
+
+def rot_loggia(bm, a0, a1, cols):
+    """the loggia's French doors and tall windows between the columns, its ends against the wings"""
+    rc, rw = RR['col'], RR['wall']; zf, zc = RZ['floor'], RZ['col']; W = cylmap(0.0, 0.0, rw, a0)
+    for a in [(cols[i] + cols[i + 1]) / 2 for i in range(len(cols) - 1)]:
+        s = rw * (a - a0); wide = min(abs(a - b) for b in cols) * rw > 1.9; hw, hw2 = (0.8, 1.0) if wide else (0.6, 0.7)
+        box3(bm, W, s - hw - 0.14, s + hw + 0.14, zf, zf + 2.75, 0.0, 0.08, ROTL)
+        face(bm, [W(s - hw, zf, 0.09), W(s + hw, zf, 0.09), W(s + hw, zf + 2.6, 0.09), W(s - hw, zf + 2.6, 0.09)], GLASS, hint_of(W, s, zf + 1, 0, 0, 1))
+        box3(bm, W, s - 0.04, s + 0.04, zf, zf + 2.6, 0.09, 0.13, FRAME)
+        box3(bm, W, s - hw2 - 0.16, s + hw2 + 0.16, 60.65, 63.8, 0.0, 0.08, ROTL)
+        face(bm, [W(s - hw2, 60.8, 0.09), W(s + hw2, 60.8, 0.09), W(s + hw2, 63.65, 0.09), W(s - hw2, 63.65, 0.09)], GLASS, hint_of(W, s, 62, 0, 0, 1))
+        box3(bm, W, s - hw2, s + hw2, 62.36, 62.44, 0.09, 0.13, FRAME); box3(bm, W, s - 0.04, s + 0.04, 60.8, 63.65, 0.09, 0.13, FRAME)
+    for b, sg in ((a0, 1), (a1, -1)):
+        face(bm, [(r * math.cos(b), r * math.sin(b), z) for r, z in ((rw, zf), (rc + 0.6, zf), (rc + 0.6, zc), (rw, zc))], ROT, (-math.sin(b) * sg, math.cos(b) * sg, 0))
+
+def icol(bm):
+    """an Ionic column (8.1 m) on its pedestal, the parapet's block over it and the loggia's pilaster behind it; its foot
+    at the origin (the kit's frame: X along the front, Z up, -Y out)"""
+    H = RZ['col'] - RZ['ped']; top = H - 0.62; PW = 0.78; ped = RZ['ped'] - RZ['floor']
+    box3(bm, KF, -PW, PW, -ped, -0.15, -PW, PW, ROT, back=True); box3(bm, KF, -PW - 0.07, PW + 0.07, -0.15, 0.0, -PW - 0.07, PW + 0.07, ROTL, back=True)
+    box3(bm, KF, -0.7, 0.7, 0.0, 0.16, -0.7, 0.7, ROT, back=True)
+    spin(bm, [(0.68, 0.16), (0.7, 0.22), (0.7, 0.29), (0.64, 0.33), (0.6, 0.35), (0.58, 0.41), (0.63, 0.44), (0.63, 0.5), (0.58, 0.53), (0.56, 0.56)],
+         0, 2 * math.pi, 16, ROT)
+    spin(bm, [(0.56, 0.56), (0.57, 0.56 + (top - 0.56) * 0.33), (0.49, top), (0.53, top), (0.53, top + 0.1), (0.49, top + 0.1),
+              (0.6, top + 0.3), (0.62, top + 0.33), (0.0, top + 0.33)], 0, 2 * math.pi, 16, lambda k, j: ROTL if j < 2 else ROT)
+    zb = top + 0.3; rv = 0.24; n = 12
+    for sx in (-1, 1):  # the volutes: a bolster each side, its round ends to the front and the back
+        x = sx * 0.52
+        ring = lambda y: [(x + rv * math.cos(2 * math.pi * k / n), y, zb + rv * math.sin(2 * math.pi * k / n)) for k in range(n)]
+        A, B = ring(-0.6), ring(0.6)
+        for k in range(n):
+            mid = 2 * math.pi * (k + 0.5) / n; face(bm, [A[k], A[(k + 1) % n], B[(k + 1) % n], B[k]], ROT, (math.cos(mid), 0, math.sin(mid)))
+        face(bm, A, ROTL, (0, -1, 0)); face(bm, B, ROTL, (0, 1, 0))
+        for y, sy in ((-0.605, -1), (0.605, 1)):
+            face(bm, [(x + 0.1 * math.cos(2 * math.pi * k / 8), y, zb + 0.1 * math.sin(2 * math.pi * k / 8)) for k in range(8)], ROT, (0, sy, 0))
+    box3(bm, KF, -0.52, 0.52, top + 0.3, top + 0.5, -0.6, 0.6, ROT, back=True)
+    box3(bm, KF, -0.74, 0.74, top + 0.5, H, -0.74, 0.74, ROTL, back=True)
+    ze = RZ['ent'] - RZ['ped']; box3(bm, KF, -0.65, 0.65, ze, ze + 1.3, 0.2, 0.85, ROTL, back=True)          # the parapet's block
+    dw = RR['wall'] - RR['col']; box3(bm, KF, -0.55, 0.55, -ped, H, dw, dw + 0.16, ROTL)                     # the pilaster
+
+def drum_bay(bm, step):
+    """one of the drum's bays round (0, 0), its window at angle 0: the plinth, the window (reveals, blind, archivolt) in its
+    wall, the pier after it with a pilaster and the impost, the cornice, a block on it, the dome's foot"""
+    ro = RR['drum']; zs, zf, zc = RZ['dspring'], RZ['dfr'], RZ['dcor']; z0 = RZ['dsill']
+    pier = 0.8 / ro; hw = 1.25; arch = arch_pts(hw, zs, 10); half = step / 2 - pier; b0, b1 = -half, half + 2 * pier
+    spin(bm, [(ro + 0.2, 65.6), (ro + 0.2, z0 - 0.12), (ro + 0.1, z0 - 0.04), (ro, z0)], b0, b1, 4, ROT)
+    rho = ro * math.cos(half); U = ro * math.sin(half); W = planemap(0.0, 0.0, rho, 0.0)
+    left = [(-U, z0), (-hw, z0), (-hw, zs)] + [p for p in arch[::-1] if p[0] <= 1e-6] + [(0, zf), (-U, zf)]
+    face(bm, [W(u, z) for u, z in left], ROT, hint_of(W, -U / 2, zf - 0.2, 0, 0, 1)); face(bm, [W(-u, z) for u, z in left], ROT, hint_of(W, U / 2, zf - 0.2, 0, 0, 1))
+    D = 0.32
+    for u, sg in ((hw, -1), (-hw, 1)): face(bm, [W(u, z0), W(u, zs), W(u, zs, -D), W(u, z0, -D)], ROT, hint_of(W, u, z0 + 1, sg * 0.01, 0, 0))
+    for (u0, a0_), (u1, a1_) in zip(arch, arch[1:]):
+        face(bm, [W(u0, a0_), W(u1, a1_), W(u1, a1_, -D), W(u0, a0_, -D)], ROT, hint_of(W, (u0 + u1) / 2, (a0_ + a1_) / 2, -(u0 + u1) * 0.005, (zs - (a0_ + a1_) / 2) * 0.01, 0))
+    face(bm, [W(u, z, -D) for u, z in [(-hw, z0), (hw, z0)] + arch], BLIND, hint_of(W, 0, z0 + 1, 0, 0, 1))
+    box3(bm, W, -0.03, 0.03, z0, zs + hw, -D, -D + 0.04, ROTL); box3(bm, W, -hw, hw, zs - 0.03, zs + 0.03, -D, -D + 0.04, ROTL)
+    for j in range(8):  # the archivolt
+        t0, t1 = math.pi * j / 8, math.pi * (j + 1) / 8; r0, r1 = hw, hw + 0.24
+        slab(bm, W, [(r0 * math.cos(t0), zs + r0 * math.sin(t0)), (r1 * math.cos(t0), zs + r1 * math.sin(t0)), (r1 * math.cos(t1), zs + r1 * math.sin(t1)), (r0 * math.cos(t1), zs + r0 * math.sin(t1))], 0, 0.07, ROTL)
+    pm = half + pier; Wp = planemap(0.0, 0.0, ro * math.cos(pier), pm); P = ro * math.sin(pier)
+    face(bm, [Wp(-P, z0), Wp(P, z0), Wp(P, zf), Wp(-P, zf)], ROT, hint_of(Wp, 0, z0 + 1, 0, 0, 1))
+    box3(bm, Wp, -0.42, 0.42, z0, zf - 0.25, 0.0, 0.1, ROTL); box3(bm, Wp, -P, P, zs - 0.18, zs + 0.02, 0.0, 0.15, ROTL)
+    box3(bm, planemap(0.0, 0.0, 14.2, pm), -0.42, 0.42, zc, zc + 0.75, 0.0, 0.62, ROTL)
+    spin(bm, [(ro, zf), (ro + 0.1, zf + 0.05), (ro + 0.1, zf + 0.25), (ro + 0.25, zf + 0.3), (ro + 0.3, zf + 0.4), (ro + 0.66, zf + 0.5),
+              (ro + 0.66, zf + 0.85), (ro + 0.76, zf + 0.95), (ro + 0.76, zc - 0.12), (ro + 0.5, zc - 0.03), (14.15, zc)], b0, b1, 4, ROT)
+    zr = RZ['dring']; r_at = math.sqrt(DOME['R'] ** 2 - (zr - DOME['zc']) ** 2)
+    spin(bm, [(14.15, zc), (14.15, zr - 0.25), (14.28, zr - 0.18), (14.28, zr), (r_at, zr)], b0, b1, 4, ROTL)
+
+def dome_sector(bm, n):
+    """a 1/n slice of the dome round (0, 0) from angle 0: tiles in 6 strips, a faint rib on its first meridian"""
+    zc0, R = DOME['zc'], DOME['R']; t0, t1 = math.asin((RZ['dring'] - zc0) / R), math.asin((DOME['lant'] + 0.25 - zc0) / R); K = 16
+    prof = [(R * math.cos(t0 + (t1 - t0) * j / K), zc0 + R * math.sin(t0 + (t1 - t0) * j / K)) for j in range(K + 1)]
+    spin(bm, prof, 0, 2 * math.pi / n, 6, lambda k, j: DRIB if k == 0 else DTILE, bump=lambda k, j: 0.035 if k in (0, 1, 6) else 0.0)
+
+def lantern_sector(bm):
+    """a twelfth of the lantern round (0, 0) from angle 0: its foot, a column (at 0), the core with a window, the cornice,
+    the copper roof and a scroll over the column, the attic, a twelfth of the ribbed cupola"""
+    zl = DOME['lant']; A = 2 * math.pi / 12
+    spin(bm, [(3.95, zl - 0.4), (3.95, zl + 0.55), (3.85, zl + 0.65), (3.85, zl + 0.75), (3.7, zl + 0.8), (2.4, zl + 0.8)], 0, A, 3, ROTL)
+    zb, zt = zl + 0.8, zl + 3.0
+    spin(bm, [(2.45, zb), (2.45, zt)], 0, A, 4, lambda k, j: DARK if k in (1, 2) else ROT)
+    spin(bm, [(0.27, zb), (0.27, zb + 0.12), (0.2, zb + 0.16), (0.19, zt - 0.2), (0.24, zt - 0.12), (0.3, zt)], 0, 2 * math.pi, 8, ROTL, 3.25, 0.0)
+    spin(bm, [(2.4, zt), (3.6, zt), (3.6, zt + 0.32), (3.72, zt + 0.42), (3.78, zt + 0.55), (3.78, zt + 0.66), (3.3, zt + 0.7)], 0, A, 3, ROTL)
+    spin(bm, [(3.3, zt + 0.7), (2.35, zt + 1.25), (2.2, zt + 1.3)], 0, A, 3, COPPER)
+    Wq = planemap(0.0, 0.0, 2.2, 0.0); rs = 0.8
+    q = [(0, zt + 0.7)] + [(rs * math.cos(math.pi / 2 * j / 5), zt + 0.7 + rs * math.sin(math.pi / 2 * j / 5)) for j in range(6)][::-1]
+    slab(bm, lambda u, z, d=0.0: Wq(d, z, u), q, -0.12, 0.12, COPD)
+    spin(bm, [(2.15, zt + 1.25), (2.15, zt + 1.85), (2.32, zt + 1.9), (2.32, zt + 2.02), (2.0, zt + 2.05)], 0, A, 2, lambda k, j: (COPD if k == 1 else ROT) if j == 0 else COPPER)
+    zq = zt + 2.05; K = 7
+    prof = [(2.0 * math.cos(math.pi / 2 * j / K * 0.92), zq + 1.75 * math.sin(math.pi / 2 * j / K * 0.92)) for j in range(K + 1)]
+    spin(bm, prof, 0, A, 2, lambda k, j: COPD if k == 0 else COPPER, bump=lambda k, j: 0.07 if k % 2 == 0 else 0.0)
+    return prof[-1]
+
+def lantern_top(bm, top):
+    r, z = top
+    spin(bm, [(r, z), (0.3, z + 0.08), (0.24, z + 0.3), (0.34, z + 0.45), (0.36, z + 0.62), (0.3, z + 0.78), (0.12, z + 0.86),
+              (0.07, z + 0.9), (0.07, z + 1.45), (0.0, z + 1.5)], 0, 2 * math.pi, 10, COPPER)
+    box3(bm, planemap(0.0, 0.0, 0.0, 0.0), -0.32, 0.32, z + 1.12, z + 1.2, -0.04, 0.04, COPPER, back=True)
+
+def lowered(name, z0, fn):
+    b = kit(name); r = fn(b); bmesh.ops.translate(b, vec=Vector((0, 0, -z0)), verts=b.verts[:]); return r
+
+def rotunda_model(rot, dome):
+    """the rotunda, drawn round its centres as kits: what repeats once, placed round the centre at each angle (a kit turned by
+    yaw about its origin turns by yaw about the vertical, counter-clockwise in Blender's x, y)"""
+    rx, ry, a0, a1 = rot['x'], rot['y'], rot['a0'], rot['a1']; axis = (a0 + a1) / 2; dx, dy, y0 = dome['x'], dome['y'], dome['y0']
+    at = lambda name, x, y, z, yaw=0.0, sx=1.0: put(name, (x, z, -y), yaw, sx)
+    blocks, hC = lowered('rbase', RZ['low'], lambda b: rot_base(b, a0, a1)); at('rbase', rx, ry, RZ['low'])
+    box3(kit('rblk'), KF, 0.0, 1.0, 0.0, hC, 0.0, RR['rust'], RRUST, ch=0.05)  # a rusticated block, stretched along to its length
+    W = cylmap(rx, ry, RR['back'], a0)
+    for s0, s1, z0 in blocks:
+        p, q = W(s0, z0), W(s1, z0); at('rblk', p[0], p[1], z0, math.atan2(q[1] - p[1], q[0] - p[0]), math.hypot(q[0] - p[0], q[1] - p[1]))
+    for kind in ('B', 'S'): lowered('r' + kind, RZ['gnd'] - 0.4, lambda b: rot_opening(b, kind))
+    for c, kind, o, z0, zs, a in rot_openings(a0, a1): at('r' + kind, rx, ry, RZ['gnd'] - 0.4, a)
+    N = 48; D = (a1 - a0) / N; lowered('rsec', RZ['base'] - 0.4, lambda b: rot_sector(b, D))
+    for i in range(N): at('rsec', rx, ry, RZ['base'] - 0.4, a0 + i * D)
+    cols = sorted(axis + math.radians(s * d) for d in ROT_COLS for s in (-1, 1))
+    lowered('rloggia', RZ['floor'] - 0.4, lambda b: rot_loggia(b, a0, a1, cols)); at('rloggia', rx, ry, RZ['floor'] - 0.4)
+    icol(kit('icol'))
+    for a in cols: at('icol', rx + RR['col'] * math.cos(a), ry + RR['col'] * math.sin(a), RZ['ped'], math.atan2(math.cos(a), -math.sin(a)))
+    step = 2 * math.pi / DRUM_N; lowered('dbay', y0, lambda b: drum_bay(b, step))
+    for k in range(DRUM_N): at('dbay', dx, dy, y0, axis + k * step)
+    lowered('dsec', y0, lambda b: dome_sector(b, 16))
+    for k in range(16): at('dsec', dx, dy, y0, axis + k * 2 * math.pi / 16)
+    zl = DOME['lant'] - 1.0; top = lowered('lsec', zl, lantern_sector)
+    for k in range(12): at('lsec', dx, dy, zl, axis + k * 2 * math.pi / 12)
+    lowered('ltop', zl, lambda b: lantern_top(b, top)); at('ltop', dx, dy, zl)
 
 def add_mesh(bm, me):
     """copy a mesh's geometry into bm, returning its new vertices"""
@@ -308,7 +584,7 @@ def add_mesh(bm, me):
     return bm.verts[n0:]
 
 # ---------------------------------------------------------------- the shell and its walls
-def build_shell(surfs, dome):
+def build_shell(surfs, dome, rot):
     bm = bmesh.new(); KIND = {'RoofSurface': 0, 'WallSurface': 1, 'GroundSurface': 2}
     for kind, ring in surfs:
         vs = [bm.verts.new(p) for p in ring]
@@ -317,7 +593,13 @@ def build_shell(surfs, dome):
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.01)
     # the survey's drum, dome and lantern go: the modelled one stands there
     cx, cy, r = dome['x'], dome['y'], dome['clear']
-    gone = [f for f in bm.faces if all(math.hypot(v.co.x - cx, v.co.y - cy) < r and v.co.z > dome['y0'] + 0.2 for v in f.verts)]
+    gone = [f for f in bm.faces if all(math.hypot(v.co.x - cx, v.co.y - cy) < r and v.co.z > dome['y0'] + 0.2 for v in f.verts) or
+            (all(math.hypot(v.co.x - cx, v.co.y - cy) < 14.9 for v in f.verts) and max(v.co.z for v in f.verts) > dome['y0'] + 0.2)]  # and the walls inside it up to the dome
+    bmesh.ops.delete(bm, geom=gone, context='FACES')
+    # so do the rotunda's: its walls round the front and the terrace on them (rotunda_model draws them)
+    rd = lambda v: math.hypot(v.co.x - rot['x'], v.co.y - rot['y'])
+    gone = [f for f in bm.faces if all(16.3 < rd(v) < 18.9 and v.co.z < 67.8 for v in f.verts) or
+            (f.material_index == 0 and all(rd(v) < 18.9 and 65.5 < v.co.z < 67.8 for v in f.verts))]
     bmesh.ops.delete(bm, geom=gone, context='FACES')
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 2], context='FACES')  # the ground under it: never seen
     bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.6), verts=bm.verts[:], edges=bm.edges[:], delimit={'MATERIAL'})
@@ -375,7 +657,7 @@ def facades(bm, edges, ground, dome, rot):
         if f.material_index != 1 or abs(f.normal.z) > 0.03 or f.calc_area() < 8: continue
         n = Vector((f.normal.x, f.normal.y, 0)).normalized()
         cen = f.calc_center_median()
-        if math.hypot(cen.x - rot['x'], cen.y - rot['y']) < rot['r'] + 2.5 and rot['r'] - 2 < math.hypot(cen.x - rot['x'], cen.y - rot['y']): continue  # the rotunda's facets (rotunda())
+        if math.hypot(cen.x - rot['x'], cen.y - rot['y']) < rot['r'] + 2.5 and rot['r'] - 2 < math.hypot(cen.x - rot['x'], cen.y - rot['y']): continue  # the rotunda's facets (rotunda_model())
         if math.hypot(cen.x - dome['x'], cen.y - dome['y']) < dome['clear']: continue
         tv = Vector((-n.y, n.x, 0))  # along the wall, game local x: R_y(yaw) maps local x to (cos yaw, -sin yaw) in game (x, z), i.e. Blender (cos, sin)
         o = f.verts[0].co
@@ -439,28 +721,6 @@ def facades(bm, edges, ground, dome, rot):
                 put('ccornice', P(a, ztop - 0.6), yaw, b - a)
     print('walls', nw, 'outer', nout)
 
-def rotunda(rot, ground):
-    """giant columns round the rotunda's front, its windows between them"""
-    cx, cy, r = rot['x'], rot['y'], rot['r']; a0, a1 = rot['a0'], rot['a1']
-    L = r * (a1 - a0); n = int(round(L / ROT_COLS)); rc = r + 1.25
-    y0, y1 = BASE_TOP, rot['top'] - CORNICE_H - 1.0
-    for k in range(n + 1):
-        a = a0 + (a1 - a0) * k / n; x, y = cx + rc * math.cos(a), cy + rc * math.sin(a)
-        put('cbase', (x, y0, -y), 0.0); put('shaft', (x, y0 + 0.35, -y), 0.0, 1.0, y1 - y0 - 0.35); put('ccap', (x, y1, -y), 0.0)
-    for k in range(n):
-        a = a0 + (a1 - a0) * (k + 0.5) / n; x, y = cx + (r + 0.02) * math.cos(a), cy + (r + 0.02) * math.sin(a)
-        yaw = math.atan2(math.cos(a), -math.sin(a))
-        for yy, kk in FLOORS[:4]:
-            if yy - 0.3 > ground(x, -y) + 0.25: put(kk, (x, yy, -y), yaw)
-    # the entablature over the columns: cornice pieces round the arc
-    m = 4 * n
-    for k in range(m):
-        b0, b1 = a0 + (a1 - a0) * k / m, a0 + (a1 - a0) * (k + 1) / m; am = (b0 + b1) / 2
-        x0, y0_ = cx + (r + 0.01) * math.cos(b0), cy + (r + 0.01) * math.sin(b0); ch = 2 * (r + 1.3) * math.sin((b1 - b0) / 2) + 0.15
-        yaw = math.atan2(math.cos(am), -math.sin(am)); tv = (-math.sin(am), math.cos(am))
-        xm, ym = cx + r * math.cos(am), cy + r * math.sin(am)
-        put('cornice', (xm - tv[0] * ch / 2, rot['top'] - CORNICE_H, -(ym - tv[1] * ch / 2)), yaw, ch)
-
 def fit_circle(pts):
     """least squares circle through (x, y) points"""
     n = len(pts); sx = sum(p[0] for p in pts) / n; sy = sum(p[1] for p in pts) / n
@@ -500,6 +760,7 @@ def export(shell, ground_o):
     for name, bm in KITS.items():
         if not PUT.get(name): continue
         V, I, C = tris_of(bm, lambda c: (c.x, c.z, -c.y), 1000)
+        assert len(V) < 65536 and max(abs(c) for v in V for c in v) < 32767, name
         out['kits'][name] = {'v': b64(struct.pack('<%dh' % (3 * len(V)), *[c for v in V for c in v])), 'i': b64(struct.pack('<%dH' % len(I), *I)), 'c': b64(bytes(C))}
         rows = []
         for x, y, z, yaw, sx, sy in PUT[name]:
@@ -560,6 +821,7 @@ def render(sc, out, views):
     sc.view_settings.view_transform = 'Standard'
     os.makedirs(out, exist_ok=True)
     for name, (eye, at, lens) in views.items():
+        if opt.get('views') and name not in opt['views'].split(','): continue
         co.location = Vector(eye); co.rotation_euler = (Vector(at) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); cam.lens = lens
         sc.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True); print('rendered', sc.render.filepath)
 
@@ -570,7 +832,7 @@ def main():
     # the dome: its centre from the survey's points over the drum; the rotunda: a circle through its facets
     hi = [p for k, r in surfs for p in r if p[2] > 80]
     dx, dy = sum(p[0] for p in hi) / len(hi), sum(p[1] for p in hi) / len(hi)
-    dome = {'x': dx, 'y': dy, 'y0': 66.4, 'clear': 16.8, 'drum': 14.6, 'drumH': 8.6, 'dome': 14.4, 'domeH': 12.6, 'lant': 3.4, 'lantH': 3.6, 'cap': 2.2}
+    dome = {'x': dx, 'y': dy, 'y0': 66.4, 'clear': 16.8}  # the survey's drum, dome and lantern go within clear m above y0
     rp = []
     for k, r in surfs:
         if k != 'WallSurface' or max(p[2] for p in r) < 64 or min(p[2] for p in r) > 50: continue
@@ -585,14 +847,13 @@ def main():
     gaps = [(angs[(i + 1) % len(angs)] - angs[i]) % (2 * math.pi) for i in range(len(angs))]; gi = max(range(len(gaps)), key=lambda i: gaps[i])
     a0 = angs[(gi + 1) % len(angs)]; a1 = angs[gi]
     if a1 < a0: a1 += 2 * math.pi
-    rot = {'x': rx, 'y': ry, 'r': rr, 'a0': a0 + 0.06, 'a1': a1 - 0.06, 'top': 66.5}
+    rot = {'x': rx, 'y': ry, 'r': rr, 'a0': a0, 'a1': a1}
     print('dome at %.2f, %.2f; rotunda at %.2f, %.2f r %.2f, %.0f-%.0f deg' % (dx, -dy, rx, -ry, rr, math.degrees(a0), math.degrees(a1)))
-    shell = build_shell(surfs, dome)
-    make_kits(); make_dome(None, dome)
-    for nm, bm in KITS.items(): cull(bm, nm in ('dome',))
-    put('dome', (dx, dome['y0'], -dy), 0.0)
+    shell = build_shell(surfs, dome, rot)
+    make_kits()
+    for nm, bm in KITS.items(): cull(bm)
     facades(shell, outline(surfs), ground, dome, rot)
-    rotunda(rot, ground)
+    rotunda_model(rot, dome)
     xs = [v.co.x for v in shell.verts]; ys = [v.co.y for v in shell.verts]; zs = [v.co.z for v in shell.verts]
     o = (round((min(xs) + max(xs)) / 2, 1), round(min(zs), 1), round(-(min(ys) + max(ys)) / 2, 1))
     for f in shell.faces: f.material_index = shell_colour(f)
@@ -601,12 +862,15 @@ def main():
         sc = scene(shell, o)
         if opt.get('blend'): bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(opt['blend'])); print('saved', opt['blend'])
         if opt.get('render'):
-            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2; AX = (math.cos((a0 + a1) / 2), math.sin((a0 + a1) / 2))
             render(sc, opt['render'], {
                 'overview': ((cx - 150, cy - 170, 190), (cx, cy, 50), 40),
                 'east': ((rx + 95, ry - 40, 95), (rx, ry, 60), 45),
                 'north': ((cx + 10, cy + 110, 80), (cx - 10, cy + 70, 56), 32),
                 'close': ((rx + 40, ry - 45, 58), (rx + 8, ry - 30, 55), 35),
+                'front': ((rx + 72 * AX[0], ry + 72 * AX[1], 67), (rx, ry, 63), 20),
+                'dome': ((rx + 45 * AX[0] - 20 * AX[1], ry + 45 * AX[1] + 20 * AX[0], 84), (dx, dy, 80), 40),
+                'cols': ((rx + 42 * AX[0] + 8 * AX[1], ry + 42 * AX[1] - 8 * AX[0], 60), (rx + 12 * AX[0], ry + 12 * AX[1], 56), 24),
             })
 
 main()

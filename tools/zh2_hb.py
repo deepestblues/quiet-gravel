@@ -30,19 +30,25 @@ placement is kit, position, yaw and a stretch along and up.
   - dormers on the steep roofs; the hall's ridge lanterns glazed;
   - the platform hall: steel columns between the lanterns, glazed lanterns;
   - the Alfred Escher fountain on the Bahnhofplatz (Richard Kissling, 1889; where OpenStreetMap has it, ESCHER): its basin,
-    the rock with the allegories, the pedestal and the bronze statue.
+    the rock with the allegories, the pedestal and the bronze statue; left out while the route passes within 12 m of it
+    (the jump's ramps stand there).
+The route drives into the station: its finish is a jump over the Bahnhofplatz through the main entrance into the Haupthalle
+(zh2Jump in src/c9_zurich2.js). Its openings are tools/zh2_city.py's CUTS for the station (read from that file, with its
+terrain reader and cutting solids, so both tools cut the same holes): Wanner's building is cut by them (Blender's exact
+boolean), the faces they leave inside it are stone (INSIDE), kits that would stand in them are left out, and the arch is
+centred on the route, open, and a little larger than the cut. The street's height G is the terrain model's at the entrance
+(src/c9_zurich2_dem.js, 408.3 m); the survey's walls reach down to 405.1 m (FOOT), under it.
 Colours are a palette (PAL), a colour per triangle. Statues are kept simple: the game camera sees them from 30 m up.
 
 Frame: the map's (x = E - 2683500, z = 1247500 - N, y = H - 406 m); in Blender (x, -z, y), Z up. A kit is modelled in
 its own frame: X along the wall, Z up, -Y out of the wall (Blender's front view), origin on the wall at the bottom middle.
-The station lies beyond the terrain model (c9_zurich2_dem.js stops at Central), so the ground under a wall is the survey's own:
-the wall's foot.
 
-ZH2_HB = { o: [x, y, z], pal: ['#rrggbb', ...], shell: { v, i, c } or a list of them (each under 65,536 vertices),
+ZH2_HB = { o: [x, y, z], pal: ['#rrggbb', ...], shells: [{ v, i, c }, ...] (each under 65,536 vertices),
   kits: { <name>: { v, i, c } }, put: { <name>: base64 Int16 [x, y, z in cm from o, yaw in 1e-4 rad, sx in cm, sy in 1/1000] },
-  foot: [base64 Int16 dm (x, z) pairs, a string per ring] (the feet of the station's buildings, for colliders) }
-the same format as ZH2_ETH (tools/zh2_eth.py), plus foot. Built into meshes by zh2Model, its colliders by zh2HbModel
-(src/c9_zurich2.js).
+  foot: [base64 Int16 dm (x, z) pairs, a string per ring] (the feet of the station's buildings, for colliders),
+  cut: [[ax, az, bx, bz, hw, top], ...] (the openings, in metres; top: their top's height) }
+the same format as ZH2_ETH (tools/zh2_eth.py), plus foot and cut. Built by zh2HbModel (src/c9_zurich2.js), through
+zh2KitMeshes, in place of zh2CityModel's station.
 """
 import sys, os, math, re, gzip, base64, struct, json, collections
 
@@ -96,6 +102,24 @@ if 'cut' in opt:
 import bpy, bmesh
 from mathutils import Vector, Matrix
 
+# ---------------------------------------------------------------- the route's openings and the terrain (tools/zh2_city.py)
+# The route's finish is a jump through the main entrance into the Haupthalle (zh2Jump in src/c9_zurich2.js): the openings it
+# drives through are zh2_city.py's CUTS for the station (its id in Stadt Zürich's model, HB_CITY), read from that file with
+# its terrain reader and its cutting solids, so the two tools cut the same holes. The street's height is the terrain
+# model's (src/c9_zurich2_dem.js): the survey's walls reach 3 m lower (405.1 m, FOOT), under the street.
+CITY = os.path.join(HERE, 'zh2_city.py'); HB_CITY = 3234
+def from_city(names):
+    import ast
+    tree = ast.parse(open(CITY, encoding='utf-8').read())
+    body = [n for n in tree.body if (isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names)
+            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets))]
+    ns = {'math': math, 're': re, 'base64': base64, 'struct': struct, 'json': json, 'Vector': Vector}
+    exec(compile(ast.Module(body=body, type_ignores=[]), CITY, 'exec'), ns); return ns
+CT = from_city({'read_dem', 'Route', 'cutter', 'CUTS'})
+DEMD = CT['read_dem'](os.path.join(ROOT, 'src', 'c9_zurich2_dem.js')); AT = DEMD['at']; ROUTE = CT['Route'](DEMD['route'])
+CUTS = CT['CUTS'].get(HB_CITY)
+if not CUTS: sys.exit('tools/zh2_city.py has no CUTS for the station (%d)' % HB_CITY)
+
 # ---------------------------------------------------------------- the palette
 PAL = ['#a99b81',  # 0 wall, sandstone (grey-brown)
        '#9a8c73',  # 1 rustication
@@ -123,24 +147,28 @@ PAL = ['#a99b81',  # 0 wall, sandstone (grey-brown)
  PROOF, CONC, BLUE, WATER) = range(22)
 
 # ---------------------------------------------------------------- the facade's numbers (metres, the map's frame)
-G = -0.9         # the survey's ground round the building (405.1 m)
+FOOT = -0.9      # the survey's walls' foot (405.1 m), under the street
+G = round(AT(*CUTS[0]['a']), 2)  # the street at the main entrance (408.3 m): the floors count from it, 14.5 m to the eaves
 BAY = 5.3        # a window bay on the outer walls (the arcade's rhythm on the Bahnhofplatz)
 BAY_IN = 4.2     # on walls over a lower roof
 BASE_TOP = G + 0.6
-RUST_TOP = G + 7.4   # the rusticated ground floor's top, the string course over it
+RUST_TOP = G + 6.2   # the rusticated ground floor's top, the string course over it
 COURSE = 0.62
-FLOORS = [(G + 0.6, 'gf'), (G + 8.8, 'pn'), (G + 13.6, 'w2')]
-FLOORS_IN = [(G + 9.0, 'wc'), (G + 13.4, 'wc')]
-FLOORS_HALL = [(G + 12.4, 'hw')]
-WIN = {'gf': (3.1, 5.6, 0.38), 'pn': (1.6, 2.9, 0.3), 'w2': (1.45, 2.0, 0.24), 'wc': (1.4, 2.3, 0.16), 'hw': (3.4, 6.4, 0.4)}
+FLOORS = [(G + 0.6, 'gf'), (G + 7.0, 'pn'), (G + 10.9, 'w2')]
+FLOORS_IN = [(G + 7.2, 'wc'), (G + 10.9, 'wc')]
+FLOORS_HALL = [(FOOT + 12.4, 'hw')]  # over the wings' roofs, on the hall's own walls
+WIN = {'gf': (2.9, 4.6, 0.38), 'pn': (1.6, 2.6, 0.3), 'w2': (1.45, 1.6, 0.24), 'wc': (1.4, 2.1, 0.16), 'hw': (3.4, 6.4, 0.4)}
 ARCH = {'gf', 'hw'}
 TOPS = {'gf': 0.55, 'pn': 1.25, 'w2': 0.5, 'wc': 0.15, 'hw': 0.6}
 CORNICE_H = 1.3
 MOD = 0.9
 PARAPET = 1.0
 # the triumphal arch (PORTAL): metres in its own frame, x along the front from its middle, z up from the ground (G)
-PORTAL = dict(w=20.0, d=1.6, arch_w=9.0, spring=9.8, ped=3.0, col_r=0.55, cols=(5.9, 8.3), col_top=14.4, ent=2.0, attic=4.6,
-              bal=1.0, plinth=1.0)
+# The arch is the route's way in: its opening a little wider and higher than the cut through the Südtrakt (CUTS[0]: hw m
+# either side, h m high), so the cut's edges hide behind the archivolt; its crown CROWN m over the cut's
+CROWN = 0.3
+PORTAL = dict(w=23.0, d=1.6, arch_w=2 * (CUTS[0]['hw'] + 0.3), spring=CUTS[0]['h'] + CROWN - CUTS[0]['hw'] - 0.3, ped=3.0,
+              col_r=0.55, cols=(7.9, 10.3), col_top=14.6, ent=2.0, attic=4.6, bal=1.0, plinth=1.0)
 ESCHER = (47.3771287, 8.5399549)  # OpenStreetMap's "Alfred Escher-Statue" (node 356298160): WGS84
 
 def wgs_lv95(lat, lon):
@@ -377,10 +405,7 @@ def make_portal():
     for s in (-1, 1):  # the arch's jambs, inside
         vs = [b.verts.new((s * r, 0, 0)), b.verts.new((s * r, -D, 0)), b.verts.new((s * r, -D, yc)), b.verts.new((s * r, 0, yc))]
         f = b.faces.new(vs if s > 0 else vs[::-1]); f.material_index = WALL
-    # the depth beyond: dark, the hall's end window as a lunette of glazing bars
-    prism(b, [(-r, 0), (r, 0)] + [(r * math.cos(math.pi * k / 16), yc + r * math.sin(math.pi * k / 16)) for k in range(1, 16)], -0.02, 0.0, DARK)
-    for k in range(1, 6): box(b, -r + 2 * r * k / 6 - 0.06, -r + 2 * r * k / 6 + 0.06, yc - 3.5, yc + r * math.sin(math.acos(abs(-1 + 2 * k / 6))) - 0.1, 0.0, 0.06, STEEL)
-    box(b, -r, r, yc - 3.6, yc - 3.4, 0.0, 0.06, STEEL)
+    # beyond it the way is open: the cut through the Südtrakt (CUTS) into the hall
     # archivolt and the keystone's mask; the imposts
     for k in range(n):
         a0, a1 = math.pi * k / n, math.pi * (k + 1) / n; fw = 0.75
@@ -390,7 +415,8 @@ def make_portal():
     box(b, -0.55, 0.55, yc + r - 0.2, yc + r + 1.25, D, D + 0.5, TRIM); sphere(b, 0.38, (0, -(D + 0.55), yc + r + 0.55), STATUE)
     for s in (-1, 1): box(b, s * r - 0.75 if s > 0 else -r - 0.05, s * r + 0.05 if s > 0 else -r + 0.75, yc - 0.6, yc, D, D + 0.3, TRIM)
     # spandrel garlands (flat reliefs)
-    for s in (-1, 1): prism(b, [(s * (r + 1.0), yc + r + 0.2), (s * (r + 3.6), yc + r + 1.4), (s * (r + 3.6), yc + r + 2.2), (s * (r + 1.0), yc + r + 1.6)][::s], D, D + 0.12, TRIM)
+    zg = min(yc + r + 0.2, ct + 1.2 - 1.8)  # under the architrave
+    for s in (-1, 1): prism(b, [(s * (r + 0.9), zg), (s * (r + 3.2), zg + 1.0), (s * (r + 3.2), zg + 1.6), (s * (r + 0.9), zg + 0.8)][::s], D, D + 0.12, TRIM)
     # the columns: pedestals, fluted shafts (16 facets), Corinthian capitals, each pair on one pedestal
     for s in (-1, 1):
         c0, c1 = P['cols']
@@ -490,19 +516,44 @@ def cull(bm, keep_under=False):
 
 # ---------------------------------------------------------------- the shell
 SHELL_WALL, SHELL_ROOF, SHELL_GROUND = 1, 0, 2
-def build_shell(members):
-    """the survey's surfaces; each face keeps which member it came from (a face layer) for its colour"""
-    bm = bmesh.new(); KIND = {'RoofSurface': 0, 'WallSurface': 1, 'GroundSurface': 2}
-    lay = bm.faces.layers.int.new('mem')
-    for mi, m in enumerate(members):
-        for kind, ring in m['surfs']:
-            vs = [bm.verts.new(p) for p in ring]
-            try: f = bm.faces.new(vs); f.material_index = KIND[kind]; f[lay] = mi
-            except ValueError: pass
+INSIDE = -2  # the face layer of the faces the cuts leave inside the building (the passage's and the hall's walls and ceiling)
+
+def build_shell(members, hist):
+    """the survey's surfaces; each face keeps which member it came from (a face layer) for its colour. Wanner's building (hist)
+    less the route's openings (CUTS): Blender's exact boolean, as zh2_city.py's cut_shell, on its faces only; what the cuts
+    leave inside it is marked INSIDE"""
+    KIND = {'RoofSurface': 0, 'WallSurface': 1, 'GroundSurface': 2}
+    def part(sel):
+        bm = bmesh.new(); lay = bm.faces.layers.int.new('mem'); kl = bm.faces.layers.int.new('kind')  # kind: the boolean drops material indices
+        for mi, m in enumerate(members):
+            if sel(mi) is False: continue
+            for kind, ring in m['surfs']:
+                vs = [bm.verts.new(p) for p in ring]
+                try: f = bm.faces.new(vs); f.material_index = f[kl] = KIND[kind]; f[lay] = mi
+                except ValueError: pass
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.01)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 2], context='FACES')
+        me = bpy.data.meshes.new('part'); bm.to_mesh(me); bm.free(); return me
+    old, me = part(lambda mi: mi != hist), part(lambda mi: mi == hist)
+    ob = bpy.data.objects.new('hist', me); bpy.context.scene.collection.objects.link(ob); tools = []
+    for c in CUTS:
+        V, F = CT['cutter'](c, AT); cb = bmesh.new(); vs = [cb.verts.new(v) for v in V]; cl = cb.faces.layers.int.new('mem'); ck = cb.faces.layers.int.new('kind')
+        for fv in F: f = cb.faces.new([vs[i] for i in fv]); f[cl] = INSIDE; f[ck] = 1
+        bmesh.ops.recalc_face_normals(cb, faces=cb.faces[:]); cm = bpy.data.meshes.new('cut'); cb.to_mesh(cm); cb.free()
+        co = bpy.data.objects.new('cut', cm); bpy.context.scene.collection.objects.link(co); tools.append(co)
+        md = ob.modifiers.new('cut', 'BOOLEAN'); md.operation = 'DIFFERENCE'; md.solver = 'EXACT'; md.object = co; md.use_hole_tolerant = True
+    dg = bpy.context.evaluated_depsgraph_get(); cut = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bm = bmesh.new(); bm.from_mesh(cut); bm.from_mesh(old)  # the cut building, then the rest
+    for o in [ob] + tools: bpy.data.objects.remove(o)
+    lay = bm.faces.layers.int.get('mem'); kl = bm.faces.layers.int.get('kind')
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.01)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 2], context='FACES')
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.6), verts=bm.verts[:], edges=bm.edges[:], delimit={'MATERIAL'})
     bm.normal_update()
+    for f in bm.faces:  # inside: its walls are walls, its ceiling a roof (for the colours; no facades go on them)
+        f.material_index = (1 if abs(f.normal.z) < 0.2 else 0) if f[lay] == INSIDE else f[kl]
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.6), verts=bm.verts[:], edges=bm.edges[:], delimit={'MATERIAL'})
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-4], context='FACES')
+    bm.normal_update()
+    print('shell: %d faces inside the cuts' % sum(1 for f in bm.faces if f[lay] == INSIDE))
     return bm, lay
 
 def outline(surfs):
@@ -573,7 +624,24 @@ def foot_at(poly, t):
 
 # ---------------------------------------------------------------- placing the facades
 PUT = collections.defaultdict(list)
+def in_cut(x, y, z, m=0.3):
+    """a point (the map's frame) inside one of the route's openings (CUTS, as cutter() makes them), m to spare"""
+    for c in CUTS:
+        (ax, az), (bx, bz), hw = c['a'], c['b'], c['hw']; L = math.hypot(bx - ax, bz - az); dx, dz = (bx - ax) / L, (bz - az) / L
+        u = (x - ax) * dx + (z - az) * dz; l = -(x - ax) * dz + (z - az) * dx
+        if not (-m < u < L + m and abs(l) < hw + m): continue
+        g = AT(ax, az) + (AT(bx, bz) - AT(ax, az)) * min(1, max(0, u / L))
+        top = g + c['h'] - hw + math.sqrt(max(0, (hw + m) ** 2 - l * l)) if c.get('arch') else g + c['h']
+        if y < top + m: return True
+    return False
+
+KEEP = ('portal', 'flagZH', 'flagBL', 'flagCH')
+DROPPED = collections.Counter()
 def put(name, p, yaw, sx=1.0, sy=1.0):
+    if name not in KEEP:  # a kit across an opening goes: its ends and its middle, along the wall (sx) and up (sy)
+        ex, ez = math.cos(yaw), -math.sin(yaw)
+        for t in (0, 0.5, 1):
+            if in_cut(p[0] + ex * sx * t, p[1] + 0.3, p[2] + ez * sx * t): DROPPED[name] += 1; return
     PUT[name].append((p[0], p[1], p[2], yaw, sx, sy))
 
 def wall_frame(f):
@@ -591,7 +659,7 @@ def facades(bm, lay, hist, edges, front):
         ts = [p[0] for p in poly]; zs = [p[1] for p in poly]
         tmin, tmax, ztop, zbot = min(ts), max(ts), max(zs), min(zs)
         foot = [(v.co.x, v.co.y) for v in f.verts if v.co.z < zbot + 0.3]
-        outer = zbot < G + 0.6 and len(foot) >= 2 and near_outline(foot[0], foot[-1], edges)
+        outer = zbot < FOOT + 0.6 and len(foot) >= 2 and near_outline(foot[0], foot[-1], edges)
         cen = f.calc_center_median()
         # the risalit the portal stands on: no bays behind the portal block
         onfront = front and abs((cen - front['o']).dot(front['n'])) < 1.5 and f.normal.dot(front['n']) > 0.99
@@ -633,10 +701,12 @@ def facades(bm, lay, hist, edges, front):
                 for a, b in minus(spans(poly, RUST_TOP + 0.26), clear): put('band', P(a - 0.3, RUST_TOP), yaw, b - a + 0.6)
             if ztop > 9 and tops:
                 a, b = min(min(p[0], q[0]) for p, q in tops), max(max(p[0], q[0]) for p, q in tops)
-                put('cornice', P(a - 1.08, ztop - CORNICE_H), yaw, b - a + 2.16)
-                m = int((b - a) / MOD)
-                for j in range(m): put('mod', P(a + (b - a) * (j + 0.5) / m, ztop - CORNICE_H + 0.66 - 0.24), yaw)
-                put('parapet', P(a - 0.6, ztop), yaw, b - a + 1.2)
+                for u0, u1 in minus([(a, b)], clear):  # the portal stands higher than the wall: none behind it
+                    e0, e1 = u0 == a, u1 == b  # returns round the wall's own ends only
+                    put('cornice', P(u0 - 1.08 * e0, ztop - CORNICE_H), yaw, u1 - u0 + 1.08 * (e0 + e1))
+                    m = int((u1 - u0) / MOD)
+                    for j in range(m): put('mod', P(u0 + (u1 - u0) * (j + 0.5) / m, ztop - CORNICE_H + 0.66 - 0.24), yaw)
+                    put('parapet', P(u0 - 0.6 * e0, ztop), yaw, u1 - u0 + 0.6 * (e0 + e1))
                 for te, s, nm in ((a, 1, 'quoinL'), (b, -1, 'quoinR')):
                     z = RUST_TOP + 0.55
                     while z + 1.1 < ztop - CORNICE_H:
@@ -685,9 +755,12 @@ def portal_front(bm, lay, hist, esc):
         if g.material_index != 1 or g[lay] != hist or g.normal.dot(n) < 0.99: continue
         if all(abs((v.co - o).dot(n)) < 0.4 for v in g.verts): ts += [(v.co - o).dot(tv) for v in g.verts]
     t0, t1 = min(ts), max(ts)
-    te = (Vector((esc[0], esc[1], 0)) - Vector((o.x, o.y, 0))).dot(tv); tm = min(max(te, t0 + PORTAL['w'] / 2), t1 - PORTAL['w'] / 2) if t1 - t0 > PORTAL['w'] else (t0 + t1) / 2
+    # its middle where the route goes in: the entrance's cut (CUTS[0], the map's frame) through the wall's plane
+    (ax, az), (bx, bz) = CUTS[0]['a'], CUTS[0]['b']; A = Vector((ax, -az, 0)); Dv = Vector((bx - ax, -(bz - az), 0)).normalized()
+    X = A + Dv * ((Vector((o.x, o.y, 0)) - A).dot(n) / Dv.dot(n)); tm = (X - Vector((o.x, o.y, 0))).dot(tv)
     c = o + tv * tm; ztop = max(p[1] for p in poly)
-    print('portal front: %.1f m wide, the portal at %.1f, %.1f (map x, z), the fountain %.1f m before it, wall top %.1f' % (t1 - t0, c.x, -c.y, best[0], ztop))
+    print('portal front: %.1f m wide, the portal at %.1f, %.1f (map x, z), %.1f° off square to the route, the fountain %.1f m before it, wall top %.1f'
+          % (t1 - t0, c.x, -c.y, math.degrees(math.acos(min(1, abs(Dv.dot(n))))), best[0], ztop))
     put('portal', P(tm, G), yaw)
     zb, zp = PORTAL['zb'], PORTAL['zp']
     for dt, dz, dd, nm in ((-5.6, zb + 0.2, 0.9, 'flagZH'), (0.6, zp + 1.0, -0.6, 'flagCH'), (5.6, zb + 0.2, 0.9, 'flagBL')):
@@ -797,7 +870,10 @@ def export(shell, o, rings):
                 pi.append(rem[k])
             pc.append(C[t]); t += 1
         parts.append(pack(pv, pi, pc)); i0 = t * 3
-    out['shell'] = parts[0] if len(parts) == 1 else parts
+    out['shells'] = parts
+    # the openings (the game's colliders leave them open, and the station fades while the car is in them): a, b, hw, and the
+    # top over the lower end's ground, as zh2_city.py writes its chunks' fade
+    out['cut'] = [[round(v, 2) for v in (*c['a'], *c['b'], c['hw'], min(AT(*c['a']), AT(*c['b'])) + c['h'])] for c in CUTS]
     ntri = len(C); out['kits'] = {}; out['put'] = {}
     print('shell', len(C), 'tris in', len(parts), 'part(s)')
     for name, bm in KITS.items():
@@ -873,7 +949,7 @@ def render(sc, out, views):
 def main():
     members = read_gml(GML)
     hist = next(i for i, m in enumerate(members) if m['egid'] == HIST)
-    shell, lay = build_shell(members)
+    shell, lay = build_shell(members, hist)
     edges = outline(members[hist]['surfs'])
     make_kits(); make_portal(); make_escher()
     for nm, bm in KITS.items(): cull(bm, nm in ('portal', 'escher'))
@@ -882,10 +958,12 @@ def main():
     facades(shell, lay, hist, edges, front)
     roofs(shell, lay, hist)
     plat = platform_columns(members)
-    put('escher', (ex, G, -ey), front['yaw'] + math.pi)  # facing the portal
-    print('Escher fountain at %.1f, %.1f' % (ex, -ey))
+    # the fountain: facing the portal, unless the route's jump comes over it (its ramps reach 9 m either side of the line)
+    if ROUTE.dist(ex, -ey) > 12: put('escher', (ex, G, -ey), front['yaw'] + math.pi)
+    print('Escher fountain at %.1f, %.1f, %.1f m from the route%s' % (ex, -ey, ROUTE.dist(ex, -ey), '' if PUT.get('escher') else ': left out, under the jump'))
+    print('placements left out in the openings:', dict(DROPPED))
     glaze_hall(shell, lay, hist)
-    for f in shell.faces: f.material_index = GROOF if f[lay] == -1 else shell_colour(f, members, lay, hist)
+    for f in shell.faces: f.material_index = GROOF if f[lay] == -1 else (RUST if f.material_index == 1 else BASE) if f[lay] == INSIDE else shell_colour(f, members, lay, hist)
     xs = [v.co.x for v in shell.verts]; ys = [v.co.y for v in shell.verts]; zs = [v.co.z for v in shell.verts]
     o = (round((min(xs) + max(xs)) / 2, 1), round(min(zs), 1), round(-(min(ys) + max(ys)) / 2, 1))
     rings = []

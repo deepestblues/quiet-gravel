@@ -12,7 +12,7 @@ const presetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replac
 // the merged list: local, then the shared copy; the newest edit of each id wins
 function presetList() {
   const out = {};
-  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, where }); };
+  const take = (id, p, where) => { if (!p || !p.values) return; if (!out[id] || (p.updatedAt || 0) >= (out[id].updatedAt || 0)) out[id] = Object.assign({}, p, { id, where, name: typeof p.name === 'string' && p.name ? p.name : String(id) }); }; // a shared preset with no name, or not a text one, shows its id
   for (const id in SET.local) take(id, SET.local[id], 'local');
   for (const id in SET.remote) take(id, SET.remote[id], 'shared');
   for (const id in SET.local) if (SET.local[id] && SET.local[id].deleted && (SET.local[id].updatedAt || 0) >= ((SET.remote[id] && SET.remote[id].updatedAt) || 0)) delete out[id];
@@ -156,7 +156,7 @@ function renderSettings() {
   body.scrollTop = scroll; $('settings').scrollTop = sheet;
   $('setResume').hidden = G.state !== 'paused';
   // each tab's foot has only what belongs to it
-  $('setResetCamp').hidden = !!P || SET.tab !== 'game'; $('setResetAll').hidden = !!P || SET.tab === 'account'; for (const c of document.querySelectorAll('.setfoot .credits')) c.hidden = !!P || SET.tab !== 'game';
+  $('setResetCamp').hidden = !!P || SET.tab !== 'game'; $('setResetAll').hidden = !!P || SET.tab === 'account'; for (const c of document.querySelectorAll('.setfoot .credits')) c.hidden = !!P || (SET.tab !== 'game' && !(SET.tab === 'account' && c.classList.contains('contact'))); // the support address: on Account too
   const ra = $('setResetAll'); ra.textContent = SET.confirmReset > performance.now() ? 'Sure? Click again to reset everything' : 'Reset all to defaults';
   $('setResetCamp').textContent = SET.confirmCamp > performance.now() ? 'Sure? Every medal, car and paint won and your ghosts go' : 'Reset campaign';
 }
@@ -176,7 +176,7 @@ function renderGameTab(grp) {
   setTimeout(() => {
     const reload = () => { saveSel(); if (G.state === 'title') { newStage(G.opts.seed); renderTitle(); } };
     choiceGroup('setTod', [{ v: 'sig', label: 'Stage’s own' }, { v: 0, label: 'Day' }, { v: 1, label: 'Golden' }, { v: 2, label: 'Night' }], G.sel.set.tod, (v) => { G.sel.set.tod = v; saveSel(); if (G.state === 'title') reload(); else if (MP.hostEnv()) showMsg(MP.pub ? 'The hour was voted on for this race' : 'The host sets the hour in this race', 1.6); else { G.opts.tod = todOf(G.sel.set, G.st.def); applyEnv(); MP.sendTod(); } renderSettings(); });
-    choiceGroup('setWeather', [{ v: 'sig', label: 'Stage’s own' }, { v: 'clear', label: 'Clear' }, { v: 'wet', label: 'Rain / snow' }], G.sel.set.weather, (v) => { G.sel.set.weather = v; reload(); renderSettings(); });
+    choiceGroup('setWeather', [{ v: 'sig', label: 'Stage’s own' }, { v: 'clear', label: 'Clear' }, { v: 'wet', label: 'Rain / snow' }], G.sel.set.weather, (v) => { G.sel.set.weather = v; saveSel(); if (G.state === 'title') reload(); else if (MP.hostEnv()) showMsg(MP.pub ? 'The weather was voted on for this race' : 'The host sets the weather in this race', 1.6); else { G.opts.weather = weatherOf(G.sel.set.weather, G.st.def); applyEnv(G.todCur); } renderSettings(); }); // mid-run at once: rain, the wet road and its grip (puddles come with the next build); the run then doesn't count (medalWatch)
     choiceGroup('setRace', [{ v: 'solo', label: 'Time trial' }, { v: 'rivals', label: 'Rivals', sub: 'six-car grid, full contact' }], G.sel.race, (v) => { G.sel.race = v; G.opts.race = v; saveSel(); rivalsBuild(); if (G.state === 'title') resetRun(); renderSettings(); });
     choiceGroup('setGhost', [{ v: true, label: 'On', sub: 'your best run on this stage' }, { v: false, label: 'Off' }], ownGhostOn(), (v) => { setOwnGhost(v); renderSettings(); });
   }, 0);
@@ -275,7 +275,7 @@ function toggleSettings() { if ($('settings').hidden) openSettings(); else close
 // car can be driven while its numbers change. In short groups, the Kaze's nitro and suspension with them (x_nitro). K
 // again (or O, Esc, Close) closes it, and so does leaving the Lab tab (LAB.render)
 // Drive: the Car tab's front torque share as three choices. Every rally car is four-wheel drive with 42% to the front
-// (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42). A car with no front drive (the F1) stays so
+// (CARP.fd); RWD sends it all to the rear, 50:50 splits it evenly (1.19 x 0.42)
 const DRIVE_CHOICE = { id: 'frontDrive', kind: 'choice', label: 'Drive', def: 1, opts: [[0, 'RWD'], [1, 'AWD'], [1.19, 'AWD 50:50']] };
 const CAR_PANEL = { title: 'Car physics', key: 'K', groups: () => [
   ['Engine', [DRIVE_CHOICE, 'engineMul', 'finalMul', 'upRpm', 'shiftT']],

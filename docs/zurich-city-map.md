@@ -3,10 +3,11 @@
 A new map through the centre of Zürich, rebuilt 1:1 where the track runs. Its own stage, not a replacement for
 Rämistrasse. This file holds what has been decided so far and the plan up to the end of phase 1.
 
-Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to Central (see Step 1 status). Step 4 has Stadt
-Zürich's 3D buildings from the start to the turn onto Rämistrasse; steps 3 and 4 from OpenStreetMap (streets, pavements,
-trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status). The main station (Zürich HB) is modelled in Blender and placed, ahead of the route (see its entry
-before Step 5).
+Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to the Bahnhofbrücke (see Step 1 status and the reroute of 2026-12-06). Step 4 has Stadt
+Zürich's 3D buildings along the whole route, from the start to the finish (to the turn onto Rämistrasse and round the ML
+as the model is; the rest modelled in Blender with 3D facades, see "The rest of the route's buildings, in Blender"); steps 3 and 4 from OpenStreetMap (streets, pavements,
+trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status). The main station (Zürich HB) is modelled in Blender and cut open for the jump into it (see its
+entry before Step 5).
 
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
 request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
@@ -371,7 +372,7 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   at 1422 m. No page errors; the page is 1.55 MB compressed; screenshots of both streets before and after.
 - **Not yet:** the cutting's walls are the terrain's rock slopes (no built wall faces), and still no roof over the cut.
 
-**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026)
+**The ETH main building's roofs, matched by eye to `docs/zurich-refs/` 07-09** (December 2026; replaced, see the next section)
 
 - The 3D model (`ZH2_BLD`) stops at 570 m, before the ETH, and OSM has the main building as one outline (its two
   courtyards as holes, 4 levels). So `zh2Eth` (`c9_zurich2.js`) builds it by hand on that outline: OSM's building named
@@ -389,9 +390,28 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - **New atlas cells** (`c8_city`, appended after the others, so every earlier cell stays pixel-identical: checked by a
   hash of the atlas and by screenshots of Rämistrasse): `slate` (dark slate courses) and `glassroof` (glazing bars).
 - **Not yet:** the forecourt's terraces and steps, the east front's details (balconies, the giant pilasters), the
-  courtyards' own roofs as the photos show them in detail. When the 3D model is extended past 570 m, keep its ETH main
-  building out (`zh2Eth` is built on OSM's outline) or take its roof heights over.
+  courtyards' own roofs as the photos show them in detail. (Superseded: the building is the 3D model's now, below.)
 - **Checks:** no page errors; the page is 1.55 MB compressed.
+
+**The ETH main building from the 3D model** (December 2026)
+
+- The hand-built plan above is gone: the building is Stadt Zürich's 3D model now, face for face (`ZH2_BLD.eth`, its
+  main solid, EGID 3169989, 2,442 faces; `tools/zh2_buildings.js` always writes it, whatever `--from`/`--to`, and the
+  other 62 buildings rebuild byte for byte). OSM's ring lies within 0.4 m of the model's footprint (median 0.07 m), so
+  it stays the collider and nothing about driving changes.
+- `zh2Eth` dresses each face by what it is: walls from the ground in sandstone over the rusticated base (its top 5.5 m
+  over the ground under each wall); the courtyards' walls (standing on their glass, 60.5 m) in white plaster; other
+  walls on the roofs (steps between levels) grey; slopes dark slate, with dormers along their eaves; flat tops light
+  grey, the hall roof (over 34 m) lighter, small raised blocks (under 30 m²) dark; the courtyards' glass roofs (their
+  flat faces at 60.5 m) glazed with copper flashing round their edges; within 15.5 m of the lantern's axis (the model's
+  highest point) and 25 m up, the drum in sandstone, the dome near black, the lantern's top 2.6 m copper. A cornice
+  ledge runs along every facade's top edge, and the rotunda's 13 giant columns stand round its front (its radius and top
+  from the model). Colours from a Google Earth view of the roofs (looked at, not traced).
+- **Checks:** the whole built world hashes the same before and after with the ETH switched off (the shared reader
+  `zh2BldRead`/`zh2Tris` that `zh2Buildings` now uses too); screenshots from above and from the game camera along
+  Rämistrasse and round the north end; no page errors; the Zürich test page is 1.58 MB compressed (+29 KB).
+- **Not yet:** the forecourt's terraces and steps, the east front's balconies and pilasters, the model's small canopies
+  of the same building (four `EO13` parts at the forecourt, left out).
 
 **Gloriastrasse past the Platte to the University junction (350-600 m), matched by eye to `docs/zurich-refs/` 04-06**
 (December 2026, in progress)
@@ -414,24 +434,188 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
   no contact (`autoDrive({ l0: 5, l1: 0.35 })`).
 - **Not yet:** the Platte junction itself (250-350 m), photos 04-06 compared stop by stop.
 
-**Zürich HB, the main station, modelled in Blender** (2026-12-09, ahead of the section that reaches it)
+**The start and the first curve, matched to two Google Earth views (2026-12-05)** (`ZH2S`, `zh2StreetFill`, `zh2StartDress`
+in `c9_zurich2`). The views were only judged by eye; every line still comes from OSM, swisstopo or the 3D model.
+- **The street from kerb to kerb:** OSM draws Gloriastrasse round the hairpin 9.6 m wide, but its pavements are 13 m
+  apart, so grass showed between the road and its pavements. Rays from the centreline find the kerbs (pavements, paths,
+  lawns, buildings), the asphalt fills the street out to them, and a strip the photos show paved but OSM doesn't map is
+  laid as pavement. Sternwartstrasse's mouth stays open. The hairpin copse every other stage gets is off here
+  (`gen.copses: false`, `hairpinCopses` in `c_world`): its autumn trees and boulders weren't there.
+- **Pavements** round the start are pale concrete slabs, raised, with a granite kerb; the GLC forecourt is pale concrete.
+- **Markings as in the photos:** solid white edge lines along both kerbs, a dashed white line between the tram tracks
+  and another between the tram's lane and the cars', the yellow dashed bike lane along the inner kerb (OSM's
+  `cycleway:right`), the detector loop with its short dashes in the lane up past the GLC, give-way teeth across
+  Sternwartstrasse and the yellow zebra on the south leg (OSM: unmarked; the photos: yellow).
+- **The ETZ's front:** the island with its low white kerb wall, gravel and shrubs, Thalmann's sculpture (white slabs,
+  10.5 m: OSM), the garage's green vent box, the 32 steps up to the entrance widening towards the street with white
+  cheek walls (the terrain under them, and under the island and along the annex's front, is lowered: the 2 m grid rounded
+  the terrace into them, `STAIR` and `ISLE` in `ZH2`), and the terrace on the annex's roof (3D model) in brown slabs with
+  planters of ochre grass and shrubs along its two outer edges and a tactile strip at the top of the stairs.
+- **Inside the hairpin:** a green bank by the ASVZ with one big lime and shrubs.
+- **Checks:** no page errors; the scripted driver still reaches Central in 81.33 s with no crash.
 
-- `tools/zh2_hb.py` (Blender 5.3, `bpy`; as `tools/zh2_eth.py`) writes `src/c9_zurich2_hb.js` (`ZH2_HB`, 290 KB):
+**Behind the start, by the ASVZ and the right curve, matched to three more Google Earth views (2026-12-05)** (`zh2Garden`,
+`zh2Lawn`, `zh2Junction`, `zh2JunctionDress` in `c9_zurich2`; again only judged by eye, the lines from OSM and swisstopo).
+- **Behind the start:** the forecourt and the start's pavements are grey asphalt as in the photo. The wall on OSM's wall
+  line is built (cream stone, a coping), with a planted bed raised behind it to the garden's height and a railing along
+  the path above, shrubs and three trees; the terrain right in front of the wall is lowered to the forecourt's (`FORE`
+  in `ZH2`), so the wall stands on level ground. The car starts 4-5 m from the wall: the route gets one point more at
+  its start (`START`) and the stage its own start sample (`gen.startIdx`, `b_stage`); the start's crowd stands only on
+  the forecourt's side (`gen.startCrowd`, `c_world`), not on Gloriastrasse.
+- **Between the road and the ASVZ:** a lawn on every unpaved metre between the road, the ASVZ, the GLL and the GLM, the
+  paths over it plain grey, the big bush, shrubs, and two staggered rows of shrubs along the GLL's car park under three trees.
+- **The right curve (the junction):** asphalt from the main road to the pavements round the mouths of Häldeliweg and
+  Moussonstrasse, and the street fill carried on along the curve (`ZH2S.street.on`). Häldeliweg's mouth is open (OSM's
+  pavement across it is left out), granite kerbs line the raised pavements, give-way teeth run along the main road's
+  edge at both mouths, the yellow zebra crosses Moussonstrasse, the Zone 30 chequers cross Häldeliweg; the wedge between
+  the two streets is planted under three big trees with shrubs, and so is the bed between the GLL's car park and Häldeliweg.
+- **Checks:** no page errors; the scripted driver reaches Central in 82.03 s with no crash (the start is 4 m further back).
+
+**Past the Careum to the GLT and the sports field** (photos 20-23 in `docs/zurich-refs`, about 290-540 m along the route):
+
+- **Markings:** white lane and edge lines, the dashed yellow bike-lane lines, the red bike-lane section (about 25 m,
+  judged by eye), Zone 30 lettering and give-way teeth at the side streets' mouths, parking bays and
+  motorcycle bays on Pestalozzistrasse, and yellow zebras with their bars square to the walking line. Four crossings the
+  photos show as zebras but OSM doesn't mark are added by hand (`ZH2SF.zebras`); the bars are only drawn on asphalt.
+- **Pavements:** continuous on both sides with granite kerbs, lowered at the crossings; the pavement lines OSM marks as
+  disused round the building site and its footpath are drawn again as the photos show them (`ZH2SF.walks`).
+- **Buildings:** the Careum Hochhaus in white panels (it is wrapped in scaffolding in photo 22), the GLT, ZZM and ZUI in
+  white bands with green roofs, the GLM in its own darker bands, the PLM in orange-brown plaster over a plinth
+  (`ZH2_LOOKS`).
+- **The sports field** (`ZH2SF`, `zh2Sports`): OSM maps the ground as the Forum UZH building site, the photos show the
+  ASVZ's open-air field, so the site's hoarding and dressing give way to it (they still draw the same random numbers, so
+  nothing else moves). In a frame square to Gloriastrasse: a red tartan stadium track (six lanes, lane lines, start
+  lines), the pitch inside it in mown stripes with its full markings and two goals (colliders), the long-jump run-up and
+  its pit under a green cover, two throwing circles, the paved aprons and a grey pad, the low ASVZ block and its hall
+  (gabled, `zh2Gable`), the white inflatable hall (a superellipse dome on a green trim with an air lock), two red
+  canopies, a green container, and trees along Rämistrasse, the footpath and the field's far side.
+- **The car park before the UZH** (`ZH2C.lotGreen`, from `zh2Lots`): its islands and the lawn round it planted far
+  denser, trees, bushes and beds, never on a bay.
+- Everything new is laid out on its own random numbers (`zh2OwnR`), so the stage's other scenery is placed exactly as
+  before.
+- **Not clear from the photos (estimates):** the sports field's sizes and positions (the track's radius 28.7-36 m, the
+  dome about 60 x 28 m, the hall about 62 x 22 m); the Pestalozzistrasse motorcycle bays; the red lane's length. Left
+  out: the Careum's stairs and ramp, the white post at its corner, a tram shelter OSM puts on the route. The lines at the
+  Rämistrasse tram junction are as OSM has them.
+- **Checks:** no page errors; the start is unchanged (its built triangles hash the same); the scripted driver reaches
+  Central in 81.07 s with no crash.
+
+**From measured open data: sections A and B (2026-12-05)** (`tools/zh2_survey.py`, `tools/zurich2/survey.json`,
+`src/c9_zurich2_sv.js`, `zh2Survey` in `c9_zurich2`). From here on the scene is measured, not matched by eye: Google Earth
+views are only a guide to what to include. Section A: Rämistrasse from Gloriastrasse past the UZH (580-720 m along the
+route, with the UZH's forecourt). Section B: Rämistrasse past the ETH and the USZ, round the Tannenstrasse corner and
+along Tannenstrasse to the mouth of the cut (720-1003 m). Both are 40 m either side of the route, the follow camera's view.
+- **Kept as built:** `ZH2P.box` (Gloriastrasse past the Careum and the Platte), the ASVZ junction (`ZH2SF` zebras and
+  walks), the cut under the Polyterrasse from s 1001 (its first wall stands at 1002). Inside the stretches, OSM's ground,
+  kerbs, rails, crossings, trees and walls give way; OSM's trees, hedges and walls there still draw their random numbers
+  (into nothing, `quiet` in `c_world`), and the woods and car parks plant by OSM's ground as it was, so nothing outside
+  moves (checked: a top-down render of the whole area before and after differs only inside the stretches and where a
+  measured tree's crown reaches past their edge).
+- **Ground:** every surface of the city's survey (carriageway, pavement, island, path, yard, garden, building).
+  Granite kerbs along the carriageway's edge, raised against a pavement, island or verge, lowered against a path, yard
+  or car park and at every crossing. The survey's stairs with their steps; its walls, their tops from swissSURFACE3D.
+- **Tram tracks:** the survey's `Bahngeleise` are the tracks' axes (measured in the photo: the grooves at -0.47 and
+  +0.52 m); the game lays a rail 0.5 m either side.
+- **Paint:** found in SWISSIMAGE 10 cm (2025, spring, no leaves): white lines, dashes, arrows and lettering ("30"),
+  Zürich's yellow (tram lanes, bike lanes, zebras, bays, hatching) and the faded red bike lane at the Tannenstrasse
+  corner. Straight strokes become clean rectangles. Where the 2025 picture has the carriageway in a building's deep
+  shadow (Tannenstrasse under the ETH), the marks come from the 2022 summer picture (`shadeYear`). Trams, a car's roof and
+  branch shadows that read as paint are taken out by hand (`paintFix`, each with its reason).
+- **Trees:** Grün Stadt Zürich's tree inventory (positions, species) and the tree register (crowns), heights and crowns
+  from swissSURFACE3D 2024 (a tree with nothing in the 2024 surface is left out and listed); autumn colours by genus,
+  conifers dark. Species the inventory doesn't know: evergreen or deciduous by the 2025 picture.
+- **Bushes and hedges:** from swissSURFACE3D minus swissALTI3D (0.35-3.2 m above the ground), green in the 2022 summer
+  picture, inside the survey's gardens; long and thin is a hedge, the rest a bed, at the 80th percentile of its height.
+- **Scale check** (`python3 tools/zh2_survey.py check`, the scene's OSM buildings against the survey's footprints):
+  ETH HG 150.77/116.92 m against 150.62/116.84 (+0.09 %, +0.07 %), ETH CLA +0.06 %/+0.58 %, ETH GLC -0.51 %/+0.34 %;
+  centres within 0.07-0.17 m.
+- **Not confirmed / left out:** zebra bars and dashes under shadow, trams or cars are found only in part; some bike
+  symbols are missed; walls under a crown have no height in the surface model (ground + 1 m); bushes under crowns
+  can't be seen; the yellow zebra at the cut's mouth is in the kept cut; the 3D model's buildings (swissBUILDINGS3D /
+  the city's LoD2) are not used here yet; no parked cars. Differences from what was built by eye before: the junction
+  zebra by the ASVZ at x 416-424 (`ZH2SF`) has no counterpart in the 2025 picture, OSM's green islands at that junction
+  don't match it (both kept as built), and the grid of small trees on the UZH forecourt is in neither the inventory nor
+  the register, so the stretch has none there.
+- **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
+
+**Sections A and B, drawn clean (2026-12-06)** (`ZH2L`, `zh2SvPaint`, the bushes and trees in `zh2Survey`). Looks
+first: the traced paint, inventory and surface model are only the guide to what goes where.
+- **Paint:** the traced marks (`ZH2_SV.white`, `yellow`, `red`) are no longer drawn. `ZH2L` lists each line by a
+  reference through the tracks' middle (R: Rämistrasse, T: Tannenstrasse), from s0 to s1 m along it, at an offset eased
+  over ±4 m (bike lanes, lane lines, the lines beside the tracks), dashed 3 on 6 and always ending on a full dash. Zebras
+  are given by their walking line and bar length: every bar whole and square to it, or not drawn (`gap` leaves a tram's
+  lane between two islands bare); the give-way teeth at the USZ's road, three "30"s, an arrow and the red bike lane by
+  Tannenstrasse's stop. Traced bits that fit nothing (stop lines at the corner, hatching, parking ticks) are dropped.
+- **Sports field edge** (`ZH2P.fills.west`, about x 490): its kerbs were found in steps (kerb and open by turns), so its
+  kerbs, asphalt and edge lines are eased over ±12 samples (`smooth`, `zh2Kerbs`' `ease`).
+- **Hedges** are laid along their own outline, straightened to 0.5 m: a strip inside each edge as wide as the hedge, one
+  height and colour; **beds** are full of round shrubs on an even staggered grid inside the outline, one colour pair; both
+  stand on the lowest ground under them.
+- **Trees:** three or more along a street on one side, within 1.2 m of a line and 4-12 m apart, are set in an even row
+  (the row's line, even spacing); none on the carriageway; one on a pavement stands in a tree pit.
+- **Checks:** no page errors; the scripted driver reaches Central in 81.07 s with no crash.
+
+**The Gloriastrasse junction in front of the UZH, drawn clean (2026-12-06)**
+- **Measured now:** section A's extra ground reaches south to z -105 (Rämistrasse's south arm past the UZH main building),
+  and the junction is no longer kept as built by eye: only the ASVZ end block's forecourt is (`keep` box 428..440,
+  -182..-150). So its ground, kerbs, islands, paths, pavements, beds and the inventory's trees come from the survey like
+  the rest of the stretch. `zh2Sports` leaves its junction zebras out inside a measured stretch and builds its trees
+  there quietly (their random numbers still drawn, so nothing outside moves).
+- **Lining** (not traced: drawn to look clean, like the rest of the stretch): `ZH2L`'s R runs on along the tracks' middle
+  past the UZH (to z -103; the existing lines move by less than a millimetre). Dashed lane lines 2.9 m either side of the
+  tracks: the west one runs on through the junction (nothing turns across it); the east one stops where Gloriastrasse's
+  tracks come in and starts again beside them after the zebra, easing in to 2.9 m. A zebra square to Rämistrasse
+  across the south arm by the islands (whole bars only, so it stops at the islands), one across Gloriastrasse's mouth,
+  and a "30" each way on the south arm.
+- **The UZH's forecourt:** a grid of clipped plane trees, 4 by 3, square to Rämistrasse, each in its pit (`ZH2U.grid`;
+  the open data has none there). One that would stand on a measured tree, a building or the carriageway is left out
+  (11 stand).
+- **Checks:** `python3 tools/zh2_survey.py build` rebuilt the committed file byte for byte before the change; no page
+  errors; the scripted driver reaches Central in 81.07 s with no crash (as before); screenshots from above and from the
+  game camera through the junction.
+
+**Rerouted from the Seilergraben to the Bahnhofbrücke (2026-12-06)** (`tools/zurich2/main2.kml`, `tools/zh2_terrain.js`)
+- **The line:** from the Seilergraben (1,530 m) it now follows OpenStreetMap's street middles down Mühlegasse and
+  Zähringerstrasse, round Central's island, by the Limmatquai and onto the Bahnhofbrücke, in place of the old line down
+  the Seilergraben to Central. Its corners onto and off Mühlegasse are rounded (radius 10 m and 8 m). The KML's points
+  up to the Seilergraben are unchanged, so everything placed by metres before 1,500 m stays where it was (the Platte's
+  gate, the ETH Link, the Polybahn). The Seilergraben's nudge (−3 m) went: the new points are on the street's middle.
+  Two points sit 1 m off it so Central's tram shelters (7 and 8a) stay clear of the road and are kept.
+- **The terrain** runs to **2,228 m** (`--to 2228`; the grid now starts 48 m further west). The finish is at the
+  Bahnhofbrücke's east end, and the run-out goes onto the bridge.
+- **The bridge and the river are unfinished** (on hold, 2026-12-06): `BRIDGES` in the tool raises the river bed to a flat
+  deck between the two banks where the road crosses (15 m either side of its line); the Limmat on either side is plain
+  water (`LIMMAT` in `c9_zurich2`, `gen.at.water`, "Into the Limmat"), traced from the model's river bed, so no
+  spectators stand in it. No bridge structure, parapets or quays yet.
+- **OpenStreetMap** rebuilt (`node tools/zh2_osm.js`): Zähringerstrasse's street trees (2.6-3.8 m from the line) and a few
+  benches, bins and ticket machines on the new road are left out. The 3D-model buildings and the survey's stretches
+  rebuild byte for byte.
+- **Checks:** no page errors; the scripted driver (`autoDrive({ l0: 5, l1: 0.35 })`) reaches the finish in 101.4 s with no
+  crash; screenshots from above and from the game camera along Zähringerstrasse, round Central and at the finish.
+
+**Zürich HB, the main station, modelled in Blender** (2026-12-09)
+
+- `tools/zh2_hb.py` (Blender 5.3, `bpy`; as `tools/zh2_eth.py`) writes `src/c9_zurich2_hb.js` (`ZH2_HB`, 271 KB):
   swissBUILDINGS3D 3.0's station (tiles 1091-23 and 1091-41; Wanner's building of 1871, EGID 140889, with the main hall,
   and the platform hall's roofs; 50 members cut into `data/zurich/hb-sb3d.gml.gz`), with 3D facades as kits on its
   walls, the triumphal arch on the Südtrakt's front facing the Bahnhofplatz (columns, coffered arch, clock, SBB sign,
-  statues, the Helvetia group, flags), slate and zinc roofs, the hall's gables and ridge lanterns glazed, steel columns
-  under the platform hall's lanterns, and the Alfred Escher fountain where OpenStreetMap has it. The look is matched by
-  eye to photographs on Wikimedia Commons, never traced. 65,107 triangles (the ETH model: 203,727).
-- `zh2HbModel` (`c9_zurich2.js`) builds it at its real place through `zh2Model` (now shared with the ETH, whose
-  triangles and meshes are unchanged: 203,727 in 31); 62 meshes in 28 m chunks, 348 wall colliders on its footprints,
-  which join `ZH2.bldFoot` so OSM's outline of the station isn't drawn over it.
-- **Not yet:** the route stops at Central, about 300 m east of the arch, and the terrain model with it: the station stands
-  where there is no ground yet and the follow camera never sees it. It comes into the drive with the Bahnhofbrücke and
-  the Bahnhofplatz (the terrain tool's `--to`, then OSM's streets round it). Then check its ground floor against the
-  terrain (the survey's wall feet are 405.1 m) and the draw calls with `bench.js`.
-- **Checks:** no page errors; the stage builds as before (4.2 s headless); screenshots from a free camera at the arch and
-  over the platform hall.
+  statues, the Helvetia group, flags), slate and zinc roofs, the hall's gables and ridge lanterns glazed and steel columns
+  under the platform hall's lanterns. The look is matched by eye to photographs on Wikimedia Commons, never traced.
+  61,657 triangles.
+- **Fitted to the jump into the Hauptbahnhof** (merged with `zh2Jump`): it takes `zh2_city.py`'s `CUTS` for the station
+  (the city model's id 3234: the entrance 12 m wide and 13.5 m high, the Haupthalle hollowed out behind it) and cuts its
+  survey shell by them with a boolean, the cut's faces in the rusticated stone; the arch is open (no lunette or bars),
+  centred on the route and 0.3 m larger than the cut; kits inside the cuts are left out (not the portal, its statues and
+  flags). Its floors stand on the terrain model's street at the entrance (408.3 m; the survey's wall feet are 405.1 m).
+  The Alfred Escher fountain is left out: it stood 1.5 m from the route, under the landing hill.
+- `zh2HbModel` (`c9_zurich2.js`) builds it at its real place through `zh2KitMeshes` (shared with the ETH: 227,566
+  triangles, unchanged) in 28 m chunks; while the car is in the openings the whole station fades (one `W.decks` entry,
+  like the city model's chunk it replaces: `zh2CityModel` skips its own station, the footprints with a cut on the station's
+  line, 35,771 triangles). Its footprints are colliders except across the openings (`zh2FootBoxes`, `zh2Opening`, shared
+  with the city model) and join `ZH2.bldFoot`.
+- **Checks:** no page errors; the scripted driver from 3,200 m and 3,260 m finishes as on staging (18.54 s and 16.42 s, no
+  crash); game-camera shots on the landing hill with the portal beside it. **Not yet:** `bench.js` on the last stretch.
+
 
 ### Step 5: barriers and checkpoints
 
@@ -442,6 +626,114 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 
 - Drive section 1, get its time from `autoDrive`, and tune the line, widths and barriers together.
 - Then the same steps for the rest of the route, down to the Opera.
+
+**The rest of the route's buildings, in Blender (2026-12-08)** (`tools/zh2_city.py`, `src/c9_zurich2_city.js`,
+`zh2CityModel` in `c9_zurich2.js`)
+
+- Stadt Zürich's LoD2 model now covers the route to the finish: every building within 80 m of it from 570 to 860 m
+  (Rämistrasse past the ETH: the USZ) and from 1040 m (the ML) to the Bahnhofbrücke (2228 m) that `ZH2_BLD` doesn't
+  hold: 284, the same choice `tools/zh2_buildings.js` makes (checked: the same 284 ids); the 17 shelters among them
+  (`EO13`) are left to the map's own tram stops and OSM's canopies, so **267 buildings**.
+- Modelled in **Blender** (`bpy` 5.3, as `zh2_eth.py`): the model's walls and roofs (coplanar pieces merged, the foot
+  0.6 m under the terrain, the ground faces gone), and 3D facades as kits placed on the walls: windows in runs along
+  each floor (glass, a frame and a cross, a surround in the trim's colour, a sill; shutters folded open on half the old
+  town's houses), shop fronts with mullions and some awnings on the ground floor of walls on a street, a door where an
+  old house has no shop, a plinth, eaves under every slope's foot, a cornice or coping round flat roofs, chimneys and
+  (on half the old houses near the route) dormers, roof plant on flat roofs. Walls further than 42 m from the route
+  get a plain window (glass and a flat frame).
+- **Floors from the street, not the model's base:** the model's `h_boden` is the cellar's floor, about 3 m under the
+  terrain everywhere along this stretch, so the ground floor starts at the terrain's lowest point round the footprint.
+  A window goes only where all of it is on the wall, above the ground there, and not against a neighbour (the old town
+  stands wall to wall: a point half a metre out from it must not be inside another building under its roof).
+- **Looks** from the roofs, kind, height and the OSM building it stands on (`looks()`): pitched roofs are the old
+  town's (plaster in 18 colours, clay tiles or slate, 2.5 m bays); big pitched institutional ones 19th-century
+  (sandstone or plaster, slate, hooded windows, a cornice); flat-roofed ETH, UZH and USZ buildings in bands of windows
+  (the USZ white); other flat ones punched windows; the churches (the Predigerkirche and its tower, the Friedenskirche)
+  tall arched windows; under 5.5 m plain. Colours on each building's own random numbers.
+- **In the game:** one chunk of 64 m is two meshes in `MAT.vc` (the shells with eaves, dormers and chimneys, which cast
+  shadows; what lies on the walls, which doesn't); the footprints are colliders as in `zh2Buildings` and go into
+  `ZH2.bldFoot`, so OSM's boxes there go. About 400,000 triangles in all; in a dense view from 30 m up (the drone) a
+  frame's triangles went from 585,000 to 961,000 and its draw calls from 332 to 398. The file is 883 KB (297 KB
+  gzipped: delta-coded numbers, not base64). The scripted driver's time is unchanged (101.37 s, no crash, no reset);
+  the Polybahn's portals still sit on Central's and the Bergstation's walls. The tool rebuilds the file byte for byte.
+
+**The last passage: over the Bahnhofbrücke to the Hauptbahnhof (2026-12-09)** (Google Earth's "v5"; `tools/zurich2/main2.kml`,
+`tools/zh2_terrain.js`, `tools/zh2_osm.js`, `tools/zh2_city.py`, `zh2Underpass`, `zh2Lindenhof`, `zh2Parapets`, `zh2Jump`)
+
+- **The line** (3,672 m in all, from 2,228 m on: OpenStreetMap's street middles): over the Bahnhofbrücke, right onto the
+  Bahnhofquai and left down into its underpass under the bridge's junction, right and left over the Lindenhofstrasse
+  bridge, round by Oetenbachgasse past the Urania car park and back under that bridge along Uraniastrasse, up to
+  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance.
+- **The data:** two more swissALTI3D tiles (2682-1247, 2682-1248) and an OpenStreetMap extract of the area
+  (`osm-west.json.gz`, read after `osm-route.json.gz`); the terrain runs to the Hauptbahnhof.
+- **The underpass** (`ZH2UP`, the third of `ZH2.LANES`): the Bahnhofquai's ramp down under the junction, its floor laid to
+  OSM's width and widened on the left where the exit ramp opens out, concrete walls with a parapet and handrail along the
+  open ramps, portal headers, and a roof that is the junction itself: OSM's streets, tram tracks and markings over the cut
+  are clipped to it and fade with it while the car is under it (`W.decks`); inside, the light dims and the engine echoes
+  (`W.hall`, now a list: the ETH Link's hall and this one).
+- **The Lindenhofstrasse bridge** (`ZH2LB`): the terrain model is bare earth and has Uraniastrasse 7.7 m below, so the deck
+  is drawn (its height from swissSURFACE3D): slab, kerbs, pavements, parapets, lamps; a car stands on it by its road sample,
+  and it fades while the car drives back under it along Uraniastrasse. The Amtshaus's passage over Lindenhofstrasse is cut
+  open in Blender (`CUTS` in `tools/zh2_city.py`).
+- **Streets along a drop** (`ZH2PW`, `FLATTEN` in the terrain tool): a parapet on the Bahnhofquai beside the underpass's
+  open ramp and on Oetenbachgasse above the car park's ramp; the street fitted on its own surface (`fit`) and laid flat out
+  past the parapet, so the 2 m grid's triangles don't slope into the drop from inside it. The tool's flattening measured
+  its metres along a rounded copy of the line that falls 32 m behind the route by 3.1 km; past 2,228 m it now converts
+  them (`ROUND_EXACT`, `toRound`), so the older stretches are unchanged (the terrain before 2,228 m rebuilds the same).
+- **Buildings in Blender:** `tools/zh2_city.py` takes the 3D model's buildings to the finish too (about 170 more), with the
+  same 3D facades; the Hauptbahnhof (one building in the model: the Südtrakt and the Haupthalle) in sandstone, its main
+  entrance cut through as an arch 12 m wide and 13.5 m high and the Haupthalle hollowed out behind it (a boolean
+  difference); it fades while the car is inside (`fade` in its chunk).
+- **The jump into the Hauptbahnhof** (`ZH2HB`, `zh2Jump`): on Bahnhofstrasse a kicker 5 m high (a concave entry into an 8°
+  ramp, plywood on scaffolding, red and blue kickboards, rails), a 6 m gap over Bahnhofplatz, and a landing hill that
+  follows the flight of a car leaving the lip at 173 km/h less 6 % (so every slower car lands with a sink of about 6 % of
+  its speed), easing onto the hall's floor on a 200 m fillet. The finish is the arch, 40 m past the lip, with a banner and
+  a chequered line (the stage's path ends 16 m short of it, since the game puts the finish 6 samples into the run-out).
+  Inside, two rows of crash nets and foam blocks before the end wall. `jump_trial`: it clears from 70 km/h; 130 km/h
+  lands after 36 m, 140 km/h after 51 m (1.3 s in the air, through the arch), landings 2.2-2.4 up to 140 km/h, 5.3 at 150,
+  7.0 at 160; faster cars land past the finish.
+- **Checks:** no page errors; screenshots along the passage, through the underpass and at the jump. The scripted driver
+  (Cuneo, `autoDrive({ l0: 5, l1: 0.35 })`, the start's tram kept off it, see below) cuts the inside of Oetenbachgasse's
+  left bend (a 5.2 m sett lane; the line is OSM's middle) by 2.6 m, rides up onto the raised ground there and hits the
+  retaining wall at the lane's edge, so the rest was driven with the car put on past that bend: no crash to the finish
+  (169.0 s on the clock), crossing the finish line in the air 5.3 m up at 133 km/h and landing 47 m past the lip (2.4);
+  after it the car brakes to 66 km/h and the first net stops it. Earlier runs (before the last terrain and jump changes)
+  got through that bend: the Meridian to the finish in 173.5 s, the Cuneo in 177.0 s. The Escher fountain on
+  Bahnhofplatz isn't in swissSURFACE3D 2024, so it is left out.
+- **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the start's tram
+  hits the Cuneo under the scripted driver at 5.5 s (`autoDrive`'s line through the hairpin; on `main` as well); the
+  scripted driver's line through Oetenbachgasse's bend (above).
+
+**Central's tram stop, in Blender (2026-12-09)** (`tools/zh2_central.py`, `src/c9_zurich2_central.js`, `zh2Central` in
+`c9_zurich2.js`)
+
+- **What is there:** the six platforms (by the river, under the west, east and north canopies, the long one towards the
+  Bahnhofbrücke and the northernmost along its junction), the twelve traffic islands on the square, the three curved
+  canopies on their columns, the two glass shelters, and the square's road surface. A photo of the stop and a Google
+  Earth view were only looked at, for what is there; nothing is measured from them.
+- **The data:** the platforms', islands' and road's outlines from the city's official survey (`av-route.json.gz`:
+  "Trottoir", "Verkehrsinsel", "Strasse"); the canopies' and shelters' outlines and roof heights from Stadt Zürich's 3D
+  model (kind EO13); the ground from the terrain model, split into triangles as the game splits it, so every platform
+  stands on the street exactly as the game lays it. The model's canopies stand only 2.4-2.9 m over the ground, so a
+  roof less than 2.9 m over its platform's highest point is raised to that (by 0.1-1.3 m). The platforms and islands are
+  trimmed to keep 2 m off the route's centre line (the east platform's tip was on it).
+- **Designed** (no data says it): the canopies' build-up (a roof crowned a little over its spine, a white fascia, a pale
+  soffit with two light lines, a steel beam along the spine on a row of columns), glass screens and poster boxes along
+  the spine with benches either side, departure boards hung from the beam, ticket machines, bins, stop signs, keep-right
+  posts on the islands, a granite kerb and a white line round every platform; 72 places to sit and 53 to stand.
+- **In the game:** 36,195 triangles in 32 m chunks of `MAT.vc` (the kits in `cast` cast shadows); boxes with a height
+  range (screens, columns, ticket machines) and poles as colliders; the road surface is a ground layer of its own
+  (`ctr`, asphalt, under every other one: the terrain's lawn showed between the tracks before) and drives as tarmac;
+  people on the benches and along the platforms on their own random numbers (6162). OpenStreetMap's platforms' kerbs,
+  canopies, stops and their furniture there are built quietly (`c.quiet`), so the rest of the map's scenery stays put.
+- **Driving onto a platform:** the ground under a car climbs to the platform's top from 1.2 m outside its kerb to 2 m
+  inside it on an S-curve (`ZH2CT`). Driven straight across at 54 km/h the Platte's ramp (0.3 m, straight) throws a car
+  0.55-0.72 m up; this one 0.09-0.17 m.
+- **Checks:** no page errors; the scripted driver from 1,900 to 2,400 m drives the same with and without the stop (the
+  Cuneo 26.97 s, the Meridian 26.62 s), never leaves the ground and never touches a platform; `zh2Central` takes 167 ms
+  of the build and adds 17 draw calls in a view over the square. The tool rebuilds the file byte for byte.
+- **Open:** OpenStreetMap's slab plaza at about (-24, -449) shows dark triangles (as before); OSM's fences on the platforms
+  are kept.
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
@@ -473,7 +765,7 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 
 ## 8. Open questions
 
-- The exact finish by the Opera.
+- ~~The exact finish by the Opera.~~ The finish is the Hauptbahnhof's main entrance (2026-12-09).
 - Where section 1 ends exactly (proposal: about 1,000 m, the corner at the main building's north-west end, before
   the Polyterrasse tunnel).
 - Which car for the event.

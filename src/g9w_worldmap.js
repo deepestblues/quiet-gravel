@@ -112,11 +112,10 @@ const WMAP = {
       else if (L.k === 'florida') { if (r < 0.45) palm(x, z, R.range(0.7, 1)); else if (r < 0.55) house(x, z, 3.5, 3.5, R.pick(['#f0a98c', '#8fd3c6', '#f3d36b']), '#f4f1ea'); }
     }
     into = b;
-    // a landmark at a few stops: the racetrack, the works chimney, a lighthouse, a ship
+    // a landmark at a few stops: the racetrack, the works chimney, a ship
     const at = (id) => nodes.find(n => n.id === id);
     { const n = at('quiet-park'); if (n) for (let a = 0; a < TAU; a += TAU / 40) { const x = n.x + Math.cos(a) * 13, z = n.z + 16 + Math.sin(a) * 7; add(P.box, x, hAt(x, z) + 0.05, z, -a, 1.4, 0.12, 2.4, '#55575a'); } }
     { const n = at('iron-works'); if (n) { const x = n.x + 9, z = n.z - 14, y = hAt(x, z); add(P.cyl8, x, y, z, 0, 1.1, 14, 1.1, '#8c5a44'); add(P.box, x - 5, y, z + 2, 0.2, 7, 4, 9, '#b9ae98'); } }
-    { const n = at('florida-keys'); if (n) { const x = n.x + 14, z = n.z + 12, y = hAt(x, z); add(P.cyl8, x, y, z, 0, 1.1, 9, 1.1, '#ffffff'); add(P.cyl8, x, y + 9, z, 0, 0.8, 1.2, 0.8, '#2a2928'); } }
     { const n = at('everglades'); if (n) for (let k = 0; k < 3; k++) { const x = n.x - 12 + k * 4, z = n.z + 22; add(P.box, x, -0.35, z, 1.2 + k, 0.8, 0.35, 3, '#4a5233'); } }
     for (const n of nodes.filter(q => q.season === 'florida')) { const x = n.x, z = n.z - 40; add(P.box, x, -1.4, z, Math.PI / 2, 4, 3.2, 26, '#8e979c'); add(P.box, x, 1.8, z, Math.PI / 2, 2.6, 3, 6, '#8e979c'); }
     const props = new THREE.Mesh(b.geometry(), MAT.vc); props.castShadow = true; props.receiveShadow = true; g.add(props);
@@ -158,7 +157,7 @@ const WMAP = {
   },
   flash(id) { const n = this.nodes.find(q => q.id === id); if (!n) return; n.el.classList.remove('shake'); void n.el.offsetWidth; n.el.classList.add('shake'); },
   /* ---------- in and out ---------- */
-  look() { applyLighting(Object.assign({}, BIOMES.sierra, { light: null }), 0.25, 'clear'); /* the shared keys alone, not Sierra's stage light */ setWeatherFx('clear', 0.25); this.stFor = G.st; },
+  look() { const tod = G.sel.set.tod === 'sig' ? 0.25 : G.sel.set.tod; applyLighting(Object.assign({}, BIOMES.sierra, { light: null }), tod, 'clear'); /* the shared keys alone, not Sierra's stage light; at the hour picked in Settings, else between day and golden */ setWeatherFx('clear', tod); this.stFor = G.st; this.todFor = G.sel.set.tod; },
   enter() {
     if (!this.built) this.build();
     this.on = true; this.group.visible = true; this.box.hidden = false; document.body.classList.add('wmap');
@@ -188,7 +187,7 @@ const WMAP = {
   // each frame on the title screen: the camera glides to its target, the world stays hidden, the badges follow
   update(dt) {
     if (G.W && G.W.group.visible) G.W.group.visible = false; if (G.carMesh) G.carMesh.root.visible = false; if (GFX.blob) GFX.blob.visible = false;
-    if (this.stFor !== G.st) this.look();
+    if (this.stFor !== G.st || this.todFor !== G.sel.set.tod) this.look(); // a new stage, or the hour changed in Settings: at once
     this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt);
     const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
     cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);

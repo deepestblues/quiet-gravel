@@ -13,14 +13,55 @@ const IMPACT_MAT = { house: 'building', wall: 'stone', rock: 'stone', ramp: 'sto
   rail: 'metal', train: 'metal', tram: 'metal', jet: 'metal', pipeline: 'metal', car: 'metal', tree: 'wood', logs: 'wood',
   hay: 'soft', snow: 'soft', ground: 'ground', building: 'building', metal: 'metal', wood: 'wood', stone: 'stone', glass: 'glass', soft: 'soft' };
 const impactMat = (kind) => kind ? IMPACT_MAT[kind] || 'stone' : null;
+// the jets (AU.jetPlay): loudness, and where in sfx/jet.mp3 the jet is overhead (s: where it is loudest)
+const JET_MIX = { vol: 1.2, peak: 3.7 }; // (the roar sets in 2.4 s in and is loudest from 3.6 to 4.1)
 const HELI_SND = { hz: 11.5, vol: 0.55 }; // blade beats a second; loudness
+// the airboats (AU.boatVoice): voices at most, loudness (vol, at the reference distance), the mix of engine, the blades' air
+// and thump; glBoatSounds in c3_florida sets distance, side, revs and speed
+const BOAT_SND = { voices: 5, vol: 0.57, eng: 0.08, air: 1.0, thump: 0.6, blade: [10, 18], decay: 7, rpm0: 1900, rpmV: 95 }; // blade: blade passes a second idling and at 35 m/s; decay: how fast each thump dies; the engine's revs: rpm0 + rpmV per m/s
+/* each car's engine voice, heard only (the drive's rpm, gears and redline are the same for every car, so nothing drives
+   differently): pitch moves the whole sound, rev stretches the revs above idle, so the top of the rev range (and the
+   limiter) sounds higher (rev > 1) or lower (rev < 1) while idle stays where it is. A car not listed sounds as the Cuneo */
+const ENGINE_VOICE = {
+  cuneo: { pitch: 1, rev: 1 },
+  meridian: { pitch: 1.04, rev: 1.04 },
+  seiza: { pitch: 1.06, rev: 1.05 },
+  piuma: { pitch: 1.1, rev: 1.22 },   // a tiny engine that screams: the redline sounds ~9400 rpm
+  taurus: { pitch: 0.84, rev: 0.92 }, // the V8 burbles low
+  fjord: { pitch: 0.9, rev: 0.95 },
+  mesa: { pitch: 0.78, rev: 0.9 },    // the pick-up: deep and lazy
+};
+/* each car's misfires (AU.popStep): rate, how often it pops (its gaps divided by it); vol, how loud; air 'anti', an
+   anti-lag that bangs near-constantly in the air on the gas (POP.airGap): only the Seiza. Every other car pops in the
+   air now and then (POP.airGapN). A car not listed pops as the Cuneo (Hanno, 2026-12-07: the constant air pops too
+   much as the default; the Piuma a lot of quieter ones) */
+const POP_CAR = {
+  piuma: { rate: 1.7, vol: 0.6 },                // the tiny engine: lots of little pops
+  seiza: { rate: 1.1, vol: 1.05, air: 'anti' }, // anti-lag: bangs the whole way through a jump on the gas
+  taurus: { rate: 0.85, vol: 1.15 },             // the V8: fewer, deeper
+  mesa: { rate: 0.6, vol: 0.9 },
+};
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
+// misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s (t0c in a
+// hairpin) the exhaust starts to pop, building up to full over ramp s; a pop every gap s (the shorter end at full), dbl of
+// them a double bang; lifting off (throttle under lift) after a hard stretch crackles on for over [n0, n1] pops in overT s;
+// vol: loudness on the engine's slider. How often goes by how tight the road is round the car (q, roadTight in g_game):
+// at full rate in a hairpin (q 1), the gaps 1/mid as long in a corner just tight enough to count (q qMin); below that
+// (open road, a sweeper, the top of a long straight) one single pop at most every calm s, and no overrun crackle
+// (Hanno, 2026-12-07: a lot only into and through hairpins and tight corners, maybe one on a long straight; then a bit more
+// in real hairpins: at q 1 the gaps hp times shorter, dbl2 double bangs, overHp crackles on the overrun). In the air (over
+// air s, any jump) on the gas the wheels spin free, the revs hit the limiter (AU.revs) and it pops from take-off: a bang
+// every airGapN s (airDblN double), landing or lifting crackling on with overAirN; a car with anti-lag (POP_CAR air 'anti',
+// the Seiza) bangs near-constantly, every airGap s (airDbl double), and crackles overAir. It counts as a hairpin until
+// airHold s after landing (AU.jumpQ). Each car's rate and loudness: POP_CAR
+const POP = { thr: 0.9, t0: 0.6, t0c: 0.25, ramp: 0.5, gap: [0.26, 0.68], dbl: 0.08, dbl2: 0.16, hp: 1.35, lift: 0.3, over: [1, 2], overHp: [2, 3], overT: 0.9, vol: 1.1, qMin: 0.2, mid: 0.35, calm: 9, air: 0.08, airHold: 0.7, airGap: [0.05, 0.13], airDbl: 0.3, overAir: [3, 5], airGapN: [0.22, 0.45], airDblN: 0.08, overAirN: [1, 3] };
 const AU = {
-  ctx: null, ready: false, muted: false, musicOn: true,
+  ctx: null, ready: false, muted: false, musicOn: true, musK: 1, // musK: the music's share while something asks for less of it (the full replay, musicLevel)
+  pops: [], // every bang played this frame (p, delay, ...): the full replay records them (g_game) and plays them again
   init(offline) {
     if (this.ctx) { this.unlock(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC && !offline) return;
-    const c = this.ctx = offline || new AC();
+    let c; try { c = this.ctx = offline || new AC(); } catch (e) { return; } // no context (too many open, blocked): no sound, but the key and click handlers behind firstGesture still run
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : TUNE.v.volMaster;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(c.destination);
@@ -28,7 +69,7 @@ const AU = {
     this.amb = c.createGain(); this.amb.gain.value = TUNE.v.volAmb; this.amb.connect(this.master);
     // music runs through a ducking stage so the co-driver always cuts through
     this.duck = c.createGain(); this.duck.connect(this.master);
-    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? TUNE.v.volMusic : 0; this.mus.connect(this.duck);
+    this.mus = c.createGain(); this.mus.gain.value = this.musicOn ? TUNE.v.volMusic * this.musK : 0; this.mus.connect(this.duck);
     this.voice = c.createGain(); this.voice.gain.value = TUNE.v.volVoice;
     // intercom band: a touch of radio, still clear
     const vhp = c.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 220;
@@ -101,7 +142,7 @@ const AU = {
      one silent sample (the unlock), and ask for media playback so the silent switch doesn't mute the game. */
   unlock() {
     const c = this.ctx; if (!c || !c.resume) return;
-    if (c.state !== 'running') c.resume().catch(() => { });
+    if (c.state !== 'running' && !(this.hold && this.hold())) c.resume().catch(() => { }); // not while paused or in the background (soundHeld in g_game)
     if (this.unlocked) return; this.unlocked = true;
     try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { }
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
@@ -158,12 +199,13 @@ const AU = {
     this.rain = mk('highpass', 1400, 0.3); const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 7000; this.rain.g.disconnect(); this.rain.g.connect(rlp); rlp.connect(this.amb);
   },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : TUNE.v.volMaster, this.ctx.currentTime, 0.05); },
-  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? TUNE.v.volMusic : 0, this.ctx.currentTime, 0.4); },
+  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(on ? TUNE.v.volMusic * this.musK : 0, this.ctx.currentTime, 0.4); },
+  musicLevel(k) { if (k === this.musK) return; this.musK = k; if (this.mus) this.mus.gain.setTargetAtTime(this.musicOn ? TUNE.v.volMusic * k : 0, this.ctx.currentTime, 0.6); },
   // settings sliders: push the bus levels live
   applyMix() {
     if (!this.ready) return; const t = this.ctx.currentTime, V = TUNE.v;
     this.master.gain.setTargetAtTime(this.muted ? 0 : V.volMaster, t, 0.05); this.sfx.gain.setTargetAtTime(V.volSfx, t, 0.05);
-    this.amb.gain.setTargetAtTime(V.volAmb, t, 0.05); this.mus.gain.setTargetAtTime(this.musicOn ? V.volMusic : 0, t, 0.05); this.voice.gain.setTargetAtTime(V.volVoice, t, 0.05);
+    this.amb.gain.setTargetAtTime(V.volAmb, t, 0.05); this.mus.gain.setTargetAtTime(this.musicOn ? V.volMusic * this.musK : 0, t, 0.05); this.voice.gain.setTargetAtTime(V.volVoice, t, 0.05);
   },
   env: { biome: 'sierra', tod: 0, weather: 'clear' },
   setEnv(e) { this.env = Object.assign({}, e); },
@@ -171,22 +213,82 @@ const AU = {
      you hear (and what a replay records): the car's drive doesn't know of it, so nothing drives differently.
      slip/beta: how sideways counts as a drift (rad); up/down: how fast the revs go up and come back (1/s); hz: cuts a
      second; dip: how far each drops the revs; cut: the engine's loudness while cut */
-  revs(c, dt, live) {
-    const on = live && c.grounded && !c.reverse && c.throttle > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta);
+  revs(c, dt, live, thr = c.throttle) { // thr: the gas you hold (the car's own throttle reads 0 in the air: its pedals only act on the ground)
+    const air = live && !c.grounded && !c.tumble && c.airT > POP.air && !c.reverse && thr > REV.gas; // a big jump on the gas: the wheels spin free
+    const on = air || (live && c.grounded && !c.reverse && thr > REV.gas && Math.hypot(c.vx, c.vz) > REV.v && (Math.abs(c.slipR || 0) > REV.slip || Math.abs(c.beta || 0) > REV.beta));
     if (on) this.revHold = REV.hold; else this.revHold = Math.max(0, (this.revHold || 0) - dt);
-    const go = on || (this.revHold > 0 && c.throttle > REV.gas && live);
+    const go = on || (this.revHold > 0 && thr > REV.gas && live);
     this.rev = damp(this.rev || 0, go ? 1 : 0, go ? REV.up : REV.down, dt);
     return lerp(c.rpm, Math.max(c.rpm, TUNE.v.redline), this.rev);
+  },
+  /* misfires on the limiter: hard on it the ignition cut lets unburnt fuel into a hot exhaust, where it goes off. Sound
+     and flames only (popFlames in g4_extras): the car's drive knows nothing of it. Returns this frame's pop (0..1), 0 for none */
+  // how much a big jump counts as a hairpin for the misfires (1 in the air on a big jump and airHold s after landing, else 0)
+  jumpQ(c, dt, live) {
+    this.inAir = live && !c.grounded && !c.tumble && c.airT > POP.air;
+    if (this.inAir) this.jumpT = POP.airHold; else this.jumpT = Math.max(0, (this.jumpT || 0) - (c.grounded ? dt : 0));
+    return this.jumpT > 0 ? 1 : 0;
+  },
+  popStep(dt, rpm, thr, live, q = 1, car) {
+    const pc = POP_CAR[car] || {}, rate = pc.rate || 1, pv = pc.vol || 1, anti = pc.air === 'anti';
+    // in the air on the gas: a near-constant run of bangs from take-off (no build-up); landing or lifting crackles on
+    if (live && this.inAir && thr > POP.thr) {
+      this.airOn = true; this.limT = 0; this.popT = (this.popT || 0) - dt;
+      if (this.popT > 0) return 0;
+      const g = anti ? POP.airGap : POP.airGapN; this.popT = lerp(g[0], g[1], Math.random()) / rate;
+      const p = 0.6 + Math.random() * 0.4; this.pop(p * pv); if (Math.random() < (anti ? POP.airDbl : POP.airDblN)) this.pop(p * 0.7 * pv, 0.03 + Math.random() * 0.03);
+      return p;
+    }
+    if (this.airOn) { this.airOn = false; if (live) { { const o = anti ? POP.overAir : POP.overAirN; this.overN = Math.round(lerp(o[0], o[1], Math.random())); } this.overEnd = POP.overT; this.popT = Math.min(this.popT || 0, 0.04); this.fastOver = true; } }
+    const on = live && rpm > TUNE.v.redline - REV.near && thr > POP.thr, tight = q >= POP.qMin, t0 = lerp(POP.t0, POP.t0c, q);
+    this.calmT = Math.max(0, (this.calmT || 0) - dt);
+    if (on) this.limT = (this.limT || 0) + dt;
+    else {
+      if (live && tight && this.limT > t0 + POP.ramp * 0.5 && thr < POP.lift) { const o = q > 0.8 ? POP.overHp : POP.over; this.overN = Math.round(lerp(o[0], o[1], Math.random())); this.overEnd = POP.overT; } // lifted off into a tight corner: crackle on the overrun
+      this.limT = 0;
+    }
+    if (!live) this.overN = 0;
+    if (!(this.overN > 0)) this.fastOver = false;
+    if (this.overN > 0) this.overEnd -= dt;
+    const k = on ? clamp((this.limT - t0) / POP.ramp, 0, 1) : this.overN > 0 && this.overEnd > 0 ? 0.6 : 0;
+    this.popT = (this.popT || 0) - dt;
+    if (k <= 0 || this.popT > 0) return 0;
+    if (!tight && on) { if (this.calmT > 0) return 0; this.calmT = POP.calm / rate; } // open road: one now and then
+    this.popT = (!on && this.fastOver ? lerp(POP.airGap[0], POP.airGap[1], Math.random()) * 1.6 // the crackle after the air: quick
+      : lerp(POP.gap[1], POP.gap[0], k) * (0.5 + Math.random()) / (tight ? lerp(POP.mid, POP.hp, (q - POP.qMin) / (1 - POP.qMin)) : 1)) / rate;
+    if (!on) this.overN--;
+    const p = (on ? 0.35 + 0.65 * k : 0.5) * (0.6 + Math.random() * 0.4);
+    this.pop(p * pv); if (tight && Math.random() < lerp(POP.dbl, POP.dbl2, q) * k) this.pop(p * 0.7 * pv, 0.03 + Math.random() * 0.03);
+    return p;
+  },
+  // one bang out of the exhaust: a gritty band-passed crack, a low thud under it, a few crackles after
+  pop(p, dl = 0) {
+    if (!this.ready) return; this.pops.push(p, dl); const c = this.ctx, t = c.currentTime + dl, v = POP.vol * TUNE.v.volEngine * p;
+    if (v <= 0) return;
+    const bus = c.createGain(); bus.gain.value = v; bus.connect(this.sfx);
+    if (!this._popGrit) { const cv = new Float32Array(256); for (let i = 0; i < 256; i++) cv[i] = Math.tanh((i / 127.5 - 1) * 4); this._popGrit = cv; }
+    const ws = c.createWaveShaper(); ws.curve = this._popGrit; ws.connect(bus);
+    { const n = this.noise(false), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.setValueAtTime(700 + Math.random() * 700, t); bp.frequency.exponentialRampToValueAtTime(260, t + 0.06);
+      const g = c.createGain(); this.env1(g, t, 0.0015, 0.9, 0.05 + Math.random() * 0.04); n.connect(bp); bp.connect(g); g.connect(ws); n.start(t, Math.random() * 1.5); n.stop(t + 0.16); }
+    { const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.08);
+      const g = c.createGain(); this.env1(g, t, 0.002, 0.9, 0.11); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.14); }
+    const nc = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < nc; i++) {
+      const tt = t + 0.015 + Math.random() * 0.07, n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.5; hp.frequency.value = 1800 + Math.random() * 3200;
+      const g = c.createGain(); this.env1(g, tt, 0.0008, 0.25 + Math.random() * 0.25, 0.006 + Math.random() * 0.012); n.connect(hp); hp.connect(g); g.connect(bus); n.start(tt, Math.random() * 1.5); n.stop(tt + 0.04);
+    }
+    setTimeout(() => bus.disconnect(), (dl + 0.4) * 1000);
   },
   /* per-frame update */
   update(s) {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime, k = 0.04;
     const lim = s.active && s.rpm > TUNE.v.redline - REV.near, off = lim && (t * REV.hz) % 1 > 0.5, rpm = off ? s.rpm - REV.dip : s.rpm, ek = lim ? 0.012 : k;
-    const f = rpm / 30;
+    const ev = ENGINE_VOICE[s.car] || ENGINE_VOICE.cuneo, idle = 950, heard = idle + (rpm - idle) * ev.rev; // the car's own voice
+    const f = heard / 30 * ev.pitch;
     const e = this.eng;
     e.o1.frequency.setTargetAtTime(f, t, ek); e.o2.frequency.setTargetAtTime(f * 0.5, t, ek); e.o3.frequency.setTargetAtTime(f * 2.01, t, ek);
-    e.lp.frequency.setTargetAtTime(300 + s.throttle * 1400 + s.rpm * 0.18, t, k);
+    e.lp.frequency.setTargetAtTime((300 + s.throttle * 1400 + heard * 0.18) * ev.pitch, t, k);
     const eg = s.active ? (0.026 + s.throttle * 0.04) * (off ? REV.cut : s.shift && !lim ? 0.35 : 1) * TUNE.v.volEngine : 0; // engine sits under the co-driver
     e.out.gain.setTargetAtTime(eg, t, lim ? 0.01 : 0.03);
     // surface crunch
@@ -201,10 +303,12 @@ const AU = {
     this.squeal.g.gain.setTargetAtTime(sq * 0.12 * TUNE.v.volSurface, t, 0.04); this.sqOsc.g.gain.setTargetAtTime(sq * 0.025 * TUNE.v.volSurface, t, 0.04);
     this.sqOsc.o.frequency.setTargetAtTime(880 + s.slip * 300 + Math.sin(t * 23) * 25, t, 0.03);
     // ambience
-    const en = this.env, storm = GFX.storm || 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
+    // the stage's own weather (rain, a sandstorm) only while the stage is shown: on the title it hides, and the rain of
+    // the last stage driven (or watched, the leader's replay) went on over the menu
+    const en = this.env, here = this.here = s.stage !== false, storm = here ? GFX.storm || 0 : 0, windAmt = (en.biome === 'taiga' ? 0.16 : 0.08) + storm * 0.5; // a sandstorm howls
     this.wind.g.gain.setTargetAtTime(windAmt * (0.6 + 0.4 * Math.sin(t * 0.13) * Math.sin(t * 0.07 + 1)), t, 0.5);
     this.wind.fl.frequency.setTargetAtTime((en.biome === 'taiga' ? 750 : 450) + storm * 1100, t, 1);
-    this.rain.g.gain.setTargetAtTime(en.weather === 'rain' ? 0.16 : 0, t, 0.5);
+    this.rain.g.gain.setTargetAtTime(here && en.weather === 'rain' ? 0.16 : 0, t, 0.5);
   },
   /* one-shots */
   env1(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); },
@@ -444,16 +548,73 @@ const AU = {
     const n = this.noise(false), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.4);
     const ng = c.createGain(); this.env1(ng, t, 0.002, 0.5, 1.5); n.connect(lp); lp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 1.7);
   },
-  // a jet going by: a roar of filtered noise that rises, peaks and falls away, a low rumble under it (k 0..1: how close)
-  jet(k) {
+  /* the jets: the recording (window.SFX.jet, sfx/jet.mp3: a real jet coming, passing overhead JET_MIX.peak s in, and
+     dying away) played once per pass, as recorded, from start to end (jetSounds in g4_extras times it so the jet is
+     overhead as the roar hits). Nothing steers it but its loudness and its side, both slowly: before, a looped piece of
+     it was re-pitched and re-mixed every frame under a synthesised crackle, and it cut in and out */
+  jetLoad() {
+    const c = this.ctx; if (!this.ready || this.jetLoading || !window.SFX || !window.SFX.jet || !c.decodeAudioData || typeof fetch !== 'function') return;
+    this.jetLoading = true; fetch(window.SFX.jet).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { this.jetBuf = buf; }).catch(() => { });
+  },
+  // a pass, from `off` s into the recording; returns its handle for jetSteer / jetStop (null until it has decoded)
+  jetPlay(off, gain, pan, rate = 1) {
+    if (!this.ready || !this.jetBuf || off >= this.jetBuf.duration - 0.5) return null;
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.jetBuf; s.playbackRate.value = rate;
+    g.gain.value = gain * JET_MIX.vol; s.connect(g); let tail = g, p = null;
+    if (c.createStereoPanner) { p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
+    tail.connect(this.sfx); s.start(t, Math.max(0, off));
+    const v = { s, g, p, done: false }; s.onended = () => { v.done = true; try { tail.disconnect(); } catch (e) { } }; return v;
+  },
+  jetSteer(v, gain, pan) {
+    if (!v || v.done) return; const t = this.ctx.currentTime;
+    v.g.gain.setTargetAtTime(gain * JET_MIX.vol, t, 0.3); if (v.p) v.p.pan.setTargetAtTime(pan, t, 0.2);
+  },
+  jetStop(v) {
+    if (!v || v.done) return; const t = this.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.12);
+    try { v.s.stop(t + 0.6); } catch (e) { } v.done = true;
+  },
+  // a catapult shot (k 0..1: how close): the shuttle's thud down the deck, a hiss of steam behind it
+  catapult(k) {
     if (!this.ready || k < 0.03) return; const c = this.ctx, t = c.currentTime, g0 = c.createGain(); g0.gain.value = k; g0.connect(this.sfx);
-    const n = this.noise(true), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
-    bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 1.1); bp.frequency.exponentialRampToValueAtTime(380, t + 3);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
-    n.connect(bp); bp.connect(g); g.connect(g0); n.start(t, Math.random()); n.stop(t + 3.3);
-    const r = this.noise(true), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 140;
-    const rg = c.createGain(); rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.5, t + 1.2); rg.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
-    r.connect(lp); lp.connect(rg); rg.connect(g0); r.start(t, Math.random()); r.stop(t + 3.7);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.5);
+    const og = c.createGain(); this.env1(og, t, 0.005, 0.7, 0.55); o.connect(og); og.connect(g0); o.start(t); o.stop(t + 0.7);
+    const n = this.noise(false), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(900, t); hp.frequency.exponentialRampToValueAtTime(2600, t + 1.6);
+    const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.28, t + 0.25); ng.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    n.connect(hp); hp.connect(ng); ng.connect(g0); n.start(t, Math.random()); n.stop(t + 2.5);
+  },
+  /* the airboats (Everglades, glBoatSounds in c3_florida): the big slow prop is the character, a "whup-whup" of air:
+     each blade pass a soft thump (low-passed noise and a low sine, gated by a sharp-attack, quick-decay envelope at the
+     blade rate, BOAT_SND.blade: about 10 Hz idling to 18 at speed), with the V8 kept well back under it (two detuned saws,
+     soft-clipped, darkly low-passed; Hanno: the first cut droned). A few voices (BOAT_SND.voices) built once, the first
+     time a boat is near: only their loudness, side, revs and blade rate move, always eased, so nothing clicks; once all are
+     silent with no boat near they are stopped and dropped (AU.boatsFree), or they ran on in every stage after the Everglades */
+  boatVoice() {
+    const c = this.ctx, t = c.currentTime, K = BOAT_SND, out = c.createGain(); out.gain.value = 0; let tail = out, pan = null;
+    if (c.createStereoPanner) { pan = c.createStereoPanner(); out.connect(pan); tail = pan; } tail.connect(this.sfx);
+    // the engine, low and back
+    const sh = c.createWaveShaper(); if (!this._boatCurve) { const cv = new Float32Array(512); for (let i = 0; i < 512; i++) cv[i] = Math.tanh((i / 255.5 - 1) * 2.2); this._boatCurve = cv; } sh.curve = this._boatCurve;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.5; const eg = c.createGain(); eg.gain.value = K.eng; sh.connect(lp); lp.connect(eg); eg.connect(out);
+    const os = [[1, 0.5], [1.013, 0.35]].map(([m, g]) => { const o = c.createOscillator(), og = c.createGain(); o.type = 'sawtooth'; og.gain.value = g; o.connect(og); og.connect(sh); o.start(t); return { o, m }; });
+    // the blade passes: a saw at the blade rate shaped into an envelope (a 6 % rise, then a quick decay to near nothing)
+    if (!this._bladeCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const u = i / (n - 1); cv[i] = u < 0.06 ? Math.sin(u / 0.06 * Math.PI / 2) : Math.exp(-(u - 0.06) * K.decay); } this._bladeCurve = cv; }
+    const lfo = c.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = K.blade[0]; const env = c.createWaveShaper(); env.curve = this._bladeCurve; lfo.connect(env); lfo.start(t);
+    const chop = c.createGain(); chop.gain.value = 0; env.connect(chop.gain); chop.connect(out);
+    const n = this.noise(true), nl = c.createBiquadFilter(), ng = c.createGain(); nl.type = 'lowpass'; nl.frequency.value = 520; nl.Q.value = 0.7; ng.gain.value = K.air; n.connect(nl); nl.connect(ng); ng.connect(chop); n.start(t, Math.random() * 1.5);
+    const th = c.createOscillator(), tg = c.createGain(); th.type = 'sine'; th.frequency.value = 62; tg.gain.value = K.thump; th.connect(tg); tg.connect(chop); th.start(t);
+    return { out, pan, os, lfo, nl, th, n, lvl: 0, boat: null };
+  },
+  // stop and drop every boat voice (glBoatSounds, once they are all silent with no boat near): built again when one comes
+  boatsFree() {
+    for (const v of this.boatVoices || []) { try { for (const o of v.os) o.o.stop(); v.lfo.stop(); v.th.stop(); v.n.stop(); } catch (e) { } v.out.disconnect(); if (v.pan) v.pan.disconnect(); }
+    this.boatVoices = null;
+  },
+  // a voice's loudness (0..1 of BOAT_SND.vol), side (-1..1), the boat's speed (m/s: revs and blade rate) and k, the pitch's
+  // scale (the Doppler, a replay's speed)
+  boatSet(v, gain, pan, speed = 0, k = 1) {
+    const t = this.ctx.currentTime, K = BOAT_SND, f = (K.rpm0 + K.rpmV * speed) / 60 * 2 * k, blade = (K.blade[0] + (K.blade[1] - K.blade[0]) * clamp(speed / 35, 0, 1)) * k; // (an octave under the firing rate: a low burble)
+    v.out.gain.setTargetAtTime(gain * K.vol, t, 0.12); if (v.pan) v.pan.pan.setTargetAtTime(pan, t, 0.15);
+    for (const o of v.os) o.o.frequency.setTargetAtTime(f * o.m, t, 0.1);
+    v.lfo.frequency.setTargetAtTime(blade, t, 0.15); v.nl.frequency.setTargetAtTime(380 + speed * 8, t, 0.2); v.th.frequency.setTargetAtTime(55 + speed * 0.5, t, 0.2);
   },
   // helicopters: the blades' slap (noise and a low thump, chopped at the blade rate) over the turbine's whine (k 0..1: how
   // close). Made the first time one is near, then only its loudness changes
@@ -608,7 +769,7 @@ const AU = {
   },
   ambientTick(t) {
     const en = this.env, c = this.ctx;
-    const night = en.tod > 1.5, rain = en.weather === 'rain';
+    const night = en.tod > 1.5, rain = this.here !== false && en.weather === 'rain'; // (here: update)
     if (!night && !rain && en.biome !== 'taiga' && Math.random() < 0.07) {
       // bird: a few quick chirps, panned
       const pan = c.createStereoPanner ? c.createStereoPanner() : null; if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(this.amb); }

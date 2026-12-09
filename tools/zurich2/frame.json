@@ -1,0 +1,8 @@
+{
+  "about": "The Zürich city map's one frame: every tool that turns Swiss coordinates (LV95, EPSG:2056) into the game's reads it from here. x = E - E0 (east), z = N0 - N (south), y = H - Y0 (metres above the lake), scale 1 (a metre of LV95 is a metre in the game). Changing it moves everything: rebuild every src/c9_zurich2_*.js after.",
+  "crs": "EPSG:2056",
+  "E0": 2683500,
+  "N0": 1247500,
+  "Y0": 406,
+  "scale": 1
+}

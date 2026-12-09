@@ -1,14 +1,58 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="description" content="A slow rally, seen from above. A low-poly rally game that plays in your browser.">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>/* Quiet Gravel moved to quietgravel.com. On the old address this stops the page and hands the player's saved
+   progress (local storage belongs to an address) and session over to the new one, then goes on there: src/move.js */
+(function () {
+  if (location.host !== 'rally.fstudents.workers.dev') return;
+  try { window.stop(); } catch (e) { }
+  document.documentElement.style.background = '#000';
+  var SITE = 'https://quietgravel.com', to = location.pathname + location.search + location.hash, d = {}, k = 0, done = false;
+  try { for (var i = 0; i < localStorage.length; i++) { var key = localStorage.key(i); if (key && key.indexOf('qg:') === 0) { d[key] = localStorage.getItem(key); k++; } } } catch (e) { }
+  function go(s) {
+    if (done) return; done = true;
+    if (!k && !s) return location.replace(SITE + to);
+    var f = document.createElement('form'); f.method = 'post'; f.action = SITE + '/move'; f.enctype = 'multipart/form-data'; f.style.display = 'none';
+    [['d', JSON.stringify(d)], ['to', to], ['s', s || '']].forEach(function (p) { var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; f.appendChild(i); });
+    document.documentElement.appendChild(f); f.submit();
+  }
+  if (!window.fetch) return go('');
+  setTimeout(function () { go(''); }, 4000);
+  fetch('/api/move', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { go(j && j.s || ''); }, function () { go(''); });
+})();
+</script><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Quiet Gravel – Free Top-Down Rally Game in Your Browser</title>
+<!-- search and link previews (tools/seo_pages.js writes the rest: /about, /llms.txt, /sitemap.xml; the Worker serves /robots.txt). This
+     file comes first in the page, so all of it is within the 2 MB Google reads of an HTML page: the game after it is 5+ MB -->
+<meta name="description" content="Student-made top-down rally in your browser on all devices. Multiplayer, no download. Free to play: 24 unique stages, 7 cars and different game modes.">
+<link rel="canonical" href="https://quietgravel.com/">
+<!-- the site icon search engines show beside the result (Google reads it only from <head>, from a file it can fetch: never a data: URL), served by the Worker (server/src/index.js). The tab icon is the game's own (src/shell.html) -->
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#000000">
+<meta name="application-name" content="Quiet Gravel">
+<link rel="alternate" type="text/plain" href="https://quietgravel.com/llms.txt" title="Quiet Gravel for language models">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Quiet Gravel">
+<meta property="og:locale" content="en_US">
 <meta property="og:title" content="Quiet Gravel">
-<meta property="og:description" content="A slow rally, seen from above. A low-poly rally game that plays in your browser.">
-<meta property="og:url" content="https://rally.fstudents.workers.dev/">
-<meta property="og:image" content="https://rally.fstudents.workers.dev/banner.jpg">
+<meta property="og:description" content="Student-made top-down rally in your browser on all devices. Multiplayer, no download.">
+<meta property="og:url" content="https://quietgravel.com/">
+<meta property="og:image" content="https://quietgravel.com/banner.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="520">
 <meta property="og:image:alt" content="Quiet Gravel: a rally car drifting a gravel corner, seen from above">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quiet Gravel">
+<meta name="twitter:description" content="Student-made top-down rally in your browser on all devices. Multiplayer, no download.">
+<meta name="twitter:image" content="https://quietgravel.com/banner.jpg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","@id":"https://quietgravel.com/#website","url":"https://quietgravel.com/","name":"Quiet Gravel","alternateName":["quietgravel.com","Quiet Gravel rally game"],"inLanguage":"en","publisher":{"@id":"https://quietgravel.com/#maker"}},
+{"@type":["VideoGame","WebApplication"],"@id":"https://quietgravel.com/#game","name":"Quiet Gravel","url":"https://quietgravel.com/","description":"A free, stylised low-poly, top-down rally game that runs in the web browser with nothing to install. 24 stages across five seasons, seven cars, a co-driver calling pace notes, ghosts, live online races with friends or a public room of up to 12 drivers, a daily stage, a traffic mode and leaderboards.","genre":["Racing","Rally","Driving"],"gamePlatform":["Web browser","Windows","macOS","Linux","iOS","Android"],"applicationCategory":"GameApplication","operatingSystem":"Any (runs in a web browser)","browserRequirements":"Requires JavaScript and WebGL","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":12},"inLanguage":"en","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"},"image":"https://quietgravel.com/banner.jpg","screenshot":["https://quietgravel.com/screens/sakura-pass-hairpin-drift.jpg","https://quietgravel.com/screens/carrier-run-jet-launch.jpg","https://quietgravel.com/screens/dakar-dunes-airliner-jump.jpg","https://quietgravel.com/screens/raemistrasse-tram.jpg","https://quietgravel.com/screens/alpine-lift-helicopter.jpg"],"author":{"@id":"https://quietgravel.com/#maker"},"publisher":{"@id":"https://quietgravel.com/#maker"},"subjectOf":{"@id":"https://quietgravel.com/about"},"sameAs":["https://github.com/deepestblues/quiet-gravel"]},
+{"@type":"Person","@id":"https://quietgravel.com/#maker","name":"deepestblues","url":"https://github.com/deepestblues","email":"support@quietgravel.com"}
+]}
+</script>
 </head><body>
+<noscript><div style="max-width:40em;margin:3em auto;padding:0 1.2em;font:17px/1.55 system-ui,sans-serif;color:#ddd;background:#000">
+<h1>Quiet Gravel</h1><p>A free, low-poly, top-down rally game that plays in your browser: 24 stages across five seasons, 7 cars, a co-driver calling the pace notes, ghosts to race, online races and a new stage every day. It needs JavaScript and WebGL: switch JavaScript on to play.</p>
+<p><a href="/about" style="color:#e8742c">About the game: stages, cars, controls and questions</a></p></div></noscript>

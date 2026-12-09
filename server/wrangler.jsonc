@@ -4,9 +4,17 @@
   "name": "rally", // the Worker's name on Cloudflare (renamed from quiet-gravel in the dashboard); it is the first part of the address
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*"] },
+  // the game's address: quietgravel.com (and www., which redirects to it), a domain on the same Cloudflare account. The
+  // old one, rally.fstudents.workers.dev, still reaches this Worker: its page hands each player's saved progress over
+  // and redirects (src/move.js; the two addresses are also in head.html), its /api and /ws keep working for open tabs
+  "routes": [{ "pattern": "quietgravel.com", "custom_domain": true }, { "pattern": "www.quietgravel.com", "custom_domain": true }],
+  "workers_dev": true,
+  "vars": { "SITE": "https://quietgravel.com", "OLD": "rally.fstudents.workers.dev" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true }, // every request, the page too: www. and the old address redirect (src/move.js), the test site is noindex
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // once a day, 03:23 UTC: deletes what the privacy policy keeps only for a while (src/sweep.js)
+  "triggers": { "crons": ["23 3 * * *"] },
   // the leaderboard database (created with `npx wrangler d1 create quiet-gravel` on Hanno's account)
   "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel", "database_id": "bf986c38-514b-4d04-bdab-ab6636155754", "migrations_dir": "migrations" }],
   // limits a minute (src/guard.js): RL_DEV per device (none sent: everyone without one at the address together); the others
@@ -23,7 +31,8 @@
   "env": {
     "staging": {
       "name": "rally-staging",
-      "vars": { "TEST_STAGES": "1" },
+      "routes": [], // not the live site's domain: routes would be inherited (and vars aren't, so no SITE: no move here)
+      "vars": { "TEST_STAGES": "1", "SITE": "", "OLD": "" },
       "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
       "d1_databases": [{ "binding": "DB", "database_name": "quiet-gravel-staging", "database_id": "f57c0bf4-6514-486a-bec0-196bfe87c4aa", "migrations_dir": "migrations" }],

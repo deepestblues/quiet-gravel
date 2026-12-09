@@ -25,6 +25,9 @@ function initMaterials() {
 /* A corner whose inside may be cut (gen.cuts: [{ i, r }]: its middle sample, metres round it): a patch of worn dirt, finer
    than the 6 m ground grid, that runs straight from one leg's road edge to the other's, so a car crosses it level. Its
    grip is the ground's (off the road). */
+// shaped shores (water.shore): the ground top m over the water at the shoreline function's 0, falling k m per metre out into
+// the water (the waterline about top / k m out, the bed some metres further)
+const SHORE = { top: 0.35, k: 0.3 };
 const CUT = { fade: 4, ease: 22, under: 0.25, cell: 1, reach: 8, lift: 0.02, sub: 0.25, soft: 0.15 }; // fade: the patch's rim easing into the ground; ease: the ground grid's, beyond it (m)
 function cornerCuts(st) {
   return ((st.P && st.P.cuts) || []).map(({ i: m, r }) => {
@@ -63,14 +66,14 @@ function buildWorld(st, weather) {
   const R = rngTools(mulberry32((st.seed * 7 + 13) >>> 0));
   const W = {
     group: new THREE.Group(), colliders: new Hash2(8), knock: [], knHash: new Hash2(8), spect: [],
-    occ: new Hash2(4), glowMeshes: [], dontCut: new Set(), stats: { trees: 0, rocks: 0, houses: 0, spect: 0, knock: 0 },
+    occ: new Hash2(4), glowMeshes: [], dontCut: new Set(), knockLooks: {}, stats: { trees: 0, rocks: 0, houses: 0, spect: 0, knock: 0 },
   };
   attachWorldMethods(W, st);
   const _q = [];
   /* ---------- terrain grid ---------- */
   // a map with a terrain model (P.dem, the Zürich city map: c9_zurich2): its own grid, and the ground is the model's
   const DEM = st.P && st.P.dem;
-  const CS = DEM ? DEM.cs : 6, PAD = DEM ? DEM.reach : (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.pad: the highway, 8 km long, whose barriers hide the rest)
+  const CS = DEM ? DEM.cs : (st.P && st.P.cell) || 6, PAD = DEM ? DEM.reach : (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.cell: a finer ground grid, the Everglades' shores, 3 m) (gen.pad: the highway, 8 km long, whose barriers hide the rest)
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
   minX = Math.floor((minX - PAD) / CS) * CS; minZ = Math.floor((minZ - PAD) / CS) * CS;
@@ -233,7 +236,7 @@ function buildWorld(st, weather) {
   // flat tops a drawn map puts beside its road (roofs, a quay apron; see pathPads): the higher of the road model and any
   // top you are over. A stage without them keeps the plain road model.
   // A drawn map's shortcuts are roads too: on one, the higher of it and the main road model (its edges ease into the ground).
-  const hasPads = !!(st.pads && st.pads.length), hasSide = !!(st.shortcuts && st.shortcuts.length);
+  const hasPads = !!(st.pads && st.pads.length), hasSide = !!((st.shortcuts && st.shortcuts.length) || st.floor);
   if (hasPads || hasSide) {
     const _pq = [];
     st.heightAt = (x, z, hint) => {
@@ -242,11 +245,13 @@ function buildWorld(st, weather) {
         const a = st.padHash.query(x, z, 0, _pq);
         for (let q = 0; q < a.length; q++) {
           const pd = a[q], dx = x - pd.x, dz = z - pd.z;
+          if (pd.lay && (hint == null || Math.abs(hint - pd.i) > 8)) continue; // a walk over the road below: only for a car on its own stretch
           if (pd.y > y && Math.abs(dx * pd.c - dz * pd.s) <= pd.hx && Math.abs(dx * pd.s + dz * pd.c) <= pd.hz) y = pd.y;
         }
       }
       if (hasSide) {
         const q = st.sideRoadAt(x, z, 1.7);
+        if (q && q.floor) return q.y; // a floor (the hangar's): its own plane, whatever the road and the ground under it do (hallFloor in b_stage)
         if (q && !q.gap) { const a = Math.abs(q.lat), hw = q.o.half, ys = a <= hw ? q.y + 0.03 + 0.02 * (1 - a / hw) : lerp(q.y + 0.03, terrainAt(x, z) + 0.02, (a - hw) / 1.7); if (ys > y) y = ys; }
       }
       return y;
@@ -287,11 +292,13 @@ function buildWorld(st, weather) {
       }
       Hh.set(tmp);
     }
-    // level ground (gen.at.flats: [{ x, z, yaw, hx, hz, y, ease }]): flat at y inside the rectangle (hz along yaw), easing out over ease metres
+    // level ground (gen.at.flats: [{ x, z, yaw, hx, hz, y, ease, slope }]): flat at y inside the rectangle (hz along yaw),
+    // easing out over ease metres; with slope, a plane rising slope m per metre along yaw (y at its middle: a sloping floor)
     for (const f of (st.P.at && st.P.at.flats) || []) { const sn = Math.sin(f.yaw), cs = Math.cos(f.yaw);
       for (let id = 0; id < NV; id++) { if (Hh[id] !== Hh[id]) continue;
-        const dx = minX + (id % VW) * CS - f.x, dz = minZ + ((id / VW) | 0) * CS - f.z, e = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - f.hx), Math.max(0, Math.abs(dx * sn + dz * cs) - f.hz));
-        if (e < f.ease && (Ii[id] < 0 || Dd[id] > half + 3 || Math.abs(st.Y[Ii[id]] - f.y) < 0.6)) Hh[id] = lerp(f.y, Hh[id], smoothstep(0, f.ease, e)); } }
+        const dx = minX + (id % VW) * CS - f.x, dz = minZ + ((id / VW) | 0) * CS - f.z, al = dx * sn + dz * cs, e = Math.hypot(Math.max(0, Math.abs(dx * cs - dz * sn) - f.hx), Math.max(0, Math.abs(al) - f.hz));
+        const fy = f.y + (f.slope || 0) * clamp(al, -f.hz, f.hz);
+        if (e < f.ease && (Ii[id] < 0 || Dd[id] > half + 3 || Math.abs(st.Y[Ii[id]] - fy) < 0.6)) Hh[id] = lerp(fy, Hh[id], smoothstep(0, f.ease, e)); } }
     // a desert map (gen.at.dunes: { amp, wave }): away from the road the sand rises into dune ridges across the wind, a long
     // gentle windward slope and a steep lee face, their lines bent by noise
     const DU = st.P.at && st.P.at.dunes;
@@ -332,6 +339,14 @@ function buildWorld(st, weather) {
       // strips ({ s0, s1, w }): water within w metres of the road, the road included (under Frozen Lake's thin ice)
       const strip = i >= 0 && strips.some(b => s >= b.s0 && s <= b.s1 && Math.abs((vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i])) <= b.w);
       if (Dd[id] < half + 1.5 && !open && !strip) continue;
+      // a map that shapes its own shores (water.shore(i, side, d, x, z, st): how far into the water that point lies, in metres,
+      // negative on land; side 1 left of the road, -1 right; d its distance from the road): the ground slopes through the
+      // waterline as a shallow beach (SHORE) instead of dropping to the bed vertex by vertex, so the shoreline is the smooth
+      // contour of that function, not the ground grid's steps
+      if (Wt.shore && i >= 0 && !open && !strip && !(Wt.far && Dd[id] > PAD - 8)) {
+        const lat = (vx - X[i]) * Math.cos(H[i]) - (vz - Z[i]) * Math.sin(H[i]), e = Wt.shore(i, lat >= 0 ? 1 : -1, Dd[id], vx, vz, st);
+        Hh[id] = Math.max(bed, Math.min(Hh[id], Wt.y + SHORE.top - e * SHORE.k)); continue;
+      }
       let wet = open || strip || (Wt.polys || []).some(pl => inPoly(vx, vz, pl));
       if (!wet && i >= 0) for (const b of bands) {
         if (s < b.s0 || s > b.s1) continue;
@@ -359,8 +374,11 @@ function buildWorld(st, weather) {
     // a drawn map can name its own verge colour (P.at.verge) and have its steep faces bare rock (P.at.rockFaces: { from,
     // full, cols }: from that steepness (the face normal's y) on, all rock at full, in bands of cols across the face)
     const PA = (st.P && st.P.at) || {}, rockF = PA.rockFaces, rockC = rockF ? (rockF.cols || B.rock).map(c => col(c)) : null;
-    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
+    const clearRoad = !!(st.P && st.P.clearRoad), gcol = B.ground.map(c => col(c)), slopeC = col(B.slope), shC = PA.verge ? col(PA.verge) : clearRoad ? col(B.surf.gravel).clone().multiplyScalar(0.92) : col(B.shoulder); // col() is a shared cache: never change what it returns
     const c0 = new THREE.Color();
+    // a terrain model's map can lay a grass texture over its open ground (zh2GrassMat: Zürich's mossy lawn), weighted
+    // per corner (gw) so its stone faces and the pale verge keep their own colour; every other stage keeps MAT.vc
+    const grass = DEM && typeof zh2GrassMat === 'function' ? zh2GrassMat(gcol) : null;
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     // colour is worked out per corner and blended across each triangle, so colour changes (ground shades, the pale
     // shoulder by the road) follow smooth lines instead of stepping along the 6 m grid; lighting stays flat per face
@@ -371,32 +389,41 @@ function buildWorld(st, weather) {
     // the ground's own colour at a point (no slope, rock or ice): the road's ends fade into it (road ribbon below)
     st.groundCol = (x, z, out) => groundAt(x, z, out).lerp(shC, smoothstep(half + 6, half + 1.5, st.roadDist(x, z)) * (clearRoad ? 0.9 : 0.55));
     // a frozen lake (P.at.ice: { below }): ground below that height is ice, pale and streaked
+    // shores (water.mud: { a, b }): ground just above and below the waterline is mud and wet sand, fading into the grass
+    const mudAt = st.water && st.water.mud, mudA = col(mudAt && mudAt.a || '#7d6a4a'), mudB = col(mudAt && mudAt.b || '#a8946a'), wY = st.water ? st.water.y : 0, c2 = new THREE.Color();
     const iceAt = st.P && st.P.at && st.P.at.ice, iceA = col(iceAt && iceAt.a || '#a2bfcc'), iceB = col(iceAt && iceAt.b || '#c9dce4'), c1 = new THREE.Color();
-    const vtx = (b, x, y, z, dist, slope, ny) => {
-      groundAt(x, z, c0); c0.lerp(slopeC, slope);
-      if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, smoothstep(rockF.from, rockF.full, ny)); }
-      if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } c0.lerp(shC, smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55));
+    // the ground's own colour, worked out once per grid vertex (each is a corner of six triangles; the same numbers as before)
+    const gcv = new Float64Array(NV * 3).fill(NaN);
+    const vtx = (b, x, y, z, dist, slope, ny, id) => {
+      if (gcv[id * 3] === gcv[id * 3]) c0.setRGB(gcv[id * 3], gcv[id * 3 + 1], gcv[id * 3 + 2]); else { groundAt(x, z, c0); gcv[id * 3] = c0.r; gcv[id * 3 + 1] = c0.g; gcv[id * 3 + 2] = c0.b; }
+      c0.lerp(slopeC, slope);
+      let rk = 0; if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, rk = smoothstep(rockF.from, rockF.full, ny)); }
+      if (mudAt && y < wY + SHORE.top + 0.25) { c2.copy(mudA).lerp(mudB, clamp((y - wY + 0.2) / (SHORE.top + 0.3), 0, 1) * (0.6 + 0.4 * (fbm(x / 9, z / 9, sd + 5, 2) * 0.5 + 0.5))); c0.lerp(c2, smoothstep(wY + SHORE.top + 0.25, wY + SHORE.top - 0.15, y)); }
+      if (iceAt && y < iceAt.below) { const f = clamp(fbm(x / 60, z / 22, sd + 3, 2) * 0.7 + 0.5, 0, 1); c1.copy(iceA).lerp(iceB, f); c0.lerp(c1, smoothstep(iceAt.below, iceAt.below - 0.5, y)); } const sh = smoothstep(half + 6, half + 1.5, dist) * (clearRoad ? 0.9 : 0.55); c0.lerp(shC, sh);
       const j = 1 + (hash2(Math.floor(x / 9), Math.floor(z / 9), sd) - 0.5) * 0.03;
       b.p.push(x, y, z); b.c.push(c0.r * j, c0.g * j, c0.b * j);
+      if (grass) (b.w || (b.w = [])).push((1 - rk) * (1 - sh));
     };
-    const tri = (b, ax, ay, az, da, bx, by, bz, db, cx, cy, cz, dc) => {
+    const tri = (b, ax, ay, az, da, ia, bx, by, bz, db, ib, cx, cy, cz, dc, ic) => {
       pA.set(ax, ay, az); pB.set(bx, by, bz); pC.set(cx, cy, cz);
       e1.subVectors(pB, pA); e2.subVectors(pC, pA); e1.cross(e2).normalize();
       const slope = clamp((0.95 - Math.abs(e1.y)) * 2.2, 0, 0.6);
-      const ny = Math.abs(e1.y); vtx(b, ax, ay, az, da, slope, ny); vtx(b, bx, by, bz, db, slope, ny); vtx(b, cx, cy, cz, dc, slope, ny);
+      const ny = Math.abs(e1.y); vtx(b, ax, ay, az, da, slope, ny, ia); vtx(b, bx, by, bz, db, slope, ny, ib); vtx(b, cx, cy, cz, dc, slope, ny, ic);
     };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const iA = j * VW + i, iB = iA + 1, iC = iA + VW + 1, iD = iA + VW;
       const hA = Hh[iA], hB = Hh[iB], hC = Hh[iC], hD = Hh[iD];
       if (hA !== hA || hB !== hB || hC !== hC || hD !== hD) continue;
       const x0 = minX + i * CS, z0 = minZ + j * CS, x1 = x0 + CS, z1 = z0 + CS;
-      const k = Math.floor(i / 12) * 10000 + Math.floor(j / 12);
+      const k = Math.floor(i * CS / 72) * 10000 + Math.floor(j * CS / 72); // (72 m chunks, whatever the grid: a finer grid in more, smaller chunks was more draw calls)
       let b = tb.get(k); if (!b) { b = new Batch(); tb.set(k, b); }
-      tri(b, x0, hA, z0, Dd[iA], x0, hD, z1, Dd[iD], x1, hC, z1, Dd[iC]);
-      tri(b, x0, hA, z0, Dd[iA], x1, hC, z1, Dd[iC], x1, hB, z0, Dd[iB]);
+      tri(b, x0, hA, z0, Dd[iA], iA, x0, hD, z1, Dd[iD], iD, x1, hC, z1, Dd[iC], iC);
+      tri(b, x0, hA, z0, Dd[iA], iA, x1, hC, z1, Dd[iC], iC, x1, hB, z0, Dd[iB], iB);
     }
     for (const b of tb.values()) {
-      const m = new THREE.Mesh(b.geometry(), MAT.vc); m.receiveShadow = true; W.group.add(m);
+      const g = b.geometry();
+      if (grass) { const P_ = b.p, uv = new Float32Array(P_.length / 3 * 2); for (let i = 0, k = 0; i < P_.length; i += 3, k += 2) { uv[k] = P_[i] / 7; uv[k + 1] = P_[i + 2] / 7; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('gw', new THREE.Float32BufferAttribute(b.w, 1)); }
+      const m = new THREE.Mesh(g, grass || MAT.vc); m.receiveShadow = true; W.group.add(m);
     }
   }
 
@@ -408,7 +435,7 @@ function buildWorld(st, weather) {
     const pos = [], cols = [];
     const surfCols = SURF_IDX.map(s => col(B.surf[s] || (s === 'ice' ? '#cfe1ea' : '#888888')));
     const wetDark = weather === 'rain' ? 0.86 : 1;
-    const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).multiplyScalar(0.92) : col(B.shoulder);
+    const ground = st.P && st.P.clearRoad ? col(B.surf.gravel).clone().multiplyScalar(0.92) : col(B.shoulder);
     const ring = [];
     // a drawn map's decks (roofs, a flyover) stand clear of the ground: the ribbon's outer edge stays just under the
     // road there instead of reaching down to the ground (it would hang like a curtain over the tracks below)
@@ -489,7 +516,7 @@ function buildWorld(st, weather) {
       const A = ring[k]; if (!A) continue;
       for (let o = 0; o < A.length - 1; o++) {
         const a = A[o], b = A[o + 1], lo = (v) => [v[0], Math.min(v[1], terrainAt(v[0], v[2])) - 2.5, v[2]];
-        const c = lo(b), d = lo(a), face = RS && RS.on(st, k) && RS.face ? RS.face(st, k) : col(B.shoulder).multiplyScalar(0.7);
+        const c = lo(b), d = lo(a), face = RS && RS.on(st, k) && RS.face ? RS.face(st, k) : col(B.shoulder).clone().multiplyScalar(0.7); // a copy: darkening the cached colour itself turned it black, gap after gap
         const quad = [a, b, c, a, c, d, a, c, b, a, d, c]; // both windings: seen from the canyon whichever way the ribbon faces
         for (const v of quad) { pos.push(v[0], v[1], v[2]); cols.push(face.r, face.g, face.b); }
       }
@@ -498,8 +525,11 @@ function buildWorld(st, weather) {
     const deckOf = st.decks ? new Int16Array(N).fill(-1) : null, dpos = [], dcol = [];
     if (deckOf) st.decks.forEach((dk, k) => { for (let i = dk.a; i < dk.b; i++) deckOf[i] = k; dpos.push([]); dcol.push([]); });
     const thin = st.thinIce; // thin ice: its shards are the road there (c1_ice)
+    // a drawn map's stretches with no ribbon (gen.at.bare: [[s0, s1], ...] metres): a floor of its own is the road there
+    // (Carrier Run's hangar: a grey floor, no road drawn on it). The car drives the road model as everywhere
+    const bare = ((st.P && st.P.at && st.P.at.bare) || []).map(([s0, s1]) => [Math.round(s0 / DS), Math.round(s1 / DS)]);
     for (let i = 0; i < N - 1; i++) {
-      if (inGap(i) || (thin && i >= thin.a && i < thin.b)) continue;
+      if (inGap(i) || (thin && i >= thin.a && i < thin.b) || bare.some(([a, b]) => i >= a && i < b)) continue;
       const A = ring[i], Bv = ring[i + 1], dk = deckOf ? deckOf[i] : -1, P_ = dk >= 0 ? dpos[dk] : pos, C_ = dk >= 0 ? dcol[dk] : cols;
       if (A.length !== Bv.length) { // a styled ring next to one with another column count: zip them by place across the road
         const u = (R_, o) => (R_[o][0] - R_[0][0]) * (R_[R_.length - 1][0] - R_[0][0]) + (R_[o][2] - R_[0][2]) * (R_[R_.length - 1][2] - R_[0][2]);
@@ -775,28 +805,59 @@ function buildWorld(st, weather) {
     addBox(x, z, 0.9, 1.6, yaw, 'logs'); occAdd(x, z, 1.8);
   };
 
-  /* knockables: fence / hay / cone */
-  const addKnock = (kind, x, z, yaw) => {
-    const y = st.heightAt(x, z);
+  /* knockables: fence / hay / cone. A landmark may give a fence a look of its own (look: a key of W.knockLooks, { geo, half }:
+     its mesh and half its length), set before it adds one; it knocks over as a fence */
+  const addKnock = (kind, x, z, yaw, look) => {
+    const y = st.heightAt(x, z), hl = look ? W.knockLooks[look].half : 1.45;
     let ax, az, bx, bz, rad;
-    if (kind === 'fence') { [ax, az] = lw(x, z, yaw, -1.45, 0); [bx, bz] = lw(x, z, yaw, 1.45, 0); rad = 0.18; }
+    if (kind === 'fence') { [ax, az] = lw(x, z, yaw, -hl, 0); [bx, bz] = lw(x, z, yaw, hl, 0); rad = 0.18; }
     else if (kind === 'hay') { [ax, az] = lw(x, z, yaw, -0.55, 0); [bx, bz] = lw(x, z, yaw, 0.55, 0); rad = 0.72; }
     else { ax = bx = x; az = bz = z; rad = 0.3; }
-    const k = { kind, x, y, z, yaw, ax, az, bx, bz, rad, state: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), w: new THREE.Vector3(), idx: 0, t: 0 };
+    const k = { kind, look: look || kind, x, y, z, yaw, ax, az, bx, bz, rad, state: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), w: new THREE.Vector3(), idx: 0, t: 0 };
     k.home = { x, y, z, q: k.q.clone(), ax, az, bx, bz };
     W.knock.push(k); W.knHash.insert(x, z, 2, k); occAdd(x, z, kind === 'fence' ? 1.4 : 0.8);
     W.stats.knock++;
     return k;
   };
   /* spectators */
-  const addSpect = (x, z) => {
-    if (!roadOK(x, z, 2.2) || !occFree(x, z, 0.6)) return false;
-    if (underWater(st.water, gy(x, z), -0.15, x, z)) return false; // nobody stands in the water
+  // can someone standing here see the road? Eyes SPECT.eye up, looking at a car's bonnet in the middle of the road: no
+  // ground in between may rise above that line (the road's own shoulder hides it from anyone standing down the slope)
+  const sees = (x, z, p) => {
+    p = p || st.project(x, z); if (!p) return true;
+    const ey = gy(x, z) + SPECT.eye, tx = st.X[p.i], tz = st.Z[p.i], ry = st.Y[p.i], ty = ry + SPECT.look;
+    for (let k = 1; k < SPECT.rays; k++) {
+      const f = k / SPECT.rays, qx = x + (tx - x) * f, qz = z + (tz - z) * f, g = st.roadDist(qx, qz) < half ? ry : gy(qx, qz);
+      if (g > ey + (ty - ey) * f + SPECT.slack) return false;
+    }
+    return true;
+  };
+  // free ground beside the road, out of the water
+  const spotOK = (x, z) => roadOK(x, z, 2.2) && occFree(x, z, 0.6) && !underWater(st.water, gy(x, z), -0.15, x, z);
+  // and a place to stand: not inside a wall, a tree or a rock, and the road in sight
+  const standOK = (x, z) => !spectSolid(W, x, z, gy(x, z), SPECT.r) && sees(x, z);
+  // someone at (x, z), or nobody (put: false: the spot the stage's random numbers chose, (x0, z0), is no place to
+  // stand and there is none near). Either way it draws the same random numbers and claims (x0, z0), so the rest of the
+  // stage's scenery stands where it always did
+  /* Spectator density (Graphics, crowdMul) changes only the people, never the scenery: every crowd draws the stage's
+     random numbers and claims its ground exactly as at density 1 (the people it would place there), then keeps each of
+     those people with probability crowdMul (CK, its own random numbers); above 1 it adds more from XR, who claim
+     nothing the scenery looks at (only XOCC, so they don't stand in each other). Before, the setting changed how many
+     numbers the crowds drew, and every tree, rock, wall and house after them stood somewhere else */
+  const CROWD_MUL = typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1;
+  const CK = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), XR = rngTools(mulberry32((st.seed * 97 + 23) >>> 0)), XOCC = new Hash2(4);
+  const keepOne = () => CROWD_MUL >= 1 || CK.f() < CROWD_MUL;
+  const xFree = (x, z, r) => { const a = XOCC.query(x, z, r + 3, _q); for (const o of a) { const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r)) return false; } return true; };
+  const xAdd = (x, z, r) => XOCC.insert(x, z, r, { x, z, r });
+  const spectAt = (x, z, Rn) => {
     const p = st.project(x, z);
     const face = p ? Math.atan2(st.X[p.i] - x, st.Z[p.i] - z) : 0;
-    W.spect.push({ hx: x, hz: z, x, z, y: gy(x, z), yaw: face + R.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0, col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 });
-    occAdd(x, z, 0.7); W.stats.spect++;
-    return true;
+    return { hx: x, hz: z, x, z, y: gy(x, z), yaw: face + Rn.range(-.4, .4), face, side: p ? Math.sign(p.lat) || 1 : 1, i: p ? p.i : 0, state: 0, t: 0, ph: Rn.f() * 10, vx: 0, vz: 0, col: Rn.pick(B.spect), skin: Rn.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0 };
+  };
+  const addSpect = (x, z, put = true, x0 = x, z0 = z) => {
+    const one = spectAt(x, z, R);
+    occAdd(x0, z0, 0.7); if (!put) return;
+    if (x !== x0 || z !== z0) occAdd(x, z, 0.7);
+    if (keepOne()) { W.spect.push(one); W.stats.spect++; }
   };
   /* Group B crowds (rally stages only): people packed in the road and along its edges, who step aside just in front of a
      car and fill the road again behind it (worldSpectUpdate). A stage can opt out with gen.groupB: false */
@@ -823,33 +884,61 @@ function buildWorld(st, weather) {
     }
     for (const c of picked) gbCrowd(c.i, c.count, c.spread);
   };
-  const gbCrowd = (i, count, spread) => {
-    const R = GR; count = Math.round(count * CROWD_K * GB_K);
+  // one person of a Group B crowd at a spot drawn from Rn, or null (no place there). put: false claims nothing (an extra
+  // person beyond density 1, from XR)
+  const gbOne = (i, spread, Rn, put) => {
+    // packed thickest in the middle of the stretch, thinning out towards its ends
+    const ii = clamp(i + (Rn.f() + Rn.f() - 1) * spread / DS, 2, N - 3), road = Rn.chance(0.8), sd = Rn.chance(0.5) ? 1 : -1;
+    const d = road ? Rn.range(0, half - 0.35) : half + Rn.range(0.3, 2.6), [x, z] = st.posAt(ii, sd, d);
+    if (!occFree(x, z, 0.32) || (!put && !xFree(x, z, 0.32)) || underWater(st.water, gy(x, z), -0.15, x, z) || spectSolid(W, x, z, gy(x, z), SPECT.r)) return null;
+    const p = st.project(x, z, Math.round(ii)); if (!p) return null;
+    if (!road && !sees(x, z, p)) return null;
+    const hh = p.heading, y = road ? st.heightAt(x, z, p.i) : gy(x, z), up = hh + Math.PI + Rn.range(-0.5, 0.5); // in the road they look up it, at the car coming
+    const one = { hx: x, hz: z, x, z, y, yaw: road ? up : Math.atan2(st.X[p.i] - x, st.Z[p.i] - z), face: 0, side: Math.sign(p.lat) || 1, i: p.i, state: 0, t: 0, ph: Rn.f() * 10, vx: 0, vz: 0,
+      col: Rn.pick(B.spect), skin: Rn.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0,
+      gb: true, s: p.s, lat: p.lat, cur: p.lat, nx: Math.cos(hh), nz: -Math.sin(hh), jit: Rn.range(0, 0.8), react: Rn.range(0.85, 1.15) };
+    one.face = one.yaw;
+    if (put) occAdd(x, z, 0.34); else xAdd(x, z, 0.34);
+    return one;
+  };
+  const gbCrowd = (i, count0, spread) => {
+    const count = Math.round(count0 * CROWD_K1 * GB_K); // as at density 1, whatever the setting (GR, its own numbers; it claims ground)
     for (let n = 0, placed = 0; n < count * 4 && placed < count; n++) {
-      // packed thickest in the middle of the stretch, thinning out towards its ends
-      const ii = clamp(i + (R.f() + R.f() - 1) * spread / DS, 2, N - 3), road = R.chance(0.8), sd = R.chance(0.5) ? 1 : -1;
-      const d = road ? R.range(0, half - 0.35) : half + R.range(0.3, 2.6), [x, z] = st.posAt(ii, sd, d);
-      if (!occFree(x, z, 0.32) || underWater(st.water, gy(x, z), -0.15, x, z)) continue;
-      const p = st.project(x, z, Math.round(ii)); if (!p) continue;
-      const hh = p.heading, y = road ? st.heightAt(x, z, p.i) : gy(x, z), up = hh + Math.PI + R.range(-0.5, 0.5); // in the road they look up it, at the car coming
-      W.spect.push({ hx: x, hz: z, x, z, y, yaw: road ? up : Math.atan2(st.X[p.i] - x, st.Z[p.i] - z), face: 0, side: Math.sign(p.lat) || 1, i: p.i, state: 0, t: 0, ph: R.f() * 10, vx: 0, vz: 0,
-        col: R.pick(B.spect), skin: R.pick(['#e0bfa0', '#c99b78', '#a87757', '#f0d2b8', '#8d6046']), hop: 0, cheer: 0,
-        gb: true, s: p.s, lat: p.lat, cur: p.lat, nx: Math.cos(hh), nz: -Math.sin(hh), jit: R.range(0, 0.8), react: R.range(0.85, 1.15) });
-      W.spect[W.spect.length - 1].face = W.spect[W.spect.length - 1].yaw;
-      occAdd(x, z, 0.34); W.stats.spect++; W.gb = true; placed++;
+      const one = gbOne(i, spread, GR, true); if (!one) continue;
+      if (keepOne()) { W.spect.push(one); W.stats.spect++; W.gb = true; }
+      placed++;
+    }
+    const more = Math.round(count0 * CROWD_K1 * CROWD_MUL * GB_K) - count; // denser than 1: more people, from XR
+    for (let n = 0, placed = 0; n < more * 4 && placed < more; n++) {
+      const one = gbOne(i, spread, XR, false); if (!one) continue;
+      W.spect.push(one); W.stats.spect++; W.gb = true; placed++;
     }
   };
-  const CROWD_K = 2.5 * (typeof TUNE !== 'undefined' ? TUNE.v.crowdMul : 1); // denser crowds than version 29, times the setting
-  const crowd = (i, side, dMin, dMax, count, spread) => {
-    let placed = 0; count = Math.round(count * CROWD_K); spread *= 1 + 0.25 * Math.max(0, CROWD_K - 1); dMax += Math.min(6, 1.2 * Math.max(0, CROWD_K - 1));
+  const CROWD_K1 = 2.5; // denser crowds than version 29, at density 1 (the setting thins them out or adds more: CROWD_MUL)
+  const crowd = (i, side, dMin, dMax0, count0, spread0) => {
+    const wide = (k) => [spread0 * (1 + 0.25 * Math.max(0, k - 1)), dMax0 + Math.min(6, 1.2 * Math.max(0, k - 1))];
+    // as at density 1, whatever the setting: these draw the stage's numbers and claim the ground
+    let placed = 0; const count = Math.round(count0 * CROWD_K1), [spread, dMax] = wide(CROWD_K1);
     for (let n = 0; n < count * 3 && placed < count; n++) {
       const ii = i + R.range(-spread, spread) / DS, d = R.range(dMin, dMax);
-      const [x, z] = st.posAt(ii, side, d);
-      if (addSpect(x, z)) placed++;
+      const [x0, z0] = st.posAt(ii, side, d); if (!spotOK(x0, z0)) continue;
+      // no place to stand (the road out of sight down the slope or behind a rise, something solid): closer to the
+      // road, else across it, else nobody
+      let x = x0, z = z0, ok = standOK(x, z);
+      for (let dd = d - 1.5; dd >= half + 2.4 && !ok; dd -= 1.5) { [x, z] = st.posAt(ii, side, dd); ok = spotOK(x, z) && standOK(x, z); }
+      if (!ok) { [x, z] = st.posAt(ii, -side, d); ok = spotOK(x, z) && standOK(x, z); }
+      addSpect(x, z, ok, x0, z0); placed++;
     }
     // keep scenery out of the crowd area
     const [cx, cz] = st.posAt(i, side, (dMin + dMax) / 2);
     occAdd(cx, cz, Math.max(4, spread * 0.6));
+    // denser than 1: more people, a little wider, from XR; they claim nothing the scenery looks at
+    const more = Math.round(count0 * CROWD_K1 * CROWD_MUL) - count, [xs, xd] = wide(CROWD_K1 * CROWD_MUL);
+    for (let n = 0, put = 0; n < more * 3 && put < more; n++) {
+      const ii = i + XR.range(-xs, xs) / DS, d = XR.range(dMin, xd), [x, z] = st.posAt(ii, side, d);
+      if (!xFree(x, z, 0.6) || !spotOK(x, z) || !standOK(x, z)) continue;
+      xAdd(x, z, 0.7); W.spect.push(spectAt(x, z, XR)); W.stats.spect++; put++;
+    }
   };
 
   /* ---------- gates ---------- */
@@ -879,8 +968,9 @@ function buildWorld(st, weather) {
   };
   if (st.loop) gate(st.startIdx, 'START · FINISH');
   else { gate(st.startIdx, 'START'); gate(st.finishIdx, 'FINISH'); }
-  crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
-  crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10);
+  { const SC = (st.P && st.P.startCrowd) || [1, -1]; // the start's two crowds; a map can keep one side (zurich2: the street is on its left)
+    if (SC.includes(1)) crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
+    if (SC.includes(-1)) crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10); }
   crowd(st.finishIdx + 6, 1, half + 4, half + 9, 7, 12);
   crowd(st.finishIdx + 6, -1, half + 4, half + 9, 6, 12);
 
@@ -909,8 +999,8 @@ function buildWorld(st, weather) {
       crowd(il, 1, half + 5.5, half + 10, R.int(5, 8), 16);
       crowd(il, -1, half + 5.5, half + 10, R.int(4, 7), 16);
       for (const side of [1, -1]) for (let k = -2; k <= 1; k++) { const [x, z] = st.posAt(n.i0 + k * 1.2, side, half + 1.6); addKnock('hay', x, z, H[n.i0]); }
-    } else if (n.kind === 'crest' && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
-    else if (n.kind === 'crest' && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
+    } else if (n.kind === 'crest' && !n.drawn && R.chance(0.6)) gbCand.push({ kind: 'crest', i: n.i0, count: R.int(52, 64), spread: 18 }); // over the brow, where you can't see them
+    else if (n.kind === 'crest' && !n.drawn && R.chance(0.35)) crowd(n.i0, R.chance(.5) ? 1 : -1, half + 5, half + 9, R.int(3, 5), 10);
   }
   rampSides(st, terrainAt, addBox, half);
 
@@ -1075,12 +1165,12 @@ function buildWorld(st, weather) {
       flush();
     }
   }
-  // river water: a meandering, faceted strip across the valley over a darker muddy bed and banks
+  // river water. A ford (a generated stage's river) is a muddy stream with its banks, in the bog's look (fordLook); a
+  // canyon's river is a meandering, faceted strip of clear water deep in its cut
   W.rivers = [];
   if (st.rivers.length) {
     const wm = new THREE.MeshPhongMaterial({ color: B.key === 'taiga' ? '#6f8f9c' : '#5d7f86', specular: '#d8ecff', shininess: 55, flatShading: true, transparent: true, opacity: 0.84, side: THREE.DoubleSide });
     W.waterMat = wm;
-    const bedC = col(B.surf.mud || '#5b4a38').clone().multiplyScalar(0.62);
     for (const rv of st.rivers) {
       // sample the centreline and its normal
       const pts = [];
@@ -1092,29 +1182,22 @@ function buildWorld(st, weather) {
         const end = Math.min(1, (t - rv.tlo) / 8, (rv.thi - t) / 8);
         pts.push({ x: rv.x + rv.lx * t + rv.ax * o, z: rv.z + rv.lz * t + rv.az * o, nx, nz, t, y: st.riverY(rv, t), wf: Math.max(0.15, end) });
       }
-      const strip = (halfW, cols, y, list = pts) => {
-        const pos = [], idx = [];
-        for (const p of list) for (let c = 0; c < cols; c++) { const u = (c / (cols - 1)) * 2 - 1, hw = halfW * p.wf; pos.push(p.x + p.nx * u * hw, p.y + y, p.z + p.nz * u * hw); }
-        for (let r = 0; r < list.length - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1; idx.push(a, d, b, b, d, e); }
-        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-      };
-      // the muddy bed stops short of the road on both sides, so it never fights with the road surface
-      const bedMat = new THREE.MeshStandardMaterial({ color: bedC, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-      for (const part of rv.canyon ? [] : [pts.filter(p => p.t < -(half + 2.2)), pts.filter(p => p.t > half + 2.2)]) {
-        if (part.length < 2) continue;
-        const bed = new THREE.Mesh(strip(rv.w / 2 + 1.6, 3, -0.42, part), bedMat); bed.receiveShadow = true; W.group.add(bed);
-      }
       if (rv.dry) continue; // a dry trench (a drawn map's pipeline cut): no water, no reeds
-      const wg = strip(rv.canyon ? rv.w / 2 - 2 : rv.w / 2, 4, rv.canyon ? -0.3 : 0), water = new THREE.Mesh(wg, wm); W.group.add(water);
-      // no ripples over the road: a flat surface meets the road in one clean line
-      const base = wg.attributes.position.array.slice(), amp = new Float32Array(base.length / 3);
-      for (let k = 0; k < amp.length; k++) amp[k] = smoothstep(half + 1.5, half + 7, Math.abs((base[k * 3] - rv.x) * rv.lx + (base[k * 3 + 2] - rv.z) * rv.lz));
-      W.rivers.push({ g: wg, base, amp, rv });
+      if (rv.canyon) {
+        const pos = [], idx = [], cols = 4, halfW = rv.w / 2 - 2;
+        for (const p of pts) for (let c = 0; c < cols; c++) { const u = (c / (cols - 1)) * 2 - 1, hw = halfW * p.wf; pos.push(p.x + p.nx * u * hw, p.y - 0.3, p.z + p.nz * u * hw); }
+        for (let r = 0; r < pts.length - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1; idx.push(a, d, b, b, d, e); }
+        const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.setIndex(idx); wg.computeVertexNormals(); W.group.add(new THREE.Mesh(wg, wm));
+        const base = wg.attributes.position.array.slice(), amp = new Float32Array(base.length / 3);
+        for (let k = 0; k < amp.length; k++) amp[k] = smoothstep(half + 1.5, half + 7, Math.abs((base[k * 3] - rv.x) * rv.lx + (base[k * 3 + 2] - rv.z) * rv.lz));
+        W.rivers.push({ g: wg, base, amp });
+      }
       // reeds and stones on the banks
       for (let k = 0; k < 34; k++) { const p = pts[R.int(0, pts.length - 1)], sd = R.chance(0.5) ? 1 : -1, d = rv.w / 2 + R.range(0.4, 3);
         const x = p.x + p.nx * d * sd, z = p.z + p.nz * d * sd; if (st.roadDist(x, z) < half + 2.5) continue;
         if (R.chance(0.7)) addTuft(x, z); else addRock(x, z, R.range(0.25, 0.55), false); }
     }
+    fordLook({ st, B, W, half, gy }); // every ford's water and banks, two meshes (on its own random numbers)
   }
   // gentle moving ripples on the water
   W.waterUpdate = (t) => {
@@ -1202,9 +1285,20 @@ function buildWorld(st, weather) {
   if (PP.crowd) for (let i = st.startIdx + 30; i < st.finishIdx - 10; i += Math.round(55 / PP.crowd)) crowd(i, R.chance(0.5) ? 1 : -1, half + 4.5, half + 9, R.int(4, 8), 14);
 
   // drawn maps: their own buildings and track furniture (c2_landmarks.js)
-  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock };
+  // quiet(fn): fn's drawing goes nowhere and its colliders aren't added; the random numbers it draws and the ground it claims
+  // stay as they were (the Zürich city map's measured stretch, zh2Survey: OpenStreetMap's trees and walls there give way to
+  // the survey's, and everything placed after them stays where it was)
+  const quiet = (fn) => { const s0 = sink, ins = W.colliders.insert; sink = new Batch(); W.colliders.insert = () => {}; try { fn(); } finally { sink = s0; W.colliders.insert = ins; } };
+  const lmCtx = { W, st, R, B, N, X, Z, H, half, getB, addBox, addCircle, occAdd, occFree, roadOK, gy, crowd, addTree, addKnock, quiet };
   if (PP.landmarks && LANDMARKS[PP.landmarks]) LANDMARKS[PP.landmarks](lmCtx);
   for (const sp of PP.setpieces || []) if (SETPIECES[sp]) SETPIECES[sp](lmCtx); // one signature moment per stage
+
+  // what was built after the crowds (landmarks, set pieces) may stand where someone already stood: they go
+  W.spect = W.spect.filter(s => !spectSolid(W, s.x, s.z, s.y, SPECT.r));
+  // a drawn map can keep people off stretches of its road (gen.at.noPeople: [[s0, s1], ...] in metres; the Everglades:
+  // wherever its alligators are), whoever placed them
+  const NP = PP.path && PP.at && PP.at.noPeople;
+  if (NP) { W.spect = W.spect.filter(p => { let b = 1e18, bi = 0; for (let k = 0; k < N; k += 2) { const d = (X[k] - p.x) ** 2 + (Z[k] - p.z) ** 2; if (d < b) { b = d; bi = k; } } return !NP.some(([a, c]) => bi * DS >= a && bi * DS <= c); }); W.stats.spect = W.spect.length; }
 
   /* ---------- emit merged meshes ---------- */
   for (const b of chunks.values()) {
@@ -1252,10 +1346,10 @@ function buildWorld(st, weather) {
     kindGeo.cone = cb.geometry();
   }
   W.kinds = {};
-  for (const kind of ['fence', 'hay', 'cone']) {
-    const list = W.knock.filter(k => k.kind === kind);
+  for (const kind of ['fence', 'hay', 'cone', ...Object.keys(W.knockLooks)]) {
+    const list = W.knock.filter(k => k.look === kind);
     if (!list.length) continue;
-    const im = new THREE.InstancedMesh(kindGeo[kind], MAT.inst, list.length);
+    const im = new THREE.InstancedMesh(kindGeo[kind] || W.knockLooks[kind].geo, MAT.inst, list.length);
     im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
     const m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     list.forEach((k, i) => { k.idx = i; k.mesh = im; p.set(k.x, k.y, k.z); m.compose(p, k.q, one); im.setMatrixAt(i, m); });
@@ -1291,6 +1385,155 @@ function buildWorld(st, weather) {
   return W;
 }
 
+/* ---------- the fords: a stream in a muddy ditch ----------
+   A generated stage's river (not a canyon's): light blue water in hard-edged facets, darker by the shore and streaked
+   with sky along its flow, shallow and see-through over the road with flecks of foam at its edges, between banks in the
+   tutorial bog's look (tutBog in g9x_tutorial): a damp ring, churned mud in lumps, a dark wet line at the water, puddles
+   with a glint of sky, clods and splashes. The banks run straight on across the road, lying on its ribbon (its crown and
+   shoulders, as buildWorld builds it), so the crossing reads as a ditch the road dips through; the puddles, clods and
+   splashes stay off it. Every ford of a stage is one mesh of banks (Lambert with vertex colours, laid over the ground
+   and the road like the bog: depthWrite off, polygon offset, drawn after them) and one of water (one Phong with vertex
+   colours and alpha, rippled by W.waterUpdate). Look only: the river's heights, width and channel and the road's dip
+   are st's, as before, and it draws on its own random numbers, so the scenery's don't move. Edges wobble about the
+   river's width (rv.w), which still sets where it is water. */
+const FORD = {
+  row: 1.6, lift: 0.08, // m between rows along the river; height over the ground (polygon offset does the rest)
+  road: 0.8, // m past the road's edge the banks begin
+  mud: [0.7, 1.2], damp: [2.2, 2.2], under: 1.3, // outer edge of the mud and of the damp ring past the water (min, + up to); how far the mud runs under it
+  water: { a: '#5f97a6', b: '#6ba3b1', shore: '#4d7b80', glint: ['#86b6c1', '#93bfc9'], road: ['#5f98a7', '#6ca3b1', 0.66], foam: ['#a9cbd1', '#b6d3d8', 0.7] }, // its two blues, darker and browner by the shore by band
+  bank: { damp: '#7c6241', mud: '#533d2a', lumpA: '#46331f', lumpB: '#69503a', wet: '#35271a', clod: ['#4f3a27', '#6d5239'], splashA: '#5a432e', splashB: '#4a3625',
+    pool: ['#35271a', '#655848', '#8d8576'] },
+};
+function fordLook({ st, B, W, half, gy }) {
+  const F = FORD, bp = [], bc = [], wp = [], wc = [], wt = [], C = new THREE.Color(), C2 = new THREE.Color();
+  let hs = 0; const rnd = () => hash2(++hs, 53, 1291);
+  const damp = col(F.bank.damp).clone().lerp(col(B.ground[0]), 0.22); // col() hands out shared colours: never change one
+  // a triangle of world points, wound to face up; its colour between two by k, alpha a (water only)
+  const tri = (pos, cols, p, q, r, c1, c2, k, a) => {
+    if ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) < 0) [q, r] = [r, q];
+    C.set(c1); if (c2) C.lerp(C2.set(c2), k);
+    for (const w of [p, q, r]) { pos.push(w[0], w[1], w[2]); a == null ? cols.push(C.r, C.g, C.b) : cols.push(C.r, C.g, C.b, a); }
+  };
+  for (const rv of st.rivers) {
+    if (rv.canyon) continue;
+    const ph = rnd() * 6.3, ph2 = rnd() * 6.3, seed = 7000 + (rnd() * 1e5 | 0), rd = half + F.road;
+    // the river's frame at t: centre and the normal across it (as the river's own sampling in buildWorld)
+    const frame = (t) => {
+      const o = st.riverOff(rv, t), d = (st.riverOff(rv, t + 0.5) - o) * 2; let nx = rv.ax - rv.lx * d, nz = rv.az - rv.lz * d; const l = Math.hypot(nx, nz);
+      return { x: rv.x + rv.lx * t + rv.ax * o, z: rv.z + rv.lz * t + rv.az * o, nx: nx / l, nz: nz / l };
+    };
+    // rows along the river, a little jittered, with one exactly at each edge of the road, of the banks' start and of the
+    // ribbon's shoulder (so the banks lying on it fold where it does)
+    const hwR = st.halfW ? st.halfW[rv.i] : half, ts = [rv.tlo], cuts = [-(hwR + 1.7), -rd, -hwR, hwR, rd, hwR + 1.7, rv.thi].filter((c, k, a) => c > rv.tlo + 0.5 && c <= rv.thi && (k === 0 || c > a[k - 1] + 0.2));
+    for (const b of cuts) {
+      const a = ts[ts.length - 1], n = Math.max(1, Math.round((b - a) / F.row));
+      for (let k = 1; k <= n; k++) ts.push(k === n ? b : a + (b - a) * (k + (rnd() - 0.5) * 0.5) / n);
+    }
+    // each row: its frame, the water's height, how much of its width is left near an end, and per side (0: -, 1: +) the
+    // water's edge, the mud's and the damp ring's (ragged: a slow wave and a jitter of their own)
+    const rows = ts.map((t, r) => {
+      const f = frame(t), wf = Math.max(0.15, Math.min(1, (t - rv.tlo) / 8, (rv.thi - t) / 8)), ww = Math.max(0.4, wf), e = [], m = [], d = [];
+      for (const s of [0, 1]) {
+        const sg = s ? 1 : -1;
+        e.push(rv.w / 2 * wf * (1 + 0.08 * Math.sin(t * 0.41 + ph + s * 2.1) + 0.05 * Math.sin(t * 1.13 + ph2 * sg) + (hash2(r, s, seed) - 0.5) * 0.07));
+        m.push(e[s] + (F.mud[0] + F.mud[1] * (0.5 + 0.5 * vnoise(t / 7, s * 5, seed + 1)) + (hash2(r, s, seed + 2) - 0.5) * 0.35) * ww);
+        d.push(m[s] + (F.damp[0] * 0.5 + F.damp[1] * (0.5 + 0.5 * vnoise(t / 9, s * 5, seed + 3)) + (hash2(r, s, seed + 4) - 0.5) * 0.7) * ww);
+      }
+      return { t, f, y: st.riverY(rv, t), wf, e, m, d, road: Math.abs(t) < rd - 0.01 };
+    });
+    // the surface a bank lies on: the road's ribbon where it reaches (its crown and its shoulder down to the ground, as
+    // the ribbon is built in buildWorld), the ground beyond. The ford is on a near-straight stretch (pick in b_stage)
+    const X = st.X, Z = st.Z, Y = st.Y, H = st.H, h0 = H[rv.i], fx = Math.sin(h0), fz = Math.cos(h0);
+    const surf = (x, z) => {
+      const i = clamp(rv.i + ((x - X[rv.i]) * fx + (z - Z[rv.i]) * fz) / DS, 0, st.N - 1.001), k = Math.floor(i), f = i - k;
+      const hk = lerp(H[k], H[k + 1], f), cx = lerp(X[k], X[k + 1], f), cz = lerp(Z[k], Z[k + 1], f), d = Math.abs((x - cx) * Math.cos(hk) - (z - cz) * Math.sin(hk));
+      const hw = st.halfW ? lerp(st.halfW[k], st.halfW[k + 1], f) : half; if (d >= hw + 1.7) return gy(x, z);
+      const top = lerp(Y[k], Y[k + 1], f) + 0.03 + 0.02 * (1 - Math.min(1, d / hw));
+      return d <= hw ? top : lerp(top, gy(x, z) + 0.02, (d - hw) / 1.7);
+    };
+    const P = (row, u, h = 0, y) => { const x = row.f.x + row.f.nx * u, z = row.f.z + row.f.nz * u; return [x, y != null ? y + h : surf(x, z) + F.lift + h, z]; };
+    /* ---- the water: seven points across each row, the inner ones jittered; facets by band, streaks of sky along the flow ---- */
+    const KS = [-1, -0.72, -0.38, 0, 0.38, 0.72, 1];
+    const wv = rows.map((row, r) => KS.map((k, j) => {
+      const s = k < 0 ? 0 : 1, inner = j > 0 && j < KS.length - 1, u = k * row.e[s] + (inner ? (hash2(r, j, seed + 5) - 0.5) * 1.1 * row.wf : 0);
+      return P(row, u, 0, row.y);
+    }));
+    for (let r = 0; r < rows.length - 1; r++) for (let b = 0; b < KS.length - 1; b++) {
+      const A = wv[r][b], Bq = wv[r][b + 1], D = wv[r + 1][b], E = wv[r + 1][b + 1], tm = (rows[r].t + rows[r + 1].t) / 2, edge = b === 0 || b === KS.length - 2, mid = b === 1 || b === KS.length - 3;
+      const road = Math.abs(tm) < rd;
+      // each facet its own brown, darker and clearer towards the shore; streaks of sky along the flow; over the road shallow, with flecks of foam where it spills over its edges
+      const fc = (k) => {
+        if (road) return edge && hash2(r, b * 2 + k, seed + 9) < 0.3 ? [F.water.foam[0], F.water.foam[1], rnd(), F.water.foam[2]] : [F.water.road[0], F.water.road[1], rnd(), F.water.road[2]];
+        if (!edge && vnoise(tm / 5 + b * 1.7, b * 3.3 + k * 0.4, seed + 6) > (mid ? 0.64 : 0.55)) return [F.water.glint[0], F.water.glint[1], rnd(), 0.95];
+        C2.set(F.water.a).lerp(C.set(F.water.b), rnd()).lerp(C.set(F.water.shore), edge ? 0.45 + rnd() * 0.25 : mid ? rnd() * 0.25 : 0);
+        return [C2.clone(), null, 0, edge ? 0.86 : mid ? 0.93 : 0.95];
+      };
+      tri(wp, wc, A, D, Bq, ...fc(0)); tri(wp, wc, Bq, D, E, ...fc(1));
+    }
+    /* ---- the banks on both sides, straight on across the road (a ditch the road dips through); layers in the order they are drawn ---- */
+    const bank = rows.filter(r => !r.road); // the puddles, clods and splashes stay off the road
+    const quads = (us, colour) => { // us(row, s) → the points' offsets across; colour(r, s, band) → [c1, c2, k]
+      for (let r = 0; r < rows.length - 1; r++) {
+        for (const s of [0, 1]) {
+          const sg = s ? 1 : -1, ua = us(rows[r], s, r), ub = us(rows[r + 1], s, r + 1);
+          for (let b = 0; b < ua.length - 1; b++) {
+            const A = P(rows[r], sg * ua[b][0], ua[b][1]), Bq = P(rows[r], sg * ua[b + 1][0], ua[b + 1][1]), D = P(rows[r + 1], sg * ub[b][0], ub[b][1]), E = P(rows[r + 1], sg * ub[b + 1][0], ub[b + 1][1]);
+            let c = colour(r, s, b); tri(bp, bc, A, D, Bq, ...c); c = colour(r, s, b); tri(bp, bc, Bq, D, E, ...c);
+          }
+        }
+      }
+    };
+    // the damp ring: from under the water's edge to its ragged outer line
+    quads((w, s) => [[w.e[s] - 0.4, 0], [(w.m[s] + w.d[s]) / 2, 0], [w.d[s], 0]], () => [damp, damp, 0]);
+    hs = 400; // the mud: lumps on a jittered strip, darker and wetter towards the water
+    quads((w, s, r) => [[w.e[s] - F.under * w.wf, 0], [w.e[s] + 0.15, 0], [lerp(w.e[s], w.m[s], 0.55), hash2(r, s, seed + 7) * 0.12], [w.m[s], 0]], (r, s, b) => {
+      const dry = clamp(fbm(rows[r].t / 4, s * 3 + b, seed + 8, 2) + 0.35 + b * 0.15, 0, 1);
+      return b === 0 ? [F.bank.mud, F.bank.lumpA, rnd() * 0.6] : [F.bank.lumpA, F.bank.lumpB, clamp(dry * 0.7 + rnd() * 0.3, 0, 1)];
+    });
+    // the dark wet line where the water meets the mud
+    quads((w, s) => [[w.e[s] - 0.25, 0.01], [w.e[s] + 0.3 + 0.15 * w.wf, 0.01]], () => [F.bank.wet, F.bank.wet, 0]);
+    // a blob in (t, u) on one side: its outline wobbles; a fan of facets from its middle
+    const blob = (tc, uc, ra, rb, n, wob, c1, c2, h = 0) => {
+      const p0 = rnd() * 6.3, p1 = rnd() * 6.3, k = rnd(), rim = [], tf = (t) => frame(t);
+      for (let j = 0; j < n; j++) { const a = j / n * TAU, e = 1 + wob * (0.5 * Math.sin(2 * a + p0) + 0.4 * Math.sin(3 * a + p1) + (rnd() - 0.5) * 0.6); rim.push([tc + Math.cos(a) * ra * e, uc + Math.sin(a) * rb * e]); }
+      const at = ([t, u], dh = 0) => { const f = tf(t), x = f.x + f.nx * u, z = f.z + f.nz * u; return [x, gy(x, z) + F.lift + dh, z]; }, mid = at([tc, uc], h);
+      for (let j = 0; j < n; j++) tri(bp, bc, mid, at(rim[j]), at(rim[(j + 1) % n]), c1, c2, k);
+    };
+    // puddles in the mud and the damp ring: a dark wet edge, the brown water, a glint of sky
+    const span = Math.max(0, (rv.thi - rd) + (-rd - rv.tlo)), nPool = Math.round(span / 14);
+    for (let k = 0; k < nPool; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row || row.wf < 0.6) continue;
+      const a = 0.6 + rnd() * 0.9, b = 0.35 + rnd() * 0.4, uc = sg * lerp(row.m[s] - 0.2, row.d[s] - b - 0.3, rnd()); if (Math.abs(row.t) - a < rd) continue;
+      blob(row.t, uc, a + 0.22, b + 0.22, 13, 0.24, F.bank.pool[0], F.bank.pool[0]); blob(row.t, uc, a, b, 13, 0.24, F.bank.pool[1], F.bank.pool[1], 0.01);
+      blob(row.t - a * 0.15, uc + sg * b * 0.2, a * 0.5, b * 0.22, 7, 0.3, F.bank.pool[2], F.bank.pool[2], 0.02);
+    }
+    // clods on the mud and along its edge, splashes of it out on the damp ground
+    for (let k = 0; k < span * 1.1; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row) continue;
+      const out = rnd() < 0.55, u = sg * (out ? row.m[s] + (rnd() - 0.4) * 0.6 : lerp(row.e[s] + 0.4, row.m[s], rnd())), r = 0.1 + rnd() * 0.2;
+      if (Math.abs(row.t) - r < rd) continue;
+      const t0 = rnd() * 6, q = []; for (let j = 0; j < 5; j++) { const a = t0 + j * 1.257, e = r * (0.8 + rnd() * 0.4); q.push([row.t + Math.cos(a) * e, u + Math.sin(a) * e]); }
+      const f = frame(row.t), x = f.x + f.nx * u, z = f.z + f.nz * u, top = [x, gy(x, z) + F.lift + r * (0.6 + rnd() * 0.4), z], kk = rnd() * 0.5;
+      for (let j = 0; j < 5; j++) { const A = q[j], Bq = q[(j + 1) % 5], fa = frame(A[0]), fb = frame(Bq[0]); const pa = [fa.x + fa.nx * A[1], 0, fa.z + fa.nz * A[1]], pb = [fb.x + fb.nx * Bq[1], 0, fb.z + fb.nz * Bq[1]]; pa[1] = gy(pa[0], pa[2]) + F.lift; pb[1] = gy(pb[0], pb[2]) + F.lift; tri(bp, bc, pa, pb, top, F.bank.clod[0], F.bank.clod[1], kk); }
+    }
+    for (let k = 0; k < span * 0.5; k++) {
+      const row = bank[Math.floor(rnd() * bank.length)], s = rnd() < 0.5 ? 0 : 1, sg = s ? 1 : -1; if (!row) continue;
+      const r = 0.15 + rnd() * 0.35, u = sg * lerp(row.m[s] + 0.3, row.d[s] + 0.6, rnd()); if (Math.abs(row.t) - r * 1.3 < rd) continue;
+      blob(row.t, u, r * 1.3, r, 7, 0.3, F.bank.splashA, F.bank.splashB);
+    }
+    // ripples: none over the road (a flat surface meets it in one clean line), fading in beside it
+    for (let k = wt.length; k < wp.length / 3; k++) wt.push(smoothstep(half + 1.5, half + 7, Math.abs((wp[k * 3] - rv.x) * rv.lx + (wp[k * 3 + 2] - rv.z) * rv.lz)));
+  }
+  if (!wp.length) return;
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3)); bg.computeVertexNormals();
+  const banks = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+  banks.renderOrder = 1; banks.receiveShadow = true; W.group.add(banks); // after the ground it lies on
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(wc, 4)); wg.computeVertexNormals();
+  W.fordMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8fb4bf', shininess: 45, flatShading: true, transparent: true, side: THREE.DoubleSide });
+  W.group.add(new THREE.Mesh(wg, W.fordMat));
+  W.rivers.push({ g: wg, base: wg.attributes.position.array.slice(), amp: Float32Array.from(wt) });
+}
+
 /* per-frame updates shared by world */
 const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(1.15, 1.15, 1.15), _se = new THREE.Euler(), _stw = new THREE.Quaternion(), _sY = new THREE.Vector3(0, 1, 0); // _stw: a knocked-down body's twist about its own length
 // Group B crowds: every car on the road (yours or the replay's pose, rivals, other players), in road coordinates: how far
@@ -1317,7 +1560,7 @@ const RAMP = { strips: 4, minRise: 0.7, clear: 0.25, run: 20, after: 11 };
 const HP_COPSE = { gap: 5, minGap: 1.5, legW: 40, legS: 16, legMax: 14, ends: 10, step: [1.7, 2.4], row2: [1.6, 2.8], deep: 6 };
 function hairpinCopses({ st, B, N, X, Z, half, occAdd, occFree, roadOK, gy }) {
   const spots = []; spots.R = null;
-  if (st.loop || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots;
+  if (st.loop || (st.P && st.P.copses === false) || !st.notes.some(n => n.kind === 'corner' && n.hairpin)) return spots; // a stage can opt out (gen.copses: false, the Zürich city map)
   const HR = spots.R = rngTools(mulberry32((st.seed * 53 + 11) >>> 0)), C = HP_COPSE;
   const treeShare = B.key === 'desert' ? 0.3 : B.key === 'industrial' ? 0.5 : 0.68;
   const edgeAt = (u) => st.edge ? st.edge(clamp(Math.round(u), 0, N - 1)) : half;
@@ -1390,6 +1633,49 @@ function gbWanted() {
   if (G.sel.tab === 'campaign' && !race) return 1;
   return G.sel.tab === 'multi' || race ? TUNE.v.gbMpMul : 0;
 }
+/* ---------- spectators and what stands around them: nobody is placed inside a collider (a wall, a house, a tree, a
+   rock, a rail) or where the road can't be seen, and nobody walks through one: a step into a collider slides along it
+   (spectPush), a step into water or over a drop isn't taken (spectStep). Someone who ran from a car walks back the
+   way they came (s.trail), so the way home is as free as the way out was. Visual only. */
+// eye, look: eye height and the height of what is looked at on the road (m); rays: samples along the line of sight;
+// slack: ground this far above the line still doesn't hide it; r: a person's radius; drop: steepest ground walked
+// (rise over run); trail: m between the points remembered on the way out; late: s for the next point on the way back
+const SPECT = { eye: 1.6, look: 0.6, rays: 6, slack: 0.15, r: 0.3, drop: 1.3, trail: 0.8, late: 4 };
+const _spq = [];
+function spectSolid(W, x, z, y, r) {
+  for (const c of W.colliders.query(x, z, r + 0.5, _spq)) {
+    if (c.y0 !== undefined && (y < c.y0 - 0.5 || y > c.y1 + 0.5)) continue; // another level's collider
+    if (c.t === 'c') { if (Math.hypot(x - c.x, z - c.z) < c.r + r) return true; }
+    else { const dx = x - c.x, dz = z - c.z; if (Math.abs(dx * c.c - dz * c.s) < c.hx + r && Math.abs(dx * c.s + dz * c.c) < c.hz + r) return true; }
+  }
+  return false;
+}
+// s pushed out of every collider it stands in (the shortest way out of each)
+function spectPush(W, s) {
+  const r = SPECT.r;
+  for (const c of W.colliders.query(s.x, s.z, r + 0.5, _spq)) {
+    if (c.y0 !== undefined && (s.y < c.y0 - 0.5 || s.y > c.y1 + 0.5)) continue;
+    if (c.t === 'c') {
+      const dx = s.x - c.x, dz = s.z - c.z, d = Math.hypot(dx, dz), need = c.r + r; if (d >= need) continue;
+      if (d > 1e-4) { s.x = c.x + dx / d * need; s.z = c.z + dz / d * need; } else s.x = c.x + need;
+    } else {
+      const dx = s.x - c.x, dz = s.z - c.z; let lx = dx * c.c - dz * c.s, lz = dx * c.s + dz * c.c;
+      const px = c.hx + r - Math.abs(lx), pz = c.hz + r - Math.abs(lz); if (px <= 0 || pz <= 0) continue;
+      if (px < pz) lx = (Math.sign(lx) || 1) * (c.hx + r); else lz = (Math.sign(lz) || 1) * (c.hz + r);
+      s.x = c.x + lx * c.c + lz * c.s; s.z = c.z - lx * c.s + lz * c.c;
+    }
+  }
+}
+// s walks to (x, z) if the ground lets it: not into water, not up or down anything steeper than SPECT.drop; then out
+// of whatever solid it walked into. False: it stayed where it was
+function spectStep(W, s, x, z) {
+  const st = W.st, d = Math.hypot(x - s.x, z - s.z); if (d < 1e-5) return true;
+  const g = st.terrainAt(x, z);
+  if (Math.abs(g - st.terrainAt(s.x, s.z)) > SPECT.drop * d + 0.05 || underWater(st.water, g, -0.15, x, z)) return false;
+  const px = s.x, pz = s.z; s.x = x; s.z = z; spectPush(W, s);
+  if (spectSolid(W, s.x, s.z, g, SPECT.r - 0.02)) { s.x = px; s.z = pz; return false; } // wedged between two: not that way
+  return true;
+}
 const GB_CARS = new Map();
 function gbMovers(W, car, dt) {
   const list = [car]; if (RV.on) { for (const T of RV.list) if (T.id !== 'me' && T.here) list.push(T.mesh.root.position); }
@@ -1425,6 +1711,7 @@ function gbStep(W, s, cars, dt, t) {
   if (near > 120 && s.cur === s.lat && !s.hop) return false;
   const away = Math.abs(L - s.lat) > Math.abs(s.cur - s.lat) + 1e-3, v = away ? 8.5 : 1.6; // a jump out of the way, a stroll back
   const d = L - s.cur, prev = s.cur; s.cur += clamp(d, -v * dt, v * dt);
+  if (s.cur !== prev && spectSolid(W, s.hx + (s.cur - s.lat) * s.nx, s.hz + (s.cur - s.lat) * s.nz, s.y, SPECT.r)) s.cur = prev; // something solid in the way: no further
   if (s.cur === prev && !s.hop && !s.cheer && !(near < 34)) return false;
   s.x = s.hx + (s.cur - s.lat) * s.nx; s.z = s.hz + (s.cur - s.lat) * s.nz;
   const moving = Math.abs(d) > 0.05;
@@ -1583,7 +1870,7 @@ function worldSpectUpdate(W, dt, car, t, force, replay) {
           const hh = W.st.H[s.i] || 0, ox = Math.cos(hh) * s.side, oz = -Math.sin(hh) * s.side;
           let fx = ox * 0.8 + (dx / (dist || 1)) * 0.2, fz = oz * 0.8 + (dz / (dist || 1)) * 0.2;
           const l = Math.hypot(fx, fz) || 1; s.vx = fx / l * 6.8; s.vz = fz / l * 6.8;
-          s.yaw = Math.atan2(s.vx, s.vz);
+          s.yaw = Math.atan2(s.vx, s.vz); s.trail = []; s.late = 0;
         }
       }
       // cheering: close and fast, and much more when the crowd is worked up (a jump coming, the car in the air)
@@ -1592,15 +1879,20 @@ function worldSpectUpdate(W, dt, car, t, force, replay) {
       s.hop = s.cheer * Math.abs(Math.sin(t * (9 + ex * 5) + s.ph)) * (0.22 + ex * 0.4);
       if (s.cheer > 0.02) dirty = true;
     } else if (s.state === 1) {
-      s.x += s.vx * dt; s.z += s.vz * dt; s.t -= dt;
+      const tr = s.trail || (s.trail = []), last = tr.length ? tr[tr.length - 1] : null;
+      if (Math.hypot(s.x - (last ? last.x : s.hx), s.z - (last ? last.z : s.hz)) > SPECT.trail) tr.push({ x: s.x, z: s.z }); // the way back
+      spectStep(W, s, s.x + s.vx * dt, s.z + s.vz * dt); s.t -= dt;
       s.hop = Math.abs(Math.sin(t * 15 + s.ph)) * 0.3;
       if (s.t <= 0) { s.state = 2; }
       dirty = true;
     } else {
-      const hx = s.hx - s.x, hz = s.hz - s.z, hd = Math.hypot(hx, hz), onRoad = W.st.roadDist(s.x, s.z) < W.st.half + 1.2;
+      const tr = s.trail, via = tr && tr.length ? tr[tr.length - 1] : null; // back the way they came, point by point
+      s.late = (s.late || 0) + dt; // a point that can't be reached (they were pushed off their way) is skipped, home too in the end
+      if (via && (Math.hypot(via.x - s.x, via.z - s.z) < 0.3 || s.late > SPECT.late)) { if (s.late > SPECT.late) tr.length = 0; else tr.pop(); s.late = 0; }
+      const hx = (via ? via.x : s.hx) - s.x, hz = (via ? via.z : s.hz) - s.z, hd = Math.hypot(hx, hz), onRoad = W.st.roadDist(s.x, s.z) < W.st.half + 1.2;
       if (dist < 12 && spd > 3 && !onRoad) { /* wait while the car is close, but never on the road */ }
-      else if (hd < 0.15) { s.state = 0; s.x = s.hx; s.z = s.hz; s.yaw = s.face; }
-      else { const v = Math.min(1.7, hd * 2); s.x += hx / hd * v * dt; s.z += hz / hd * v * dt; s.yaw = Math.atan2(hx, hz); s.hop = Math.abs(Math.sin(t * 8 + s.ph)) * 0.08; }
+      else if (!via && (hd < 0.15 || s.late > SPECT.late * 3)) { s.state = 0; s.x = s.hx; s.z = s.hz; s.yaw = s.face; s.late = 0; }
+      else if (hd > 1e-3) { const v = via ? 1.7 : Math.min(1.7, hd * 2); spectStep(W, s, s.x + hx / hd * v * dt, s.z + hz / hd * v * dt); s.yaw = Math.atan2(hx, hz); s.hop = Math.abs(Math.sin(t * 8 + s.ph)) * 0.08; }
       dirty = true;
     }
     // hard guarantee: never inside the car's footprint
@@ -1611,7 +1903,7 @@ function worldSpectUpdate(W, dt, car, t, force, replay) {
       const hh = W.st.H[s.i] || 0, rd = W.st.roadDist(s.x, s.z), lim = W.st.half + 0.9;
       if (rd < lim) { const k = Math.min(lim - rd, 4 * dt + 0.02); s.x += Math.cos(hh) * s.side * k; s.z -= Math.sin(hh) * s.side * k; if (s.state === 1 && s.t < 0.6) s.state = 2; dirty = true; }
     }
-    if (s.x !== prevX || s.z !== prevZ) s.y = W.st.terrainAt(s.x, s.z);
+    if (s.x !== prevX || s.z !== prevZ) { spectPush(W, s); s.y = W.st.terrainAt(s.x, s.z); }
     if (s.x !== prevX || s.z !== prevZ || s.hop !== prevY || s.yaw !== prevYaw) moved.push(i);
   }
   if (force) W.updateSpectMatrices(); else if (moved.length) W.updateSpectMatrices(moved); // only the people who moved
@@ -1644,6 +1936,7 @@ function attachWorldMethods(W, st) {
   W.dispose = () => {
     W.group.traverse(o => {
       if (o.geometry) o.geometry.dispose();
+      if (o.isInstancedMesh && o.dispose) o.dispose(); // its instance buffers too, not left to the garbage collector
       if (o.material && Array.isArray(o.material)) o.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
       else if (o.material && !Object.values(MAT).includes(o.material)) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
     });

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datenschutzerklärung – Quiet Gravel</title>
+<!-- Name und Adresse des Betreibers ([data-op]) setzt der Worker aus seinem Secret OPERATOR ein (server/src/index.js, legal());
+     nie in diese Datei schreiben: das Repository ist öffentlich. Inhaltlich gleich wie privacy.html halten -->
+<meta name="robots" content="noindex">
+<link rel="alternate" hreflang="en" href="https://quietgravel.com/privacy">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<main>
+<nav><a href="/">Quiet Gravel</a><a href="/privacy" hreflang="en" lang="en">English</a></nav>
+<h1>Datenschutzerklärung</h1>
+<p class="updated">Stand: 8. Dezember 2026</p>
+
+<p>Quiet Gravel ist ein kostenloses Rallye-Spiel, das in deinem Browser auf quietgravel.com läuft. Wir erheben so wenig
+über dich wie möglich: Zum Spielen musst du nie deinen echten Namen, eine E-Mail-Adresse oder andere Kontaktdaten angeben,
+und es gibt keine Werbung, keine Tracker und keine Analysedienste anderer Firmen. Diese Seite sagt genau, was das Spiel und
+sein Server speichern, wozu und wie lange.</p>
+
+<h2>Verantwortlich</h2>
+<p><span class="op" data-op="name"></span><br><span data-op="address"></span><br>
+E-Mail: <a href="mailto:support@quietgravel.com">support@quietgravel.com</a></p>
+<p>Schreib an diese Adresse bei jeder Frage zu deinen Daten oder um eines deiner Rechte unten wahrzunehmen.</p>
+
+<h2>Was auf deinem Gerät gespeichert wird</h2>
+<p>Das Spiel speichert deine Einstellungen, deinen Fortschritt, Medaillen, Bestzeiten, deine eigenen Ghosts und deinen
+Benutzernamen im lokalen Speicher (Local Storage) deines Browsers, dazu eine <b>Geräte-ID</b>: eine Zufallszahl, die das
+Spiel beim ersten Öffnen erzeugt und die nichts über dich oder dein Gerät aussagt. Das bleibt auf deinem Gerät; was davon
+unseren Server erreicht, steht unten. Einstellungen → Konto → <i>Delete my data</i> löscht alles, oder du löschst die
+Daten der Website in deinem Browser.</p>
+
+<h2>Was unser Server speichert</h2>
+<table>
+<thead><tr><th>Was</th><th>Wozu</th><th>Wie lange</th></tr></thead>
+<tbody>
+<tr><td>Ranglisten-Einträge: Benutzername, Auto, Etappe und Zeit, mit deiner Geräte-ID oder deinem Konto</td><td>Um die Ranglisten zu zeigen (Benutzername, Auto und Zeit sind dort öffentlich) und einen Eintrag pro Spieler zu führen</td><td>Solange es die Rangliste gibt oder bis du deine Daten löschst</td></tr>
+<tr><td>Die schnellste Fahrt einer Etappe (der Ghost des Führenden): ihr Weg, Benutzername, Auto und Zeit</td><td>Andere können gegen sie fahren und sie anschauen</td><td>Bis eine schnellere Fahrt sie ersetzt oder bis du deine Daten löschst</td></tr>
+<tr><td>Eine neue Bestzeit, die zur Prüfung zurückgehalten wird (sie ist weit schneller als die beste der Rangliste): dass sie zurückgehalten wird, und der Weg ihrer Fahrt</td><td>Um Betrug zu finden und zu stoppen: bis sie geprüft ist, siehst nur du sie in der Rangliste</td><td>Bis sie geprüft ist (dann kommt sie wie üblich in die Rangliste oder wird gelöscht) oder bis du deine Daten löschst</td></tr>
+<tr><td>Eine Fahrt, die du mit <i>Challenge a friend</i> teilst: ihr Weg, dein Benutzername, Etappe, Auto und Zeit, mit deiner Geräte-ID oder deinem Konto</td><td>Damit, wer den Link öffnet, gegen sie als Ghost fahren kann (alle mit dem Link sehen sie)</td><td>90 Tage oder bis du deine Daten löschst</td></tr>
+<tr><td>Deine IP-Adresse, gespeichert mit einem Ranglisten-Eintrag, Ghost oder einer geteilten Fahrt</td><td>Um Betrug und Missbrauch zu finden und zu stoppen</td><td>30 Tage</td></tr>
+<tr><td>Ein Konto, falls du eines erstellst: Benutzername, ein gesalzener Hash eines Schlüssels, den dein Browser aus deinem Passwort ableitet (das Passwort selbst verlässt dein Gerät nie), dein synchronisierter Fortschritt und deine Ghosts</td><td>Damit dein Fortschritt auf jedem Gerät da ist, auf dem du dich anmeldest</td><td>Bis du dein Konto löschst</td></tr>
+<tr><td>Ein Anmelde-Cookie (<code>__Host-qg_session</code>) und die zugehörige Sitzung auf dem Server</td><td>Damit du angemeldet bleibst</td><td>Bis du dich abmeldest, höchstens ein Jahr</td></tr>
+<tr><td>Anmeldeversuche (Benutzername und IP-Adresse)</td><td>Um das Erraten von Passwörtern zu verhindern</td><td>1 Stunde</td></tr>
+<tr><td>Besuchszählung: deine Geräte-ID und der Tag, an dem du gespielt hast; bei einem neuen Gerät auch der Tag des ersten Besuchs und, falls du über einen unserer Kurzlinks oder einen Link auf einer anderen Website kamst, der Code dieses Links oder der Name der anderen Website (nie die ganze Adresse)</td><td>Um zu wissen, wie viele Leute spielen und wie sie das Spiel gefunden haben</td><td>Etwa 13 Monate (395 Tage). Du kannst das ausschalten: Einstellungen → Konto → <i>Include in player count</i></td></tr>
+<tr><td>Wie weit neue Spieler kommen: einmal pro neuem Gerät, dass es einen Schritt erreicht hat (Tutorial beendet oder übersprungen, Benutzername gewählt, Etappe 1 gestartet oder beendet, eine andere Fahrt beendet, einem Online-Raum beigetreten, ein Online-Rennen beendet). Gespeichert wird nur eine Zahl pro Tag („7. Dezember: 41 haben das Tutorial beendet“), ohne Geräte-ID, Adresse oder Namen</td><td>Um zu sehen, wo neue Spieler aufhören, damit wir den Einstieg ins Spiel verbessern können</td><td>Etwa 13 Monate (395 Tage). Mit der Besuchszählung ausgeschaltet: Einstellungen → Konto → <i>Include in player count</i></td></tr>
+<tr><td>Ein Kurzlink-Cookie (<code>qg_src</code>), nur wenn du einen Kurzlink wie quietgravel.com/w geöffnet hast</td><td>Um zu zählen, woher neue Spieler kommen (Zeile oben)</td><td>Gelöscht, sobald das Spiel geladen ist, höchstens ein Tag</td></tr>
+<tr><td>Zähler gegen Überlastung (nach IP-Adresse oder Geräte-ID)</td><td>Um den Server vor Überflutung zu schützen</td><td>Höchstens ein Tag</td></tr>
+<tr><td>Spieler in den öffentlichen Online-Räumen heute (Geräte-IDs)</td><td>Um zu zeigen, wie viele dort heute gefahren sind</td><td>Bis Ende des Tages</td></tr>
+<tr><td>Sperren (eine IP-Adresse oder Geräte-ID) sowie Nachrichten oder Zeitstrafen an einen Spieler</td><td>Um Betrüger und Störer fernzuhalten und einen Spieler über einen Entscheid zu informieren</td><td>Solange sie gelten</td></tr>
+</tbody>
+</table>
+
+<h3>Online-Rennen</h3>
+<p>In einem Online-Rennen sehen die anderen Spieler in deinem Raum deinen Benutzernamen, dein Auto und seine Lackierung,
+die Position deines Autos auf der Strecke und deine Resultate. Der Server leitet das während des Rennens weiter und
+speichert es nicht, ausser der Zählung in der Tabelle oben. Wähl einen Benutzernamen, der nicht dein echter Name ist,
+wenn du nicht erkannt werden willst.</p>
+
+<h3>E-Mails</h3>
+<p>Wenn du an support@quietgravel.com schreibst, verwenden wir deine E-Mail-Adresse und Nachricht nur, um dir zu
+antworten, und bewahren sie so lange auf, wie das dauert.</p>
+
+<h2>Wer deine Daten sonst bearbeitet</h2>
+<ul>
+<li><b>Cloudflare, Inc.</b> (USA) betreibt die Website, ihren Server und ihre Datenbank und liefert auch die 3D-Bibliothek
+aus, die das Spiel verwendet (three.js, über cdnjs). Wie jeder Hoster bearbeitet Cloudflare deine IP-Adresse und technische
+Anfragedaten, um die Website auszuliefern und vor Angriffen zu schützen. Daten können in Rechenzentren von Cloudflare
+ausserhalb der Schweiz gespeichert werden, auch in den USA. Cloudflare ist unter dem Swiss-U.S. und dem EU-U.S. Data Privacy
+Framework zertifiziert und an Auftragsbearbeitungsbedingungen gebunden.
+Siehe <a href="https://www.cloudflare.com/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.</li>
+<li>Die Schriften des Spiels kommen von quietgravel.com selbst, nicht von Google.</li>
+</ul>
+<p>Wir verkaufen deine Daten nie und geben sie an niemanden sonst weiter, ausser das Gesetz verlangt es.</p>
+
+<h2>Rechtsgrundlage</h2>
+<p>Wir bearbeiten deine Daten, um dir das Spiel mit seinen Ranglisten, Konten und Online-Rennen bereitzustellen
+(Art. 6 Abs. 1 lit. b DSGVO), und aus unserem berechtigten Interesse an einem sicheren, fairen und funktionierenden Spiel
+und daran, zu wissen, wie viele Leute es spielen (Art. 6 Abs. 1 lit. f DSGVO). In der Schweiz gilt das Bundesgesetz über
+den Datenschutz (DSG).</p>
+
+<h2>Deine Rechte</h2>
+<p>Du kannst Auskunft verlangen, was wir über dich speichern, es berichtigen oder löschen lassen, es in einem gängigen
+Format erhalten und der Bearbeitung widersprechen. Einstellungen → Konto → <i>Delete my data</i> löscht dein Konto, deine
+Ranglisten-Einträge, Ghosts und Besuchszählungen und leert die Daten des Spiels auf diesem Gerät; für alles andere schreib
+an support@quietgravel.com. Zeiten von vor Dezember 2026 sind womöglich nicht mit deinem Gerät verknüpft: schreib uns, und
+wir entfernen sie. Du kannst dich auch beim
+<a href="https://www.edoeb.admin.ch">Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (EDÖB)</a> beschweren
+oder, in der EU, bei deiner Datenschutzbehörde.</p>
+
+<h2>Kinder</h2>
+<p>Alle können spielen. Spieler geben uns weder ihren echten Namen noch ihr Alter oder Kontaktdaten, und wir bitten Kinder,
+nicht ihren echten Namen als Benutzernamen zu verwenden.</p>
+
+<h2>Sicherheit</h2>
+<p>Die Website wird nur über HTTPS ausgeliefert. Passwörter werden in deinem Browser gestreckt, bevor sie gesendet werden,
+und nur als gesalzener Hash gespeichert; Anmelde-Cookies können von Skripten nicht gelesen werden. Wir behalten Daten nur so
+lange, wie die Tabelle oben sagt.</p>
+
+<h2>Änderungen</h2>
+<p>Wenn das Spiel etwas Neues speichert, ändert sich zuerst diese Seite. Das Datum oben zeigt die letzte Änderung.</p>
+
+<footer><a href="/impressum">Impressum</a> · <a href="/">Quiet Gravel spielen</a></footer>
+</main>
+</body>
+</html>

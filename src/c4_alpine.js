@@ -59,7 +59,7 @@ SETPIECES.heliStart.reserve = (c) => {
 // climb away ahead, the outer ones fanning out
 function heliStartStep(dt) {
   const HSW = G.W && G.W.heliStart; if (!HSW) return;
-  const t = G.state === 'countdown' ? -G.cd : worksTime(), K = HELI_START;
+  const t = G.state === 'countdown' ? -G.cd : ownTime(), K = HELI_START; // your own start (a restart in an online race too)
   const alone = heliAlone(), V = heliStartOf(G.st).row;
   HSW.helis.forEach((h, k) => {
     const q = h.q, long = K.cable + (V && k < 2 ? HELI_UP : 0), fx = Math.sin(q.yaw), fz = Math.cos(q.yaw), lx = Math.cos(q.yaw), lz = -Math.sin(q.yaw);
@@ -146,7 +146,7 @@ function flightCarry(c, fly) {
   return false;
 }
 // is your car in the air under its helicopter (a replay's clock too)? Its engine is off
-function flightCarried() { const F = flightOf(G.st), t = F && G.flyT0 != null ? worksTime() - G.flyT0 : -1; return t >= 0 && t < (F.T || FLIGHT.T); }
+function flightCarried() { const F = flightOf(G.st), t = F && G.flyT0 != null ? ownTime() - G.flyT0 : -1; return t >= 0 && t < (F.T || FLIGHT.T); }
 // how loud the helicopters are: the nearest one to what the camera looks at (0..1); the start's, the pickup's, yours
 function heliLevel() {
   const W = G.W; if (!W || !(W.flight || W.heliStart) || !['countdown', 'run', 'finish', 'crash', 'replay'].includes(G.state)) return 0;
@@ -158,7 +158,7 @@ const HELI_HEAR = { near: 10, far: 130 }; // m
 // down it climbs away and is gone
 function flightStep(dt) {
   const W = G.W, st = G.st; if (!W || !W.flight) return;
-  const t = G.state === 'countdown' ? 0 : worksTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT, alone = heliAlone(), mid = ((F.lanes || K.lanes) - 1) / 2;
+  const t = G.state === 'countdown' ? 0 : ownTime(), F = flightOf(st), T = F.T || FLIGHT.T, K = FLIGHT, alone = heliAlone(), mid = ((F.lanes || K.lanes) - 1) / 2;
   for (const p of W.flight.pairs) {
     const u = p.t0 == null || t < p.t0 ? -1 : t - p.t0;
     let q, cable = K.cable, gone = 0;
@@ -240,7 +240,9 @@ function folkStep() {
 /* ---------- a ski jump's distance (gen.at.skiJump: { lip, board: [x, z, yaw], inrun, vmax, hs }, the board facing yaw) ----
    From the lip (metres along the road) to where the car first touches down again, measured along the road. The last
    jump shows on a big screen beside the finish, with everyone's in an online race. */
-const SKIJUMP = { minAir: 0.4 };
+// tilt: how fast a flying car turns to its landing (1/s); hill: how much of that is the hill's slope below it, the rest
+// its own flight path
+const SKIJUMP = { minAir: 0.4, tilt: 5, hill: 0.7 };
 SETPIECES.skiJump = (c) => {
   const { st, W, gy } = c, SJ = st.P.at.skiJump; if (!SJ || !SJ.board) return;
   const [x, z, yaw] = SJ.board, y = gy(x, z), { box } = lmTools(c);
@@ -267,9 +269,18 @@ function skiGate(c, st) {
   const SJ = st.P.at && st.P.at.skiJump, p = c.prog;
   return SJ && SJ.vmax && p && p.s > SJ.lip - (SJ.inrun || 0) && p.s <= SJ.lip ? SJ.vmax : 0;
 }
+// in the air off the lip a car turns nose-down with its flight and the hill below, so it meets the hill at the hill's
+// own angle (looks only: gPitch is the body's pitch, the physics never reads it). Every car that flies: yours, rivals
+function skiTilt(c, st) {
+  const SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p || c.grounded || c.tumble || p.s < SJ.lip - 1 || p.i >= st.N - 2) return;
+  const vh = Math.hypot(c.vx, c.vz); if (vh < 3) return;
+  const fly = c.vy / vh, hill = (st.Y[p.i + 1] - st.Y[Math.max(p.i - 1, Math.round(SJ.lip / DS) + 2)]) / (2 * DS);
+  c.gPitch = damp(c.gPitch, -Math.atan(lerp(fly, hill, SKIJUMP.hill)), SKIJUMP.tilt, DT);
+}
 // every physics step of a live run: off the lip, and where the car first touches down again
 function skiJumpMeasure(c) {
   const st = G.st, SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p) return;
+  skiTilt(c, st);
   if (!G.sj && p.s >= SJ.lip - 1 && p.s < SJ.lip + 12 && c.airT > 0.05) G.sj = { s: SJ.lip };
   else if (G.sj && c.airT === 0) { const d = p.s - G.sj.s; G.sj = null; if (d > 2) { G.jumpDist = d; popup(`${d.toFixed(1)} m jump`); } }
 }
@@ -281,6 +292,30 @@ function skiJumpStep() {
     if (G.jumpDist != null) rows.push({ name: (typeof MP !== 'undefined' && MP.nick) || 'You', d: G.jumpDist, me: true });
     if (typeof MP !== 'undefined' && MP.r && MP.race) for (const q of MP.r.peers()) if (!q.sameTab && q.presence && typeof q.presence.jd === 'number' && q.presence.race && q.presence.race.id === MP.race.id) rows.push({ name: String(q.presence.nick || 'Driver').slice(0, 18), d: q.presence.jd });
     rows.sort((a, b) => b.d - a.d); skiBoardDraw(G.W.skiBoard, rows);
+  }
+}
+/* the orange safety nets along the black run and the ski race slope catch a car (Hanno: you drove straight through them):
+   each panel (W.nets, from A.net) gives up to `give` m, braking the speed into it at a0 + a1 * depth m/s² and the speed
+   along it by `drag` a second while touching; past `give` it holds. Never a crash. A car that went round a net's end and
+   is far behind it (over r + give) isn't caught. Called every physics step from physicsStep (g_game) */
+const NET = { r: 1.0, give: 1.2, a0: 22, a1: 80, drag: 0.8, lo: 1.5, hi: 2.4 };
+function netCatch(c, nets, dt) {
+  const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+  for (const n of nets) {
+    if (Math.abs(c.x - n.mx) > n.ext + 3 || Math.abs(c.z - n.mz) > n.ext + 3 || c.y < n.y - NET.lo || c.y > n.y + NET.hi) continue;
+    let pen = 0;
+    for (const off of [1.35, 0, -1.35]) {
+      const px = c.x + sn * off, pz = c.z + cs * off, dx = n.bx - n.ax, dz = n.bz - n.az, L2 = dx * dx + dz * dz;
+      const t = clamp(((px - n.ax) * dx + (pz - n.az) * dz) / L2, 0, 1); if ((t <= 0 || t >= 1) && Math.hypot(px - (n.ax + dx * t), pz - (n.az + dz * t)) > NET.r) continue;
+      const sd = (px - n.ax) * n.nx + (pz - n.az) * n.nz; // > 0 on the road's side
+      if (sd < NET.r && sd > -NET.give - NET.r) pen = Math.max(pen, NET.r - sd);
+    }
+    if (pen <= 0) continue;
+    const vn = c.vx * n.nx + c.vz * n.nz; // < 0: into the net
+    if (vn < 0) { const dv = Math.min(-vn, (NET.a0 + NET.a1 * pen) * dt); c.vx += n.nx * dv; c.vz += n.nz * dv; }
+    if (pen > NET.give) { const back = pen - NET.give; c.x += n.nx * back; c.z += n.nz * back; const v2 = c.vx * n.nx + c.vz * n.nz; if (v2 < 0) { c.vx -= n.nx * v2; c.vz -= n.nz * v2; } }
+    const tx = -n.nz, tz = n.nx, vt = c.vx * tx + c.vz * tz, d = vt * Math.min(1, NET.drag * dt); c.vx -= tx * d; c.vz -= tz * d;
+    if (performance.now() - n.t > 600 && vn < -2) { AU.knock('fence'); } n.t = performance.now();
   }
 }
 function alpineStep(dt) { heliStartStep(dt); flightStep(dt); folkStep(); skiJumpStep(); speedCamStep(); railStep(dt); }
@@ -371,9 +406,10 @@ function alTools(c) {
     if (ski) for (const v of [-0.14, 0.14]) { const [sx, sz] = at(x, z, yaw, 0, v); add(P.box, sx, y + 0.02, sz, yaw, 0.09, 0.04, 1.8, R.pick(['#c8202d', '#222', '#2a5aa8'])); }
   };
   // an orange safety net between two points: posts every 3 m and the net panels
-  A.net = (x0, z0, x1, z1) => {
+  A.net = (x0, z0, x1, z1, rx, rz) => { // (rx, rz): a point on the road it guards, so it catches cars from that side (netCatch)
     const L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 3));
     for (let k = 0; k <= n; k++) { const x = lerp(x0, x1, k / n), z = lerp(z0, z1, k / n), y = gy(x, z); add(P.box, x, y - 0.2, z, 0, 0.08, 1.9, 0.08, AL.dark); if (k < n) { const xm = lerp(x0, x1, (k + 0.5) / n), zm = lerp(z0, z1, (k + 0.5) / n); add(P.box, xm, gy(xm, zm) + 0.3, zm, yaw, 0.04, 1.3, L / n, AL.orange, 0.05); } }
+    if (rx != null) { let nx = z1 - z0, nz = -(x1 - x0); const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if ((rx - x0) * nx + (rz - z0) * nz < 0) { nx = -nx; nz = -nz; } (c.W.nets || (c.W.nets = [])).push({ ax: x0, az: z0, bx: x1, bz: z1, nx, nz, mx: (x0 + x1) / 2, mz: (z0 + z1) / 2, ext: Math.hypot(x1 - x0, z1 - z0) / 2, y: gy((x0 + x1) / 2, (z0 + z1) / 2), t: 0 }); }
   };
   A.flag = (x, z, cl) => { const y = gy(x, z); add(P.cyl5, x, y - 0.2, z, 0, 0.05, 6.5, 0.05, '#d8dadb'); add(P.box, x + 0.55, y + 5.2, z, 0, 1.1, 1.1, 0.04, cl || R.pick(AL.jacket)); };
   A.gate = (x, z, yaw, cl) => { const y = gy(x, z); for (const v of [-0.6, 0.6]) { const [px, pz] = at(x, z, yaw, 0, v); add(P.cyl5, px, y - 0.1, pz, 0, 0.04, 1.9, 0.04, cl); } add(P.box, x, y + 0.9, z, yaw, 1.2, 0.8, 0.04, cl); };
@@ -514,7 +550,7 @@ SETPIECES.blackRun = (c) => {
       c.occAdd(x, z, 1.7);
     }
     const [x2, z2] = st.posAt(a + 8, side, st.edge(a + 8) + 3); T.sign(x2, z2, T.face(a + 8, side), 3.6, 1.4, 'ACHTUNG\nSTEIL', { bg: '#f2c11d', fg: '#111', lift: 1.0, weight: 700 });
-    for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6); A.net(x0, z0, x1, z1); }
+    for (let i = a + 14; i < b; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.6), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.6), [rx, rz] = st.posAt(i + 3, side, 0); A.net(x0, z0, x1, z1, rx, rz); }
   }
 };
 // the gondola: a cable along the gully under the second jump, a tower each side well clear of the road, cabins going
@@ -538,7 +574,8 @@ SETPIECES.gondola = (c) => {
 };
 // the mountain railway (scenery only: it never touches a car): out of a tunnel's portal before the third jump's cut,
 // through the cut under the jumpers and away to the south. A steam train runs it and is always under you when you jump:
-// it waits in the tunnel and leaves it timed to your own approach (railStep), so the cut is at its middle as you fly over
+// it waits in the tunnel and leaves it timed to your own approach (railStep), so the cut is at its middle as you fly over.
+// Online the race has one train, timed to the first car that comes for it (railFollow)
 const RAIL_IN = [[-230, 150], [-180, 110], [-110, 85], [-50, 80]], RAIL_OUT = [[30, 335], [52, 420], [40, 520], [0, 600]]; // [x, z] before and after the cut
 // V: the train's speed (m/s); eta: how many seconds before you reach the cut it is timed (it is still in the tunnel);
 // drift: once out, how fast (s/s) its timing may still follow you; reach: from how far (m) it listens to you;
@@ -596,7 +633,7 @@ SETPIECES.railway = (c) => {
   // the train: a black steam engine, its tender and two red coaches. Each sits on its two bogies on the line, so it
   // follows the bends and the slopes and they stay coupled; a car in the tunnel is hidden
   W.movers = W.movers || [];
-  const K = RAIL, rail = W.rail = { sCut: cum[kb], sPortal: cum[kp], log: [], due: null, engine: null, at };
+  const K = RAIL, rail = W.rail = { sCut: cum[kb], sPortal: cum[kp], sEnd: cum[cum.length - 1], log: [], due: null, engine: null, mine: null, at };
   const geo = [railEngineGeo(), railTenderGeo(), railCoachGeo(), railCoachGeo()];
   let off = 0;
   K.cars.forEach(([len, bog], n) => {
@@ -613,19 +650,47 @@ SETPIECES.railway = (c) => {
 };
 // when the engine's front is at the cut, at time t of the run (from the log railStep keeps, so replays see the same)
 function railDue(rail, t) { const L = rail.log; if (!L.length || t < L[0][0]) return null; let lo = 0, hi = L.length - 1; if (t >= L[hi][0]) return L[hi][1]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m][0] <= t) lo = m; else hi = m; } return L[lo][1]; }
-// every frame of a run: time the train to your approach, and the engine's steam
+// the whole train has left the line (its far end) at time t, for a due: the next car to come for it brings it again
+function railGone(rail, due, t) { return rail.sCut + RAIL.V * (t - due) > rail.sEnd + rail.len; }
+/* Online the race has one train, the same on every screen: timed to the first car that comes for it, this screen's or
+   another's (before, each screen timed its own train to its own car, so two players saw two different trains). The one
+   it is timed to sends its timing in presence (railOut: `rw`, [when it took the train, its due], on the race's clock);
+   everyone else follows that (railFollow). Two taking it at once: the earlier take wins, then the lower peer id, the
+   same way on every screen. Once the whole train has left the line, the next car to come for it takes it afresh. */
+function railOut() { const r = G.W && G.W.rail, m = r && r.mine; return m && raceTime() != null ? [m.t0, +m.due.toFixed(2)] : null; }
+// online, every frame: whose train it is now. True if it is this screen's to time (its own take, or nobody's yet);
+// false while it follows another's take
+function railFollow(rail, t) {
+  if (rail.mine && railGone(rail, rail.mine.due, t)) rail.mine = null;
+  let best = null;
+  for (const q of MP.r ? MP.r.peers() : []) {
+    const ps = q.presence || {}, w = ps.rw;
+    if (q.sameTab || !ps.race || ps.race.id !== MP.race.id || !Array.isArray(w) || w.length !== 2 || !w.every(v => typeof v === 'number' && isFinite(v)) || railGone(rail, w[1], t)) continue;
+    if (!best || w[0] < best.t0 || (w[0] === best.t0 && q.peer < best.peer)) best = { t0: w[0], due: w[1], peer: q.peer };
+  }
+  const m = rail.mine; if (!best || (m && (m.t0 < best.t0 || (m.t0 === best.t0 && String(MP.myId()) < best.peer)))) return true;
+  rail.mine = null;
+  const cur = rail.log.length ? rail.log[rail.log.length - 1][1] : null;
+  if (cur == null || Math.abs(best.due - cur) > 0.002) rail.log.push([t, best.due]);
+  return false;
+}
+// every frame of a run: time the train to your approach (online: unless it is someone else's), and the engine's steam
 function railStep(dt) {
   const W = G.W, rail = W && W.rail, st = G.st; if (!rail) return;
-  if (G.state === 'run' && !RV.on) {
-    const c = G.car, p = c.prog, g = gapNear(st, 'train'), t = G.runTime, K = RAIL;
+  const online = raceTime() != null, t = worldNow();
+  const free = !online || RV.on || railFollow(rail, t); // (followed through my crash's replay too: the race goes on)
+  if (G.state === 'run' && !RV.on && free) {
+    const c = G.car, p = c.prog, g = gapNear(st, 'train'), K = RAIL;
     if (rail.log.length && t < rail.log[rail.log.length - 1][0] - 0.5) rail.log = []; // a new run
     if (p && g && p.i < (g.a + g.b) / 2 && !G.fly) {
       const d = ((g.a + g.b) / 2 - p.i) * DS, eta = d / Math.max(c.speed(), 6);
       if (d < K.reach && eta < K.eta) {
         const want = t + eta - rail.len / 2 / K.V, cur = rail.log.length ? rail.log[rail.log.length - 1][1] : null;
-        const out = cur != null && rail.sCut + K.V * (t - cur) > rail.sPortal; // the engine has left the tunnel: it can only ease its pace
-        const due = cur == null || !out ? want : cur + clamp(want - cur, -K.drift * dt, K.drift * dt);
-        if (cur == null || Math.abs(due - cur) > 0.002) rail.log.push([t, due]);
+        const fresh = cur == null || railGone(rail, cur, t); // (a train that has left the line waits in its tunnel again)
+        const out = !fresh && rail.sCut + K.V * (t - cur) > rail.sPortal; // the engine has left the tunnel: it can only ease its pace
+        const due = !out ? want : cur + clamp(want - cur, -K.drift * dt, K.drift * dt);
+        if (fresh || Math.abs(due - cur) > 0.002) rail.log.push([t, due]);
+        if (online) rail.mine = { t0: rail.mine && !fresh ? rail.mine.t0 : Math.round(t * 100) / 100, due }; // mine: the others follow it
       }
     }
   }
@@ -662,7 +727,7 @@ function railCoachGeo() {
 // the ski race slope: gates down both edges in turn, orange nets, a start hut, a timing board at its foot
 SETPIECES.skiRace = (c) => {
   const { st } = c, A = alTools(c), T = A.T, a = alMark(st, 'slope'), b = alMark(st, 'straight');
-  for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4); A.net(x0, z0, x1, z1); }
+  for (const side of [1, -1]) for (let i = a + 4; i < b - 4; i += 6) { const [x0, z0] = st.posAt(i, side, st.edge(i) + 1.4), [x1, z1] = st.posAt(i + 6, side, st.edge(i + 6) + 1.4), [rx, rz] = st.posAt(i + 3, side, 0); A.net(x0, z0, x1, z1, rx, rz); }
   let k = 0; for (let i = a + 10; i < b - 10; i += 13, k++) { const side = k % 2 ? 1 : -1, [x, z] = st.posAt(i, side, st.edge(i) - 1.2); A.gate(x, z, st.H[i], k % 2 ? AL.red : AL.blue); }
   { const [x, z] = st.posAt(a + 2, 1, st.edge(a) + 6); A.hut(x, z, T.face(a, 1), AL.red); }
   { const [x, z] = st.posAt(b - 6, -1, st.edge(b - 6) + 6); T.sign(x, z, T.face(b - 6, -1), 6, 2, 'ZIEL · 1:42.37', { bg: '#1d1f22', fg: '#f2c11d', lift: 2.6, weight: 700 }); }
@@ -673,8 +738,9 @@ SETPIECES.skiRace = (c) => {
 // the limit and the fine (Swiss francs, rounded to `step`): `base` from the first km/h over, and it climbs with the square
 // of what is over; snap: how far before the camera (m) it takes its picture; off: how far beside the road the posts
 // stand (m); up: the camera's height, dispUp the display's; blur: the picture's shutter (s), in `taps` frames
-const SPEEDCAM = { warn: 76, limit: 40, base: 40, sq: 0.6, step: 10, snap: 12, off: 2.4, up: 3.1, dispUp: 3.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 480, ph: 320, blur: 0.05, taps: 8 };
+const SPEEDCAM = { warn: 76, limit: 40, base: 40, sq: 0.6, step: 10, snap: 12, off: 2.4, up: 3.1, dispUp: 3.2, w: 3.6, h: 1.8, px: 512, tilt: 0.75, fov: 34, pw: 960, ph: 640, blur: 0.05, taps: 8 };
 const speedFine = (kmh) => kmh <= SPEEDCAM.limit ? 0 : Math.round((SPEEDCAM.base + SPEEDCAM.sq * (kmh - SPEEDCAM.limit) ** 2) / SPEEDCAM.step) * SPEEDCAM.step;
+const chf = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, '’'); // Swiss thousands: 4’300
 SETPIECES.speedCam = (c) => {
   const { st, W } = c, T = alTools(c).T, K = SPEEDCAM, i = alMark(st, 'cam'), back = st.H[i] + Math.PI;
   // the camera on the right, turned to look at the road where it takes its picture
@@ -740,17 +806,102 @@ function speedCamShoot() {
   } finally { p.set(x0, y0, z0); GFX.cam = was; GFX.post.strength = blur; }
   g.globalAlpha = 1; G.camPhoto = cv;
 }
-// the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it
+// the fine on the results screen: the picture, your speed, the limit and what it costs. Top right; where there is no room beside the card, in it.
+// Over the limit it has a Share button (speedCamShare)
 function speedCamCard() {
   for (const id of ['resCam', 'resCamFrame']) { const old = document.getElementById(id); if (old) old.remove(); }
-  if (!G.camPhoto) return;
+  G.camShare = null; if (!G.camPhoto) return;
   const f = document.createElement('figure'), fine = speedFine(G.camKmh); f.id = 'resCam';
   const cap = document.createElement('figcaption');
-  cap.innerHTML = `<span>Speed</span><b class="mono">${G.camKmh} km/h</b><span>Allowed</span><b class="mono">${SPEEDCAM.limit} km/h</b><span>Fine</span><b class="mono chf">CHF ${String(fine).replace(/\B(?=(\d{3})+$)/g, '’')}</b>`;
+  cap.innerHTML = `<span>Speed</span><b class="mono">${G.camKmh} km/h</b><span>Allowed</span><b class="mono">${SPEEDCAM.limit} km/h</b><span>Fine</span><b class="mono chf">CHF ${chf(fine)}</b>`;
+  if (fine > 0 && speedCamShareable()) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'camshare'; b.id = 'resCamShare'; b.disabled = true;
+    b.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v8.5M4.6 4.9 8 1.5l3.4 3.4M3 8.5v5h10v-5"/></svg><span>Share</span>';
+    b.onclick = (e) => { speedCamShare(b); if (e.detail) b.blur(); };
+    const note = document.createElement('small'); note.className = 'camnote'; note.id = 'resCamNote'; note.setAttribute('role', 'status');
+    cap.append(b, note); speedCamPrepare(b);
+  }
   f.append(G.camPhoto, cap);
   const wide = window.matchMedia('(min-width:780px)').matches;
   f.className = wide ? 'side' : 'in';
   if (wide) { const o = document.createElement('div'); o.id = 'resCamFrame'; f.style.zIndex = 3; $('results').append(o, f); } else $('results').querySelector('.cardbtns').before(f);
+}
+
+/* ---------- sharing the fine ----------
+   The Share button posts a ticket, not the bare picture: the photo on a slip of paper with the stage, the speed, the limit
+   and the fine, and the game's name and address (speedCamTicket, 1080 x 1350, the shape phone feeds show whole). It is
+   drawn and turned into a file as soon as the card is up (speedCamPrepare), so a press shares at once: a phone's
+   browser only lets a page share straight from a press, and drawing it then could take long enough to lose that. Phones
+   (and browsers that share files): the system's share sheet, the text and the link with the picture. Elsewhere: the
+   picture is saved (the downloads capability in the artifact, as photos are) and the text copied. The link is the
+   site's short link /fine (server: any unknown short path, counted as where new players came from), so the stats page
+   shows how many come from shared fines; the artifact links to the website. Nothing is sent anywhere by the game. */
+const CAMSHARE = { w: 1080, h: 1350, code: 'fine' };
+// files can be shared here, or at least saved (a link that downloads, or the artifact's downloads capability)
+function speedCamShareable() { return !!(window.Blob && window.File && HTMLCanvasElement.prototype.toBlob); }
+function speedCamLink() { return (typeof LB !== 'undefined' && LB.on ? location.origin : 'https://quietgravel.com') + '/' + CAMSHARE.code; }
+function speedCamText(fine, kmh, stage) { return `Fined CHF ${chf(fine)} on ${stage} in Quiet Gravel: ${kmh} km/h in a ${SPEEDCAM.limit} zone. Can you beat that? 🚓`; }
+async function speedCamPrepare(btn) {
+  const kmh = G.camKmh, fine = speedFine(kmh), stage = (G.st && G.st.def && G.st.def.name) || 'Alpine Lift', photo = G.camPhoto;
+  try {
+    if (document.fonts && document.fonts.load) await Promise.race([Promise.all(['200 40px Jost', '300 40px Jost', '400 40px Jost', '300 40px "DM Mono"', '400 40px "DM Mono"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]);
+  } catch (e) { }
+  if (G.camPhoto !== photo) return; // a new run took another picture meanwhile
+  const cv = speedCamTicket(photo, { kmh, fine, stage, site: speedCamLink().replace(/^https?:\/\//, '').replace(/\/.*$/, '') });
+  const blob = await new Promise(r => { try { cv.toBlob(r, 'image/jpeg', 0.9); } catch (e) { r(null); } });
+  if (!blob || G.camPhoto !== photo) return;
+  const name = `quiet-gravel-fine-${kmh}kmh.jpg`;
+  G.camShare = { file: new File([blob], name, { type: 'image/jpeg' }), blob, name, text: speedCamText(fine, kmh, stage), url: speedCamLink() };
+  btn.disabled = false;
+}
+function speedCamNote(t) { const n = document.getElementById('resCamNote'); if (n) n.textContent = t; }
+async function speedCamShare(btn) {
+  const S = G.camShare; if (!S) return;
+  const msg = S.text + ' ' + S.url;
+  // the share sheet: the link goes in the text (with a picture, many apps drop a separate url)
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [S.file] })) {
+    try { await navigator.share({ files: [S.file], text: msg }); speedCamNote(''); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; } // closed without sharing: nothing to say
+  }
+  // no share sheet here (most desktops, the artifact's frame): save the picture and copy the text
+  let saved = false;
+  if (typeof DL !== 'undefined' && DL) { try { await DL.save({ filename: S.name, data: S.blob }); saved = true; } catch (e) { if (e && e.code === 'declined') { speedCamNote('Not saved'); return; } } }
+  if (!saved) { try { const a = document.createElement('a'); a.href = URL.createObjectURL(S.blob); a.download = S.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); saved = true; } catch (e) { } }
+  const copied = await copyText(msg);
+  speedCamNote(saved && copied ? 'Picture saved, text copied: paste it with the picture.' : saved ? 'Picture saved.' : copied ? 'Text copied.' : msg);
+}
+// the ticket: a slip of paper, a little turned, on a dark ground. o: { kmh, fine, stage, site }
+function speedCamTicket(photo, o) {
+  const K = CAMSHARE, cv = document.createElement('canvas'); cv.width = K.w; cv.height = K.h;
+  const g = cv.getContext('2d'), sans = 'Jost, Futura, "Helvetica Neue", Arial, sans-serif', mono = '"DM Mono", ui-monospace, Menlo, monospace';
+  const ink = '#23211d', ink2 = '#7d766a', red = '#c2281c', orange = '#e07a3c', paper = '#fbfaf6';
+  const bg = g.createRadialGradient(K.w / 2, K.h * 0.42, 80, K.w / 2, K.h / 2, K.h * 0.75); bg.addColorStop(0, '#3a352e'); bg.addColorStop(1, '#16140f');
+  g.fillStyle = bg; g.fillRect(0, 0, K.w, K.h);
+  g.save(); g.translate(K.w / 2, K.h / 2); g.rotate(-0.022);
+  const pw = 920, ph = 1224, x0 = -pw / 2, y0 = -ph / 2;
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 50; g.shadowOffsetY = 18; g.fillStyle = paper; g.fillRect(x0, y0, pw, ph);
+  g.shadowColor = 'transparent';
+  // the picture, with a hairline round it and the camera's imprint in its corner
+  const pad = 30, iw = pw - pad * 2, ih = Math.round(iw * photo.height / photo.width), ix = x0 + pad, iy = y0 + pad;
+  g.drawImage(photo, ix, iy, iw, ih); g.strokeStyle = 'rgba(35,33,29,.25)'; g.lineWidth = 2; g.strokeRect(ix, iy, iw, ih);
+  g.font = `400 22px ${mono}`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  const stamp = `${o.kmh} KM/H · ${SPEEDCAM.limit}`; const sw = g.measureText(stamp).width;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(ix + 18, iy + ih - 54, sw + 28, 36); g.fillStyle = '#ffb36a'; g.fillText(stamp, ix + 32, iy + ih - 28);
+  // what it is, where, how fast
+  let y = iy + ih + 66; const L = ix, R = ix + iw;
+  g.fillStyle = ink2; g.font = `400 22px ${mono}`; g.fillText('SPEEDING FINE  ·  ORDNUNGSBUSSE', L, y);
+  y += 70; g.fillStyle = ink; g.font = `300 60px ${sans}`; g.fillText(o.stage, L, y);
+  const row = (label, val, yy) => { g.textAlign = 'left'; g.fillStyle = ink2; g.font = `300 32px ${sans}`; g.fillText(label, L, yy); g.textAlign = 'right'; g.fillStyle = ink; g.font = `300 36px ${mono}`; g.fillText(val, R, yy); g.textAlign = 'left'; };
+  const hair = (yy) => { g.fillStyle = 'rgba(35,33,29,.16)'; g.fillRect(L, yy, iw, 2); };
+  y += 40; hair(y); y += 56; row('Speed', `${o.kmh} km/h`, y); y += 26; hair(y); y += 56; row('Allowed', `${SPEEDCAM.limit} km/h`, y); y += 26; hair(y);
+  y += 84; g.fillStyle = ink2; g.font = `300 32px ${sans}`; g.fillText('Fine', L, y);
+  g.textAlign = 'right'; g.fillStyle = red; g.font = `400 84px ${mono}`; g.fillText(`CHF ${chf(o.fine)}`, R, y + 6); g.textAlign = 'left';
+  // the game: its name with the intro's orange line, and where to play
+  const fy = y0 + ph - 54; g.fillStyle = orange; g.fillRect(L, fy - 56, 110, 3);
+  g.fillStyle = ink; g.font = `300 40px ${sans}`; g.fillText('Quiet Gravel', L, fy);
+  g.textAlign = 'right'; g.fillStyle = ink2; g.font = `300 28px ${mono}`; g.fillText(o.site, R, fy); g.textAlign = 'left';
+  g.restore();
+  return cv;
 }
 // the airfield beside the straight below the slope (gen.at.flats levels its apron), all of it on the left of the road:
 // hangars, a tower, a windsock, parked planes, two pads where small helicopters land and take off. Propeller planes fly
