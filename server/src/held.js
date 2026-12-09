@@ -1,6 +1,6 @@
 /* Suspicious leads, held for a check. The game runs in the player's browser, so no time can be proven real; what stands
    out is a new fastest time that is too fast: further ahead of the board's fastest than players usually get (gap), or
-   under a share of the stage's gold (gold; not the F1, which is far quicker on tarmac). Such a time is kept but held
+   under a share of the stage's gold (gold). Such a time is kept but held
    (times.held, migrations/0017): only its own player sees it on the board, so nobody can find where the line is by
    trying, and its ghost waits in held_ghosts instead of becoming the leader's ghost. Hanno checks it on the stats page
    (/api/stats?key=..., Held times): Approve puts it on the board (and its ghost, if it is the fastest), Reject deletes it.
@@ -20,7 +20,7 @@ function limits(env) {
 export function holdWhy(env, stage, car, t, top) {
   const L = limits(env), gold = goldOf(stage);
   if (top != null && t < top * (1 - L.gap)) return 'gap';
-  if (gold && car !== 'vortex' && t < gold * L.gold) return 'gold';
+  if (gold && t < gold * L.gold) return 'gold';
   return '';
 }
 

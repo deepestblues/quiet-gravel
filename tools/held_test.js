@@ -36,9 +36,9 @@ const review = (id, yes, key = KEY) => hit('/api/stats/held', { body: { key, id,
   ok((await review(id, true)).s === 404, 'once');
   await send(D, st, 80); const did = await idOf(D, st); ok(did && (await board(st, X)).rows[0].time === 89, 'another lead far ahead is held');
   ok((await review(did, false)).j.ok && !(await board(st, D)).you && (await board(st, X)).total === 3, 'Reject deletes it');
-  // the rules themselves (held.js), with the default thresholds: 3% ahead of the fastest, 0.86 of gold, not the F1
+  // the rules themselves (held.js), with the default thresholds: 3% ahead of the fastest, 0.86 of gold
   const { holdWhy } = await import('../server/src/held.js'), env = {}, ol = 'olive-terraces@1'; // gold 97
-  ok(holdWhy(env, ol, 'cuneo', 83, 84) === 'gold' && holdWhy(env, ol, 'cuneo', 84, 85) === '' && holdWhy(env, ol, 'vortex', 70, 71) === '', 'under 0.86 of gold is held, not the F1');
+  ok(holdWhy(env, ol, 'cuneo', 83, 84) === 'gold' && holdWhy(env, ol, 'cuneo', 84, 85) === '', 'under 0.86 of gold is held');
   ok(holdWhy(env, ol, 'cuneo', 90, 93) === 'gap' && holdWhy(env, ol, 'cuneo', 91, 93) === '' && holdWhy(env, st, 'cuneo', 20, null) === '', 'more than 3% ahead is held; a first time with no gold isn’t');
   ok(holdWhy({ HOLD: '{"gap":0.01,"gold":0.9}' }, ol, 'cuneo', 92, 93) === 'gap' && holdWhy({ HOLD: '{"gap":0.01,"gold":0.9}' }, ol, 'cuneo', 87, 87.5) === 'gold', 'the HOLD secret sets them');
   // Delete my data takes a held time and its ghost
