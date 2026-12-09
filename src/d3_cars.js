@@ -70,16 +70,8 @@ const CARS = {
     stats: { hp: Math.round(HP_PEAK * 0.92), mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // the lab's Kaze GT as it was before its retuning (PR 169)
     phys: { I: 1480, final: 5.9, lean: 2.4, leanP: 1.2, lift: 0.14 },
   },
-  vortex: {
-    mode: 'rally', name: 'Vortex F1', homage: 'V10-era open-wheel single seater', handling: 'grip', role: 'Circuit', noRival: true,
-    feel: 'Glued to tarmac by downforce and enormous brakes. It will not hold a drift, and slicks hate gravel.',
-    colors: { body: '#c8382c', stripe: '#f1ece2', hub: '#c9c5ba' },
-    shape: { build: 'v10', f1: true, L: 4.6, W: 1.84, bodyH: 0.34, bodyY: 0.42, wheel: { r: 0.33, w: 0.32, x: 0.8, zf: 1.6, zr: -1.45 } },
-    stats: { hp: 760, mass: 640, grip: 1.42, brake: 30, top: 330 },
-    phys: { iK: 1.5, a: 1.75, b: 1.25, hcg: 0.3, fd: 0, aero: 2.4, cd: 1.15, looseGrip: 0.62, gripF: 0.96, gripR: 1.12, tc: 0.88 },
-  },
 };
-const CARS_BY_MODE = { rally: ['meridian', 'cuneo', 'seiza', 'taurus', 'piuma', 'fjord', 'mesa', 'vortex'] };
+const CARS_BY_MODE = { rally: ['meridian', 'cuneo', 'seiza', 'taurus', 'piuma', 'fjord', 'mesa'] };
 const RIVAL_MODELS = CARS_BY_MODE.rally.filter(k => !CARS[k].noRival);
 // stats -> physics. Cuneo and Seiza come out exactly as version 29 had them.
 function carPhysFromStats(spec) {
@@ -88,7 +80,7 @@ function carPhysFromStats(spec) {
   return Object.assign({ tq: S.hp / HP_PEAK, m: S.mass, I: P.I || S.mass * (P.iK || 1.4), grip: S.grip, brakeF: S.brake * 1000, final }, P);
 }
 function applyCarPhysics(key) {
-  const spec = CARS[key]; for (const k in CARP) delete CARP[k]; // nothing only the last car had stays (the F1's traction control)
+  const spec = CARS[key]; for (const k in CARP) delete CARP[k]; // nothing only the last car had stays (a car's own traction control)
   Object.assign(CARP, CARP_BASE, { tq: 1, grip: 1, looseGrip: 1, wade: 1, gripF: 1, gripR: 1, fd: 0.42, aero: 0, cd: 1, brakeF: 15500 }, carPhysFromStats(spec));
   setHandling(spec.handling);
 }

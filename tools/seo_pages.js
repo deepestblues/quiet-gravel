@@ -6,7 +6,7 @@
    ({{STAGES}}, {{CARS}}, {{STAGE_LIST_MD}}, {{CAR_LIST_MD}}, {{N_STAGES}}, {{N_CARS}} in the templates are filled from the game's
    own source, so the pages never fall behind it.) /robots.txt is the Worker's (server/src/index.js): the test site's says no.
    The game's page (/) carries its own title, description and structured data in server/head.html, which says
-   "24 stages" and "8 cars" as plain text: this stops the build if those no longer match, so they are changed with the game.
+   "24 stages" and "7 cars" as plain text: this stops the build if those no longer match, so they are changed with the game.
    The deploy runs this with the Cloudflare key in its environment: it only reads src/ as text (regular expressions), never
    evaluates it. Usage: node tools/seo_pages.js <out dir> */
 const fs = require('fs'), path = require('path');

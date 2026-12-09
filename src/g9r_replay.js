@@ -421,7 +421,7 @@ const RV = {
      foot, looking down the road over the nose. shape.deck gives the bonnet's height and middle and its slope (the nose
      lower): the camera sits 0.45 m behind that middle, `up` above the bonnet there, and looks `dip` below its own
      height 14 m ahead. Cars with a lamp pod on the nose sit higher, so the pod stays low in the picture (BONNET);
-     the F1 has no bonnet and gets the camera over its airbox, behind the driver. A car can be given its spot outright (z, y):
+     A car can be given its spot outright (z, y):
      the Meridian's lamp pod stands up off its short bonnet, and from just behind it the pod was a box filling the view,
      so its camera sits at the foot of the windscreen, over the whole bonnet with the pod at its end. NEAR is the camera's near plane
      meanwhile: the game's 1 m cut the bonnet away, and the old spot (the same for every car) was inside the cabin. */

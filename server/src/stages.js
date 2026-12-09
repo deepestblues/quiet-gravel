@@ -1,10 +1,12 @@
 // the stages and cars there are: stages.gen.js is read from the game's source by ../stages.js (npm run site)
 import { GOLD, CARS, HIGHWAY } from './stages.gen.js';
 export { CARS };
+// SQL: col is one of the game's cars, bound as ...CARS after the statement's other values
+export const carIn = (col) => `${col} IN (${CARS.map(() => '?').join(', ')})`;
 const TEST_RE = /^(test|best|old)-[a-z0-9]{1,20}@1$/; // the tests' own stages
 
 // the shortest time taken for a run, 0 for a stage or car that doesn't exist: well below what anyone has driven (the
-// fastest so far are 0.92 of gold; the F1 is far quicker on tarmac), so it keeps out only what can't be. A day's stage
+// fastest so far are 0.92 of gold), so it keeps out only what can't be. A day's stage
 // counts from the day before to the day after (time zones, a run over midnight). TEST_STAGES: a local server only (npm run dev)
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function dayOff(stage) {
@@ -14,7 +16,7 @@ function dayOff(stage) {
 export function stageOk(stage, env) { if (own(GOLD, stage) || roadOf(stage)) return true; const d = dayOff(stage); return (d != null && d > -1 && d < 3) || (!!env.TEST_STAGES && TEST_RE.test(stage)); }
 export function floorOf(stage, car, env) {
   if (!CARS.includes(car)) return 0;
-  if (own(GOLD, stage)) return GOLD[stage] * (car === 'vortex' ? 0.5 : 0.75);
+  if (own(GOLD, stage)) return GOLD[stage] * 0.75;
   const d = dayOff(stage); return d != null && d > -1 && d < 2 ? 30 : env.TEST_STAGES && TEST_RE.test(stage) ? 10 : 0;
 }
 

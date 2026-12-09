@@ -30,7 +30,6 @@ const ENGINE_VOICE = {
   taurus: { pitch: 0.84, rev: 0.92 }, // the V8 burbles low
   fjord: { pitch: 0.9, rev: 0.95 },
   mesa: { pitch: 0.78, rev: 0.9 },    // the pick-up: deep and lazy
-  vortex: { pitch: 1.22, rev: 1.3 },  // the V10 shrieks
 };
 /* each car's misfires (AU.popStep): rate, how often it pops (its gaps divided by it); vol, how loud; air 'anti', an
    anti-lag that bangs near-constantly in the air on the gas (POP.airGap): only the Seiza. Every other car pops in the
@@ -41,7 +40,6 @@ const POP_CAR = {
   seiza: { rate: 1.1, vol: 1.05, air: 'anti' }, // anti-lag: bangs the whole way through a jump on the gas
   taurus: { rate: 0.85, vol: 1.15 },             // the V8: fewer, deeper
   mesa: { rate: 0.6, vol: 0.9 },
-  vortex: { rate: 0.6, vol: 0.85 },
 };
 const REV = { slip: 0.2, beta: 0.2, gas: 0.5, v: 4, hold: 0.15, up: 12, down: 7, near: 150, hz: 13, dip: 600, cut: 0.3 }; // the rev limiter (AU.revs)
 // misfires on the limiter (AU.popStep): held on it (within REV.near of the redline, throttle over thr) for t0 s (t0c in a
