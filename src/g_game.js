@@ -1749,9 +1749,9 @@ function renderTitle() {
       ...(SKIN_FOR_GOLD[id] ? [{ ic: 'paint', t: SKINS[SKIN_FOR_GOLD[id]].name + ' paint', need: 'gold', won: med === 'gold', sw: SKINS[SKIN_FOR_GOLD[id]] }] : []),
     ];
     if (rw.length) { const k = document.createElement('span'); k.className = 'kicker'; k.textContent = 'Unlocks'; rb.append(k); }
-    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here`;
+    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here` + (r.ic === 'paint' ? ' · campaign only' : '');
       const ic = r.ic === 'paint' ? `<i class="psw" style="background:linear-gradient(135deg,${r.sw.body} 55%,${r.sw.stripe} 55%)"></i>` : r.ic === 'car' ? '<svg viewBox="0 0 24 24"><path d="M4 15l2-5h12l2 5v4h-2v-2H6v2H4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H8v9z" fill="currentColor"/></svg>';
-      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need}</small>`; rb.append(c); }
+      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need + (r.ic === 'paint' ? ' · campaign only' : '')}</small>`; rb.append(c); }
     rb.hidden = !rw.length; }
   // cars for this mode
   const mode = G.opts.mode;
