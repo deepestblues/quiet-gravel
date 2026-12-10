@@ -150,15 +150,20 @@ function skinShine(cm, C) {
   }
   return cm;
 }
+// the finish (looks only): paint and stripes under a clear coat, darker and glossier glass, glossy lamps (their emissive
+// stays 0: the night code turns it up), the rims a little glossier. A paint job's own rough/metal/shine stay; a matte
+// one (rough over matte) gets no clear coat
+const FINISH = { paint: 0.35, stripe: 0.4, coat: 1, coatRough: 0.06, matte: 0.6, glass: '#2e3940', glassRough: 0.06, lampRough: 0.12, hubRough: 0.35, disc: '#8c8b87', dish: 0.62 };
 function buildCarFor(key, colorsOverride) {
   const spec = CARS[key], S = spec.shape, C = Object.assign({}, spec.colors, colorsOverride || {});
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, flatShading: true, roughness: 0.6, metalness: 0.05 }, o));
+  const F = FINISH, coat = C.rough != null && C.rough > F.matte ? 0 : F.coat, clear = (c, o) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, flatShading: true, metalness: 0.05, clearcoat: coat, clearcoatRoughness: F.coatRough }, o));
   const env = C.shine ? { envMap: skinShineEnv(), envMapIntensity: SHINE.envDay } : {};
-  const mBody = std(C.body, Object.assign({ roughness: C.rough != null ? C.rough : 0.45, metalness: C.metal || 0.05 }, env)), mStripe = std(C.stripe, Object.assign({ roughness: C.shine ? C.rough : 0.5, metalness: C.metal ? C.metal * 0.8 : 0.05 }, env));
-  const mDark = std('#2b2c2d', { roughness: 0.8 }), mGlass = std('#36424b', { roughness: 0.25, metalness: 0.2 });
-  const mHead = new THREE.MeshStandardMaterial({ color: '#f3ead6', emissive: '#fff1d0', emissiveIntensity: 0.0, roughness: 0.3 });
-  const mTail = new THREE.MeshStandardMaterial({ color: '#7a2a22', emissive: '#ff3a24', emissiveIntensity: 0.0, roughness: 0.4 });
-  const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', Object.assign({ roughness: 0.5 }, C.shine ? Object.assign({ metalness: 1, roughness: C.rough }, env) : {}));
+  const mBody = clear(C.body, Object.assign({ roughness: C.rough != null ? C.rough : F.paint, metalness: C.metal || 0.05 }, env)), mStripe = clear(C.stripe, Object.assign({ roughness: C.shine ? C.rough : F.stripe, metalness: C.metal ? C.metal * 0.8 : 0.05 }, env));
+  const mDark = std('#2b2c2d', { roughness: 0.8 }), mGlass = new THREE.MeshPhysicalMaterial({ color: F.glass, flatShading: true, roughness: F.glassRough, metalness: 0.2, clearcoat: F.coat, clearcoatRoughness: F.coatRough });
+  const mHead = new THREE.MeshPhysicalMaterial({ color: '#f3ead6', emissive: '#fff1d0', emissiveIntensity: 0.0, roughness: F.lampRough, clearcoat: F.coat, clearcoatRoughness: F.coatRough });
+  const mTail = new THREE.MeshPhysicalMaterial({ color: '#7a2a22', emissive: '#ff3a24', emissiveIntensity: 0.0, roughness: F.lampRough, clearcoat: F.coat, clearcoatRoughness: F.coatRough });
+  const mWheel = std('#2a2928', { roughness: 0.9 }), mHub = std(C.hub || '#bdb7aa', Object.assign({ roughness: F.hubRough }, C.shine ? Object.assign({ metalness: 1, roughness: C.rough }, env) : {}));
   return skinShine(buildLofted(key, S, C, { root, body, std, mBody, mStripe, mDark, mGlass, mHead, mTail, mWheel, mHub }), C); // d3b_bodies
 }
