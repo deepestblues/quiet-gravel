@@ -55,7 +55,7 @@ function loopsCheck() {
     G.loopSeen[n] = -1;
   });
 }
-const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 8, 'dakar-dunes': 3, 'alpine-lift': 5, 'sakura-pass': 3, 'everglades': 4, 'mud-valley': 2, 'snowbound': 2, 'autumn-ford': 2, 'coastal-tarmac': 2, 'col-du-ciel': 2, 'raemistrasse': 2 }; // the six at 2 (2026-12-07): scenery now stands on their leaders' lines (the hairpin copses of 2026-12-04, older shifts on Col du Ciel and Rämistrasse), so their old runs and ghosts drove through it; blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker; 8: a straight run through the hangar, its jets parked along the walls); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump (3: 36 m more of it, the double left round the lake and the rest of the stage moved north, a run-off outside that corner); everglades: the esses after the jump (3: the jump's lip on a whole sample; 4: redrawn as a levee road of straights and bends, slower on its gravel, a braking zone into a plain left after the jump, new airboats)
+const RECORD_VERSIONS = { 'blind-crests': 4, 'pedal-to-the-metal': 2, 'harbour-gymkhana': 3, 'carrier-run': 8, 'dakar-dunes': 4, 'alpine-lift': 5, 'sakura-pass': 3, 'everglades': 4, 'mud-valley': 2, 'snowbound': 2, 'autumn-ford': 2, 'coastal-tarmac': 2, 'col-du-ciel': 2, 'raemistrasse': 2 }; // the six at 2 (2026-12-07): scenery now stands on their leaders' lines (the hairpin copses of 2026-12-04, older shifts on Col du Ciel and Rämistrasse), so their old runs and ghosts drove through it; blind crests: its corner brows moved onto the straights before the corners (4: two of them closer to the corner); harbour: the container jump changed its layout; carrier run: its shortcuts and the crane's moving containers went (3: cut to 3.5 km, the scrapyard and the long hill loop gone; 4: a shorter hangar with a tighter S, a gap behind the hill kicker; 5: the hangar's switchback and apron; 6: its jets 21 m apart, one floor to drive on; 7: a crest on the gravel climb in place of the hidden kicker; 8: a straight run through the hangar, its jets parked along the walls); dakar: S-bends added to the piste (3: cut to 2.5 km, the plain gone; 4: the two crests in lefts moved past their corners, 2026-12-09); alpine lift: a bigger ski-flying hill (3: cut to 2.5 km; 4: a proper S-bend, a new slalom corner and airfield; 5: the valley town back, the first slalom again); sakura pass: a longer straight after the torii jump (3: 36 m more of it, the double left round the lake and the rest of the stage moved north, a run-off outside that corner); everglades: the esses after the jump (3: the jump's lip on a whole sample; 4: redrawn as a levee road of straights and bends, slower on its gravel, a braking zone into a plain left after the jump, new airboats)
 for (const [id, v] of Object.entries(RECORD_VERSIONS)) {
   const was = store.get('qg:ver:' + id, 1); if (was >= v) continue;
   // you had a time on the layout that went: the best-time card and the leaderboard say the map changed (mapChanged)
@@ -335,7 +335,27 @@ function startCountdown() {
   setState('countdown'); G.cd = 3.0; G.cdShown = 4;
   if (TRAFFIC.active() && !(typeof MP !== 'undefined' && MP.race)) { G.cd = 0; G.cdShown = 0; setState('run'); } // the highway alone: no 3-2-1, you just drive off (online keeps the shared start)
   if (TUT.active()) { G.cd = 0; G.cdShown = 0; setState('run'); } // the tutorial: no 3-2-1, its first prompt is up at once
+  G.flyV = flyingStart(G.st) ? flySpeed(G.st) : 0; if (G.flyV) flyPose(G.car, G.st);
   $('gl').focus();
+}
+/* A flying start on a circuit (Quiet Park), alone: through the 3-2-1 the car rolls up to the line on its own at up to
+   FLY_V m/s (less if a bend before the line asks for it, FLY_G g), crossing it at GO, so the first lap already counts
+   from speed. Online races keep their standing grid start */
+const FLY_V = 30, FLY_G = 0.8;
+function flyingStart(st) { return !!st.loop && !(typeof MP !== 'undefined' && MP.race) && G.opts.race !== 'rivals'; }
+function flyIdx(st, u) { const N1 = st.N - 1; return ((u % N1) + N1) % N1; }
+function flySpeed(st) {
+  let v = FLY_V;
+  for (let k = 0; k <= FLY_V * 3 / DS + 10; k++) { const kap = Math.abs(st.K[flyIdx(st, st.startIdx - k)]) || 1e-5; v = Math.min(v, Math.sqrt(FLY_G * GRAV / kap)); }
+  return Math.max(8, v);
+}
+function flyPose(c, st) {
+  const v = G.flyV, u = flyIdx(st, st.startIdx - v * Math.max(0, G.cd) / DS);
+  const [x, z] = st.posAt(u, 1, 0), [x2, z2] = st.posAt(flyIdx(st, u + 0.5), 1, 0), yaw = Math.atan2(x2 - x, z2 - z);
+  c.hint = Math.round(u) % (st.N - 1); c.x = x; c.z = z; c.y = c.lastGy = st.heightAt(x, z, c.hint); c.yaw = yaw;
+  c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.vy = 0; c.w = 0; c.grounded = true;
+  let g = 0; while (g < CARP.gears.length - 1 && v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU > TUNE.v.upRpm) g++; // the gear it would be in
+  c.gear = g + 1; c.rpm = v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU;
 }
 function toTitle() { AU.ready && AU.voice && (AU.voiceBusy = 0); clearCards(); resetRun(); setState('title'); GFX.post.strength = 0.9; updateTitleBest(); if (typeof MP !== 'undefined') MP.restoreEnv(); }
 
@@ -946,12 +966,15 @@ function emitCarFx(dt) {
     else emitDust(wx, c.y + 0.3, wz, -c.vx * 0.12 + (Math.random() - 0.5) * 1.4, 0.6 + Math.random() * 0.9, -c.vz * 0.12 + (Math.random() - 0.5) * 1.4, 0.9, s1, 1.6 + Math.random() * 1.2, alpha, _dc, 0);
   }
   // skid marks from the rear wheels
-  if ((Math.abs(c.slipR || 0) > 0.15 || (c.hb && sp > 3) || c.spin) && sp > 2) {
-    for (const side of [1, -1]) {
-      const wx = c.x - sn * 1.3 - cs * 0.86 * side, wz = c.z - cs * 1.3 + sn * 0.86 * side;
-      addSkid(side > 0 ? 0 : 1, wx, G.st.heightAt(wx, wz, c.hint), wz);
-    }
-  } else breakSkid();
+  if (skidding(c, sp)) skidPair(c.x, c.z, c.yaw, c.hint);
+  else breakSkid();
+}
+// a car leaves skid marks now (the replay records it for its own: RV.sample)
+function skidding(c, sp) { return (Math.abs(c.slipR || 0) > 0.15 || (c.hb && sp > 3) || c.spin) && sp > 2; }
+// the two rear wheels' marks of a car at x, z, yaw; Lw: where its marks ended (addSkid)
+function skidPair(x, z, yaw, hint, Lw) {
+  const sn = Math.sin(yaw), cs = Math.cos(yaw);
+  for (const side of [1, -1]) { const wx = x - sn * 1.3 - cs * 0.86 * side, wz = z - cs * 1.3 + sn * 0.86 * side; addSkid(side > 0 ? 0 : 1, wx, G.st.heightAt(wx, wz, hint), wz, Lw); }
 }
 function burst(n, sp) {
   const c = G.car, B = G.st.biome;
@@ -974,7 +997,8 @@ function physicsStep() {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};
     if (live && !G.inputOff && REAL.off(G.input)) G.inputOff = true; // input from anywhere but your keyboard, pad or screen: the run doesn't count (REAL)
-    if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
+    if (G.state === 'countdown' && G.flyV) flyPose(c, st); // a flying start: rolling up to the line until GO
+    else if (!(G.state === 'countdown' && heliStartOf(st))) c.step(DT, inp, st, G.W, { weather: G.opts.weather, frozen: G.state === 'countdown', autoBrake: G.state === 'finish', vmax: skiGate(c, st), boost: G.labBoost, surf: G.labSurf, lean: G.labLean }, EV); // a helicopter start: hanging still until GO
     LAB.run('after'); // experiments, once the car has moved (gl_lab)
     if (G.W.nets && (live || G.state === 'finish')) netCatch(c, G.W.nets, DT); // Alpine Lift's safety nets (c4_alpine)
     if (live) {
@@ -1188,7 +1212,7 @@ function powerHint(fps) {
 function autoResolution() {
   const lim = TUNE.v.pixelRatio, now = G.time;
   if (!TUNE.v.autoRes) { G.prProbe = null; G.prCap = 0; if (GFX.autoPR) { GFX.autoPR = 0; resizeRenderer(); } return; }
-  if (!['run', 'countdown', 'finish'].includes(G.state)) return;
+  if (!['run', 'countdown', 'finish', 'replay'].includes(G.state)) return; // the replay too: the leader's, opened from the title, never had a drive to set it
   // what is drawn: the limit can be above the screen's own pixels, and a drop up there changes nothing
   const top = Math.min(lim, window.devicePixelRatio || 1), cur = Math.min(GFX.autoPR || top, top);
   if (G.prCap && (G.fps > G.prCap * 1.15 || G.fps < G.prCap * 0.85)) G.prCap = 0; // the rate moved: not that cap any more
@@ -1746,9 +1770,9 @@ function renderTitle() {
       ...(SKIN_FOR_GOLD[id] ? [{ ic: 'paint', t: SKINS[SKIN_FOR_GOLD[id]].name + ' paint', need: 'gold', won: med === 'gold', sw: SKINS[SKIN_FOR_GOLD[id]] }] : []),
     ];
     if (rw.length) { const k = document.createElement('span'); k.className = 'kicker'; k.textContent = 'Unlocks'; rb.append(k); }
-    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here`;
+    for (const r of rw) { const c = document.createElement('span'); c.className = 'rchip ' + r.need + (r.won ? ' won' : ''); c.title = r.won ? 'Won' : `Win ${r.need} here` + (r.ic === 'paint' ? ' · campaign only' : '');
       const ic = r.ic === 'paint' ? `<i class="psw" style="background:linear-gradient(135deg,${r.sw.body} 55%,${r.sw.stripe} 55%)"></i>` : r.ic === 'car' ? '<svg viewBox="0 0 24 24"><path d="M4 15l2-5h12l2 5v4h-2v-2H6v2H4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H8v9z" fill="currentColor"/></svg>';
-      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need}</small>`; rb.append(c); }
+      c.innerHTML = `${ic}<span>${r.t}</span><small>${r.won ? '✓' : r.need + (r.ic === 'paint' ? ' · campaign only' : '')}</small>`; rb.append(c); }
     rb.hidden = !rw.length; }
   // cars for this mode
   const mode = G.opts.mode;
