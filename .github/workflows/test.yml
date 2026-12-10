@@ -13,6 +13,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # tools/cuneo_identity.js compares against the version 29 commit
+      - name: No commits authored or co-authored by Claude (each commit is the person's whose session made it)
+        if: github.event_name == 'pull_request'
+        run: |
+          bad=$(git log --format='%h%x09%an <%ae>%x09%cn <%ce>%x09%s%n%b%x00' ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} | tr -d '\n' | tr '\0' '\n' | grep -i 'noreply@anthropic.com' | cut -f1-3 || true)
+          if [ -n "$bad" ]; then
+            echo "These commits name Claude as author, committer or co-author:"; echo "$bad"
+            echo "Set your own name and email (git config user.name / user.email; on GitHub: <id>+<login>@users.noreply.github.com),"
+            echo "then rewrite them: git rebase -r --exec 'git commit --amend --no-edit --reset-author' origin/main"
+            echo "(and remove any Co-Authored-By: Claude line from their messages). Built on main from before 2026-12-09? Rebase onto today's main first."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 20
