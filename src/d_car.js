@@ -62,7 +62,7 @@ const HANDLING = {
     // angleSpeed: held angle shrinks by this much (rad) between angleV0 and angleV1 (m/s)
     drift: Object.assign({}, DRIFT_V9, { angleSpeed: 0.14, angleV0: 11, angleV1: 33 }),
   },
-  // the Mesa's (the lab's Kaze GT before its retuning, without the nitro). assist (Car.assistStep): a slide starts without
+  // the Mesa's until 2026-12-09, when it took the Fjord's (the lab's Kaze GT before its retuning, without the nitro); kept for reverting. assist (Car.assistStep): a slide starts without
   // the handbrake once the car slips entrySlip rad and steers into it past entrySteer; on the throttle a slide drives on
   // (push m/s² times sin(slip)); and for catchT s after a drift, once the slip is under catchB rad, the nose's swing is
   // pulled to the path's at catch 1/s, so it doesn't snap over the other way

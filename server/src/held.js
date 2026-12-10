@@ -33,8 +33,8 @@ export async function heldList(env) {
 }
 // a held run's ghost, as /api/ghost gives the leader's
 export async function heldGhost(env, id) {
-  const g = await env.DB.prepare('SELECT t.stage, t.car, t.name, t.time, g.ox, g.oz, g.sc, g.data FROM held_ghosts g JOIN times t ON t.id = g.id WHERE g.id = ?').bind(id).first();
-  return g ? json({ stage: g.stage, car: g.car, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data }) : json({ error: 'not found' }, 404);
+  const g = await env.DB.prepare('SELECT t.stage, t.car, t.name, t.time, g.ox, g.oz, g.sc, g.data, g.skin FROM held_ghosts g JOIN times t ON t.id = g.id WHERE g.id = ?').bind(id).first();
+  return g ? json({ stage: g.stage, car: g.car, skin: g.skin || undefined, name: g.name, time: g.time, ox: g.ox, oz: g.oz, sc: g.sc, d: g.data }) : json({ error: 'not found' }, 404);
 }
 // Approve (ok) or Reject one; true if it was held
 export async function review(env, id, ok) {
@@ -42,8 +42,8 @@ export async function review(env, id, ok) {
   if (!r) return false;
   await env.DB.batch(ok ? [
     env.DB.prepare('UPDATE times SET held = NULL WHERE id = ?').bind(id),
-    env.DB.prepare(`INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created) SELECT ?1, ?2, ?3, ?4, ox, oz, sc, data, ?5 FROM held_ghosts WHERE id = ?6
-      ON CONFLICT(stage) DO UPDATE SET car = excluded.car, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = NULL WHERE excluded.time < ghosts.time`).bind(r.stage, r.car, r.name, r.time, Date.now(), id),
+    env.DB.prepare(`INSERT INTO ghosts (stage, car, name, time, ox, oz, sc, data, created, skin) SELECT ?1, ?2, ?3, ?4, ox, oz, sc, data, ?5, skin FROM held_ghosts WHERE id = ?6
+      ON CONFLICT(stage) DO UPDATE SET car = excluded.car, skin = excluded.skin, name = excluded.name, time = excluded.time, ox = excluded.ox, oz = excluded.oz, sc = excluded.sc, data = excluded.data, created = excluded.created, ip = NULL WHERE excluded.time < ghosts.time`).bind(r.stage, r.car, r.name, r.time, Date.now(), id),
     env.DB.prepare('DELETE FROM held_ghosts WHERE id = ?').bind(id),
   ] : [
     env.DB.prepare('DELETE FROM held_ghosts WHERE id = ?').bind(id),

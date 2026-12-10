@@ -20,9 +20,10 @@ const CAMP = {
   // your best on the stage's older layouts: it keeps the stage beaten (what it opened stays open), never its medal
   older(id) { const v = (typeof RECORD_VERSIONS !== 'undefined' && RECORD_VERSIONS[id]) || 1; let t = null; for (let k = 1; k < v; k++) { const x = store.get('qg:camp:' + id + (k > 1 ? '@' + k : ''), null); if (x != null && (t == null || x < t)) t = x; } return t; },
   medal(id) { return medalFor(this.best(id), MEDALS[id]); },
-  // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count
+  // a finished campaign run (or a circuit's lap): returns the lines it unlocked, or why it didn't count. Only the Campaign
+  // tab counts: a gold anywhere else (Multiplayer, Daily, Traffic, Lab, an online race) never sets a medal, so never a paint
   record(id, t) {
-    if (G.sel.tab === 'multi' || G.sel.tab === 'lab' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
+    if (G.sel.tab !== 'campaign' || !MEDALS[id] || CAMPAIGN.indexOf(id) < 0) return { lines: [], counted: false };
     const why = medalWatch(); if (why) return { lines: [], counted: false, why: medalMsg(why) };
     const prev = this.best(id), items = this.afterRun(id, prev, t);
     if (prev == null || t < prev) store.set(this.key(id), t);
@@ -34,7 +35,9 @@ const CAMP = {
   // once a stage after it is beaten: you got past it then. Before, such a stage counted as not beaten again, the map's
   // next stop bounced on it, though the stages after it had medals
   beaten(id) { return this.done(id) || (this.older(id) != null && CAMPAIGN.slice(CAMPAIGN.indexOf(id) + 1).some(s => this.done(s))); },
-  done(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]); },
+  done(id) { return !!this.medal(id) || !!medalFor(this.older(id), MEDALS[id]) || this.bronzeWas(id); },
+  // beaten under the bronze before it was tightened (BRONZE_WAS, 2026-12-09): what it opened stays open
+  bronzeWas(id) { const b = BRONZE_WAS[id], t = [this.best(id), this.older(id)].filter(x => x != null); return b != null && t.some(x => x <= b); },
   unlocked(id) {
     if (id === 'random') return CAMPAIGN.every(s => this.beaten(s));
     const i = CAMPAIGN.indexOf(id); return i <= 0 || this.beaten(CAMPAIGN[i - 1]) || this.beaten(id); // a stage you have beaten stays open when the order changes
@@ -58,7 +61,8 @@ const CAMP = {
     return set;
   },
   skinUnlocked(sk) { return sk === 'factory' || this.paints().has(sk); },
-  skinHow(sk) { return sk === 'gold' ? 'Gold on every campaign stage' : this.retired(sk) ? 'No longer won' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name} in the campaign`; },
+  // a paint is won only by a gold in the campaign tab (record: never the Multiplayer, Daily, Traffic or Lab tab), and says so
+  skinHow(sk) { return sk === 'gold' ? 'Gold on every stage · campaign only' : this.retired(sk) ? 'No longer won' : `Gold on ${STAGE_BY_ID[this.skinStage(sk)].name} · campaign only`; },
   carHow(k) { return `Bronze on ${STAGE_BY_ID[CAR_UNLOCKS[k]].name}`; },
   // the garage lists cars and paints in the order the campaign hands them out: the Meridian (the car you start with) and
   // the factory paint first, then by the stage that unlocks each (CAMPAIGN order), Solid Gold last
