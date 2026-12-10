@@ -25,6 +25,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { account, accountOf, accountNamed, claimWhy, rename } from './accounts.js';
 import { json, ipOf, over, foreign, body, banned, full } from './guard.js';
 import { clean } from './presence.js';
+import { isDev, DEV_SKIN } from './devs.js';
 import { seen, stats, dayOf, step, heldApi } from './stats.js';
 import { holdWhy } from './held.js';
 import { move } from './move.js';
@@ -94,6 +95,7 @@ async function route(req, env, ctx) {
     if (await banned(env, ipOf(req), devOf(url.searchParams.get('d')), acc && acc.id)) return json({ error: 'forbidden' }, 403);
     const h = new Headers(req.headers); h.set('x-qg-room', name); // the room tells the public one apart by it
     h.delete('x-qg-name'); if (acc) h.set('x-qg-name', encodeURIComponent(acc.name)); // signed in: the room shows the account's name, whatever the game sends (Room.nickOf)
+    h.delete('x-qg-devp'); if (isDev(env, acc)) h.set('x-qg-devp', '1'); // may wear the developers' paints (devs.js)
     return env.ROOMS.getByName(name).fetch(new Request(req, { headers: h })); // one object per room name
   }
   if (path === '/api/room' && req.method === 'GET') return roomCard(env); // the public room's card on the title
@@ -319,13 +321,15 @@ async function ghostGet(url, env) {
 const GHOST_MAX = 400000, B64_RE = /^[A-Za-z0-9+/]*={0,2}$/, SKIN_RE = /^[a-z0-9-]{1,24}$/; // (a paint's key: the game shows the factory's for one it doesn't know)
 async function ghostPut(req, env) {
   const b = await body(req, GHOST_MAX + 2000); if (!b) return json({ error: 'bad json' }, 400);
-  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || ''), skin = typeof b.skin === 'string' && SKIN_RE.test(b.skin) && b.skin !== 'factory' ? b.skin : null;
+  const stage = String(b.stage || ''), car = String(b.car || ''), time = Math.round(Number(b.time) * 100) / 100, ox = Number(b.ox), oz = Number(b.oz), sc = Number(b.sc || 20), d = String(b.d || '');
+  let skin = typeof b.skin === 'string' && SKIN_RE.test(b.skin) && b.skin !== 'factory' ? b.skin : null;
   const dev = devOf(b.dev), floor = floorOf(stage, car, env);
   if (!floor || !dev || !(time >= floor && time < 3600) || !(Math.abs(ox) < 1e6 && Math.abs(oz) < 1e6) || !(sc >= 1 && sc <= 20) || d.length < 64 || d.length > GHOST_MAX || !B64_RE.test(d)) return json({ error: 'rejected' }, 400);
   // 12 bytes a pose at 20 Hz: the ghost can't run much longer than the time it claims
   if (d.length * 3 / 4 / 12 / 20 > time + 5) return json({ error: 'rejected' }, 400);
   if (await full(env)) return json({ error: 'full' }, 507);
   const acc = await accountOf(req, env), name = await nameOf(b.name, dev, env, acc);
+  if (skin && DEV_SKIN.test(skin) && !isDev(env, acc)) skin = null; // the developers' paints only from a developer (devs.js)
   const run = await env.DB.prepare('SELECT id, held FROM times WHERE stage = ? AND car = ? AND name = ? AND time = ? AND dev IS ?').bind(stage, car, name, time, dev).first();
   if (!run) return json({ error: 'no such time' }, 400);
   const ip = ipOf(req), now = Date.now();
@@ -415,7 +419,8 @@ export class Room extends DurableObject {
     const peer = crypto.randomUUID().replace(/-/g, '').slice(0, 12), j = Date.now();
     this.ctx.acceptWebSocket(server, [ip]); // the address is the socket's tag: it never goes out
     let name = null; try { name = decodeURIComponent(req.headers.get('x-qg-name') || '') || null; } catch (e) { } // a signed-in player's account name (set by the Worker, never by the player)
-    server.serializeAttachment({ peer, j, name, last: j, said: false, presence: { j } });
+    const devp = req.headers.get('x-qg-devp') === '1'; // set by the Worker for a developer's account (devs.js), never by the player
+    server.serializeAttachment({ peer, j, name, devp, last: j, said: false, presence: { j } });
     await this.watch();
     const peers = sockets.map(ws => ws.deserializeAttachment()).filter(Boolean).map(a => ({ peer: a.peer, presence: a.presence }));
     server.send(JSON.stringify({ t: 'hello', you: peer, j, peers }));
@@ -455,6 +460,7 @@ export class Room extends DurableObject {
     if (!m || m.t !== 'p' || !m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;
     att.last = now; att.said = true;
     const p = clean(m.p); if (p.nick != null || att.name) p.nick = await this.nickOf(p.nick, att);
+    if (p.skin && DEV_SKIN.test(p.skin) && !att.devp) delete p.skin; // the developers' paints: only on a developer's car (devs.js)
     p.j = att.j; // when they joined: the room's, not theirs to say
     att.presence = p; try { ws.serializeAttachment(att); } catch (e) { return; }
     this.broadcast({ t: 'p', peer: att.peer, presence: p }, ws);

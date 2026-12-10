@@ -1,5 +1,5 @@
 /* Accounts: an optional username and password, so one player's progress and times are shared by their devices.
-   GET  /api/account/me                    -> { name, id } of the cookie's account, or { none: true }
+   GET  /api/account/me                    -> { name, id, devp } of the cookie's account, or { none: true } (devp: may wear the developers' paints, devs.js)
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id, epoch } and the cookie
@@ -10,6 +10,7 @@
 import NAMES from '../../src/a3_names.js';
 import { ipOf, wideOf, json, body, banned, full, keyed } from './guard.js';
 import { stageOk } from './stages.js';
+import { isDev } from './devs.js';
 const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, YEAR = 365 * 86400;
 const ID = /^[a-z0-9-]{1,40}$/, KEY = /^[a-z0-9-]{1,40}@\d{1,4}$/, CAMPK = /^[a-z0-9-]{1,40}(@\d{1,4})?$/; // campaign times: a stage, or a stage@layout (CAMP.key)
 const COOKIE = 'qg_session';
@@ -102,7 +103,7 @@ async function enter(req, env, a, dev) {
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
   if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
   await env.DB.batch(st);
-  return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
+  return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch, devp: isDev(env, a) || undefined }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
 }
 
 /* POST /api/account/forget { dev, key }: Settings → Account → Delete my data (the privacy policy's right to erasure).
@@ -141,7 +142,7 @@ export async function account(req, url, env) {
     if (op === 'me') {
       const a = await accountOf(req, env); if (!a) return json({ none: true });
       const t = tokenOf(req); await env.DB.prepare('UPDATE sessions SET created = ?, host = COALESCE(?, host) WHERE token = ?').bind(Date.now(), https(req) ? 1 : null, await sha(t)).run();
-      return withCookie(req, json({ name: a.name, id: a.id }), t, YEAR); // a year from the last visit, under the new name on https
+      return withCookie(req, json({ name: a.name, id: a.id, devp: isDev(env, a) || undefined }), t, YEAR); // a year from the last visit, under the new name on https
     }
     if (op === 'free') {
       const name = NAMES.tidy(url.searchParams.get('name')); if (!okName(name)) return json({ free: false, why: 'bad' });
