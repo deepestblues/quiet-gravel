@@ -541,21 +541,43 @@ def m_rugline():
 # ---- the oasis' palms and reeds
 @model
 def m_palmseg():
-    """a date palm's trunk, one segment (in the old cylinder: radius 1, height 1): ringed by old leaf bases."""
+    """a date palm's trunk, one segment (in the old cylinder: radius 1, height 1, but drawn 1.7 times as thick: the
+    old trunk read as a stick from a replay's low camera): the stubs of old leaf bases in a staggered pattern."""
     M = Mdl('palmseg', ground=None)
-    M.add(lathe([(1.0, 0.0), (1.1, 0.75), (0.95, 1.0)], 5, caps=(False, False)), '@c'); return M
+    V, F = lathe([(1.7, 0.0), (1.86, 0.5), (1.62, 1.0)], 6, caps=(False, False))
+    M.addfm(V, F, ['@c' if (i % 6 + i // 6) % 2 else '@c*0.78' for i in range(len(F))]); return M
 
 @model
 def m_palmcrown():
-    """a date palm's crown (scaled by the palm's size): long arching fronds, their leaflets cut in a zigzag, dates."""
-    M = Mdl('palmcrown', ground=None); rng = random.Random(51); M.up = ('@c', '@c*0.86')
-    for k in range(8):
-        a = TAU * k / 8 + rng.uniform(-0.15, 0.15); up = 0.35 if k % 2 else -0.05; L = rng.uniform(2.3, 2.8)
-        def fr(u, v, a=a, up=up, L=L):
-            d = u * L; y = 0.1 + up * d - 0.42 * d * d / L; w = 0.52 * math.sin(math.pi * min(1, 0.1 + u * 1.05)) * (1 if int(u * 8) % 2 else 0.72)
-            o = (v - 0.5) * 2 * w; return (math.sin(a) * d + math.cos(a) * o, y, math.cos(a) * d - math.sin(a) * o)
-        V, F, _ = sheet(fr, 3, 1, 0.0); M.add((V, F), '@c' if k % 3 else '@c*0.86')
-    M.add(ico(0.45, 0.4, 0.45, 1, 0.12, rng), '#7a6a3a')
+    """a date palm's crown (scaled by the palm's size, its origin on the trunk's top): a boot of leaf bases, seven broad
+    fronds folded along their spine that rise and arch over, each with a top and an underside so they read from below
+    as well as from above, two dead fronds hanging as a skirt, and a cluster of dates."""
+    M = Mdl('palmcrown', ground=None); rng = random.Random(51)
+    M.up = ('@c', '#8a7a52'); M.down = ('@c*0.9', '#7a6a48')
+    M.add(lathe([(0.32, -0.6), (0.48, -0.15), (0.5, 0.15), (0.2, 0.45)], 6, caps=(False, True)), '#6e5a3a')
+    def frond(a, L, W, up, droop, top, under, segs=3, y0=0.35):
+        pts = []
+        for i in range(segs + 1):
+            u = i / segs; d = 0.25 + u * L; y = y0 + up * d - droop * d * d / L
+            w = W * math.sin(math.pi * (0.12 + 0.82 * u)) * (1 - 0.35 * u)
+            ca, sa = math.cos(a), math.sin(a)
+            sp = (sa * d, y, ca * d); fold = 0.32 * w
+            pts.append([(sp[0] + ca * w, y - fold, sp[2] - sa * w), sp, (sp[0] - ca * w, y - fold, sp[2] + sa * w)])
+        V, F, FS = [], [], []
+        for row in pts: V.extend(row)
+        off = len(V); V += [(x, y - 0.035, z) for x, y, z in V]
+        for i in range(segs):
+            for j in range(2):
+                q = [i * 3 + j, i * 3 + j + 1, (i + 1) * 3 + j + 1, (i + 1) * 3 + j]
+                F.append(q); FS.append(top); F.append([off + k for k in q[::-1]]); FS.append(under)
+        M.addfm(V, F, FS)
+    for k in range(7):
+        a = TAU * k / 7 + rng.uniform(-0.12, 0.12)
+        frond(a, rng.uniform(2.7, 3.3), rng.uniform(0.5, 0.6), 0.55 if k % 2 else 0.25, rng.uniform(0.6, 0.8), '@c', '@c*0.9')
+    for k in range(2):
+        a = TAU * k / 2 + 0.7
+        frond(a, 1.9, 0.3, -0.2, 0.9, '#8a7a52', '#7a6a48', segs=2, y0=-0.05)
+    V, F = ico(0.2, 0.32, 0.2, 1, 0.12, rng); M.add((V, F), '#c46a2a', T((0.4, -0.25, 0.35)))
     return M
 
 @model
@@ -740,9 +762,10 @@ def to_object(M):
     for p, m in zip(me.polygons, M.FM): p.material_index = m
     me.validate(); me.update()
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    up = getattr(M, 'up', ())   # single-sided parts (leaves seen from above): turned to face the sky
+    up, down = getattr(M, 'up', ()), getattr(M, 'down', ())   # open sheets: tops turned to the sky, undersides to the ground
     for f in bm.faces:
-        if M.pal[f.material_index] in up and f.normal.z < 0: f.normal_flip()
+        spec = M.pal[f.material_index]
+        if (spec in up and f.normal.z < 0) or (spec in down and f.normal.z > 0): f.normal_flip()
     bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
     for k, spec in enumerate(M.pal):
         mat = bpy.data.materials.get(spec) or bpy.data.materials.new(spec); me.materials.append(mat)
