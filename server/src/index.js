@@ -32,6 +32,9 @@ import { move } from './move.js';
 import { sweep } from './sweep.js';
 import { CARS, carIn, stageOk, floorOf, further, distOk } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
+// a university id as src/a4_unis.js writes them. Only its shape is checked: the staging deploy brings only src/a3_names.js from the push (deploy-staging.yml),
+// so the Worker imports nothing new from there; the game shows no pill for an id it doesn't know (UNI.get in g8u_uni)
+const UNI_ID = /^[a-z0-9-]{1,24}$/;
 const ROOM_RE = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
 
 // the web app (added to a phone's home screen): full screen, landscape; its icon is the tab's picture (src/shell.html), square so the phone rounds it
@@ -105,6 +108,7 @@ async function route(req, env, ctx) {
   if (path === '/api/step' && req.method === 'POST') return step(req, env); // how far new players get: a tally, nothing else (stats.js)
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
+  if (path === '/api/uni') return req.method === 'POST' ? uniPut(req, env) : uniCounts(req, env, ctx); // the university pill (src/g8u_uni.js)
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
   if (path === '/api/share/ghost') return req.method === 'POST' ? sharePut(req, env) : shareGet(url, env);
   if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
@@ -227,15 +231,22 @@ function view(results, far, car, mine) {
     if (!g || better(r.time, g.time)) groups.set(k, { p, name: anames.get(p) || r.name, car: r.car, time: r.time });
   }
   const all = [...groups.values()].sort((a, b) => far ? b.time - a.time : a.time - b.time), at = mine ? all.findIndex(g => g.p === mine) : -1;
-  const out = { rows: all.slice(0, 20).map(g => ({ name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p })), total: all.length };
-  if (at >= 0) out.you = { rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
+  const out = { rows: all.slice(0, 20).map(g => ({ p: g.p, name: g.name, car: g.car, time: g.time, me: !!mine && g.p === mine, old: !g.p })), total: all.length };
+  if (at >= 0) out.you = { p: all[at].p, rank: at + 1, name: all[at].name, car: all[at].car, time: all[at].time }; // wherever on the board
+  return out; // p: who (board() swaps it for their university, u, and drops it)
+}
+// each row's university (table unis): u, its id; p (who) goes, so no device id is ever sent
+async function withUnis(env, out) {
+  const rows = out.you ? [...out.rows, out.you] : out.rows, ws = [...new Set(rows.map(r => r.p).filter(Boolean))];
+  const m = new Map(); if (ws.length) for (const r of (await env.DB.prepare(`SELECT who, uni FROM unis WHERE who IN (${ws.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...ws).all()).results) if (UNI_ID.test(r.uni)) m.set(r.who, r.uni);
+  for (const r of rows) { const u = m.get(r.p); if (u) r.u = u; delete r.p; }
   return out;
 }
 async function board(req, url, env) {
   const stage = url.searchParams.get('stage') || '', car = url.searchParams.get('car');
   if (!stageOk(stage, env) || (car && !CARS.includes(car))) return json({ error: 'bad query' }, 400);
   const me = devOf(req.headers.get('x-qg-dev')) || null, acc = await accountOf(req, env);
-  const out = Object.assign({ stage }, view(await rowsOf(env, stage), further(stage), car, acc ? 'a:' + acc.id : me ? 'd:' + me : null));
+  const out = Object.assign({ stage }, view(await rowsOf(env, stage), further(stage), car, acc ? 'a:' + acc.id : me ? 'd:' + me : null)); await withUnis(env, out);
   // a device that was given another name: the game takes it over once (g8_board)
   const rn = me && !acc ? await env.DB.prepare('SELECT name FROM renames WHERE dev = ?').bind(me).first() : null;
   if (rn) out.rename = rn.name;
@@ -255,7 +266,7 @@ async function submit(req, env) {
   const now = Date.now(), t = Math.round(time * 100) / 100;
   if (dev && !acc && await rename(env, name, dev)) boards.clear(); // a name changed since (an old copy of the game doesn't say so): on every board
   // the answer carries the board as it is now, all cars and this car, so the game needn't read it again (rowsOf)
-  const mine = acc ? 'a:' + acc.id : 'd:' + dev, answer = async (o) => { const rows = await rowsOf(env, stage); return json(Object.assign(o, { board: view(rows, far, null, mine), carBoard: view(rows, far, car, mine) })); };
+  const mine = acc ? 'a:' + acc.id : 'd:' + dev, answer = async (o) => { const rows = await rowsOf(env, stage); const board = view(rows, far, null, mine), carBoard = view(rows, far, car, mine); await withUnis(env, board); await withUnis(env, carBoard); return json(Object.assign(o, { board, carBoard })); };
   // the player's best row with this car: a faster run (on the highway: a further one) takes its place, a worse one isn't kept
   const [who, id] = acc ? ['acc = ?3', acc.id] : dev ? ['dev = ?3 AND acc IS NULL', dev] : ['dev IS NULL AND acc IS NULL AND lower(trim(name)) = lower(trim(?3))', name];
   const top = far ? { t: 0 } : await env.DB.prepare(`SELECT MIN(time) AS t FROM times WHERE stage = ? AND held IS NULL AND ${carIn('car')}`).bind(stage, ...CARS).first(); // (only a time's lead sends a ghost)
@@ -280,6 +291,24 @@ async function flooded(req, env, dev) {
 async function count(env, key, ms) {
   const now = Date.now();
   return (await env.DB.prepare('INSERT INTO hits (ip, t, n) VALUES (?1, ?2, 1) ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN t > ?3 THEN n + 1 ELSE 1 END, t = CASE WHEN t > ?3 THEN t ELSE ?2 END RETURNING n').bind(key, now, now - ms).first()).n;
+}
+/* POST /api/uni { dev, uni }: the university this player wears (src/g8u_uni.js): an id from src/a4_unis.js (its shape checked), or '-' (not a
+   student). An account's if signed in, else the device's (table unis; brought into an account at sign-in, accounts.js) */
+// GET /api/uni: how many players wear each university, { id: n } (the wheel's "N others"). Cached at the edge for 5 minutes, so
+// the whole table is counted at most that often per data centre, however many open the prompt
+async function uniCounts(req, env, ctx) {
+  const key = new Request(new URL('/api/uni', req.url).toString()), hit = await caches.default.match(key); if (hit) return hit;
+  const out = {}; for (const r of (await env.DB.prepare("SELECT uni, COUNT(*) AS n FROM unis WHERE uni <> '-' GROUP BY uni").all()).results) if (UNI_ID.test(r.uni)) out[r.uni] = r.n;
+  const res = new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
+  ctx.waitUntil(caches.default.put(key, res.clone())); return res;
+}
+async function uniPut(req, env) {
+  const b = await body(req, 1000); if (!b) return json({ error: 'bad json' }, 400);
+  const dev = devOf(b.dev), u = b.uni; if (!dev || typeof u !== 'string' || !(u === '-' || UNI_ID.test(u))) return json({ error: 'rejected' }, 400);
+  if (await flooded(req, env, dev)) return json({ error: 'slow down' }, 429);
+  const acc = await accountOf(req, env);
+  await env.DB.prepare('INSERT INTO unis (who, uni, at) VALUES (?1, ?2, ?3) ON CONFLICT(who) DO UPDATE SET uni = ?2, at = ?3').bind(acc ? 'a:' + acc.id : 'd:' + dev, u, Date.now()).run();
+  return json({ ok: true });
 }
 // a player without an account took another name (one with an account: /api/account/rename)
 async function renamed(req, env) {
