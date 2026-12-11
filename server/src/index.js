@@ -108,7 +108,7 @@ async function route(req, env, ctx) {
   if (path === '/api/step' && req.method === 'POST') return step(req, env); // how far new players get: a tally, nothing else (stats.js)
   if (path === '/api/lb') return req.method === 'POST' ? submit(req, env) : board(req, url, env);
   if (path === '/api/lb/name' && req.method === 'POST') return renamed(req, env);
-  if (path === '/api/uni' && req.method === 'POST') return uniPut(req, env); // the university pill (src/g8u_uni.js)
+  if (path === '/api/uni') return req.method === 'POST' ? uniPut(req, env) : uniCounts(req, env, ctx); // the university pill (src/g8u_uni.js)
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
   if (path === '/api/share/ghost') return req.method === 'POST' ? sharePut(req, env) : shareGet(url, env);
   if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
@@ -294,6 +294,14 @@ async function count(env, key, ms) {
 }
 /* POST /api/uni { dev, uni }: the university this player wears (src/g8u_uni.js): an id from src/a4_unis.js (its shape checked), or '-' (not a
    student). An account's if signed in, else the device's (table unis; brought into an account at sign-in, accounts.js) */
+// GET /api/uni: how many players wear each university, { id: n } (the wheel's "N others"). Cached at the edge for 5 minutes, so
+// the whole table is counted at most that often per data centre, however many open the prompt
+async function uniCounts(req, env, ctx) {
+  const key = new Request(new URL('/api/uni', req.url).toString()), hit = await caches.default.match(key); if (hit) return hit;
+  const out = {}; for (const r of (await env.DB.prepare("SELECT uni, COUNT(*) AS n FROM unis WHERE uni <> '-' GROUP BY uni").all()).results) if (UNI_ID.test(r.uni)) out[r.uni] = r.n;
+  const res = new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
+  ctx.waitUntil(caches.default.put(key, res.clone())); return res;
+}
 async function uniPut(req, env) {
   const b = await body(req, 1000); if (!b) return json({ error: 'bad json' }, 400);
   const dev = devOf(b.dev), u = b.uni; if (!dev || typeof u !== 'string' || !(u === '-' || UNI_ID.test(u))) return json({ error: 'rejected' }, 400);
