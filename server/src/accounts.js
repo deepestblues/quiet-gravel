@@ -1,5 +1,5 @@
 /* Accounts: an optional username and password, so one player's progress and times are shared by their devices.
-   GET  /api/account/me                    -> { name, id, devp } of the cookie's account, or { none: true } (devp: may wear the developers' paints, devs.js)
+   GET  /api/account/me                    -> { name, id, devp, uni } of the cookie's account, or { none: true } (devp: may wear the developers' paints, devs.js; uni: its university, index.js /api/uni)
    GET  /api/account/free?name= (x-qg-dev) -> { free, why }: may a player without an account use this name / may this device claim it
    GET  /api/account/salt?name=            -> { salt } to stretch the password with (for a name with no account a made-up one, keyed by a server secret)
    POST /api/account/create { name, salt, key, dev }, /login { name, key, dev } -> { name, id, epoch } and the cookie
@@ -21,6 +21,8 @@ const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 // a name as it is compared: as SQLite's lower(trim(name)) does (ASCII only)
 export const nkOf = (n) => NAMES.tidy(n).replace(/[A-Z]/g, c => c.toLowerCase());
 const okName = (n) => n.length >= 2 && !NAMES.bad(n);
+// an account's university (table unis, /api/uni in index.js): an id, '-' (not a student) or null (none chosen)
+const uniOf = async (env, acc) => { const r = await env.DB.prepare('SELECT uni FROM unis WHERE who = ?').bind('a:' + acc).first(); return r ? r.uni : null; };
 /* The session cookie. On https it is __Host-qg_session: Secure, Path=/ and no Domain, so no other site can set it (the test
    site, a sibling under workers.dev, could plant a qg_session for the whole domain). On plain http (a local server)
    browsers refuse that prefix, so it stays qg_session there. The old name is still read on https, but only for a session
@@ -101,14 +103,15 @@ async function enter(req, env, a, dev) {
   const token = rnd(32), old = tokenOf(req);
   const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created, host) VALUES (?, ?, ?, ?)').bind(await sha(token), a.id, Date.now(), https(req) ? 1 : null)];
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
-  if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id)); // what this device drove before counts for the account
+  if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id), // what this device drove before counts for the account
+    env.DB.prepare('INSERT OR IGNORE INTO unis (who, uni, at) SELECT ?1, uni, at FROM unis WHERE who = ?2').bind('a:' + a.id, 'd:' + dev)); // and its university, if the account has none
   await env.DB.batch(st);
-  return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch, devp: isDev(env, a) || undefined }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
+  return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch, devp: isDev(env, a) || undefined, uni: await uniOf(env, a.id) }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
 }
 
 /* POST /api/account/forget { dev, key }: Settings → Account → Delete my data (the privacy policy's right to erasure).
    Everything the server holds on this device and, signed in, on its account: leaderboard rows and the leader's ghosts
-   that are theirs (held ones too), the runs they shared as links, visit counts, a rename, notices and fixes, and the account itself with its saves, ghosts and every
+   that are theirs (held ones too), the runs they shared as links, visit counts, a rename, notices and fixes, the university, and the account itself with its saves, ghosts and every
    session. An account needs its password again (key, as at sign-in), so a borrowed device or a stolen cookie can't
    delete it. A device's rows that belong to an account are left alone unless signed in to it. Times from before devices
    (no device, no account) can't be told apart: the policy says to write in for those. */
@@ -129,6 +132,7 @@ async function forget(req, env, b, dev, ip) {
     env.DB.prepare(`DELETE FROM shared_ghosts WHERE ${mine}`).bind(acc, d), // its "Beat my ghost" links stop working
     env.DB.prepare('DELETE FROM notices WHERE acc = ?1 OR dev = ?2').bind(acc, d),
     env.DB.prepare('DELETE FROM fixes WHERE acc = ?1 OR dev = ?2').bind(acc, d),
+    env.DB.prepare('DELETE FROM unis WHERE who = ?1 OR who = ?2').bind('a:' + acc, 'd:' + d), // the university pill (index.js, /api/uni)
   ];
   if (dev) st.push(...['renames', 'seen', 'devices'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE dev = ?`).bind(dev)));
   if (a) st.push(...['save_ghosts', 'saves', 'sessions'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE acc = ?`).bind(a.id)), env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id));
@@ -142,7 +146,7 @@ export async function account(req, url, env) {
     if (op === 'me') {
       const a = await accountOf(req, env); if (!a) return json({ none: true });
       const t = tokenOf(req); await env.DB.prepare('UPDATE sessions SET created = ?, host = COALESCE(?, host) WHERE token = ?').bind(Date.now(), https(req) ? 1 : null, await sha(t)).run();
-      return withCookie(req, json({ name: a.name, id: a.id, devp: isDev(env, a) || undefined }), t, YEAR); // a year from the last visit, under the new name on https
+      return withCookie(req, json({ name: a.name, id: a.id, devp: isDev(env, a) || undefined, uni: await uniOf(env, a.id) }), t, YEAR); // a year from the last visit, under the new name on https
     }
     if (op === 'free') {
       const name = NAMES.tidy(url.searchParams.get('name')); if (!okName(name)) return json({ free: false, why: 'bad' });
