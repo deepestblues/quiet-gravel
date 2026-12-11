@@ -17,7 +17,7 @@ const GHOST_HZ = 20, GH_F = 6;
 function ghostKey() { return 'qg:' + labPre() + 'ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
 function ghostRecStep() {
-  if (!G.ghostRec || G.st.loop) return;
+  if (!G.ghostRec || (G.st.loop && !campLap())) return; // a circuit's laps loop: only the campaign's one lap (a run like any stage's) is recorded
   G.ghostRecT += DT;
   if (G.ghostRecT * GHOST_HZ < G.ghostRec.length / GH_F) return;
   const c = G.car; G.ghostRec.push(c.x, c.y, c.z, c.yaw, c.gRoll + c.visRoll, c.gPitch + c.visPitch);
@@ -61,7 +61,6 @@ function ghostCar(carKey, mat) {
 }
 function ghostLoad() {
   ghostClear();
-  if (G.st && G.st.loop) return; // no ghost on a circuit: laps loop
   const g = myGhost(); if (!g || !CARS[g.car]) return;
   try {
     // a blue hologram: one glowing, see-through material for the whole car
@@ -91,6 +90,7 @@ function setOwnGhost(v) {
 function leaderGhostOn() { return LGHOST[ghostTab()]; }
 function setLeaderGhost(v) { LGHOST[ghostTab()] = LGHOST.hide[ghostTab()] = !!v; }
 function ghostPoseOne(g, mat, show) {
+  if (G.st && G.st.loop && (G.state === 'countdown' || !campLap())) show = false; // a circuit: only its one campaign lap, from GO (the flying start rolls up to the line)
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
   const a = i * GH_F, b = j * GH_F;
@@ -224,7 +224,8 @@ function medalWhy(wx = G.opts.weather) {
 function weatherOf(w, def) { const x = w === 'sig' ? (def ? def.weather : 'clear') : w; return x === 'clear' ? 'clear' : BIOMES[def ? def.biome : G.opts.biome].precip; }
 function medalWatch() { const w = G.inputOff ? INPUT_OFF : medalWhy(); if (w) G.medalOff = w; return G.medalOff; }
 const INPUT_OFF = 'input'; // the driving input came from somewhere else than your keyboard, pad or screen (REAL in g_game)
-const medalMsg = (w) => w === INPUT_OFF ? 'Time not counted: the car was driven by something other than your keyboard, pad or screen' : `Time not counted: ${w} changed`;
+const LAP_OFF = 'lap'; // a circuit's lap with a corner cut in it (the campaign's one lap, campLap in g_game)
+const medalMsg = (w) => w === INPUT_OFF ? 'Time not counted: the car was driven by something other than your keyboard, pad or screen' : w === LAP_OFF ? 'Time not counted: the lap was invalid (a corner cut)' : `Time not counted: ${w} changed`;
 function medalBest(key) { const v = store.get(key + ':medal', null); return v == null ? store.get(key, null) : v || null; }
 // your last run: kept whatever it was, shown in the menu only if it counted (key + ':off' marks one that didn't)
 function lastSet(key, t, off) { store.set(key, t); try { if (off) store.set(key + ':off', 1); else localStorage.removeItem(key + ':off'); } catch (e) { } }

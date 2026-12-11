@@ -342,6 +342,10 @@ function startCountdown() {
    FLY_V m/s (less if a bend before the line asks for it, FLY_G g), crossing it at GO, so the first lap already counts
    from speed. Online races keep their standing grid start */
 const FLY_V = 30, FLY_G = 0.8;
+/* A circuit in the campaign is one lap (alone): over the line, the run ends with the results as on any stage, its time
+   the lap's. Elsewhere (the Multiplayer tab alone, the lab) the laps run on; an online race has MP_LAPS (g7_multi) */
+function campLap() { const st = G.st; return !!(st && st.loop && st.def && G.sel.tab === 'campaign' && !(typeof MP !== 'undefined' && MP.race)); }
+function lapsOf() { const n = typeof MP !== 'undefined' ? MP.lapsOf() : 0; return n || (campLap() ? 1 : 0); }
 function flyingStart(st) { return !!st.loop && !(typeof MP !== 'undefined' && MP.race) && G.opts.race !== 'rivals'; }
 function flyIdx(st, u) { const N1 = st.N - 1; return ((u % N1) + N1) % N1; }
 function flySpeed(st) {
@@ -354,6 +358,9 @@ function flyPose(c, st) {
   const [x, z] = st.posAt(u, 1, 0), [x2, z2] = st.posAt(flyIdx(st, u + 0.5), 1, 0), yaw = Math.atan2(x2 - x, z2 - z);
   c.hint = Math.round(u) % (st.N - 1); c.x = x; c.z = z; c.y = c.lastGy = st.heightAt(x, z, c.hint); c.yaw = yaw;
   c.vx = Math.sin(yaw) * v; c.vz = Math.cos(yaw) * v; c.vy = 0; c.w = 0; c.grounded = true;
+  // the road under it: the physics doesn't step until GO, so the tyres' sound and dust read the surface from here (it was
+  // the car's first 'gravel', and the run-up to the line crunched like sand)
+  c.onRoad = true; c.lat = 0; c.surface = SURF_IDX[st.surf[c.hint]] || 'tarmac';
   let g = 0; while (g < CARP.gears.length - 1 && v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU > TUNE.v.upRpm) g++; // the gear it would be in
   c.gear = g + 1; c.rpm = v / CARP.rw * CARP.gears[g] * CARP.final * 60 / TAU;
 }
@@ -556,7 +563,7 @@ function updateHud(dt) {
   const c = G.car, st = G.st;
   if (st.loop) {
     setText('hudTime', fmtTime(G.runTime - G.lapStart));
-    const nl = typeof MP !== 'undefined' ? MP.lapsOf() : 0; // an online race on a circuit: a fixed number of laps (g7_multi)
+    const nl = lapsOf(); // an online race on a circuit, or the campaign's one lap: a fixed number of laps
     setText('hudPen', `Lap ${nl ? Math.min(G.lap + 1, nl) + '/' + nl : G.lap + 1}${G.lapValid ? '' : ' · invalid'}${G.bestLap != null ? ` · best ${fmtTime(G.bestLap)}` : ''}${G.lastLap != null ? ` · last ${fmtTime(G.lastLap)}` : ''}`);
   } else {
     setText('hudTime', fmtTime(G.runTime));
@@ -722,7 +729,7 @@ function showResults() {
   const total = G.runTime + penTotal();
   const noMedal = medalWatch(); // a run on changed settings or weather doesn't count (g4_extras)
   // best: the best run that counted (a plain best from one that didn't is kept, never shown)
-  const lapRace = !!G.st.loop; // an online race's laps on a circuit: its total is no lap time, so nothing is kept (the laps were, in lapDone)
+  const lapRace = !!G.st.loop && !campLap(); // an online race's laps on a circuit: its total is no lap time, so nothing is kept (the laps were, in lapDone); the campaign's one lap is a run like any other
   const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !lapRace && !noMedal && (prev == null || total < prev), last = lapRace ? null : store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
   const gPrev = ghostTime(), newGhost = !lapRace && !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
@@ -740,7 +747,7 @@ function showResults() {
   };
   dl('vs best', prev); dl('vs last', last);
   // medals: silver left, gold in the middle, bronze right; the ones you reached are in colour
-  $('resNoMedal').hidden = !noMedal; $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + ' from the default.' : '';
+  $('resNoMedal').hidden = !noMedal; $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + (noMedal === INPUT_OFF || noMedal === LAP_OFF ? '.' : ' from the default.') : '';
   const m = medalTimes(), mBox = $('resMedals'); mBox.innerHTML = ''; mBox.hidden = !m;
   if (m) {
     const prevMedal = medalFor(prevMed, m), rank = { gold: 0, silver: 1, bronze: 2 };
@@ -760,7 +767,7 @@ function showResults() {
   } else $('resRace').hidden = true;
   $('resTitle').textContent = G.pen.rec === 0 && G.pen.cuts === 0 ? 'Clean run' : G.pen.rec ? 'Survived it' : 'Stage complete';
   $('resKicker').textContent = G.st.def ? `${G.st.def.name} · ${CARS[G.carKey].name}` : `${G.st.biome.name} · seed ${G.opts.seed} · ${CARS[G.carKey].name}`;
-  $('resRows').innerHTML = `<span>Driving time</span><span class="mono">${fmtTime(G.runTime)}</span>`
+  $('resRows').innerHTML = `<span>${G.st.loop ? 'Lap time' : 'Driving time'}</span><span class="mono">${fmtTime(G.runTime)}</span>`
     + `<span>Recoveries · ${G.pen.rec}</span><span class="mono">+${G.pen.recS.toFixed(1)} s</span>`
     + (G.pen.cuts ? `<span>Corner cuts · ${G.pen.cuts}</span><span class="mono">+${G.pen.cutS.toFixed(1)} s</span>` : '');
   $('resTotal').textContent = fmtTime(total);
@@ -1164,6 +1171,10 @@ function lapStep(p) {
   if (G.progIdx >= st.startIdx + (G.lap + 1) * N1) lapDone();
 }
 function lapDone() {
+  if (campLap()) { // the campaign's one lap: the run ends here and showResults keeps its time like any stage's (a cut lap doesn't count)
+    if (G.state !== 'run') return;
+    G.lap++; if (!G.lapValid) G.medalOff = LAP_OFF; return finish();
+  }
   const t = G.runTime - G.lapStart, first = G.lap === 0, off = medalWatch();
   G.lap++; G.lapStart = G.runTime; G.noteIdx = 0;
   G.lastLap = G.lapValid ? t : null; lastSet(lastKey(), t, off || !G.lapValid);

@@ -1,6 +1,6 @@
 /* Quiet Gravel server (Cloudflare Worker).
    /ws/<room>        WebSocket into a race room (Durable Object `Room`); ?d=<device> counts the public room's players today
-   /api/room         the public room now: { n, max, today, stage, fin, drv, vote } (Room.status)
+   /api/room         the public room now: { n, max, today, stage, fin, drv, pr, vote } (Room.status)
    /api/step         POST { s }: one step a new player reached (tutorial, username, stage 1), counted for the day, nothing else kept (stats.js)
    /api/health       { ok: true }: the game uses it to know it's hosted; with its device id (x-qg-dev) it counts as a player today (stats.js)
    /api/stats        ?key=<STATS_KEY>: players a day, a private page (stats.js); a 404 without the key
@@ -443,7 +443,9 @@ export class Room extends DurableObject {
     let race = null; for (const p of ps) if (p.race && !p.out && (!race || p.race.id > race.id)) race = p.race;
     const inR = race ? ps.filter(p => p.race && p.race.id === race.id && !p.out) : [];
     const S = this.ctx.storage, today = await S.get('day') === dayOf() ? (await S.get('n')) || 0 : 0;
-    return { n: ps.length, max: ROOM_MAX, today, stage: race ? race.stage : null, fin: inR.filter(p => typeof p.fin === 'number').length, drv: inR.filter(p => typeof p.fin !== 'number').length, vote: ps.some(p => p.pv) };
+    // pr: how far each driver still on the road is (their presence's prog, a circuit's in laps), furthest first: the card's progress bar
+    const pr = inR.filter(p => typeof p.fin !== 'number').map(p => Number.isFinite(p.prog) ? Math.max(0, Math.round(p.prog * 1000) / 1000) : 0).sort((a, b) => b - a);
+    return { n: ps.length, max: ROOM_MAX, today, stage: race ? race.stage : null, fin: inR.filter(p => typeof p.fin === 'number').length, drv: pr.length, pr, vote: ps.some(p => p.pv) };
   }
   async webSocketMessage(ws, raw) {
     const att = ws.deserializeAttachment(); if (!att) return;

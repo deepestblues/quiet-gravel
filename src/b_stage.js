@@ -586,7 +586,12 @@ function pathCenterline(P, X, Z, H, K) {
 
 /* A drawn map's own road shapes, by distance along the path in metres (P.at):
    lift [{ s0, s1, h, rin, rout }]  the road raised h metres on a deck (a roof, a bridge) while the ground stays where
-                                    it is; it rises over rin metres and comes down over rout (cosine ramps; 0 = a sheer edge)
+                                    it is; it rises over rin metres and comes down over rout (cosine ramps; 0 = a sheer edge).
+                                    With curve, each ramp is a vertical curve as on a real road: a parabola up out of the
+                                    dip and one over the top, meeting halfway, so its bend is a quarter of a cosine ramp's
+                                    at the ends and a fifth less in the middle, and never steps from flat to its sharpest
+                                    (Iron Works' flyover: rin + rout across the whole bridge, no flat top, so the top is
+                                    one long arch; a cosine ramp's crest threw a car off from about 113 km/h)
    level [{ s0, s1, y, rin, rout }] the road at height y (a ship's deck, a jetty), blending in over rin and out over rout
    kick [{ s, h, L, back }]         a kicker whose lip is at s: h metres high, built up over its last L metres. With
                                     back (a kicker with no gap after it, on a dune crest), the road past the lip falls
@@ -601,13 +606,14 @@ function pathCenterline(P, X, Z, H, K) {
    Returns the gaps as index ranges for st.gaps. */
 function pathShapes(at, Y, N) {
   const ramp = (u, L) => L > 0 ? 0.5 - 0.5 * Math.cos(Math.PI * clamp(u / L, 0, 1)) : (u >= 0 ? 1 : 0);
+  const vc = (u, L) => { if (!(L > 0)) return u >= 0 ? 1 : 0; const t = clamp(u / L, 0, 1); return t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); };
   for (const l of at.level || []) for (let k = 0; k < N; k++) {
     const s = k * DS; if (s < l.s0 || s > l.s1) continue;
     Y[k] = lerp(Y[k], l.y, Math.min(ramp(s - l.s0, l.rin || 0), ramp(l.s1 - s, l.rout || 0)));
   }
   for (const l of at.lift || []) for (let k = 0; k < N; k++) {
     const s = k * DS; if (s < l.s0 || s > l.s1) continue;
-    Y[k] += l.h * Math.min(ramp(s - l.s0, l.rin || 0), ramp(l.s1 - s, l.rout || 0));
+    const f = l.curve ? vc : ramp; Y[k] += l.h * Math.min(f(s - l.s0, l.rin || 0), f(l.s1 - s, l.rout || 0));
   }
   for (const q of at.kick || []) for (let k = 0; k < N; k++) {
     const u = k * DS - q.s; if (u > -q.L && u <= 0) Y[k] += q.h * Math.pow((u + q.L) / q.L, 1.5);

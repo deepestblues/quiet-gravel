@@ -72,8 +72,8 @@ const LB = {
   // runs that can win a medal are sent (medalWatch, g4_extras)
   async finished(time, off) {
     const def = G.st && G.st.def, b = this.of(def); if (!b || !(time > 10) || G.sel.tab === 'lab') return; // the lab never posts (gl_lab)
-    if (off) { this.note(`Not sent to the leaderboard: ${off} changed from the default.`); return; }
-    const t = Math.round(time * 100) / 100, key = b.key, rec = !b.far && !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
+    if (off) { this.note(`Not sent to the leaderboard: ${off === LAP_OFF ? "the lap was invalid (a corner cut)" : off + " changed from the default"}.`); return; }
+    const t = Math.round(time * 100) / 100, key = b.key, rec = !b.far && (!G.st.loop || campLap()) && ghostEncode(G.ghostRec, G.carKey);
     try {
       const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
       if (r.ok) {
@@ -169,7 +169,7 @@ const LB = {
     if (box.parentNode !== host) { host.appendChild(box); }
   },
   // the leader's ghost: fetched once per stage key, a gold hologram posed on the run clock like your own ghost
-  wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.def.board && !G.st.loop && leaderGhostOn(); }, // off until switched on (g4_extras)
+  wantGhost() { return this.on && G.st && G.st.def && !G.st.def.noBoard && !G.st.def.board && (!G.st.loop || campLap()) && leaderGhostOn(); }, // off until switched on (g4_extras)
   clearGhost() { const lg = this.lg; if (lg && lg.g) { GFX.scene.remove(lg.g.cm.root); lg.g.cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); if (lg.label) { GFX.scene.remove(lg.label); lg.label.material.map.dispose(); lg.label.material.dispose(); } } this.lg = null; },
   async loadGhost() {
     if (!this.wantGhost()) { this.clearGhost(); this.ghostLabel(); return; }

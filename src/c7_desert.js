@@ -19,22 +19,23 @@ const DKC = { sand: '#e2b77a', sand2: '#d4a364', mud: '#c9a06a', mud2: '#b8905c'
 // numbers, place their colliders and claim their ground exactly as before, so nothing on the map moves; only what
 // they would have drawn is caught, and a model goes in its place (dkPut), in the colours they chose.
 const DKAO = { lo: 0.58 }; // how dark a fully occluded corner is (the bake's ambient occlusion)
-const DKM = {}, _dkGrey = new THREE.Color('#888888');
-function dkModel(name) {
-  if (DKM[name]) return DKM[name];
-  const r = DKM_RAW[name]; if (!r) return null;
+// a library of models: raw, what a script wrote (tools/blender_kit.py), got, those decoded so far. Rämistrasse's is ZHML (c8_zurich)
+const DKL = { raw: DKM_RAW, got: {} }, _dkGrey = new THREE.Color('#888888');
+function dkModel(name, lib = DKL) {
+  if (lib.got[name]) return lib.got[name];
+  const r = lib.raw[name]; if (!r) return null;
   const [cx, cy, cz, ex, ey, ez] = r.b, dec = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
   const parts = r.p.map(([spec, ps, as, is]) => {
     const q = new Int16Array(dec(ps)), a = new Uint8Array(dec(as)), ix = new Uint16Array(dec(is)), n = ix.length, p = new Float32Array(n * 3), o = new Float32Array(n);
     for (let k = 0; k < n; k++) { const v = ix[k]; p[k * 3] = cx + q[v * 3] / 32767 * ex; p[k * 3 + 1] = cy + q[v * 3 + 1] / 32767 * ey; p[k * 3 + 2] = cz + q[v * 3 + 2] / 32767 * ez; o[k] = DKAO.lo + (1 - DKAO.lo) * a[v] / 255; }
     const [h, k] = spec.split('*'); return { slot: h[0] === '@' ? h.slice(1) : null, col: h[0] === '@' ? null : col(h), k: k ? +k : 1, p, o };
   });
-  return (DKM[name] = { parts });
+  return (lib.got[name] = { parts });
 }
 // a model into a batch through matrix m (sizes in m are the old primitive's: the model was made to them), its '@' colours
-// from slots, all of it a shade lighter or darker by tint
-function dkPut(b, name, m, slots, tint = 1) {
-  const md = dkModel(name); if (!md) return; const e = m.elements, P_ = b.p, C_ = b.c;
+// from slots, all of it a shade lighter or darker by tint; lib: whose models (Dakar's by default)
+function dkPut(b, name, m, slots, tint = 1, lib = DKL) {
+  const md = dkModel(name, lib); if (!md) return; const e = m.elements, P_ = b.p, C_ = b.c;
   for (const pt of md.parts) {
     const c = pt.slot ? (slots && slots[pt.slot]) || _dkGrey : pt.col, f = pt.k * tint, r = c.r * f, g = c.g * f, bl = c.b * f, p = pt.p, o = pt.o;
     for (let i = 0, n = o.length; i < n; i++) {

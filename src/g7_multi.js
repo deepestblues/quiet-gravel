@@ -27,7 +27,9 @@
    after it opened at most) the winner starts as a race for the whole room: anyone still driving is pulled in, anyone
    who came in during a race joins the next one. Collisions are on, physics and car settings are the defaults; the
    runner leaving hands it all to the next in line (a vote carries on, a race too). Its results show the standings with
-   the gap to the car in front, and the vote beside them (`voteUI`).
+   the gap to the car in front, and the vote beside them (`voteUI`). A driver whose car hasn't moved for MP_STALL (30 s:
+   paused, a tab in the background, gone from the keys) is away (`stalled`): they don't count as driving, so the vote
+   opens without them, and they don't run the room (before, one player gone mid-race held the room up for good).
    ============================================================ */
 const MP_ENABLED = true;
 // is this page served by the Quiet Gravel server? (answers false for the artifact, a file, or a plain static host)
@@ -87,6 +89,21 @@ function wsLobby() {
   };
 }
 const MP_LAPS = 2; // an online race on a circuit: this many laps, then the finish and results as on any stage
+// how far along a stage a player's progress (presence prog: a circuit counts laps) is, 0 to 1
+const mpShare = (stage, prog) => { const d = STAGE_BY_ID[stage], laps = d && d.gen && d.gen.loop ? MP_LAPS : 1; return clamp((+prog || 0) / laps, 0, 1); };
+/* a race in progress at a glance (the public room's card and its "running" panel): a track with a dot per car at its share
+   of the stage (cars: [{ f, col }], finished at the end), filled to the front of those still driving, and a line under it. DOM writes only on change */
+function mpProgBar(box, cars, label) {
+  box.hidden = !cars.length; if (!cars.length) return;
+  const key = cars.map(c => c.col + ':' + Math.round(c.f * 200)).join() + '|' + label; if (box._k === key) return; box._k = key;
+  box.textContent = '';
+  const tr = el('div', 'ptrack'), fill = el('i', 'pfill'); fill.style.width = (mpFront(cars) * 100).toFixed(1) + '%'; tr.appendChild(fill);
+  for (const c of cars.slice().sort((a, b) => a.f - b.f)) { const d = el('b', 'pcar'); d.style.left = (c.f * 100).toFixed(1) + '%'; d.style.background = c.col; tr.appendChild(d); } // the leader drawn last, on top
+  box.append(tr, el('div', 'plab', label));
+}
+// the front of the race still on the road (the furthest who hasn't finished; all finished: the end)
+const mpFront = (cars) => { const d = cars.filter(c => c.f < 1); return d.length ? Math.max(...d.map(c => c.f)) : 1; };
+const mpProgLabel = (cars, fin) => { const p = Math.floor(mpFront(cars) * 100) + ' %'; return fin ? `${fin} of ${cars.length} finished · next at ${p}` : `Leader at ${p}`; };
 const MP_PUB = 'public', MP_ROOM_MAX = 12; // the public room's name and the server's limit on a room (server/src/index.js)
 // when the public room is full, the next one opens: public-2, public-3... up to MP_PUB_ROOMS (as PUB_ROOMS on the server),
 // each with a card of its own under the one before (renderPub), and you pick (Hanno: never moved into one by itself). So
@@ -95,8 +112,9 @@ const MP_PUB_ROOMS = 10, mpPubName = (i) => i ? MP_PUB + '-' + (i + 1) : MP_PUB,
 const mpPubIdx = (n) => n === MP_PUB ? 0 : Math.min(MP_PUB_ROOMS - 1, Math.max(0, (parseInt(String(n).slice(MP_PUB.length + 1), 10) || 1) - 1));
 // a public room's card: the first keeps its ids (pubBox, pubJoin...: the menu tour and older code find it by them)
 const mpPubCard = (i) => { const id = (x) => i ? '' : ` id="${x}"`; return `<div class="mphead"><span class="mpdot"${id('pubDot')}></span><span class="kicker">Public room${i ? ' ' + (i + 1) : ''}</span><span class="mpsub"${id('pubSub')} hidden></span><span class="mpstat"${id('pubStat')}></span><button class="linkbtn pgo"${id('pubGo')} hidden>Join</button></div>
-<div class="pdots"${id('pubDots')}></div><div class="pnow"${id('pubNow')}></div><div class="mppeers"${id('pubPeers')}></div>
+<div class="pdots"${id('pubDots')}></div><div class="pnow"${id('pubNow')}></div><div class="pprog"${id('pubProg')} hidden></div><div class="mppeers"${id('pubPeers')}></div>
 <div class="mprow"><button class="primary mpjoin pjoin"${id('pubJoin')}>Join public room</button><span class="hint phint"${id('pubHint')}></span><button class="linkbtn pinv"${id('pubInvite')} title="Copy a link that opens this game straight into this public room" hidden>Copy invite link</button></div>`; };
+const MP_STALL = 30000; // ms: a driver in a public room race whose car hasn't moved for this long is away (paused, a tab in the background, nobody at the keys): they no longer hold up the vote or run the room
 const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
 // private rooms are named with three easy words, amber-fox-valley (anyone can still type their own): too many to guess, so
 // nobody can find or fill other people's rooms; friends join by the invite link
@@ -638,17 +656,32 @@ const MP = {
   clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
   /* ---------- the public room: no host (see the header) ---------- */
   // who runs it: whoever has been in the room longest (the room's j; then the id, so every screen agrees)
+  // (an away driver only if everyone is away: `stalled`)
   coordId() {
-    let best = null, bj = Infinity;
-    for (const p of this.r.peers()) { const j = p.presence && typeof p.presence.j === 'number' ? p.presence.j : Infinity; if (j < bj || (j === bj && (best == null || String(p.peer) < String(best)))) { bj = j; best = p.peer; } }
+    let best = null, bj = Infinity, ps = this.r.peers();
+    if (this.pub) { const here = ps.filter(p => !this.stalled(p)); if (here.length) ps = here; }
+    for (const p of ps) { const j = p.presence && typeof p.presence.j === 'number' ? p.presence.j : Infinity; if (j < bj || (j === bj && (best == null || String(p.peer) < String(best)))) { bj = j; best = p.peer; } }
     return best;
   },
   // the room's newest race (null: nobody has raced) and how many in it have finished and are still driving
   roomRace(peers) {
     let R = null; for (const p of peers) { const r = (p.presence || {}).race; if (r && Number.isInteger(r.id) && (!R || r.id > R.id)) R = r; }
     if (!R) return null;
-    const ps = peers.map(p => p.presence || {}).filter(q => q.race && q.race.id === R.id);
-    return { id: R.id, stage: R.stage, fin: ps.filter(q => typeof q.fin === 'number').length, drv: ps.filter(q => typeof q.fin !== 'number' && !q.out).length };
+    const ps = peers.filter(p => (p.presence || {}).race && p.presence.race.id === R.id), fin = (p) => typeof p.presence.fin === 'number';
+    const cars = peers.filter(p => { const q = p.presence || {}; return q.race && q.race.id === R.id && (typeof q.fin === 'number' || !q.out); })
+      .map(p => { const q = p.presence || {}; return { f: typeof q.fin === 'number' ? 1 : mpShare(R.stage, q.prog), col: this.colorOf(p.peer) }; }); // each car's share of the stage: the public room's panel (pubProgUI)
+    return { id: R.id, stage: R.stage, fin: ps.filter(fin).length, drv: ps.filter(p => !fin(p) && !p.presence.out && !(this.pub && this.stalled(p))).length, cars }; // an away driver isn't driving: the vote opens without them
+  },
+  // a player in a race they haven't finished whose car hasn't moved 3 m in MP_STALL ms: every screen tells from the
+  // presence it gets (mine from my own), so they agree on who runs the room. A tab in the background sends no presence
+  // (only the heartbeat), so it reads as standing still
+  stalled(p) {
+    const q = p.presence || {}, r = q.race, M = this.moved || (this.moved = new Map());
+    if (!r || q.out || typeof q.fin === 'number') { M.delete(p.peer); return false; }
+    const pos = Array.isArray(q.pose) ? [+q.pose[0] || 0, +q.pose[2] || 0] : null, m = M.get(p.peer), t = Date.now();
+    if (!m || m.id !== r.id || (pos && m.pos && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1]) > 3)) { M.set(p.peer, { id: r.id, pos, t }); return false; }
+    if (!m.pos && pos) m.pos = pos;
+    return t - m.t > MP_STALL;
   },
   // the vote as the room sees it: mine if I run it, else the runner's as it last said (its end on my clock)
   shownVote() {
@@ -677,6 +710,16 @@ const MP = {
       }
     } else if (this.vote) this.vote = null; // someone else runs it now
     this.voteUI();
+    const t = performance.now(); if (t - (this.progAt || 0) > 250) { this.progAt = t; this.pubNextUI(); this.pubProgUI(); } // the race's progress, four times a second
+  },
+  // in the menu in the public room while a race is on: how far along it everyone is, under "… is running", or under the
+  // vote's pill once a vote is open (it takes the details' place, pubNext with them)
+  pubProgUI() {
+    let box = $('pubRun'); if (!box) { box = el('div', 'pprog'); box.id = 'pubRun'; box.hidden = true; }
+    const vote = $('pvVote'), inVote = !!vote && !vote.hidden && vote.parentNode === document.querySelector('.tdetail');
+    const cur = this.pub && this.r && G.state === 'title' && G.sel.tab === 'multi' ? this.roomRace(this.r.peers()) : null, on = !!(cur && cur.drv && cur.cars.length);
+    const host = inVote ? vote : $('pubNext'); if (host && box.parentNode !== host) { if (inVote) vote.insertBefore(box, vote.querySelector('.vopts')); else host.appendChild(box); box._k = null; }
+    mpProgBar(box, on ? cur.cars : [], on ? (inVote ? `${STAGE_BY_ID[cur.stage] ? STAGE_BY_ID[cur.stage].name : 'The race'} · ` : '') + mpProgLabel(cur.cars, cur.fin) : '');
   },
   // stages a race can go to: the Multiplayer tab's, not the one just raced, none with fewer places than the room
   votePool(peers, cur) { const n = peers.length; return CAMPAIGN.filter(id => id !== (cur && cur.stage) && !(STAGE_BY_ID[id].maxPlayers && n > STAGE_BY_ID[id].maxPlayers)); },
@@ -796,6 +839,11 @@ const MP = {
 .mpbtn2{border:1px solid var(--ink);background:transparent;color:var(--ink)}
 #pubNext{background:var(--paper);border:1px solid var(--hair);padding:12px 14px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
 #pubNext .pn{font-size:15px;color:var(--ink)}
+.pprog{display:flex;flex-direction:column;gap:5px;padding:4px 5px 0}.pprog[hidden]{display:none}
+.pprog .ptrack{position:relative;height:4px;border-radius:2px;background:var(--hair)}.pprog .pfill{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent);transition:width .25s linear}
+.pprog .pcar{position:absolute;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;box-shadow:0 0 0 1.5px var(--paper-solid,#fff);transition:left .25s linear}
+.pprog .plab{font:11.5px var(--f-mono);color:var(--ink-3)}
+#pvVote .pprog{align-self:stretch;background:var(--paper-solid);border-radius:12px;padding:10px 14px 8px;box-shadow:0 6px 24px rgba(20,18,14,.18)}
 .card.res.room #resMedals,.card.res.room #resDelta,.card.res.room #resBest,.card.res.room #resNoMedal,.card.res.pub #resNext,.card.res.room #resRetry{display:none!important}
 .card.res.room #mpRes{margin:6px 0 4px;font-family:inherit}
 .rstand{display:flex;flex-direction:column;margin:0 -10px}
@@ -905,7 +953,7 @@ const MP = {
     $('mpCode').disabled = priv; $('mpNew').hidden = priv;
     $('mpColOn').setAttribute('aria-pressed', String(this.colPref())); $('mpColOff').setAttribute('aria-pressed', String(!this.colPref()));
     $('mpCtx').hidden = priv; pe.hidden = !priv; pe.textContent = '';
-    this.renderPub(); this.pubNextUI();
+    this.renderPub(); this.pubNextUI(); this.pubProgUI();
     if (priv) {
       const n = this.peerList(pe); $('mpN').textContent = ` · ${n} in it`;
       const def = stageDef(), full = def && def.maxPlayers && n > def.maxPlayers, alone = n < MP_MIN;
@@ -935,7 +983,7 @@ const MP = {
     let box = $('pubBox');
     if (i) { box = el('div', 'mpbox pubbox'); box.style.display = 'none'; box.innerHTML = mpPubCard(i); this.pubCard(i - 1).box.after(box); }
     const q = (c) => box.querySelector('.' + c);
-    const c = { box, dot: q('mpdot'), sub: q('mpsub'), stat: q('mpstat'), go: q('pgo'), dots: q('pdots'), now: q('pnow'), peers: q('mppeers'), join: q('pjoin'), hint: q('phint'), inv: q('pinv') };
+    const c = { box, dot: q('mpdot'), sub: q('mpsub'), stat: q('mpstat'), go: q('pgo'), dots: q('pdots'), now: q('pnow'), prog: q('pprog'), peers: q('mppeers'), join: q('pjoin'), hint: q('phint'), inv: q('pinv') };
     c.join.onclick = () => { if (!this.lobby) return; if (this.pub && this.pubIdx === i) this.leave(); else this.join(MP_PUB, true, i); };
     c.go.onclick = () => { if (this.lobby) this.join(MP_PUB, true, i); }; // the card folded (in another room): joining leaves that one
     c.inv.onclick = async () => { const url = location.origin + location.pathname + '?room=' + mpPubName(i); try { await navigator.clipboard.writeText(url); this.note('Invite link copied.'); } catch (e) { this.note(url); } };
@@ -978,6 +1026,10 @@ const MP = {
       else now.append('Waiting in the menu.');
       if (I0 && I0.today) now.append(el('span', 'pday', `${I0.today} driver${I0.today > 1 ? 's' : ''} raced in the public rooms today.`));
     }
+    // a race on: how far along it they are (the server's pr: each driver's progress; an older server sends none)
+    const racing = !inP && !fold && n && !I.vote && I.stage && STAGE_BY_ID[I.stage] && Array.isArray(I.pr), cars = [];
+    if (racing) { for (let k = 0; k < (I.fin || 0); k++) cars.push({ f: 1 }); for (const q of I.pr.slice(0, MP_ROOM_MAX)) cars.push({ f: mpShare(I.stage, q) }); cars.forEach((q, k) => q.col = MP_COLORS[k % MP_COLORS.length]); }
+    mpProgBar(c.prog, racing ? cars : [], racing && cars.length ? mpProgLabel(cars, I.fin || 0) : '');
     const pp = c.peers; pp.hidden = !inP; if (inP) this.peerList(pp);
     const b = c.join; b.textContent = inP ? 'Leave room' : joining ? 'Joining…' : full ? 'Room full' : 'Join public room';
     b.className = 'mpjoin pjoin ' + (inP ? 'mpbtn2' : 'primary'); b.disabled = joining || full;
