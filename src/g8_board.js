@@ -261,7 +261,7 @@ const LB = {
     list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
-      const nm = cell(String(r.name), (top + mine).trim()); UNI.tag(nm, r.u); if (i === 0 && !b.far) this.playBtn(nm, b.key, r, at); // u: the player's university (g8u_uni) cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top);
+      const nm = cell(String(r.name), (top + mine).trim()); UNI.tag(nm, r.u); if (i === 0 && !b.far) this.playBtn(nm, b.key, r, at); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top); // UNI.tag: the player's university (g8u_uni)
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
     this.fit(); $('lbScroll').scrollTop = back; this.fit();
