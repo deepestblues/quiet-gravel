@@ -20,7 +20,7 @@ const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -115
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
   // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
   // this many, this far apart (metres along the road)
-  court: 12, cafes: 11, cafeGap: 55,
+  court: 12, cafes: 11, cafeGap: 55, lead: 24, // lead: how far the road runs on behind the stage's first sample (c_world)
   // a park smaller than this (m²) stays a park beside the road; bigger ones get street fronts before them
   pocket: 2500 };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
@@ -72,14 +72,91 @@ function zhGroundMat(kind) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), R = mulberry32(kind.length * 7 + 3);
   if (kind === 'grass') { x.fillStyle = '#9aa466'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 900; k++) { x.fillStyle = R() < 0.5 ? 'rgba(70,90,40,0.18)' : 'rgba(220,205,140,0.16)'; x.fillRect(R() * 256, R() * 256, 2 + R() * 5, 2 + R() * 5); } }
   else if (kind === 'gravel') { x.fillStyle = '#d4c8ae'; x.fillRect(0, 0, 256, 256); for (let k = 0; k < 3000; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '90,80,60' : '255,250,235'},${0.1 + R() * 0.15})`; x.fillRect(R() * 256, R() * 256, 1 + R() * 2, 1 + R() * 2); } }
+  else if (kind === 'asphalt') { // the side streets: the main road's grey, its aggregate, patches and a few sealed cracks
+    x.fillStyle = '#626366'; x.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 14; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '40,41,44' : '120,121,124'},0.06)`; const px = R() * 256, py = R() * 256, r2 = 20 + R() * 50; for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.ellipse(px + ox, py + oy, r2, r2 * (0.5 + R() * 0.5), R() * 3, 0, Math.PI * 2); x.fill(); } }
+    for (let k = 0; k < 2600; k++) { x.fillStyle = `rgba(${R() < 0.5 ? '30,30,32' : '170,170,168'},${0.12 + R() * 0.18})`; x.fillRect(R() * 256, R() * 256, 1 + R() * 1.5, 1 + R() * 1.5); }
+    x.strokeStyle = 'rgba(35,35,38,0.35)'; x.lineWidth = 1.2; for (let k = 0; k < 3; k++) { let px = R() * 256, py = R() * 256; x.beginPath(); x.moveTo(px, py); for (let q = 0; q < 6; q++) { px += (R() - 0.5) * 40; py += (R() - 0.5) * 40; x.lineTo(px, py); } x.stroke(); } }
   else if (kind === 'cobble') { x.fillStyle = '#b9b3a8'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = 0; k < 16; k++) { const o = r % 2 ? 8 : 0, g = 150 + Math.floor(R() * 50); x.fillStyle = `rgb(${g + 18},${g + 12},${g})`; x.fillRect(k * 16 + o + 1, r * 16 + 1, 14, 14); } }
   else { x.fillStyle = '#d4ccbb'; x.fillRect(0, 0, 256, 256); for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { const o = r % 2 ? 32 : 0; x.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '120,110,95'},${0.04 + R() * 0.07})`; x.fillRect(k * 64 + o, r * 64, 64, 64); }
     x.fillStyle = '#ada390'; for (let r = 0; r <= 4; r++) x.fillRect(0, r * 64 - 1, 256, 2); for (let r = 0; r < 4; r++) for (let k = 0; k <= 4; k++) x.fillRect(k * 64 + (r % 2 ? 32 : 0) - 1, r * 64, 2, 64); }
   // fallen leaves: thick on the lawns, a few blown onto the paving and the setts (drawn wrapping round the edges, so the tile has no seam)
-  const nLeaf = { grass: 320, gravel: 50, cobble: 36 }[kind] || 44;
+  const nLeaf = { grass: 320, gravel: 50, cobble: 36, asphalt: 22 }[kind] || 44;
   for (let k = 0; k < nLeaf; k++) { const lx = R() * 256, ly = R() * 256, a = R() * Math.PI, l = 3 + R() * 3, w = l * (0.45 + R() * 0.2); x.fillStyle = ZHC.leaves[Math.floor(R() * ZHC.leaves.length)];
     for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { x.beginPath(); x.ellipse(lx + ox, ly + oy, l, w, a, 0, Math.PI * 2); x.fill(); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); // drawn over the ground it lies on
+}
+// a triangle into a ground surface's mesh (pave's accumulators, by kind: its texture, world-mapped), turned to face up
+function zhFlat(acc, kind, a, b, c) {
+  const A = acc[kind] || (acc[kind] = { pos: [], uv: [] }), up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+  for (const q of up >= 0 ? [a, b, c] : [a, c, b]) { A.pos.push(q[0], q[1], q[2]); A.uv.push(q[0] / 7, q[2] / 7); }
+}
+/* The side streets (ZH_DATA.L, OpenStreetMap's ways), drawn: each way one ribbon of the asphalt texture, mitred at its
+   bends (they were 4 m pieces that overlapped at every bend and left slivers of lawn between them), a kerb and a
+   pavement either side, and its mouth flush with Rämistrasse's pavement (it stopped short of it, cut square). The
+   tram tracks of the lines that cross (ZH_DATA.T) only where they run in a street, dark steel in the asphalt. Looks
+   only: the ground the streets claim is claimed as before (claim in LANDMARKS.zurich), so nothing else moves */
+const ZHS = { step: 3, kerb: 0.3, walk: 1.6, kerbCol: '#a8a49a', railCol: '#4e5053', rail: 0.09 };
+function zhStreets(c, o) {
+  const { st, gy, getB } = c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet } = o, cut = half + 2.7;
+  // a grid of the ways' segments, to ask whether a point lies in a street (other than one's own)
+  const G2 = new Map(), C = 24, key = (i, j) => i * 100003 + j, segs = [];
+  D.L.forEach(([w, l], id) => { for (let k = 0; k + 1 < l.length; k++) { const s2 = [l[k], l[k + 1], w / 2, id]; segs.push(s2);
+    const x0 = Math.min(l[k][0], l[k + 1][0]) - w, x1 = Math.max(l[k][0], l[k + 1][0]) + w, z0 = Math.min(l[k][1], l[k + 1][1]) - w, z1 = Math.max(l[k][1], l[k + 1][1]) + w;
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const kk = key(i, j); (G2.get(kk) || G2.set(kk, []).get(kk)).push(s2); } } });
+  const inStreet = (x, z, skip, m) => { for (const [a, b, hw, id] of G2.get(key(Math.floor(x / C), Math.floor(z / C))) || []) { if (id === skip) continue;
+    const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1); if (Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < hw + m) return true; } return false; };
+  // the street's height: on the ground, or over the setts where it crosses Rämistrasse's forecourt
+  const sy = (x, z) => gy(x, z) + Math.max(0.04, zhLift(c, x, z) + 0.02);
+  // from p towards q (a point off the route's pavement), the last point still off it
+  const edge = (p, q) => { if (rd(q[0], q[1]) >= cut) return q; let lo = 0, hi = 1; if (rd(p[0], p[1]) < cut) return null;
+    for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; rd(p[0] + (q[0] - p[0]) * m, p[1] + (q[1] - p[1]) * m) >= cut ? lo = m : hi = m; } return [p[0] + (q[0] - p[0]) * lo, p[1] + (q[1] - p[1]) * lo]; };
+  const kerbC = col(ZHS.kerbCol), railC = col(ZHS.railCol);
+  const quad = (kind, a, b, c2, d) => { zhFlat(paveAcc, kind, a, b, c2); zhFlat(paveAcc, kind, a, c2, d); };
+  const cquad = (a, b, c2, d, cc) => { const B = getB(a[0], a[2]), up = (b[2] - a[2]) * (c2[0] - a[0]) - (b[0] - a[0]) * (c2[2] - a[2]); up >= 0 ? zhQuad(B, a, b, c2, d, cc) : zhQuad(B, a, d, c2, b, cc); };
+  // a polyline resampled every ZHS.step m, with its mitred normals (n, scaled for the bend's angle)
+  const dense = (l) => { const P = [l[0]]; for (let k = 0; k + 1 < l.length; k++) { const a = l[k], b = l[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / ZHS.step)); for (let q = 1; q <= n; q++) P.push([a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n]); } return P; };
+  const normals = (P) => P.map((p, i) => { const a = P[Math.max(i - 1, 0)], b = P[i], d = P[Math.min(i + 1, P.length - 1)];
+    const u1 = norm2(b[0] - a[0], b[1] - a[1]) || norm2(d[0] - b[0], d[1] - b[1]), u2 = norm2(d[0] - b[0], d[1] - b[1]) || u1, t = norm2(u1[0] + u2[0], u1[1] + u2[1]) || u1, k = 1 / Math.max(0.5, t[0] * u1[0] + t[1] * u1[1]); return [-t[1] * k, t[0] * k]; });
+  const norm2 = (x, z) => { const l = Math.hypot(x, z); return l > 1e-6 ? [x / l, z / l] : null; };
+  D.L.forEach(([w, l], id) => {
+    const P = dense(l); if (P.length < 2) return; const Nn = normals(P), hw = w / 2;
+    // each vertex's two edge points, pulled back off Rämistrasse's pavement (so a mouth ends flush with it)
+    const E = P.map((p, i) => [-1, 1].map(sd => edge(p, [p[0] + Nn[i][0] * hw * sd, p[1] + Nn[i][1] * hw * sd])));
+    const ok = (i) => E[i][0] && E[i][1], own = (i, s2) => E[i][s2] && Math.hypot(E[i][s2][0] - P[i][0], E[i][s2][1] - P[i][1]) > hw * Math.hypot(Nn[i][0], Nn[i][1]) - 0.01; // not pulled back
+    for (let i = 0; i + 1 < P.length; i++) {
+      if (!ok(i) && !ok(i + 1)) continue;
+      // the asphalt: where only one end is off the pavement, the edge points of the other run along the pavement's back edge
+      const pt = (i2, s2) => { const e = E[i2][s2] || edge(E[i2 === i ? i + 1 : i][s2] || P[i2 === i ? i + 1 : i], [P[i2][0] + Nn[i2][0] * hw * (s2 ? 1 : -1), P[i2][1] + Nn[i2][1] * hw * (s2 ? 1 : -1)]); return e; };
+      const a = pt(i, 0), b = pt(i, 1), c2 = pt(i + 1, 1), d = pt(i + 1, 0); if (!a || !b || !c2 || !d) continue;
+      const y = (q) => [q[0], sy(q[0], q[1]), q[1]];
+      quad('asphalt', y(a), y(b), y(c2), y(d));
+      // a kerb and a pavement each side, where they aren't in another street, on Rämistrasse's pavement or in the water
+      for (const [s2, sd] of [[0, -1], [1, 1]]) {
+        if (!own(i, s2) || !own(i + 1, s2)) continue; // a kerb only along the street's own edge, never along a mouth's
+        const e0 = E[i][s2], e1 = E[i + 1][s2], o = (q, i2, m) => [q[0] + Nn[i2][0] * m * sd, q[1] + Nn[i2][1] * m * sd];
+        const k0 = o(e0, i, ZHS.kerb), k1 = o(e1, i + 1, ZHS.kerb), mx = (k0[0] + k1[0]) / 2, mz = (k0[1] + k1[1]) / 2;
+        if (inStreet(mx, mz, id, -0.05) || rd(mx, mz) < cut + 0.3 || wet(mx, mz)) continue;
+        const ky = (q) => [q[0], sy(q[0], q[1]) + 0.07, q[1]];
+        cquad(ky(e0), ky(e1), ky(k1), ky(k0), kerbC);
+        cquad(y(e0), y(e1), ky(e1), ky(e0), kerbC); // the kerb's face
+        const w0 = o(k0, i, ZHS.walk), w1 = o(k1, i + 1, ZHS.walk), wx = (w0[0] + w1[0]) / 2, wz = (w0[1] + w1[1]) / 2;
+        if (inStreet(wx, wz, id, -0.05) || rd(wx, wz) < cut || wet(wx, wz) || zhIn(wx, wz, HGP) || pbDist(wx, wz) < 3 || inPark(wx, wz)) continue;
+        quad('paving', ky(k0), ky(k1), ky(w1), ky(w0));
+      }
+    }
+  });
+  // the tram tracks where lines cross the route: two rails each, only where they run in a street
+  for (const line of D.T) for (const off of [-0.72, 0.72]) {
+    const P = dense(line); if (P.length < 2) continue; const Nn = normals(P).map(n => { const l = Math.hypot(n[0], n[1]) || 1; return [n[0] / l, n[1] / l]; });
+    const R2 = P.map((p, i) => [p[0] + Nn[i][0] * off, p[1] + Nn[i][1] * off]);
+    for (let i = 0; i + 1 < R2.length; i++) {
+      const a = R2[i], b = R2[i + 1], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (!inStreet(mx, mz, -1, -0.4) || rd(mx, mz) < half + 1) continue;
+      const h = ZHS.rail / 2, y = (q, s3) => [q[0] + Nn[i][0] * h * s3, sy(q[0], q[1]) + 0.012, q[1] + Nn[i][1] * h * s3];
+      cquad(y(a, -1), y(b, -1), y(b, 1), y(a, 1), railC);
+    }
+  }
 }
 // raw triangles into a scenery batch: tri(batch, a, b, c, colour), each point [x, y, z]
 function zhTri(B, a, b, c, cl) { B.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let k = 0; k < 3; k++) B.c.push(cl.r, cl.g, cl.b); }
@@ -322,20 +399,21 @@ LANDMARKS.zurich = (c) => {
     m += placed ? w + R.range(0.2, 1.0) : 2;
   }
   /* ---- side streets (parked cars along them), parks, tram tracks at the junctions ---- */
-  const strip = (line, w, colr, y, skipNear) => { const C = cl(colr); for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / 4)), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, px = -uz * w / 2, pz = ux * w / 2;
+  // the ground a street claims, piece by piece as it always has (so everything placed after it stands where it did);
+  // the street itself is drawn by zhStreets
+  const claim = (line, w, skipNear) => { for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / 4));
     for (let k = 0; k < n; k++) { const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
       if (skipNear && rd((x0 + x1) / 2, (z0 + z1) / 2) < half + skipNear) continue;
-      const g0 = gy(x0, z0) + y, g1 = gy(x1, z1) + y; zhQuad(getB(x0, z0), [x0 - px, g0, z0 - pz], [x0 + px, g0, z0 + pz], [x1 + px, g1, z1 + pz], [x1 - px, g1, z1 - pz], C);
       if (w > 2) c.occAdd((x0 + x1) / 2, (z0 + z1) / 2, w / 2); } } };
+  zhStreets(c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet: T.wet });
   for (const [w, line] of D.L) {
-    strip(line, w, ZHC.asph, 0.04, 1.2);
+    claim(line, w, 1.2);
     // cars parked along both kerbs, a bicycle or a scooter between them
     for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
       for (let u = 3; u < L - 3; u += R.range(5.2, 7.5)) for (const sd of [1, -1]) { const x = a[0] + (b[0] - a[0]) * u / L + Math.cos(yaw) * sd * (w / 2 + 1.1), z = a[1] + (b[1] - a[1]) * u / L - Math.sin(yaw) * sd * (w / 2 + 1.1);
         if (rd(x, z) < half + 9 || !c.occFree(x, z, 2.2) || T.wet(x, z) || R.chance(0.25)) continue; R.chance(0.85) ? T.car(x, z, yaw + (R.chance(0.5) ? Math.PI : 0)) : zhBike(T, c, x, z, yaw + Math.PI / 2); } }
   }
-  for (const line of D.T) for (const o of [-0.72, 0.72]) { const L2 = line.map((q, i) => { const n = line[Math.min(i + 1, line.length - 1)], m = line[Math.max(i - 1, 0)], dx = n[0] - m[0], dz = n[1] - m[1], l = Math.hypot(dx, dz) || 1; return [q[0] - dz / l * o, q[1] + dx / l * o]; }); strip(L2, 0.12, ZHC.rail, 0.07, 1); }
   for (const pk of D.K) {
     const xs = pk.map(q => q[0]), zs = pk.map(q => q[1]), ok = (x, z) => zhIn(x, z, pk) && c.occFree(x, z, 1.2) && !zhIn(x, z, HGP) && pbDist(x, z) > 3;
     const trees = []; for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) { const tx = x + R.range(0, 7), tz = z + R.range(0, 7); if (ok(tx, tz) && rd(tx, tz) > half + 4 && R.chance(0.45)) trees.push([tx, tz]); }
@@ -349,7 +427,7 @@ LANDMARKS.zurich = (c) => {
     for (const side of [1, -1]) {
       const [ax, az] = st.posAt(i, side, half + 0.15), [bx, bz] = st.posAt(i + 1, side, half + 0.15), [cx2, cz2] = st.posAt(i + 1, side, half + 2.7), [dx2, dz2] = st.posAt(i, side, half + 2.7), ya = Y[i] + 0.16, yb = Y[i + 1] + 0.16, B = getB(ax, az);
       const P1 = [ax, ya, az], P2 = [bx, yb, bz], P3 = [cx2, yb, cz2], P4 = [dx2, ya, dz2];
-      if (side > 0) zhQuad(B, P1, P2, P3, P4, cl(i % 2 ? ZHC.pave : ZHC.pave2)); else zhQuad(B, P1, P4, P3, P2, cl(i % 2 ? ZHC.pave : ZHC.pave2));
+      zhFlat(paveAcc, 'paving', P1, P2, P3); zhFlat(paveAcc, 'paving', P1, P3, P4); // the paving's own slabs, one surface with the squares'
       const K1 = [ax, Y[i] + 0.03, az], K2 = [bx, Y[i + 1] + 0.03, bz]; if (side > 0) zhQuad(B, K1, K2, P2, P1, cl(ZHC.kerb)); else zhQuad(B, K1, P1, P2, K2, cl(ZHC.kerb));
       c.occAdd((ax + cx2) / 2, (az + cz2) / 2, 1.4);
     }
@@ -424,11 +502,31 @@ LANDMARKS.zurich = (c) => {
         const dNext = out(i + 1, side), d1 = dPrev; dPrev = dNext;
         if (st.gaps.some(g => i >= g.a - 1 && i < g.b + 1) || d1 < d0 + 0.6 || dNext < d0 + 0.6) continue;
         const [ax, az] = st.posAt(i, side, d0), [bx, bz] = st.posAt(i + 1, side, d0), [cx2, cz2] = st.posAt(i + 1, side, dNext), [ex2, ez2] = st.posAt(i, side, d1), mx = (ax + cx2) / 2, mz = (az + cz2) / 2;
-        if (T.wet(ex2, ez2) || T.wet(cx2, cz2) || inPark(mx, mz) || pbDist(mx, mz) < 2.5 || onStreet(mx, mz)) continue;
-        const P1 = [ax, Math.max(Y[i] + 0.14, gy(ax, az) + 0.1), az], P2 = [bx, Math.max(Y[i + 1] + 0.14, gy(bx, bz) + 0.1), bz], P3 = [cx2, gy(cx2, cz2) + 0.1, cz2], P4 = [ex2, gy(ex2, ez2) + 0.1, ez2];
+        if (T.wet(ex2, ez2) || T.wet(cx2, cz2) || inPark(mx, mz) || pbDist(mx, mz) < 2.5) continue;
+        const mouth = onStreet(mx, mz); // a side street's mouth: setts under it (it covers them), no ground claimed, as before
+        const [ax3, az3] = st.posAt(i, side, half + 2.7), [bx3, bz3] = st.posAt(i + 1, side, half + 2.7); // from the pavement's back edge, not under it
+        const P1 = [ax3, Math.max(Y[i] + 0.14, gy(ax3, az3) + 0.1), az3], P2 = [bx3, Math.max(Y[i + 1] + 0.14, gy(bx3, bz3) + 0.1), bz3], P3 = [cx2, gy(cx2, cz2) + 0.1, cz2], P4 = [ex2, gy(ex2, ez2) + 0.1, ez2];
         for (const q of side > 0 ? [P1, P2, P3, P1, P3, P4] : [P1, P4, P3, P1, P3, P2]) v(...q);
-        c.occAdd(mx, mz, (d1 - d0) / 2 + 0.3);
+        if (!mouth) c.occAdd(mx, mz, (d1 - d0) / 2 + 0.3);
       } }
+  }
+
+  /* ---- behind the start the road runs on ZH.lead m before the stage's first sample (c_world draws it on), and now so do
+     its pavement, kerb and setts, from sample 2 where theirs begin (they stopped there, cut square). Looks only:
+     nothing claimed ---- */
+  {
+    const [x0, z0] = st.posAt(0, 1, 0), dx = Math.sin(H[0]), dz = Math.cos(H[0]), at = (u, side, d) => [x0 + dx * u + dz * side * d, z0 + dz * u - dx * side * d];
+    const yAt = (u) => u <= 0 ? Y[0] : Y[0] + (Y[2] - Y[0]) * u / (2 * DS);
+    for (let u = -ZH.lead; u < 2 * DS - 1e-6; u += DS) for (const side of [1, -1]) {
+      const u1 = Math.min(u + DS, 2 * DS), ya = yAt(u) + 0.16, yb = yAt(u1) + 0.16, pt = (uu, d, y) => { const [x, z] = at(uu, side, d); return [x, y, z]; };
+      const P1 = pt(u, half + 0.15, ya), P2 = pt(u1, half + 0.15, yb), P3 = pt(u1, half + 2.7, yb), P4 = pt(u, half + 2.7, ya);
+      zhFlat(paveAcc, 'paving', P1, P2, P3); zhFlat(paveAcc, 'paving', P1, P3, P4);
+      const K1 = pt(u, half + 0.15, yAt(u) + 0.03), K2 = pt(u1, half + 0.15, yAt(u1) + 0.03), B = getB(K1[0], K1[2]);
+      if (side > 0) zhQuad(B, K1, K2, P2, P1, cl(ZHC.kerb)); else zhQuad(B, K1, P1, P2, K2, cl(ZHC.kerb));
+      const S = (uu, d) => { const [x, z] = at(uu, side, d); return [x, Math.max(yAt(uu) + 0.14, gy(x, z) + 0.1), z]; }, dd = ZH.court - 0.5, [mx, mz] = at((u + u1) / 2, side, dd);
+      if (T.wet(mx, mz) || pbDist(mx, mz) < 2.5) continue;
+      const Q1 = S(u, half + 2.7), Q2 = S(u1, half + 2.7), Q3 = S(u1, dd), Q4 = S(u, dd); zhFlat(paveAcc, 'cobble', Q1, Q2, Q3); zhFlat(paveAcc, 'cobble', Q1, Q3, Q4);
+    }
   }
 
   /* ---- and every gap: gardens. Lawns (the ground), trees, hedges, shrubs, flower beds, a bench, a tree house of a shed
