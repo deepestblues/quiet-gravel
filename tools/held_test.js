@@ -41,6 +41,12 @@ const review = (id, yes, key = KEY) => hit('/api/stats/held', { body: { key, id,
   ok(holdWhy(env, ol, 'cuneo', 77, 78) === 'gold' && holdWhy(env, ol, 'cuneo', 78, 79) === '', 'under 0.86 of gold is held');
   ok(holdWhy(env, ol, 'cuneo', 90, 93) === 'gap' && holdWhy(env, ol, 'cuneo', 91, 93) === '' && holdWhy(env, st, 'cuneo', 20, null) === '', 'more than 3% ahead is held; a first time with no gold isn’t');
   ok(holdWhy({ HOLD: '{"gap":0.01,"gold":0.9}' }, ol, 'cuneo', 92, 93) === 'gap' && holdWhy({ HOLD: '{"gap":0.01,"gold":0.9}' }, ol, 'cuneo', 80, 80.5) === 'gold', 'the HOLD secret sets them');
+  // the daily stage is never held: a lead far ahead goes straight on the board, its ghost is the leader's
+  { const dy = 'daily-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '@1', F = player(), Gp = player();
+    ok(holdWhy(env, dy, 'cuneo', 40, 100) === '', 'the daily stage: no time is held');
+    await send(F, dy, 100); const g = await send(Gp, dy, 70); await ghost(Gp, dy, 70); const b = await board(dy, X);
+    ok(g.j.lead && b.rows[0].time === 70 && b.rows[0].name === Gp.name && !(await held()).some(r => r.stage === dy), 'a daily lead 30% ahead goes on the board for everyone');
+    ok((await hit('/api/ghost?stage=' + dy)).j.time === 70, 'and its ghost is the leader’s'); }
   // Delete my data takes a held time and its ghost
   await send(E, st, 60); await ghost(E, st, 60); const eid = await idOf(E, st);
   ok((await hit('/api/account/forget', { body: { dev: E.dev } })).j.ok, 'Delete my data');

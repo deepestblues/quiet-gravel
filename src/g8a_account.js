@@ -32,8 +32,8 @@ const ACCT = {
     $('anSwap').onclick = () => this.mode(this.m === 'login' ? 'new' : 'login'); $('anLater').onclick = () => this.close();
     const o = this.own;
     try { const j = await this.req('me'); this.user = j.none ? null : j; }
-    catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name }; } // the server can't be reached: as it was
-    if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name }); store.set('qg:nick', this.user.name); this.soon(0); }
+    catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name, devp: o.devp }; } // the server can't be reached: as it was (devp: may wear the developers' paints, g9p_devpaint)
+    if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name, devp: !!this.user.devp }); store.set('qg:nick', this.user.name); this.soon(0); }
     NOTE.check(); // a message for this player (below)
   },
   // the prompt on opening: without a name, when this device's login has run out, or when its name has an account by now
@@ -191,7 +191,7 @@ const ACCT = {
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
-    this.user = { id: u.id, name: u.name }; this.put({ id: u.id, name: u.name });
+    this.user = { id: u.id, name: u.name, devp: !!u.devp }; this.put({ id: u.id, name: u.name, devp: !!u.devp });
     if (typeof u.epoch === 'number' && (this.own || {}).epoch == null) this.put({ epoch: u.epoch }); // so a first sync that fails never leaves this device with no epoch to send
     if (store.get('qg:tut', null)) store.set('qg:tut', 'done'); // a player from another device
     this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0); NOTE.check();
@@ -209,7 +209,7 @@ const ACCT = {
   async rename(n) {
     if (!this.on) return n;
     if (!this.user) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; LB.rename(n); return n; }
-    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = u; this.put({ name: u.name }); LB.cache.clear(); LB.lg = null; LB.render(); this.shown(); return u.name;
+    const u = await this.req('rename', { name: n, dev: LB.dev() }); this.user = Object.assign(u, { devp: !!(this.user && this.user.devp) }); this.put({ name: u.name }); LB.cache.clear(); LB.lg = null; LB.render(); this.shown(); return u.name;
   },
   resetCampaign() { if (this.user) { this.put({ reset: Date.now() }); this.soon(0); } },
 
