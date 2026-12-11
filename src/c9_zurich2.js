@@ -60,7 +60,7 @@ const ZH2LB = { s0: 2933, s1: 3000, a: 2948, b: 2989, y0: 9.6, rise: 0.07, top: 
 // along it); a portal's header hangs head m under the roof's top; the walls stand par m over the street as a parapet with a
 // handrail along the open ramps, and over each portal (solid only up there: a car in the cut drives on under them); the junction's streets and markings from OpenStreetMap lie on the roof (zh2City: the layers clipped to
 // it) and fade with it while the car is under it (W.decks); in it the light dims and the engine echoes as in the ETH Link's hall
-const ZH2UP = { s0: 2587, s1: 2640, out: 2.6, head: 1.3, par: 0.85, step: 4 };
+const ZH2UP = { s0: null, s1: null, out: 2.6, head: 1.3, par: 0.85, step: 4 }; // s0, s1: the northbound tube's mouths, set by the reroute (ZH2SP)
 // the jump into the Hauptbahnhof (zh2Jump): over the Alfred Escher fountain on the Bahnhofplatz (tools/zh2_hb.py's escher,
 // 9.5 m to the statue's head, zh2Escher) and through the main entrance's arch, the finish (the route's end, cut open in
 // Blender: tools/zh2_city.py's CUTS, 13.5 m high), into the Haupthalle. On the route's last straight (Bahnhofstrasse onto the
@@ -168,29 +168,52 @@ function zh2SmoothRoute(RT, o) {
   let Ln = 0; for (let i = ja; i < jb; i++) Ln += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
   return { pts, ia: ja, ib: jb, k: (S[ib] - S[ia]) / Ln, drift: Math.hypot(ex, ez) };
 }
-// the last part rerouted (the user's drawing, 2026-12-11): the traced line came out of the Bahnhofquai's underpass, turned right
-// into the street to the west and then went round the Lindenhof (over the Lindenhofstrasse bridge, Oetenbachgasse, back under it
-// along Uraniastrasse) to Bahnhofstrasse. Now it leaves the traced line at west m and goes on through the junction there (via:
-// across the corner of the square, into the street west, OpenStreetMap's) and along that street to a right onto Bahnhofstrasse,
-// where it joins the traced line at bahnhof m, to the jump into the Hauptbahnhof; its points step m apart. Only the route moves:
-// the city is as it was (the Lindenhofstrasse bridge and the parapet over the Urania car park's ramp are drawn by the traced
-// line, ZH2.line0)
-const ZH2SP = { west: 2766, bahnhof: 3506, step: 4,
-  via: [[-245, -325], [-253, -331], [-262, -327.6], [-306, -309.2], [-351, -290.3], [-365, -290.8]] };
-// the rerouted line (ZH2SP) from the traced one (RT0, its metres S0 per point, line0 to look it up), heights by yAt
+// the last part rerouted (the user's drawings, 2026-12-11). Only the route moves: the city is Zürich as it is (the user: 1:1).
+// The traced line went from the Bahnhofbrücke up the Bahnhofquai round a hairpin 150 m north and back down its southbound
+// underpass, right into the street to the west and then round the Lindenhof (over the Lindenhofstrasse bridge, Oetenbachgasse,
+// back under it along Uraniastrasse) to Bahnhofstrasse. Now, from cut m (on the bridge, heading west) it turns right over the
+// junction onto the tip of the island between the Bahnhofquai's two ramps, where the construction site is, and up a pile of
+// the site's sand (a temporary ramp, zh2Pile): north along the island (isl), an S onto the pile's top (top), and round it in a
+// right-hand drift of R m radius, falling to the street at its end, right beside the top of the northbound ramp (the one by the
+// river); down that ramp (ramp: its middle, from the terrain model) into its tube under the junction (ZH2UP: the junction is its
+// roof; the way onto the island drives over it, zh2UpOver), out on the south ramp and on up it to the traced line at join m,
+// right into the street to the west, and at west m on through the junction there (via: across the corner of the square, into
+// the street west, OpenStreetMap's) to a right onto Bahnhofstrasse, where it joins the traced line at bahnhof m, to the jump
+// into the Hauptbahnhof. The southbound tube, which the route no longer takes, is closed at its two mouths (the terrain model
+// had it cut open under the junction for the old route: filled, fill, a dark mouth drawn at each end, zh2Pile). The
+// Lindenhofstrasse bridge and the parapets are drawn by the traced line (ZH2.line0). Points step m apart
+const ZH2SP = { cut: 2300, isl: [-197, -446], top: [-207.5, -545], R: 12, ramp: [[-183.5, -520], [-183.5, -500], [-183.6, -482], [-184.2, -464], [-186.6, -450], [-189.6, -436], [-192.2, -423], [-194, -410]],
+  join: 2680, west: 2766, bahnhof: 3506, step: 4,
+  via: [[-245, -325], [-253, -331], [-262, -327.6], [-306, -309.2], [-351, -290.3], [-365, -290.8]],
+  // the pile: its top hi m over the street at the drift's start, its road w m either side of the line, its sides falling slope m
+  // a metre (gentle enough that no step of the 2 m grid is a wall), its middle inside the drift rising core m a metre to at most
+  // hi + cap; sand: the sand laid on it, sw m wide. fill: the southbound tube's covered part [x0, x1, z0, z1], filled to the
+  // junction's level; mouths: its two mouths [x, z, the way it faces, width]
+  hi: 2.4, w: 4.5, slope: 0.35, core: 0.3, cap: 0.8, sw: 13,
+  fill: [-215, -199, -460, -416], mouths: [[-210, -460.9, Math.PI, 8], [-204.5, -415.1, 0, 8]] };
+// the rerouted line (ZH2SP) from the traced one (RT0, its metres S0 per point, line0 to look it up), heights by yAt; returns the
+// points and the indices where the pile's drift starts and ends
 function zh2Reroute(RT0, S0, line0, yAt) {
   const P = ZH2SP, out = [], y = (p) => [p[0], p[1], yAt(p[0], p[1])];
-  for (let i = 0; i < RT0.length && S0[i] < P.west - 0.5; i++) out.push(RT0[i]);
   // a cubic (Hermite) from p (direction dp) to q (direction dq), its tangents as long as the chord, a point every step m (q left out)
   const herm = (p, dp, q, dq) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.max(2, Math.round(L / P.step));
     for (let k = 1; k < m; k++) { const t = k / m, h1 = 2 * t ** 3 - 3 * t * t + 1, h2 = t ** 3 - 2 * t * t + t, h3 = -2 * t ** 3 + 3 * t * t, h4 = t ** 3 - t * t;
       out.push(y([h1 * p[0] + h2 * L * dp[0] + h3 * q[0] + h4 * L * dq[0], h1 * p[1] + h2 * L * dp[1] + h3 * q[1] + h4 * L * dq[1]])); } };
-  const at0 = (s) => { const [x, z, dx, dz] = line0.fr(s); return { p: [x, z], d: [dx, dz] }; };
-  // through the via points: a Catmull-Rom (each point's direction from its neighbours), from the traced line at west to it at bahnhof
-  const W0 = at0(P.west), B0 = at0(P.bahnhof), V = [W0.p, ...P.via, B0.p], dir = (k) => { if (k === 0) return W0.d; if (k === V.length - 1) return B0.d; const a = V[k - 1], b = V[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
-  out.push(y(W0.p)); for (let k = 0; k + 1 < V.length; k++) { herm(V[k], dir(k), V[k + 1], dir(k + 1)); out.push(y(V[k + 1])); }
+  // through points V (Catmull-Rom: each one's direction from its neighbours; d0, d1 at the ends), V[0] already in
+  const thru = (V, d0, d1) => { const dir = (k) => { if (k === 0) return d0; if (k === V.length - 1) return d1; const a = V[k - 1], b = V[k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+    for (let k = 0; k + 1 < V.length; k++) { herm(V[k], dir(k), V[k + 1], dir(k + 1)); out.push(y(V[k + 1])); } };
+  const at0 = (s) => { const [x, z, dx, dz] = line0.fr(s); return { p: [x, z], d: [dx, dz] }; }, N = [0, -1], S = [0, 1];
+  for (let i = 0; i < RT0.length && S0[i] < P.cut - 0.5; i++) out.push(RT0[i]);
+  const C0 = at0(P.cut); out.push(y(C0.p));
+  thru([C0.p, P.isl, [P.isl[0], -512], P.top], C0.d, N); // over the junction onto the island, up it and onto the pile
+  const a = out.length - 1, cx = P.top[0] + P.R, cz = P.top[1], n = Math.ceil(Math.PI * P.R / P.step);
+  for (let k = 1; k <= n; k++) { const t = Math.PI * k / n; out.push(y([cx - P.R * Math.cos(t), cz - P.R * Math.sin(t)])); } // the drift: west point to east point, clockwise
+  const e = out.length - 1, E = out[e], J = at0(P.join);
+  thru([[E[0], E[1]], ...P.ramp, J.p], S, J.d); // down the northbound ramp, through its tube, up the south ramp
+  for (let i = 0; i < RT0.length; i++) if (S0[i] > P.join + 0.5 && S0[i] < P.west - 0.5) out.push(RT0[i]);
+  const W0 = at0(P.west), B0 = at0(P.bahnhof); out.push(y(W0.p)); thru([W0.p, ...P.via, B0.p], W0.d, B0.d);
   for (let i = 0; i < RT0.length; i++) if (S0[i] > P.bahnhof + 0.5) out.push(RT0[i]);
-  return { pts: out };
+  return { pts: out, a, e };
 }
 const ZH2 = (() => {
   const D = ZH2_DEM, cs = D.cs, nx = D.nx, nz = D.nz, grid = new Float32Array(nx * nz).fill(NaN);
@@ -233,7 +256,33 @@ const ZH2 = (() => {
   const L0 = mkLine(RT0, SM), raw = (x, z) => { const fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     return (grid[j * nx + i] * (1 - u) + grid[j * nx + i + 1] * u) * (1 - v) + (grid[(j + 1) * nx + i] * (1 - u) + grid[(j + 1) * nx + i + 1] * u) * v; };
   const RR = zh2Reroute(RT0, L0.S, L0.line, raw), RT = RR.pts, { seg, line, S: SR } = mkLine(RT, SM);
-  ZH2SP.to = SR[SR.length - 1]; // the route's end (the Hauptbahnhof's arch, zh2Jump)
+  // the new line's marks (ZH2SP): the drift (sA to sE), the pile's start on the island (sI), where the route crosses z (zAt: on
+  // the way down, from the drift on), the tube's mouths (sP, sS), and where the way onto the island crosses over the tube (sXin)
+  { const P = ZH2SP; P.to = SR[SR.length - 1]; P.sA = SR[RR.a]; P.sE = SR[RR.e];
+    const zAt = (z, from) => { for (let i = 0; i + 1 < RT.length; i++) { if (SR[i] < from) continue; const a = RT[i][1], b = RT[i + 1][1]; if ((a - z) * (b - z) <= 0 && a !== b) return SR[i] + (z - a) / (b - a) * (SR[i + 1] - SR[i]); } return null; };
+    P.sI = zAt(P.isl[1] - 8, P.cut); P.sP = zAt(-463.5, P.sE); P.sS = zAt(-413, P.sE); P.zAt = zAt;
+    for (let i = 0; i + 1 < RT.length && P.sXin == null; i++) { if (SR[i] < P.cut || SR[i] > P.sA) continue; const q = line.along((RT[i][0] + RT[i + 1][0]) / 2, (RT[i][1] + RT[i + 1][1]) / 2, P.sP, P.sS); if (q && q.d < 2) P.sXin = SR[i]; }
+    // the pile's road: from the street's level at sI up by hi at the drift's start, down to the street's level at its end
+    const g = (s) => { const [x, z] = line.at(s); return raw(x, z); }, y0 = g(P.sI), y1 = g(P.sE + 6), top = Math.max(y0, g(P.sA)) + P.hi, sm = (u) => u * u * (3 - 2 * u);
+    P.Y = (s) => s <= P.sI ? y0 : s <= P.sA ? y0 + (top - y0) * sm((s - P.sI) / (P.sA - P.sI)) : s <= P.sE + 6 ? top + (y1 - top) * sm((s - P.sA) / (P.sE + 6 - P.sA)) : y1;
+    for (let i = 0; i < RT.length; i++) if (SR[i] > P.sI && SR[i] < P.sE + 6) RT[i] = [RT[i][0], RT[i][1], P.Y(SR[i])];
+    ZH2UP.s0 = Math.round(P.sP + 1); ZH2UP.s1 = Math.round(P.sS - 1);
+    // the tube's floor under the junction (the terrain model has the junction on top of it): level between its two mouths
+    const yP = g(P.sP - 1), yS = g(P.sS + 1); P.tube = (s) => s < P.sP - 1 || s > P.sS + 1 ? null : yP + (yS - yP) * (s - P.sP + 1) / (P.sS - P.sP + 2);
+    // the southbound tube's covered part filled to the junction's level (across it, from the ground just outside)
+    const [fx0, fx1, fz0, fz1] = P.fill;
+    for (let j = Math.ceil((fz0 - D.z0) / cs); j <= Math.floor((fz1 - D.z0) / cs); j++) { const z = D.z0 + j * cs, ha = raw(fx0 - 3, z), hb = raw(fx1 + 3, z); if (ha !== ha || hb !== hb) continue;
+      for (let i = Math.ceil((fx0 - D.x0) / cs); i <= Math.floor((fx1 - D.x0) / cs); i++) { const id = j * nx + i, h = ha + (hb - ha) * (D.x0 + i * cs - fx0 + 3) / (fx1 - fx0 + 6); if (grid[id] === grid[id] && grid[id] < h - 0.5) grid[id] = h; } }
+    // the pile (on the street's level only: not in the ramps): its road, its sides, and inside the drift its middle. The ground
+    // without it is kept (atP: the underpass's walls and footings stand to the street's level, not the sand's)
+    P.gridP = grid.slice();
+    const cx = P.top[0] + P.R, cz = P.top[1], RI = P.R - P.w, r = P.R + P.w + P.hi / P.slope + 4;
+    for (let j = Math.floor((cz - r - D.z0) / cs); j <= Math.ceil((P.isl[1] + 4 - D.z0) / cs); j++) for (let i = Math.floor((cx - r - D.x0) / cs); i <= Math.ceil((cx + r - D.x0) / cs); i++) {
+      const id = j * nx + i, h0 = grid[id]; if (h0 !== h0 || h0 < 1.3) continue; const x = D.x0 + i * cs, z = D.z0 + j * cs, q = line.along(x, z, P.sI - 4, P.sE + 8); if (!q || q.s < P.sI - 2 || q.s > P.sE + 8) continue;
+      let t = P.Y(q.s) - P.slope * Math.max(0, Math.abs(q.l) - P.w); const rr = Math.hypot(x - cx, z - cz);
+      if (rr < RI) { const f = Math.max(0, Math.min(1, 1 - (z - cz) / 14)); t = Math.max(t, P.Y(q.s) + f * (Math.min(P.Y(q.s) + P.core * (RI - rr), P.Y(P.sA) + P.cap) - P.Y(q.s))); } // the middle: highest at the top, sloping away south between the two legs
+      else if (z > cz && Math.abs(x - cx) < RI) { const f = Math.max(0, 1 - (z - cz) / 14); t = Math.max(t, P.Y(q.s) * f + h0 * (1 - f)); } // and on south of the circle between the legs, down to the street
+      if (t > h0) grid[id] = t; } }
   // the walled streets: on the 2 m grid a wall takes a cell off the street at its foot (the grid's slope runs from the
   // street's last point to the first on top), and the street's floor ended 2-3 m from the line, so a car on it hit the walls
   // (the cut under the Polyterrasse at 1022 m). Along each lane every grid point within half + margin of the line takes the
@@ -265,7 +314,10 @@ const ZH2 = (() => {
     // junction from ZH2UP.s0 to s1, a ramp up): its roof is zh2Underpass's
     // side: wider on one side (sd) from s0 to s1, out to half m, easing in over ease m at each end: the parking lane down the way
     // out on the left (OSM 1158952722), at the ramp's level, its retaining wall under the Bahnhofquai's side street
-    { name: 'Bahnhofquai underpass', s0: 2536, s1: 2712, half: 3.6, side: { sd: -1, s0: 2645, s1: 2706, half: 11.6, ease: 8 } },
+    // since the reroute (ZH2SP): its northbound ramp, from the pile's end down into the tube, covered under the junction from
+    // ZH2UP.s0 to s1 (its floor there level between its mouths, prof: the terrain model has the junction on top), and out up the
+    // south ramp to where the old lane ended (2,712 m on the traced line)
+    { name: 'Bahnhofquai underpass', s0: ZH2SP.sE + 4, s1: (() => { const [x, z] = L0.line.at(2712); return line.along(x, z, ZH2SP.sS, ZH2SP.sS + 300).s; })(), half: 3.0, prof: ZH2SP.tube },
   ] };
   for (const C of LANES.list) {
     const E = C.wide; C.hw = (s) => { if (!E || s <= E.s0) return C.half; const u = Math.min(1, (s - E.s0) / (E.s1 - E.s0)); return C.half + (E.half - C.half) * u * u * (3 - 2 * u); };
@@ -279,7 +331,8 @@ const ZH2 = (() => {
     const n = Math.round(C.s1 - C.s0) + 1, own = [], fl = [], W = Math.max(E ? Math.max(C.half, E.half) : C.half, SD ? SD.half + (SD.walk || 0) + (SD.flat || 0) : 0, O ? (E ? E.half : C.half) + O.walk + (O.flat || 0) : 0, ...FL.map(f => C.half + f.add)) + LANES.margin, Ws = (s, sd) => C.edge(s, sd) + C.walk(s, sd) + flat(s, sd);
     // the line's own height every metre (bilinear on the model as it came), then a 5 m running mean
     for (let k = 0; k < n; k++) {
-      const [x, z] = line.at(C.s0 + k), fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+      const [x, z] = line.at(C.s0 + k), fx = (x - D.x0) / cs, fz = (z - D.z0) / cs, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, pv = C.prof ? C.prof(C.s0 + k) : null;
+      if (pv != null) { own.push(pv); continue; } // a floor of its own (the tube's under the junction)
       own.push((grid[j * nx + i] * (1 - u) + grid[j * nx + i + 1] * u) * (1 - v) + (grid[(j + 1) * nx + i] * (1 - u) + grid[(j + 1) * nx + i + 1] * u) * v);
     }
     for (let k = 0; k < n; k++) { let sum = 0, c = 0; for (let q = Math.max(0, k - 2); q <= Math.min(n - 1, k + 2); q++) if (own[q] === own[q]) { sum += own[q]; c++; } fl.push(c ? sum / c : NaN); }
@@ -291,7 +344,7 @@ const ZH2 = (() => {
     const j0 = Math.max(0, Math.floor((z0 - Wb - 2 - D.z0) / cs)), j1 = Math.min(nz - 1, Math.ceil((z1 + Wb + 2 - D.z0) / cs));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const id = j * nx + i, h0 = grid[id]; if (h0 !== h0) continue;
-      const q = line.along(D.x0 + i * cs, D.z0 + j * cs, C.s0 - 20, C.s1 + 20);
+      const q = line.along(D.x0 + i * cs, D.z0 + j * cs, C.prof ? C.s0 - 1 : C.s0 - 20, C.s1 + 20); // (the tube's: not the way over it)
       const inH = K && q && q.s > K.s0 + K.cut && q.s < K.s1 - K.cut && Math.abs(q.l) <= K.low;
       if (!q || q.s < C.s0 || q.s > C.s1 || (Math.abs(q.l) > Ws(q.s, Math.sign(q.l)) && !inH)) continue;
       const f = Math.min(n - 1.001, q.s - C.s0), k = Math.floor(f), h = fl[k] + (fl[k + 1] - fl[k]) * (f - k); if (h !== h) continue;
@@ -446,7 +499,7 @@ const ZH2 = (() => {
   const FIN = 6 * DS + 4, endTrim = (RT, m) => { const out = RT.slice(); let left = m; while (out.length > 1) { const p = out[out.length - 2], q = out[out.length - 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (L > left + 1e-6) { const t = (L - left) / L; out[out.length - 1] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; break; } left -= L; out.pop(); } return out; };
   return {
-    at, at0, grid, line, line0: L0.line, LANES, STAIR, FORE, smooth: SM,
+    at, at0, atP: (x, z) => bil(ZH2SP.gridP, x, z), grid, line, line0: L0.line, LANES, STAIR, FORE, smooth: SM,
     // whether a point lies on a walled lane's floor (out to its walls' faces, its flares and widenings included): OpenStreetMap's trees
     // there stand in the street (the corner cut into the ETH's garden, ZH2PC) and are built quietly
     onFloor(x, z) { for (const C of LANES.list) { const q = line.along(x, z, C.s0 - 4, C.s1 + 4); if (q && q.s >= C.s0 && q.s <= C.s1 && Math.abs(q.l) < C.edge(q.s, q.l < 0 ? -1 : 1)) return true; } return false; },
@@ -478,7 +531,7 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Jump(c); zh2Line(c); zh2DrawOrder(c.W);
+LANDMARKS.zurich2 = (c) => { const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2UpOver(c); zh2Pile(c); zh2Lindenhof(c); zh2Parapets(c); zh2Jump(c); zh2Line(c); zh2DrawOrder(c.W);
   if (lift) { const st = c.st, h0 = st.heightAt; st.heightAt = (x, z, h) => h0(x, z, h) + lift(x, z); } // the Platte's platforms: a car drives up onto them (zh2PlatLift)
 };
 // the Lindenhofstrasse bridge over Uraniastrasse (ZH2LB): the deck the route drives over going north and under coming back
@@ -516,13 +569,30 @@ function zh2Lindenhof(c) {
   for (const [s, sg] of [[B.a, -1], [B.b, 1]]) { const sm = s + sg * 0.3, y = B.y(s) - B.thick, [x, z, yw] = P2(sm, 0); let g = 1e9; for (let l = -B.half; l <= B.half; l += 1) { const [px, pz] = P2(sm - sg * 0.8, l); g = Math.min(g, gy(px, pz)); }
     T.add(P.box, x, g - 0.5, z, yw, 2 * (B.half + 0.6), y - g + 0.5, 0.6, conc); c.addBox(x, z, B.half + 0.6, 0.3, yw, 'wall', [g - 1, y - 0.1]); }
 }
+// the way onto the island over the northbound tube's roof (ZH2SP, ZH2UP): a car whose road sample is on it, over the roof, stands
+// on the roof (the junction's ground over the tube; the terrain model has the tube's floor there under the route), as the
+// Lindenhofstrasse bridge's deck did on the old route. Before the route's line is drawn (zh2Line: by its samples)
+function zh2UpOver(c) {
+  const st = c.st, U = zh2UpFrame(), P = ZH2SP; if (P.sXin == null) return;
+  const ix = (s) => { const [x, z] = ZH2.line.at(s); return (st.project(x, z) || { i: 0 }).i; }, a = ix(P.sXin - 20), b = ix(P.sXin + 14), h0 = st.heightAt;
+  P.inIdx = [a, b]; st.heightAt = (x, z, h) => { const g = h0(x, z, h); if (h == null || h < a || h > b || !U.inside(x, z, 0.3)) return g; const r = U.y(x, z); return r > g ? r : g; };
+}
+// the pile's dressing (ZH2SP: the sand itself is zh2City's layer) and the southbound tube's two mouths, closed since the route no
+// longer takes it (its covered part is filled to the junction's level): a dark opening under a concrete header, set in the fill
+function zh2Pile(c) {
+  const T = flTools(c), gy = c.gy;
+  for (const [x, z, yaw, w] of ZH2SP.mouths) { const dx = Math.sin(yaw), dz = Math.cos(yaw), fl = gy(x + dx * 1.5, z + dz * 1.5), top = gy(x - dx * 2.5, z - dz * 2.5);
+    T.add(P.box, x, fl - 0.2, z, yaw, w, Math.min(2.6, top - fl - 0.6) + 0.2, 0.3, '#141516'); // the opening
+    T.add(P.box, x + dx * 0.05, fl + Math.min(2.6, top - fl - 0.6), z + dz * 0.05, yaw, w + 1.2, top - fl - Math.min(2.6, top - fl - 0.6) + 0.15, 0.4, '#8d8a82'); // the header up to the street
+    c.addBox(x, z, w / 2 + 0.6, 0.4, yaw, 'wall', [fl - 1, top - 0.3]); }
+}
 // parapets where the ground drops beside the street (the terrain model is bare earth: what stands at the street's level beside
 // it, a ramp's deck or a wall's top, isn't in it, and a car running wide fell 4 m): from s0 to s1 m along the traced line, l m
 // beside it (negative: left), a concrete wall from the low ground to up m over the street with a steel railing rail m high
 // on it, solid from the low ground to over the railing (the street flat to it: FLATTEN in tools/zh2_terrain.js)
 // (old: in the traced line's metres, ZH2.line0, off the route since the reroute, ZH2SP)
 const ZH2PW = { up: 0.35, rail: 1.1, thick: 0.3, list: [
-  { name: 'Bahnhofquai, over the open ramp of the northbound underpass', s0: 2356, s1: 2406, l: -2.6 },
+  { name: 'Bahnhofquai, over the open ramp of the northbound underpass', s0: 2356, s1: 2406, l: -2.6, old: true },
   { name: 'Oetenbachgasse, over the Urania car park’s ramp', s0: 3088, s1: 3128, l: -2.6, old: true },
 ] };
 function zh2Parapets(c) {
@@ -1047,15 +1117,15 @@ function zh2Look(name, kind, h, n, f2) {
    (st.sideRoadAt), and buildings, walls, hedges, fences, trees and poles are walls for the car. Nothing stands on the
    route's own road (the tool leaves it out). ---- */
 const ZH2C = {
-  lift: { court: 0.02, ctr: 0.03, grass: 0.04, lawn: 0.045, plant: 0.05, walk: 0.06, gravel: 0.062, conc: 0.064, paving: 0.066, slab: 0.068, pave: 0.07, asphalt: 0.09, dirt: 0.1, red: 0.105, turf: 0.112, mark: 0.12, side: 0.14, plat: 0.24, platp: 0.245, platm: 0.25, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap); ctr: Central's road surface (zh2Central), under every other
+  lift: { court: 0.02, ctr: 0.03, grass: 0.04, lawn: 0.045, plant: 0.05, walk: 0.06, gravel: 0.062, conc: 0.064, paving: 0.066, slab: 0.068, pave: 0.07, asphalt: 0.09, dirt: 0.1, red: 0.105, turf: 0.112, mark: 0.12, sand: 0.125, side: 0.14, plat: 0.24, platp: 0.245, platm: 0.25, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap); ctr: Central's road surface (zh2Central), under every other
   // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height). Both rise together, no two kinds
   // alike: two kinds at one height and offset (walk, gravel, paving and conc were all 0.06 and 2; plat and platp 0.24 and 2) or a
   // higher one with the smaller offset (dirt over asphalt, side under mark) fought for the same pixels and flickered as the camera moved
-  offset: { court: 0.5, ctr: 0.6, grass: 1, lawn: 1.2, plant: 1.5, walk: 2, gravel: 2.1, conc: 2.2, paving: 2.3, slab: 2.4, pave: 2.5, asphalt: 3, dirt: 3.2, red: 3.5, turf: 3.8, mark: 4, side: 4.2, plat: 4.4, platp: 4.6, platm: 4.8, bed: 5 }, // side: the start's raised pavements (ZH2S), bed: its planted island
+  offset: { court: 0.5, ctr: 0.6, grass: 1, lawn: 1.2, plant: 1.5, walk: 2, gravel: 2.1, conc: 2.2, paving: 2.3, slab: 2.4, pave: 2.5, asphalt: 3, dirt: 3.2, red: 3.5, turf: 3.8, mark: 4, sand: 4.1, side: 4.2, plat: 4.4, platp: 4.6, platm: 4.8, bed: 5 }, // side: the start's raised pavements (ZH2S), bed: its planted island
   foot: 2, // the grid zh2InModel tests an OSM building's footprint on (m)
   coarse: 4, fold: 0.12, // lawns: their triangles' longest side (m), and the most the ground under one may fold before it is laid exactly (coarse)
   chunk: 160, // the layers' meshes are cut into squares this size, so the ones off screen aren't drawn
-  asph: '#6e6f72', walk: '#8b8c8d', dirt: '#b39a74', kerb: '#bdb8ac', rail: '#8e9194', zebra: '#f0c43a', bay: '#ecebe4', railGauge: 1.0, railW: 0.11,
+  asph: '#6e6f72', walk: '#8b8c8d', dirt: '#b39a74', sand: '#d6bf8c', kerb: '#bdb8ac', rail: '#8e9194', zebra: '#f0c43a', bay: '#ecebe4', railGauge: 1.0, railW: 0.11,
   wall: '#b9b2a4', retain: '#a8a49a', hedge: '#4f6b3c', fence: '#5f6366', hoard: '#e9e7e0', post: '#f2c400', ticket: '#2b5d9c',
   apron: 4.5, // the route's own road, paved where OSM has nothing (half-width, m)
   court: { s: 90, d: 26, side: 1, back: 18 }, // the GLC's and ETF's forecourts: unmapped ground within d m of the route's first s m, on its side (1: the right, the GLC's; both sides over its first back m, behind the start line), is grey asphalt (the photos)
@@ -3192,7 +3262,7 @@ function zh2UpFrame() {
 // zh2City's street layers are, clipped to it), the portals' headers with a parapet over each, which fade with it (returned:
 // zh2City adds the layers' materials and pushes the deck); the echo and the gloom inside (W.hall)
 function zh2Underpass(c, H) {
-  const U = ZH2UP, F = zh2UpFrame(), C = F.C, st = c.st, ln = ZH2.line, at = ZH2.at, N = Math.round(C.s1 - C.s0) + 1, T = H.T;
+  const U = ZH2UP, F = zh2UpFrame(), C = F.C, st = c.st, ln = ZH2.line, at = ZH2.atP, N = Math.round(C.s1 - C.s0) + 1, T = H.T;
   const yAt = (s) => C.floor[Math.max(0, Math.min(N - 1, Math.round(s - C.s0)))], inn = (s, sd) => { const v = C.inner[sd][Math.max(0, Math.min(N - 1, Math.round(s - C.s0)))]; return v < 9 ? v : C.half + ZH2.LANES.margin; };
   const idx = (s) => { const [x, z] = ln.at(s); return (st.project(x, z) || { i: 0 }).i; }, PT = F.P, white = new THREE.Color('#ecebe4');
   H.roof(false); // the floor and its markings lie in the cut
@@ -3982,6 +4052,9 @@ function zh2City(c, M) {
   roofOn = true;
   zh2Kunst(c, H); // Künstlergasse's long right-hander: its floor paved out to the walls (before the kerbs, so none along it), the walls faced in concrete
   const UPD = zh2Underpass(c, H); // the Bahnhofquai underpass: its floor, walls, roof and railings (its roof's layers fade, below)
+  { const P = ZH2SP, pts = []; for (let s = P.sI - 4; s <= P.sE + 4; s += 2) { const [x, z] = ZH2.line.at(s); pts.push([x, z]); } // the pile's sand (zh2Pile): along its road and over its middle, over the street's asphalt and paint under it; it drives as gravel
+    ribbon('sand', pts, P.sw, 3); disc('sand', P.top[0] + P.R, P.top[1], P.R - P.w + 2);
+    for (let k = 0; k < 14; k++) { const a = ZH2.line.at(P.sA - 3 * k), b = ZH2.line.at(P.sE + 3 * k); if (a[1] > P.top[1] + 24) break; disc('sand', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) / 2); } } // and between its two legs
   for (const f of ZH2.cutFoot || []) area('slab', f, [], 2); // the floors of the buildings the route drives through (the Hauptbahnhof's halls), seen while they fade
   // the GLC's forecourt round the start: OSM maps nothing there (the terrain's lawn showed), the reference photos show asphalt.
   // Every unmapped metre within ZH2C.court.d m of the route's first ZH2C.court.s m that no building stands on, and the metres
@@ -4142,7 +4215,7 @@ function zh2City(c, M) {
   zh2OwnR(c, ZH2RB.green.seed, () => zh2RbGreen(c, H, corridor, RBZ)); // round the hairpin onto Seilergraben: the beds, the walls' tops, the lawns, the house's garden, the parked cars
   const ctrLift = CT && zh2Central(c, H, CT, L.asphalt); // Central's stop: last, once everything else has read the raster (it draws no random numbers)
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
-  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'ctr' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' || k === 'plat' ? zh2AsphaltMat(ZH2S.col[k === 'pave' || k === 'plat' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' || k === 'platm' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'platp' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
+  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'ctr' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' || k === 'plat' ? zh2AsphaltMat(ZH2S.col[k === 'pave' || k === 'plat' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' || k === 'platm' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'platp' ? 'paving' : k === 'dirt' || k === 'sand' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'sand') m.color.set(ZH2C.sand); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     const rmats = {}, rmat = (k) => rmats[k] || (rmats[k] = (() => { const m = mat(k).clone(); m.transparent = true; return m; })()); // the underpass's roof: the same, fading
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
       if (A.k === 'mark' || A.k === 'red' || A.k === 'turf' || A.k === 'platm') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
