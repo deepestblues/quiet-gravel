@@ -17,7 +17,7 @@ const GHOST_HZ = 20, GH_F = 6;
 function ghostKey() { return 'qg:' + labPre() + 'ghost:' + G.stageKey; }
 function ghostRecStart() { G.ghostRec = []; G.ghostRecT = 0; }
 function ghostRecStep() {
-  if (!G.ghostRec || G.st.loop) return;
+  if (!G.ghostRec || (G.st.loop && !campLap())) return; // a circuit's laps loop: only the campaign's one lap (a run like any stage's) is recorded
   G.ghostRecT += DT;
   if (G.ghostRecT * GHOST_HZ < G.ghostRec.length / GH_F) return;
   const c = G.car; G.ghostRec.push(c.x, c.y, c.z, c.yaw, c.gRoll + c.visRoll, c.gPitch + c.visPitch);
@@ -61,7 +61,6 @@ function ghostCar(carKey, mat) {
 }
 function ghostLoad() {
   ghostClear();
-  if (G.st && G.st.loop) return; // no ghost on a circuit: laps loop
   const g = myGhost(); if (!g || !CARS[g.car]) return;
   try {
     // a blue hologram: one glowing, see-through material for the whole car
@@ -91,6 +90,7 @@ function setOwnGhost(v) {
 function leaderGhostOn() { return LGHOST[ghostTab()]; }
 function setLeaderGhost(v) { LGHOST[ghostTab()] = LGHOST.hide[ghostTab()] = !!v; }
 function ghostPoseOne(g, mat, show) {
+  if (G.st && G.st.loop && (G.state === 'countdown' || !campLap())) show = false; // a circuit: only its one campaign lap, from GO (the flying start rolls up to the line)
   g.cm.root.visible = show; if (!show) return;
   const t = G.state === 'countdown' ? 0 : G.runTime, fi = Math.min(g.n - 1, t * GHOST_HZ), i = Math.floor(fi), j = Math.min(g.n - 1, i + 1), u = fi - i, f = g.f;
   const a = i * GH_F, b = j * GH_F;
