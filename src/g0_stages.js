@@ -71,7 +71,9 @@ const STAGES = [
         [420, 352, 0], [460, 350, 0], [560, 350, 0]],
       at: {
         surf: [[0, 'tarmac'], [110, 'gravel'], [262, 'tarmac'], [700, 'gravel'], [1225, 'tarmac']],
-        lift: [{ s0: 262, s1: 430, h: 7.5, rin: 70, rout: 0 }, { s0: 446, s1: 530, h: 6, rin: 0, rout: 0 }, { s0: 538, s1: 618, h: 3.5, rin: 0, rout: 80 }, { s0: 866, s1: 946, h: 1.4, rin: 0, rout: 80 }, { s0: 1225, s1: 1405, h: 7, rin: 60, rout: 60 }],
+        // the flyover (the last lift): one long arch of vertical curves (curve), 7.6 m at 1318 and over 7 across the tracks (1302 to 1334); it was 7 m flat between two
+        // 60 m cosine ramps whose crests threw a car off from about 113 km/h and made it light in the drift over it (Hanno, 2026-12-11; times kept)
+        lift: [{ s0: 262, s1: 430, h: 7.5, rin: 70, rout: 0 }, { s0: 446, s1: 530, h: 6, rin: 0, rout: 0 }, { s0: 538, s1: 618, h: 3.5, rin: 0, rout: 80 }, { s0: 866, s1: 946, h: 1.4, rin: 0, rout: 80 }, { s0: 1225, s1: 1405, h: 7.6, rin: 93, rout: 87, curve: true }],
         kick: [{ s: 430, h: 0.8, L: 20 }, { s: 850, h: 2.4, L: 24 }],
         gap: [{ s: 430, len: 16 }, { s: 530, len: 8 }, { s: 850, len: 16, trench: 4.5 }],
         pads: [{ s0: 332, s1: 430.6, w: 17 }, { s0: 445.4, s1: 530.6, w: 15 }],
