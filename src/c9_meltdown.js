@@ -127,11 +127,11 @@ const MD_GEN = (() => {
 })();
 
 /* ---------- models ---------- */
-const MDL = { raw: typeof MDM_RAW !== 'undefined' ? MDM_RAW : {}, got: {} };
+const MELTL = { raw: typeof MDM_RAW !== 'undefined' ? MDM_RAW : {}, got: {} };
 const _mdGrey = new THREE.Color('#7a7672');
 // a model into batch b through matrix m (or a grey box of size fb [sx, sy, sz] where the model is missing)
 function mdPut(b, name, m, fb, tint = 1) {
-  if (MDL.raw[name]) { dkPut(b, name, m, null, tint, MDL); return; }
+  if (MELTL.raw[name]) { dkPut(b, name, m, null, tint, MELTL); return; }
   if (fb) b.add(P.box, m.clone().multiply(new THREE.Matrix4().makeScale(fb[0], fb[1], fb[2])), _mdGrey);
 }
 // a model as a mesh of its own (what moves), its origin the model's
