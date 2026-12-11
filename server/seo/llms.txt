@@ -21,6 +21,7 @@
 
 - Campaign: the seasons in order. Bronze opens the next stage, bronze on a few wins a new car, gold on a stage wins a paint job. Gold everywhere wins Solid Gold.
 - Multiplayer: a room of your own with an invite link, or the public room, where the next stage, weather and hour are voted on after each race.
+- Meltdown: a party course for online races only, a foundry over a lake of lava with wrecking balls, a sweeper, a hammer over a jump, doors that may or may not open, flame vents, presses, a pinball field, hatches, turntables and a fan. Always on the public room's ballot.
 - Daily: one new generated stage a day (UTC), the same for everyone, with its own leaderboard.
 - Traffic: a six-lane highway full of traffic and a clock; see how far you get, in five levels of traffic, one way or both ways. Flash your lights to make cars move over, or jump the traffic off a car transporter's ramp.
 - Tutorial: a short stage that slows down to teach the controls.
