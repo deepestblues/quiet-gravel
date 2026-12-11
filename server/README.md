@@ -4,7 +4,7 @@ One Cloudflare Worker serves everything at one address:
 
 - the game (`public/index.html`, built from `../src` by `npm run site`; never edit it by hand),
 - online race rooms at `/ws/<room>` (one Durable Object per room, WebSockets; the game's `src/g7_multi.js`),
-- the public room's state at `/api/room` (`{ n, max, today, stage, fin, drv, vote }`: who is in it, how many devices joined it today (Zürich day, counted in its Durable Object's storage from `/ws/public?d=<device>`), the newest race and whether a vote is open). Every presence carries `j`, the time its player joined, set by the room: the public room's longest member runs its votes,
+- the public room's state at `/api/room` (`{ n, max, today, stage, fin, drv, pr, vote }`: who is in it, how many devices joined it today (Zürich day, counted in its Durable Object's storage from `/ws/public?d=<device>`), the newest race, how far along it each driver still on the road is (`pr`) and whether a vote is open). Every presence carries `j`, the time its player joined, set by the room: the public room's longest member runs its votes,
 - leaderboards at `/api/lb` and the leader's ghost at `/api/ghost` (a D1 database, tables `times` and `ghosts`; the game's `src/g8_board.js`).
 - "Beat my ghost" links: `/api/share/ghost` keeps a run a player shares (table `shared_ghosts`, 90 days, `sweep.js`), and `/g/<id>` serves the game with a link preview naming who, where and how fast (noindex; counted as the short link `ghost`; the game's `src/g8c_challenge.js`).
 

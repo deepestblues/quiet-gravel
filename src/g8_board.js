@@ -72,7 +72,7 @@ const LB = {
   // runs that can win a medal are sent (medalWatch, g4_extras)
   async finished(time, off) {
     const def = G.st && G.st.def, b = this.of(def); if (!b || !(time > 10) || G.sel.tab === 'lab') return; // the lab never posts (gl_lab)
-    if (off) { this.note(`Not sent to the leaderboard: ${off} changed from the default.`); return; }
+    if (off) { this.note(`Not sent to the leaderboard: ${off === LAP_OFF ? "the lap was invalid (a corner cut)" : off + " changed from the default"}.`); return; }
     const t = Math.round(time * 100) / 100, key = b.key, rec = !b.far && !G.st.loop && ghostEncode(G.ghostRec, G.carKey);
     try {
       const r = await fetch('/api/lb', { method: 'POST', headers: { 'content-type': 'application/json', 'x-qg-dev': this.dev() }, body: JSON.stringify({ stage: key, car: G.carKey, name: this.name(), time: t, dev: this.dev() }) });
