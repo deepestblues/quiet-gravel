@@ -1,6 +1,6 @@
 /* ============================================================
    Meltdown: an obstacle course for online races only (Hanno, 2026-12-11: "a wipeout type of map, like a Fall Guys
-   mission ... more industrial ... lava, or spikes: you get incinerated"). A foundry on a lake of lava: 3 km of steel
+   mission ... more industrial ... lava, or spikes: you get incinerated"). A foundry on a lake of lava: 3.3 km of steel
    causeway and ten obstacles in a row, every one of them run by the race's clock (worksTime), so every screen in the
    room has the ball, the arm and the hatch in the same place at the same moment:
      balls    wrecking balls swinging across the causeway        doors    two walls of doors: some burst, some are steel
@@ -8,8 +8,9 @@
      hammer   a jump with a hammer swinging through its flight     press    hydraulic presses slamming down in a wave
      bumpers  a pinball field between two strips of spikes          plates   hatches that open in a wave down the road
      discs    two turntables turning opposite ways, a jump between them    fan     a jump through a turning fan
-   The balls, arms, hammers, bumpers, doors, posts and the fan shove the car (mdKnock): a hit throws it, it doesn't crash
-   it, and the lava beside the causeway does the rest. The presses, flames and spikes crash it (movers: g4_extras).
+   Everything big that swings obliterates the car at a touch (mdSmash: the balls, the sweeper, the hammers, the fan). The
+   bumpers, posts and steel doors shove it (mdKnock), and the lava beside the causeway does the rest; hit faster than
+   MD.hard, they crash it too. The presses, flames and spikes crash it (movers: g4_extras).
    Falling off is into the lava: the drawn map's water (gen.at.water, lava: true), with fire for the splash ('Incinerated').
    A fall on a platform, the hatches or a jump puts the car back at that obstacle's start (mdBack, from safeSpot).
    Its floors (the round platform, the turntables, the hatches, the arenas) are ground the stage's heightAt doesn't have:
@@ -42,17 +43,27 @@ BIOMES.foundry = {
 
 // the course as a walk: ['S', m] straight, ['L' | 'R', radius, degrees] a bend, ['M', name] where a section starts.
 // Every obstacle stands on a straight, laid out in metres from its mark (MD)
-const MD_ROUTE = [
-  ['S', 150], ['M', 'balls'], ['S', 310], ['R', 45, 90], ['S', 40],
-  ['M', 'sweep'], ['S', 116], ['L', 40, 90], ['S', 60],
-  ['M', 'hammer'], ['S', 150], ['R', 50, 70], ['S', 30],
-  ['M', 'flames'], ['L', 60, 45], ['R', 60, 45], ['S', 30],
-  ['M', 'doors'], ['S', 150], ['L', 50, 90], ['S', 50],
-  ['M', 'press'], ['S', 170], ['R', 40, 90], ['S', 50],
-  ['M', 'bumpers'], ['S', 170], ['L', 50, 60], ['R', 50, 60], ['S', 40],
-  ['M', 'plates'], ['S', 160], ['R', 45, 90], ['S', 40],
-  ['M', 'discs'], ['S', 200], ['L', 45, 90], ['S', 70],
-  ['M', 'fan'], ['S', 130], ['M', 'home'], ['S', 150],
+const MD_ROUTE = [ // (Hanno, 2026-12-11: bends between everything, no straight much over 100-250 m, nothing to drive straight through)
+  ['S', 110],
+  ['M', 'balls'], ['S', 30], ['L', 55, 45], ['S', 25], ['R', 55, 90], ['S', 25], ['L', 55, 45], ['S', 40],
+  ['R', 40, 60], ['S', 30], ['L', 40, 60], ['S', 30],
+  ['M', 'sweep'], ['S', 116],
+  ['L', 40, 90], ['S', 30], ['R', 35, 70], ['S', 40],
+  ['M', 'hammer'], ['S', 150],
+  ['R', 50, 70], ['S', 25],
+  ['M', 'flames'], ['L', 50, 50], ['S', 15], ['R', 50, 100], ['S', 15], ['L', 50, 50], ['S', 25],
+  ['M', 'doors'], ['S', 150],
+  ['L', 45, 90], ['S', 30], ['R', 45, 60], ['S', 30],
+  ['M', 'press'], ['S', 40], ['R', 70, 40], ['S', 30], ['L', 70, 40], ['S', 40],
+  ['R', 40, 90], ['S', 35],
+  ['M', 'bumpers'], ['S', 170],
+  ['L', 50, 60], ['S', 20], ['R', 50, 60], ['S', 30],
+  ['M', 'plates'], ['S', 160],
+  ['R', 45, 90], ['S', 30], ['L', 40, 60], ['S', 30],
+  ['M', 'discs'], ['S', 120],
+  ['L', 45, 90], ['S', 40], ['R', 40, 70], ['S', 40],
+  ['M', 'fan'], ['S', 130],
+  ['M', 'home'], ['L', 60, 30], ['S', 100],
 ];
 // the walk into control points (x east, z south; heading 0 north, a right bend turns it clockwise), the marks, the length,
 // and the dry ground: the start and finish plazas, and islands off the causeway for the foundry's buildings
@@ -85,17 +96,18 @@ const MD = {
   lift: 0.05,                   // the floors' tops: level with the road's surface (its heightAt is 0.05 over its centre line)
   show: 0.14,                   // and where they are drawn: over the road ribbon (which the depth offset pulls forward)
   lava: -2.4, bed: 3.2,         // the lava's surface below the road, and how deep the ground under it lies
-  balls: { u: [40, 84, 128, 172, 216, 260], L: 13.6, piv: 16, r: 2.3, T: 3.6, A: 0.95, ph: 1.15 },
+  balls: { u: [22, 68, 112, 150, 195, 245], L: 13.6, piv: 16, r: 2.3, T: 3.6, A: 0.95, ph: 1.15 },
   sweep: { u: 38, R: 26, hub: 2.6, arm: 25.5, w: 0.6, top: 1.5, n: 2, om: 0.5 },
   hammer: { kick: 60, gap: 18, air: { u: 69, L: 15, piv: 17.6, T: 3.2, A: 0.9, ph: 0 }, ground: [{ u: 102, L: 12, piv: 13.9, T: 2.8, A: 0.95, ph: 0.4 }, { u: 126, L: 12, piv: 13.9, T: 2.8, A: 0.95, ph: 2.1 }], r: 1.6, len: 4.4 },
-  flames: { u: [16, 32, 48, 64, 80, 96, 112, 128, 144], v: [0, 2.6, -2.6, 0, -2.8, 2.8, 0, 2.4, -2.4], T: 3.2, on: [0.66, 0.84], warn: 0.2, r: 1.1 },
+  flames: { u: [16, 40, 64, 88, 112, 136, 160, 184, 208], v: [0, 2.6, -2.6, 0, -2.8, 2.8, 0, 2.4, -2.4], T: 3.2, on: [0.66, 0.84], warn: 0.2, r: 1.1 },
   doors: { u0: 15, u1: 140, half: 16, walls: [55, 105], n: 6, w: 4.4, post: 0.8, h: 3.6, burst: [3, 2] },
-  press: { u: [30, 58, 86, 114, 142], T: 4.0, hx: 6.4, hz: 2.6, hy: 1.1, top: 7.5, ph: 0.16, col: 7.6 },
+  press: { u: [22, 62, 100, 140, 182], T: 4.0, hx: 6.4, hz: 2.6, hy: 1.1, top: 7.5, ph: 0.16, col: 7.6 },
   bumpers: { u0: 10, u1: 165, half: 17, r: 1.4, kick: 12, rows: [[28, [-10, 10]], [45, [-14, -5, 5, 14]], [65, [-10, 0, 10]], [85, [-14, -5, 5, 14]], [105, [-10, 0, 10]], [125, [-14, -5, 5, 14]], [145, [-9, 0, 9]]] },
   plates: { u0: 16, u1: 146, n: 8, hw: 5.2, T: 5, step: 1.0, open: 1.6, ramp: 0.25 },
   discs: { a: { u: 25, r: 19.5, om: 0.32 }, kick: 58, gap: 10, b: { u: 88, r: 19.5, om: -0.32, posts: 3, pr: 11, prad: 0.9 } },
-  fan: { kick: 50, gap: 24, u: 62, hub: 3.4, len: 10.2, root: 1.3, w: 1.1, th: 0.35, om: 1.3, n: 3 },
-  len: { balls: 310, sweep: 116, hammer: 150, flames: 160, doors: 150, press: 170, bumpers: 170, plates: 160, discs: 200, fan: 130 },
+  fan: { kick: 50, gap: 24, u: 62, hub: 7.5, len: 10.2, root: 1.3, w: 1.1, th: 0.35, om: 1.3, n: 3 },
+  hard: 15,                     // a knock closing faster than this (m/s, 54 km/h) is a crash
+  len: { balls: 293, sweep: 116, hammer: 150, flames: 230, doors: 150, press: 208, bumpers: 170, plates: 160, discs: 120, fan: 130 },
   // back here after a fall (mdBack): from inside an obstacle to just before it
   back: [['sweep', 0, 70], ['hammer', 40, 150], ['plates', 0, 150], ['discs', 0, 120], ['fan', 30, 80]],
 };
@@ -153,9 +165,11 @@ function mdLavaTex() {
 
 /* ---------- the build ---------- */
 // a section's frame: its mark's point on the road, forward f and left l, and the road's height there
-function mdFrame(st, name) {
-  const i = Math.round(MD.at[name] / DS), h = st.H[i];
-  return { i, s: MD.at[name], x: st.X[i], z: st.Z[i], y: st.Y[i], h, fx: Math.sin(h), fz: Math.cos(h), lx: Math.cos(h), lz: -Math.sin(h),
+function mdFrame(st, name) { return mdFrameS(st, MD.at[name]); }
+// the frame at s metres along the road (a ball or a press on a bend: its own stretch's heading)
+function mdFrameS(st, s0) {
+  const i = Math.round(s0 / DS), h = st.H[i];
+  return { i, s: s0, x: st.X[i], z: st.Z[i], y: st.Y[i], h, fx: Math.sin(h), fz: Math.cos(h), lx: Math.cos(h), lz: -Math.sin(h),
     p(u, v = 0) { return [this.x + this.fx * u + this.lx * v, this.z + this.fz * u + this.lz * v]; },
     loc(x, z) { const dx = x - this.x, dz = z - this.z; return [dx * this.fx + dz * this.fz, dx * this.lx + dz * this.lz]; } };
 }
@@ -182,9 +196,9 @@ LANDMARKS.meltdown = (c) => {
       getB(x, z).add(P.box, mkMat(x, y - 0.02, z, st.H[i + 1], 1.1, 0.14, DS * 2.04), col((i >> 1) % 2 ? '#f2c230' : '#2a2824')); }
   }
   /* --- the wrecking balls: a gantry over the causeway for each, its ball on a chain swinging across --- */
-  { const B = MD.balls, f = F.balls;
+  { const B = MD.balls;
     B.u.forEach((u, k) => {
-      const [x, z] = f.p(u), y = f.y + B.piv; put('md_gantry', x, f.y, z, f.h, [20, 1, 1.4]);
+      const f = mdFrameS(st, MD.at.balls + u); u = 0; const [x, z] = f.p(0), y = f.y + B.piv; put('md_gantry', x, f.y, z, f.h, [20, 1, 1.4]);
       for (const sd of [1, -1]) { const [px, pz] = f.p(u, sd * 10.5); addBox(px, pz, 0.9, 0.9, f.h, 'gantry'); occAdd(px, pz, 2); }
       const g = new THREE.Group(), m = mdMesh('md_ball', [2 * B.r, 2 * B.r, 2 * B.r]); g.add(m); g.position.set(x, y, z); W.group.add(g);
       M.balls.push({ g, x, y, z, k, f, u, om: TAU / B.T, A: B.A, ph: k * B.ph, L: B.L, r: B.r });
@@ -226,9 +240,9 @@ LANDMARKS.meltdown = (c) => {
       }
     }); }
   /* --- the presses: a frame over the causeway, a head that slams down (a mover: touching it is a crash) --- */
-  { const Pr = MD.press, f = F.press;
+  { const Pr = MD.press;
     Pr.u.forEach((u, k) => {
-      const [x, z] = f.p(u), fr = mdMesh('md_pframe', [2 * Pr.col + 2, 1, 2 * Pr.hz + 1]); fr.position.set(x, f.y, z); fr.rotation.y = f.h; W.group.add(fr);
+      const f = mdFrameS(st, MD.at.press + u); u = 0; const [x, z] = f.p(0), fr = mdMesh('md_pframe', [2 * Pr.col + 2, 1, 2 * Pr.hz + 1]); fr.position.set(x, f.y, z); fr.rotation.y = f.h; W.group.add(fr);
       for (const sd of [1, -1]) { const [px, pz] = f.p(u, sd * Pr.col); addBox(px, pz, 0.8, Pr.hz + 0.4, f.h, 'press'); }
       const m = mdMesh('md_phead', [2 * Pr.hx, 2 * Pr.hy, 2 * Pr.hz]); W.group.add(m);
       // a press fades while the car is under it (the camera above would lose the car): its own see-through material
@@ -318,7 +332,10 @@ function mdGround(st, M) {
     return { floor: true, lat: 0, y: fl.y, main, surf: tarmac, gap: false, o: { half: 1e9 } };
   };
   // back after a fall: to the start of the obstacle it happened in
-  st.mdBack = (idx) => { for (const [nm, a, b] of MD.back) { const s0 = MD.at[nm]; if (idx * DS > s0 + a - 4 && idx * DS < s0 + b) return Math.round((s0 + a - 6) / DS); } return idx; };
+  st.mdBack = (idx) => {
+    // the wrecking balls: back to 24 m before the ball that got you (they are 40-50 m apart)
+    { const s = idx * DS, s0 = MD.at.balls; if (s > s0 - 10 && s < s0 + MD.len.balls) for (const u of MD.balls.u) if (s0 + u > s - 6) return Math.round((s0 + u - 24) / DS); }
+    for (const [nm, a, b] of MD.back) { const s0 = MD.at[nm]; if (idx * DS > s0 + a - 4 && idx * DS < s0 + b) return Math.round((s0 + a - 6) / DS); } return idx; };
 }
 
 /* ---------- the obstacles' motion (all on the race's clock) ---------- */
@@ -404,10 +421,14 @@ function mdDoorsReset(M) {
 const _mdPts = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
 function mdCarPts(c) { const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw); [1.35, 0, -1.35].forEach((o, k) => { const p = _mdPts[k]; p[0] = c.x + sn * o; p[1] = c.y + 0.6; p[2] = c.z + cs * o; }); return _mdPts; } // (no garbage a step)
 /* a shove: n (unit, 3D) away from what hit it, the thing's own speed along n (vs), pen how far in. The car's speed along n
-   becomes at least vs plus kick, it hops (up), spins a little, and is put outside. One knock per thing per 0.35 s */
+   becomes at least vs plus kick, it hops (up), spins a little, and is put outside. One knock per thing per 0.35 s.
+   Closing faster than MD.hard (the car into it, or it into the car) it is a crash instead (Hanno: fast enough should
+   just crash you). Returns true if it crashed */
 function mdKnock(c, key, n, vs, pen, kick, up) {
-  const M = G.W.md, t = G.time, last = M.hits.get(key); c.x += n[0] * pen; c.z += n[2] * pen;
+  const M = G.W.md, t = G.time, last = M.hits.get(key);
   const L = Math.hypot(n[0], n[2]) || 1, nx = n[0] / L, nz = n[2] / L, vn = c.vx * nx + c.vz * nz, want = Math.max(0, vs) + kick;
+  if (vs - vn > MD.hard) { mdSmash(c, n, Math.max(vs, 4), 'Wrecked'); return true; }
+  c.x += n[0] * pen; c.z += n[2] * pen;
   if (vn < want) { c.vx += (want - vn) * nx; c.vz += (want - vn) * nz; }
   if (n[1] < -0.5) c.vy = Math.min(c.vy, vs * n[1]); // swatted down (the fan's blade going down)
   else if (up > 0) { c.vy = Math.max(c.vy, up); c.grounded = false; }
@@ -415,10 +436,22 @@ function mdKnock(c, key, n, vs, pen, kick, up) {
   M.hits.set(key, t);
   c.w += (Math.random() - 0.5) * 3 + (nx * Math.cos(c.yaw) - nz * Math.sin(c.yaw)) * 2;
   const k = clamp((want - vn) / 18, 0.2, 1); AU.bump && AU.bump(8 + 14 * k, 'metal'); G.shake = Math.max(G.shake, 0.3 * k + 0.1);
+  return false;
+}
+// obliterated (the wrecking balls, the sweeper, the hammers, the fan; and any hit closing faster than MD.hard): the car is
+// thrown along n at the thing's own speed and more, and crashes: dents, flying parts, the crash's replay, back at the
+// obstacle's start (mdBack)
+function mdSmash(c, n, vs, msg) {
+  const L = Math.hypot(n[0], n[2]) || 1, k = Math.max(8, vs) + 6;
+  c.vx = c.vx * 0.4 + n[0] / L * k; c.vz = c.vz * 0.4 + n[2] / L * k; c.vy = Math.max(c.vy, 5 + Math.max(0, n[1]) * k * 0.5);
+  c.lastHit = null; crash(clamp(18 + vs * 1.2, 22, 40), { kind: 'metal' }); showMsg(msg, 2.5); G.shake = 1;
 }
 function mdCheck() {
   const W = G.W, M = W && W.md, c = G.car; if (!M || G.state !== 'run' || c.tumble) return;
-  const t = worksTime(), prot = G.safeT > 0, pts = mdCarPts(c);
+  // the protection after a respawn (G.safeT) holds only near where the car came back: driving on with it, a car went
+  // straight through the fan
+  if (G.safeT > (M.safe0 || 0) + 0.01) M.spawn = [c.x, c.z]; M.safe0 = G.safeT;
+  const t = worksTime(), prot = G.safeT > 0 && M.spawn && Math.hypot(c.x - M.spawn[0], c.z - M.spawn[1]) < 12, pts = mdCarPts(c);
   // the turntables drag a car on them round with them: its place turns with the disc, not its heading or its speed (an
   // arcade turntable: crossing one through its middle pushes you one way, then the other). Turning the car with it
   // (frame and all, as on a real one) made a straight run across at speed all but impossible
@@ -428,44 +461,46 @@ function mdCheck() {
   }
   if (prot) return;
   // a sphere (centre q, radius r, velocity v) against the car's spheres
-  const sphere = (key, q, r, v, kick, up) => { for (const p of pts) { const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2], d = Math.hypot(dx, dy, dz); if (d < r + 1) { const n = d > 1e-4 ? [dx / d, dy / d, dz / d] : [1, 0, 0]; mdKnock(c, key, n, v[0] * n[0] + v[1] * n[1] + v[2] * n[2], r + 1 - d, kick, up); return true; } } return false; };
+  // (smash: a message, and the touch is a crash; else a knock)
+  const hit = (key, n, vs, pen, kick, up, smash) => { if (smash) mdSmash(c, n, vs, smash); else mdKnock(c, key, n, vs, pen, kick, up); };
+  const sphere = (key, q, r, v, kick, up, smash) => { for (const p of pts) { const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2], d = Math.hypot(dx, dy, dz); if (d < r + 1) { const n = d > 1e-4 ? [dx / d, dy / d, dz / d] : [1, 0, 0]; hit(key, n, v[0] * n[0] + v[1] * n[1] + v[2] * n[2], r + 1 - d, kick, up, smash); return true; } } return false; };
   // a segment (a to b, radius r, velocity v) against the car's spheres
-  const capsule = (key, a, b, r, v, kick, up) => { const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], L2 = ex * ex + ey * ey + ez * ez;
+  const capsule = (key, a, b, r, v, kick, up, smash) => { const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], L2 = ex * ex + ey * ey + ez * ez;
     for (const p of pts) { const s = clamp(((p[0] - a[0]) * ex + (p[1] - a[1]) * ey + (p[2] - a[2]) * ez) / L2, 0, 1), qx = a[0] + ex * s, qy = a[1] + ey * s, qz = a[2] + ez * s, dx = p[0] - qx, dy = p[1] - qy, dz = p[2] - qz, d = Math.hypot(dx, dy, dz);
-      if (d < r + 1) { const n = d > 1e-4 ? [dx / d, dy / d, dz / d] : [1, 0, 0]; mdKnock(c, key, n, v[0] * n[0] + v[1] * n[1] + v[2] * n[2], r + 1 - d, kick, up); return true; } }
+      if (d < r + 1) { const n = d > 1e-4 ? [dx / d, dy / d, dz / d] : [1, 0, 0]; hit(key, n, v[0] * n[0] + v[1] * n[1] + v[2] * n[2], r + 1 - d, kick, up, smash); return true; } }
     return false; };
   // the wrecking balls: L sin(th) across, the pivot less L cos(th) up
   for (const b of M.balls) {
     const th = mdPend(b, t), w = mdPendV(b, t), sx = Math.sin(th), cy = Math.cos(th), f = b.f;
     const q = [b.x + f.lx * b.L * sx, b.y - b.L * cy, b.z + f.lz * b.L * sx], vl = b.L * w * cy, vu = b.L * w * sx;
     if (q[1] - b.r > c.y + 1.6) continue;
-    sphere('b' + b.k, q, b.r, [f.lx * vl, vu, f.lz * vl], 6, 3.2);
+    if (sphere('b' + b.k, q, b.r, [f.lx * vl, vu, f.lz * vl], 6, 3.2, 'Wrecking ball')) return;
   }
   // the sweeper's arms (round the hub, low over the platform)
   { const A = M.arms; if (c.y < A.y + A.top && (c.x - A.x) ** 2 + (c.z - A.z) ** 2 < (A.arm + 1.5) ** 2) for (let j = 0; j < A.n; j++) {
     const ph = A.om * t + j * TAU / A.n, dx = Math.cos(ph), dz = Math.sin(ph), px = -dz, pz = dx; // arm along (dx, dz), turning towards (px, pz)
     for (const p of pts) { const rx = p[0] - A.x, rz = p[2] - A.z, a = rx * dx + rz * dz, b = rx * px + rz * pz;
-      if (a > A.hub && a < A.arm && Math.abs(b) < A.w + 1) { const sg = Math.sign(b) || 1; mdKnock(c, 'a' + j, [px * sg, 0, pz * sg], A.om * a * sg, A.w + 1 - Math.abs(b), 4, 2.4); break; } }
+      if (a > A.hub && a < A.arm && Math.abs(b) < A.w + 1) { const sg = Math.sign(b) || 1; mdSmash(c, [px * sg, 0, pz * sg], A.om * a, 'Swept away'); return; } }
   } }
   // the sweeper's hub
   { const A = M.arms, dx = c.x - A.x, dz = c.z - A.z, d = Math.hypot(dx, dz);
-    if (d < A.hub + 2.4) for (const p of pts) { const ex = p[0] - A.x, ez = p[2] - A.z, e = Math.hypot(ex, ez); if (e < A.hub + 1) { mdKnock(c, 'hub', [ex / e, 0, ez / e], 0, A.hub + 1 - e, Math.max(3, c.speed() * 0.35), 0.8); break; } } }
+    if (d < A.hub + 2.4) for (const p of pts) { const ex = p[0] - A.x, ez = p[2] - A.z, e = Math.hypot(ex, ez); if (e < A.hub + 1) { if (mdKnock(c, 'hub', [ex / e, 0, ez / e], 0, A.hub + 1 - e, Math.max(3, c.speed() * 0.35), 0.8)) return; break; } } }
   // the hammers: a head across the road's direction at the end of each arm
   for (const [n, h] of M.hammers.entries()) {
     const th = mdPend(h, t), w = mdPendV(h, t), sx = Math.sin(th), cy = Math.cos(th), f = h.f, cx = h.x + f.lx * h.L * sx, cyy = h.y - h.L * cy, cz = h.z + f.lz * h.L * sx;
     if (cyy - h.r > c.y + 1.6) continue;
     const vl = h.L * w * cy, vu = h.L * w * sx, hl = h.len / 2;
-    capsule('h' + n, [cx - f.fx * hl, cyy, cz - f.fz * hl], [cx + f.fx * hl, cyy, cz + f.fz * hl], h.r, [f.lx * vl, vu, f.lz * vl], 7, 3.5);
+    if (capsule('h' + n, [cx - f.fx * hl, cyy, cz - f.fz * hl], [cx + f.fx * hl, cyy, cz + f.fz * hl], h.r, [f.lx * vl, vu, f.lz * vl], 7, 3.5, 'Hammered')) return;
   }
   // the turntables' posts, turning with the second one
   for (const d of M.discs) for (let j = 0; j < d.posts; j++) {
     const ph = d.om * t + j * TAU / d.posts, x = d.x + Math.cos(ph) * d.pr, z = d.z + Math.sin(ph) * d.pr;
-    for (const p of pts) { const dx = p[0] - x, dz = p[2] - z, dd = Math.hypot(dx, dz); if (dd < d.prad + 1 && p[1] < d.y + 2.5) { mdKnock(c, 'p' + j, [dx / dd, 0, dz / dd], d.om * d.pr * (-Math.sin(ph) * dx / dd + Math.cos(ph) * dz / dd), d.prad + 1 - dd, 4, 1.2); break; } }
+    for (const p of pts) { const dx = p[0] - x, dz = p[2] - z, dd = Math.hypot(dx, dz); if (dd < d.prad + 1 && p[1] < d.y + 2.5) { mdKnock(c, 'p' + j, [dx / dd, 0, dz / dd], d.om * d.pr * (-Math.sin(ph) * dx / dd + Math.cos(ph) * dz / dd), d.prad + 1 - dd, 4, 1.2); if (G.state !== 'run') return; break; } }
   }
   // the bumpers: thrown off hard, as from a pinball bumper
   for (const [n, b] of M.bumpers.entries()) {
     if ((c.x - b.x) ** 2 + (c.z - b.z) ** 2 > 16) continue;
-    for (const p of pts) { const dx = p[0] - b.x, dz = p[2] - b.z, dd = Math.hypot(dx, dz); if (dd < b.r + 1 && p[1] < b.y + 1.6) { mdKnock(c, 'u' + n, [dx / dd, 0, dz / dd], 0, b.r + 1 - dd, MD.bumpers.kick, 1.6); b.flash = 1; M.bumpHit = b; break; } }
+    for (const p of pts) { const dx = p[0] - b.x, dz = p[2] - b.z, dd = Math.hypot(dx, dz); if (dd < b.r + 1 && p[1] < b.y + 1.6) { b.flash = 1; M.bumpHit = b; if (mdKnock(c, 'u' + n, [dx / dd, 0, dz / dd], 0, b.r + 1 - dd, MD.bumpers.kick, 1.6)) return; break; } }
   }
   // the fan: three blades turning across the last jump; a blade swats the car sideways, up or down
   { const Fn = M.fan, f = Fn.f, rx = c.x - Fn.x, rz = c.z - Fn.z, ry = c.y + 0.6 - Fn.y, along = rx * f.fx + rz * f.fz;
@@ -473,8 +508,9 @@ function mdCheck() {
       const al = Fn.om * t + j * TAU / Fn.n, dl = Math.cos(al), du = Math.sin(al); // the blade along l cos + up sin (the mesh turns +x, which is l, towards +y)
       for (const p of pts) { const qx = p[0] - Fn.x, qz = p[2] - Fn.z, qy = p[1] - Fn.y, al2 = qx * f.fx + qz * f.fz; if (Math.abs(al2) > Fn.th + 1) continue;
         const lat = qx * f.lx + qz * f.lz, a = lat * dl + qy * du, b = -lat * du + qy * dl;
-        if (a > Fn.root && a < Fn.len && Math.abs(b) < Fn.w + 1) { const sg = Math.sign(b) || 1, nl = -du * sg, nu = dl * sg; mdKnock(c, 'f' + j, [f.lx * nl, nu, f.lz * nl], Fn.om * a, Fn.w + 1 - Math.abs(b), 5, nu > 0 ? 3 : 0); c.vx *= 0.75; c.vz *= 0.75; break; } }
-    } }
+        if (a > Fn.root && a < Fn.len && Math.abs(b) < Fn.w + 1) { const sg = Math.sign(b) || 1, nl = -du * sg, nu = dl * sg; mdSmash(c, [f.lx * nl, nu, f.lz * nl], Fn.om * a, 'Shredded'); return; } }
+    }
+    if (Math.abs(along) < 2.6 && sphere('fh', [Fn.x, Fn.y, Fn.z], 1.7, [0, 0, 0], 0, 0, 'Shredded')) return; }
   // the doors: one that bursts flies off as the car goes through; a steel one stops it
   mdDoorsHit(M, c, pts);
 }
@@ -484,7 +520,7 @@ function mdDoorsHit(M, c, pts) {
   for (const q of M.posts) { const [u, v] = q.f.loc(c.x, c.z); if (Math.abs(u - q.u) > 3.5 || Math.abs(v - q.v) > 2.5) continue;
     for (const p of pts) { const [pu, pv] = q.f.loc(p[0], p[2]), du = pu - q.u, dv = pv - q.v, ou = 0.5 + 1 - Math.abs(du), ov = D.post / 2 + 1 - Math.abs(dv); if (ou <= 0 || ov <= 0) continue;
       const n = ou < ov ? [q.f.fx * (Math.sign(du) || -1), 0, q.f.fz * (Math.sign(du) || -1)] : [q.f.lx * (Math.sign(dv) || 1), 0, q.f.lz * (Math.sign(dv) || 1)];
-      mdKnock(c, 'q' + q.k, n, 0, Math.min(ou, ov), Math.max(2.5, c.speed() * 0.3), 0); break; } }
+      if (mdKnock(c, 'q' + q.k, n, 0, Math.min(ou, ov), Math.max(2.5, c.speed() * 0.3), 0)) return; break; } }
   for (const d of M.doors) {
     if (d.burst) continue;
     const [u, v] = d.f.loc(c.x, c.z); if (Math.abs(u - d.u) > 3.5 || Math.abs(v - d.v) > D.w / 2 + 2) continue;
@@ -492,7 +528,7 @@ function mdDoorsHit(M, c, pts) {
       const [pu, pv] = d.f.loc(p[0], p[2]), du = pu - d.u, dv = pv - d.v;
       if (Math.abs(dv) > D.w / 2 + 0.6 || Math.abs(du) > 0.2 + 1) continue;
       if (d.soft) { mdBurst(d, c.vx, c.vz); c.vx *= 0.9; c.vz *= 0.9; break; }
-      const sg = Math.sign(du) || -1; mdKnock(c, 'd' + d.w + d.k, [d.f.fx * sg, 0, d.f.fz * sg], 0, 1.2 - Math.abs(du), Math.max(2, -(c.vx * d.f.fx + c.vz * d.f.fz) * sg * 0.3), 0); d.wob = 1; break;
+      const sg = Math.sign(du) || -1; d.wob = 1; if (mdKnock(c, 'd' + d.w + d.k, [d.f.fx * sg, 0, d.f.fz * sg], 0, 1.2 - Math.abs(du), Math.max(2, -(c.vx * d.f.fx + c.vz * d.f.fz) * sg * 0.3), 0)) return; break;
     }
   }
 }
