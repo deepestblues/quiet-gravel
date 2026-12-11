@@ -5,7 +5,7 @@
    where (searched, shown under the name; the list's own label), colour (the university's own where it has a well-known
    one; none: one from UNI_PAL, by its place in the list, so neighbours differ)].
    An id is what is stored and sent (the server's table unis, presence's uni): never change or reuse one, only add.
-   The server imports this file to check ids (server/src/index.js, /api/uni).
+   The server checks only an id's shape (server/src/index.js, UNI_ID: lower case, digits and dashes, at most 24).
    ============================================================ */
 const UNI_LIST = [
   ['fhac', 'FHAC', 'FH Aachen University of Applied Sciences', 'Aachen (FH)', '#00B1AC'],
