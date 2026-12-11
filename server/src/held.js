@@ -6,9 +6,10 @@
    (/api/stats?key=..., Held times): Approve puts it on the board (and its ghost, if it is the fastest), Reject deletes it.
    The thresholds are the Worker secret HOLD, e.g. {"gap": 0.03, "gold": 0.86}, so they aren't in this public
    repository; DEF applies without it. Only the lead is checked: a time behind it changes little, and a bot that stays
-   level with the best humans can't be told from one anyway. */
+   level with the best humans can't be told from one anyway. The daily stage is never held (Hanno, 2026-12-11): it is
+   new every day, its board starts empty, and holding its leads only hid them from everyone for the day. */
 import { json } from './guard.js';
-import { goldOf } from './stages.js';
+import { goldOf, isDaily } from './stages.js';
 
 const DEF = { gap: 0.03, gold: 0.86 };
 let lim = null;
@@ -18,6 +19,7 @@ function limits(env) {
 }
 // why a time t that beats the board's fastest (top; null on an empty board) is held, or '' if it goes on the board
 export function holdWhy(env, stage, car, t, top) {
+  if (isDaily(stage)) return ''; // the daily stage: never held
   const L = limits(env), gold = goldOf(stage);
   if (top != null && t < top * (1 - L.gap)) return 'gap';
   if (gold && t < gold * L.gold) return 'gold';
