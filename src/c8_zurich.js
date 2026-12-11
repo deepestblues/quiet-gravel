@@ -30,6 +30,42 @@ const ZHC = { stone: '#d6c4a0', stone2: '#c9b48e', plinth: '#b4a284', domeRoof: 
   umbrella: ['#f2ead8', '#c8382c', '#2f4a3a', '#e8e2d4', '#1f3f6f', '#d8b04a'], flowers: ['#c8382c', '#b8487a', '#f2f2ee', '#e3b23c', '#8a4ab0', '#e8742c'], // autumn: chrysanthemums, asters, heather
   leaves: ['#c47b44', '#d2a04c', '#aa5b37', '#b98840', '#d8b04a', '#9a4a2e', '#8d6b3b', '#c8582c'] }; // fallen leaves
 
+/* ---------- the Blender models (tools/zurich_models.py writes them to c8_zurich_models.js) ---------- */
+// As on Dakar Dunes (dkMute and dkPut in c7_desert): every prop was refined in Blender. The old builders still run,
+// muted, so they draw the stage's random numbers, place their colliders and claim their ground exactly as before and
+// nothing on the map moves; what they would have drawn is caught, and a model goes in its place, in their colours.
+const ZHML = { raw: ZHM_RAW, got: {} };
+const zhPut = (b, name, m, slots, tint = 1) => dkPut(b, name, m, slots, tint, ZHML);
+const zhScale = (m) => { const e = m.elements; return [Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])]; };
+// each captured primitive by the first rule that takes it, [proto, test(its scale), model, slots(q)]: the model in its
+// matrix (made to its size), coloured by slots (by default its own colour as '@c'); model null drops it, true keeps
+// the primitive. One no rule takes is kept too, and counted (zhMap.miss: none, on the stage as built)
+function zhMap(c, caps, rules, tint = 0, lift = false) {
+  for (const q of caps) {
+    const sc = zhScale(q.m), r = rules.find(r => r[0] === q.proto && (!r[1] || r[1](sc, q))), e = q.m.elements, b = c.getB(e[12], e[14]);
+    if (!r || r[2] === true) { if (!r) zhMap.miss++; b.add(q.proto, q.m, q.c); continue; }
+    if (r[2]) zhPut(b, r[2], lift ? zhOn(c, q.m) : q.m, r[3] ? r[3](q) : { c: q.c }, tint ? dkShade(e[12], e[14], tint) : 1);
+  }
+}
+// The pavements and forecourts are paved above the ground the old builders stood things on (the setts at the road's
+// level + 0.14 or the ground + 0.1, the pavement + 0.16), so a bench, a bicycle, a café's chairs were sunk 0.1-0.2 m
+// into them: zhOn puts a model's matrix up onto that surface (a copy; nothing else moves). Off the forecourt (lawns,
+// gardens) it stays on the ground
+function zhLift(c, x, z) {
+  const st = c.st; if (st.roadDist(x, z) > ZH.court + 0.5) return 0; const p = st.project(x, z); if (!p) return 0;
+  const g = c.gy(x, z); return clamp(Math.max(st.Y[clamp(p.i, 0, st.N - 1)] + 0.15, g + 0.1) - g, 0, 0.4);
+}
+function zhOn(c, m) { const o = m.clone(), e = o.elements; e[13] += zhLift(c, e[12], e[14]); return o; }
+zhMap.miss = 0;
+const zhNear = (a, b) => Math.abs(a - b) < 0.011;
+// a tree from c_world's builders: the trunk, the crowns (an icosahedron each), a conifer's tiers or a cypress's flame
+function zhTree(c, caps) {
+  const cones = caps.filter(q => q.proto === P.cone6).length;
+  zhMap(c, caps, [[P.cyl5, null, 'trunk', () => null], [P.cone6, null, cones === 1 ? 'cypress' : 'pineTier'],
+    [P.ico, null, null]], 0.05);
+  for (const q of caps) if (q.proto === P.ico) { const e = q.m.elements; zhPut(c.getB(e[12], e[14]), dkVar(e[12], e[14], 2) ? 'crownA' : 'crownB', q.m, { c: q.c }, dkShade(e[12], e[14], 0.06)); }
+}
+
 // a ground surface's material: 'paving' (stone slabs with joints), 'cobble' (small setts), 'grass' or 'gravel'
 const _zhMat = {};
 function zhGroundMat(kind) {
@@ -78,7 +114,9 @@ LANDMARKS.zurich = (c) => {
   const blocked = (x, z) => ZHL.clear.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
   const gyMin = (p) => Math.min(...p.map(q => gy(q[0], q[1])));
   // autumn: every tree planted here drops its leaves round its foot (zhLeaves; put back at the end)
-  const LF = zhLeaves(c, T), addTree0 = c.addTree; c.addTree = (x, z, s, kind) => { addTree0(x, z, s, kind); LF.tree(x, z, s); };
+  const LF = zhLeaves(c, T), addTree0 = c.addTree; c.addTree = (x, z, s, kind) => { zhTree(c, dkMute(() => addTree0(x, z, s, kind))); LF.tree(x, z, s); };
+  // its street lamps: a pole and a lantern (the Blender models)
+  const lamp0 = T.lamp; T.lamp = (x, z, h, y) => zhMap(c, dkMute(() => lamp0(x, z, h, y)), [[P.cyl5, null, 'lampPole', () => null], [P.box, null, 'lampHead', () => null]]);
   /* one paved (or grass) surface over the cells where inside(x, z) holds: a grid following the ground at every vertex,
      one texture per kind, all of a kind in one mesh (paveFlush), so a square reads as a square and never flickers */
   const paveAcc = {};
@@ -128,11 +166,12 @@ LANDMARKS.zurich = (c) => {
     pave((x, z) => zhIn(x, z, p) && !zhIn(x, z, HGP) && pbDist(x, z) > 3, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), 'paving', 0.12);
     { const q = [[-ETH.W / 2 - 40, -ETH.L / 2 - 8], [-ETH.W / 2 + 2, ETH.L / 2 + 8]], cs = [hgW(q[0][0], q[0][1]), hgW(q[1][0], q[0][1]), hgW(q[1][0], q[1][1]), hgW(q[0][0], q[1][1])];
       pave((x, z) => inCourt(x, z) && pbDist(x, z) > 3, Math.min(...cs.map(a => a[0])), Math.min(...cs.map(a => a[1])), Math.max(...cs.map(a => a[0])), Math.max(...cs.map(a => a[1])), 'paving', 0.12); }
-    for (let i = sI(ZH.apex + 8); i < sI(ZH.dome + 50); i++) { if (i % 9 === 0) continue; const [x, z] = st.posAt(i, 1, half + 3); T.add(P.box, x, gy(x, z), z, H[i], 0.4, 1.0, DS * 1.02, '#ece6d8'); if (i % 4 === 0) T.add(P.box, x, gy(x, z), z, H[i], 0.55, 1.25, 0.55, '#e2d8c4'); }
+    zhMap(c, dkMute(() => { for (let i = sI(ZH.apex + 8); i < sI(ZH.dome + 50); i++) { if (i % 9 === 0) continue; const [x, z] = st.posAt(i, 1, half + 3); T.add(P.box, x, gy(x, z), z, H[i], 0.4, 1.0, DS * 1.02, '#ece6d8'); if (i % 4 === 0) T.add(P.box, x, gy(x, z), z, H[i], 0.55, 1.25, 0.55, '#e2d8c4'); } }), [[P.box, (q) => q[0] < 0.5, 'balustrade', () => null], [P.box, null, 'pillar', () => null]]);
     for (let q = 0; q < 5; q++) { const k = sI(ZH.apex + 10 + q * 12), [x, z] = st.posAt(k, 1, half + 5); T.lamp(x, z, 5); }
     c.crowd(sI(ZH.dome), 1, half + 4, half + 14, 16, 16);
     // flags: the Swiss and Zürich's on the terrace and before the dome
-    const flag = (x, z, kind) => { const y = gy(x, z); T.add(P.cyl5, x, y, z, 0, 0.07, 9, 0.07, '#d8d8d4'); if (kind === 'ch') { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, ZHC.red); T.add(P.box, x + 0.9, y + 8.1, z + 0.03, 0, 1.1, 0.35, 0.03, '#ffffff'); T.add(P.box, x + 0.9, y + 7.75, z + 0.03, 0, 0.35, 1.1, 0.03, '#ffffff'); } else { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, '#ffffff'); T.add(P.box, x + 0.9, y + 7.4, z + 0.03, 0, 1.8, 0.9, 0.03, '#1f6fc0', 0, 0, 0.78); } c.occAdd(x, z, 0.8); };
+    const flag = (x, z, kind) => zhMap(c, dkMute(() => flag0(x, z, kind)), [[P.cyl5, null, 'flagpole', () => null], [P.box, (q) => zhNear(q[1], 1.8) && zhNear(q[0], 1.8), kind === 'ch' ? 'flagCH' : 'flagZH', () => null], [P.box, null, null]]);
+    const flag0 = (x, z, kind) => { const y = gy(x, z); T.add(P.cyl5, x, y, z, 0, 0.07, 9, 0.07, '#d8d8d4'); if (kind === 'ch') { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, ZHC.red); T.add(P.box, x + 0.9, y + 8.1, z + 0.03, 0, 1.1, 0.35, 0.03, '#ffffff'); T.add(P.box, x + 0.9, y + 7.75, z + 0.03, 0, 0.35, 1.1, 0.03, '#ffffff'); } else { T.add(P.box, x + 0.9, y + 7.4, z, 0, 1.8, 1.8, 0.04, '#ffffff'); T.add(P.box, x + 0.9, y + 7.4, z + 0.03, 0, 1.8, 0.9, 0.03, '#1f6fc0', 0, 0, 0.78); } c.occAdd(x, z, 0.8); };
     for (const [s, kd] of [[ZH.dome - 6, 'ch'], [ZH.dome + 6, 'zh']]) { const [x, z] = st.posAt(sI(s), 1, half + 8); flag(x, z, kd); }
     for (const [v, kd] of [[-14, 'ch'], [14, 'zh'], [-30, 'zh'], [30, 'ch']]) { const [x, z] = hgW(-ETH.W / 2 - 9, v); if (rd(x, z) > half + 4) flag(x, z, kd); }
     ZH.flag = flag;
@@ -145,7 +184,7 @@ LANDMARKS.zurich = (c) => {
   {
     const L = Math.hypot(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), yaw = Math.atan2(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), n = Math.ceil(L / 2.5), steel = '#7d8486', slope = (PB.b[2] - PB.a[2]) / L;
     const side = (t, v) => { const [x, z, y] = pbAt(t); return [x + Math.cos(yaw) * v, z - Math.sin(yaw) * v, y]; };
-    for (let k = 0; k < n; k++) {
+    zhMap(c, dkMute(() => { for (let k = 0; k < n; k++) {
       const t0 = k / n, t1 = (k + 1) / n, [x0, z0, y0] = pbAt(t0), [x1, z1, y1] = pbAt(t1), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = (y0 + y1) / 2, g = gy(mx, mz), seg = L / n;
       // the deck, its rails, the trusses either side (chords, posts, diagonals) where it stands clear of the ground
       T.add(P.box, mx, my - 0.5, mz, yaw, 3.0, 0.4, seg * 1.02, '#5f6466', 0, -Math.atan(slope));
@@ -158,15 +197,16 @@ LANDMARKS.zurich = (c) => {
       if (k % 4 === 0 && my - g > 2 && rd(mx, mz) > half + 3) { T.add(P.box, mx, g - 0.3, mz, yaw, 2.2, my - 0.6 - g + 0.3, 1.0, '#8a8d8f'); c.addBox(mx, mz, 1.1, 0.5, yaw, 'wall'); }
       if (my - g < 1.6) c.addBox(mx, mz, 1.6, seg / 2, yaw, 'wall');
       c.occAdd(mx, mz, 2.6);
-    }
+    } }), [[P.box, (q) => zhNear(q[0], 3.0), 'pbDeck', () => null], [P.box, (q) => zhNear(q[0], 0.09), true], [P.box, (q) => q[2] > 1, 'girder', () => null],
+      [P.box, (q) => q[0] < 0.11, 'post', () => null], [P.box, (q) => zhNear(q[0], 2.2), 'pbPier', () => null]]);
     // the stations: a small hall at Central, a pavilion on the terrace, both with the red name board
-    for (const [t, top] of [[0, false], [1, true]]) {
+    zhMap(c, dkMute(() => { for (const [t, top] of [[0, false], [1, true]]) {
       const [x, z, y] = pbAt(t), u = top ? 4 : -4, [hx, hz] = [x + Math.sin(yaw) * u, z + Math.cos(yaw) * u], hy = top ? y - 0.6 : gy(hx, hz) - 0.3;
       T.add(P.box, hx, hy, hz, yaw, 7, 4.2, 8, '#e8e2d4'); getB(hx, hz).add(P.roof, mkMat(hx, hy + 4.2, hz, yaw, 8, 1.6, 9), cl('#5f6466'), 0, R.f);
       if (top) T.add(P.box, hx, gy(hx, hz) - 0.3, hz, yaw, 6, hy - gy(hx, hz) + 0.3, 7, '#c9c2b4');
       T.sign(hx + Math.cos(yaw) * 3.6, hz - Math.sin(yaw) * 3.6, yaw + Math.PI / 2, 4, 0.8, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: hy, lift: 4.6, posts: false, weight: 600 });
       c.addBox(hx, hz, 3.6, 4.2, yaw, 'house'); c.occAdd(hx, hz, 6);
-    }
+    } }), [[P.box, (q) => zhNear(q[0], 7), 'pbStation', () => null], [P.roof, null, 'pbRoof', () => null], [P.box, null, true]]);
   }
   /* ---- the opera on Sechseläutenplatz at Bellevue (buildOpera in c8_eth), its front to the square and the road ---- */
   {
@@ -194,17 +234,17 @@ LANDMARKS.zurich = (c) => {
   {
     const { x, z } = ZHL.kol, g = gy(x, z);
     house([[x - 30, z - 10], [x + 32, z - 10], [x + 32, z + 8], [x - 30, z + 8]], 17, { wall: 'sand', plinth: 'plinth', gf: 'plinth', tint: '#e8dcc6', roof: 'tile', roofTint: '#8a4e3c', shops: 0 });
-    T.add(P.box, x + 2, g - 0.5, z - 2, 0.1, 12, 58, 12, '#d6c8aa'); for (let f = 0; f < 12; f++) for (const u of [-3, 0, 3]) T.add(P.box, x + 2 + u, g + 18 + f * 3.3, z - 2 + 6.05, 0.1, 1.0, 1.6, 0.05, ZHC.win);
-    T.add(P.box, x + 2, g + 57.5, z - 2, 0.1, 13, 1.2, 13, '#e2d4b4'); T.add(P.cone7c, x + 2, g + 58.7, z - 2, 0.9, 9.6, 7, 9.6, ZHC.copper); c.addBox(x + 2, z - 2, 6, 6, 0.1, 'house');
+    zhMap(c, dkMute(() => { T.add(P.box, x + 2, g - 0.5, z - 2, 0.1, 12, 58, 12, '#d6c8aa'); for (let f = 0; f < 12; f++) for (const u of [-3, 0, 3]) T.add(P.box, x + 2 + u, g + 18 + f * 3.3, z - 2 + 6.05, 0.1, 1.0, 1.6, 0.05, ZHC.win);
+    T.add(P.box, x + 2, g + 57.5, z - 2, 0.1, 13, 1.2, 13, '#e2d4b4'); T.add(P.cone7c, x + 2, g + 58.7, z - 2, 0.9, 9.6, 7, 9.6, ZHC.copper); }), [[P.box, (q) => zhNear(q[1], 58), 'uniTower', () => null], [P.box, null, null], [P.cone7c, null, null]]); c.addBox(x + 2, z - 2, 6, 6, 0.1, 'house');
     const k = sI(ZH.conn + 90), [sx, sz] = st.posAt(k, 1, half + 3); T.sign(sx, sz, T.face(k, 1), 5, 0.9, 'UNIVERSITÄT ZÜRICH', { bg: '#1f3f6f', fg: '#ffffff', lift: 2.4, weight: 600 });
   }
   /* ---- tram stops: shelters at Kunsthaus, the Kantonsschule and Bellevue, the blue VBZ sign ---- */
   for (const [s, name] of [[ZH.heim - 40, 'Kunsthaus'], [ZH.kanti + 30, 'Kantonsschule'], [ZH.bell - 70, 'Bellevue']]) for (const side of [1, -1]) {
     const k = sI(s + side * 6), [x, z] = st.posAt(k, side, half + 2.0), yaw = T.face(k, side), y = gy(x, z);
-    T.add(P.box, x, y + 2.5, z, yaw, 7, 0.15, 1.8, '#d8dcdc'); for (const v of [-3.2, 3.2]) { const [px, pz] = T.at(x, z, yaw, -0.6, v); T.add(P.cyl5, px, y, pz, 0, 0.07, 2.5, 0.07, '#5a5c60'); }
-    { const [bx, bz] = T.at(x, z, yaw, -0.85, 0); T.add(P.box, bx, y + 0.3, bz, yaw, 6.4, 1.9, 0.06, '#9fc4d0'); }
+    dkMute(() => { T.add(P.box, x, y + 2.5, z, yaw, 7, 0.15, 1.8, '#d8dcdc'); for (const v of [-3.2, 3.2]) { const [px, pz] = T.at(x, z, yaw, -0.6, v); T.add(P.cyl5, px, y, pz, 0, 0.07, 2.5, 0.07, '#5a5c60'); }
+    { const [bx, bz] = T.at(x, z, yaw, -0.85, 0); T.add(P.box, bx, y + 0.3, bz, yaw, 6.4, 1.9, 0.06, '#9fc4d0'); } }); zhPut(getB(x, z), 'shelter', zhOn(c, mkMat(x, y, z, yaw)));
     if (side > 0) { const [sx, sz] = T.at(x, z, yaw, 0.5, 4.2); T.sign(sx, sz, yaw, 1.6, 0.5, name, { bg: ZHC.blue, fg: '#ffffff', lift: 2.6 }); }
-    { const [mx, mz] = T.at(x, z, yaw, -0.3, -4.6); T.add(P.box, mx, y, mz, yaw, 0.5, 1.6, 0.35, ZHC.blue); T.add(P.box, mx, y + 1.0, mz + 0.0, yaw, 0.52, 0.4, 0.36, '#e8eef2'); } // the ticket machine
+    { const [mx, mz] = T.at(x, z, yaw, -0.3, -4.6); zhMap(c, dkMute(() => { T.add(P.box, mx, y, mz, yaw, 0.5, 1.6, 0.35, ZHC.blue); T.add(P.box, mx, y + 1.0, mz + 0.0, yaw, 0.52, 0.4, 0.36, '#e8eef2'); }), [[P.box, (q) => zhNear(q[1], 1.6), 'ticketMachine', () => null], [P.box, null, null]], 0, true); } // the ticket machine
     c.crowd(k, side, half + 1.2, half + 2.6, 4, 4);
     c.occAdd(x, z, 3.6);
   }
@@ -255,7 +295,7 @@ LANDMARKS.zurich = (c) => {
     if (/Rämi|Bellev/.test(name)) sty.shops = 0.9;
     if (/church|religious/.test(kind)) Object.assign(sty, { wall: 'blank', plinth: 'blank', gf: 'blank', tint: '#ece6da', roofTint: '#6f6a66' });
     const r = house(p, ht, sty);
-    if (r && /church/.test(kind) && Math.abs(zhArea(p)) > 300) { const q = p[0], gx = gy(q[0], q[1]); T.add(P.box, q[0], gx, q[1], r.ob.yaw, 6, ht + 14, 6, '#e6e0d4'); T.add(P.cone7c, q[0], gx + ht + 14, q[1], r.ob.yaw, 4.4, 9, 4.4, '#5f7f70'); c.addBox(q[0], q[1], 3, 3, r.ob.yaw, 'house'); }
+    if (r && /church/.test(kind) && Math.abs(zhArea(p)) > 300) { const q = p[0], gx = gy(q[0], q[1]); zhMap(c, dkMute(() => { T.add(P.box, q[0], gx, q[1], r.ob.yaw, 6, ht + 14, 6, '#e6e0d4'); T.add(P.cone7c, q[0], gx + ht + 14, q[1], r.ob.yaw, 4.4, 9, 4.4, '#5f7f70'); }), [[P.box, null, 'churchTower', () => null], [P.cone7c, null, 'spire']]); c.addBox(q[0], q[1], 3, 3, r.ob.yaw, 'house'); }
   }
 
   /* ---- street fronts all along the route: wherever the city leaves a gap at the back of the pavement, houses wall to
@@ -324,8 +364,9 @@ LANDMARKS.zurich = (c) => {
     const [ax, az] = st.posAt(i, 1, lane + o), [bx, bz] = st.posAt(i + 1, 1, lane + o); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 1]) / 2 + 0.05, (az + bz) / 2, H[i], 0.1, 0.04, DS * 1.03, ZHC.rail);
   }
   for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 16) {
-    const y = Y[i]; for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 1.2); T.add(P.cyl5, x, gy(x, z) - 0.2, z, 0, 0.13, 8, 0.13, '#5a5c60'); c.addCircle(x, z, 0.2, 'pole'); c.occAdd(x, z, 0.6); }
-    const [mx, mz] = st.posAt(i, 1, 0); T.add(P.box, mx, y + 7.2, mz, H[i] + Math.PI / 2, 0.03, 0.03, 2 * half + 2.4, '#3a3836'); T.add(P.box, mx, y + 6.9, mz, H[i], 0.5, 0.25, 0.5, '#e8e4d8'); // span wire, a lamp on it
+    const y = Y[i], [mx, mz] = st.posAt(i, 1, 0);
+    for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 1.2); dkMute(() => T.add(P.cyl5, x, gy(x, z) - 0.2, z, 0, 0.13, 8, 0.13, '#5a5c60')); zhPut(getB(x, z), 'tramPole', mkMat(x, gy(x, z) - 0.2, z, Math.atan2(mx - x, mz - z), 0.13, 8, 0.13)); c.addCircle(x, z, 0.2, 'pole'); c.occAdd(x, z, 0.6); } // its bracket to the road
+    T.add(P.box, mx, y + 7.2, mz, H[i] + Math.PI / 2, 0.03, 0.03, 2 * half + 2.4, '#3a3836'); zhMap(c, dkMute(() => T.add(P.box, mx, y + 6.9, mz, H[i], 0.5, 0.25, 0.5, '#e8e4d8')), [[P.box, null, 'spanLamp', () => null]]); // span wire, a lamp on it
   }
   for (let i = sI(ZH.tram[0]); i < sI(ZH.tram[1]); i += 2) for (const lane of [1.6, -1.6]) { const [ax, az] = st.posAt(i, 1, lane), [bx, bz] = st.posAt(i + 2, 1, lane); T.add(P.box, (ax + bx) / 2, (Y[i] + Y[i + 2]) / 2 + 6.8, (az + bz) / 2, H[i], 0.03, 0.03, DS * 2.05, '#3a3836'); }
   // street lamps off the tram line; spectators along the pavements
@@ -397,10 +438,10 @@ LANDMARKS.zurich = (c) => {
     if (r < 0.34) c.addTree(x, z, R.range(0.9, 1.45), 'tree');
     else if (r < 0.4) c.addTree(x, z, R.range(0.8, 1.1), 'cypress');
     else if (r < 0.48) Zt.shrub(x, z);
-    else if (r < 0.54) { T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3.5), R.range(0.8, 1.3), 0.8, R.pick(['#5f7f48', '#567a44', '#8a4a2e', '#9a7a3a']), 0.08); c.occAdd(x, z, 1.4); } // a hedge: yew and box stay green, beech turns copper and brown
+    else if (r < 0.54) { zhMap(c, dkMute(() => T.add(P.box, x, gy(x, z), z, R.f() * 3, R.range(1.5, 3.5), R.range(0.8, 1.3), 0.8, R.pick(['#5f7f48', '#567a44', '#8a4a2e', '#9a7a3a']), 0.08)), [[P.box, null, 'hedge']], 0.06); c.occAdd(x, z, 1.4); } // a hedge: yew and box stay green, beech turns copper and brown
     else if (r < 0.6) Zt.flowers(x, z);
     else if (r < 0.62 && d > half + 10) Zt.bench(x, z, R.f() * TAU);
-    else if (r < 0.64 && d > half + 14) { T.add(P.box, x, gy(x, z) - 0.1, z, R.f() * 3, 2.2, 2.2, 2.6, '#b89a72', 0.05); T.add(P.roof, x, gy(x, z) + 2.1, z, R.f() * 3, 2.6, 0.9, 3.0, '#7f5e52'); c.occAdd(x, z, 2); } // a garden shed
+    else if (r < 0.64 && d > half + 14) { zhMap(c, dkMute(() => { T.add(P.box, x, gy(x, z) - 0.1, z, R.f() * 3, 2.2, 2.2, 2.6, '#b89a72', 0.05); T.add(P.roof, x, gy(x, z) + 2.1, z, R.f() * 3, 2.6, 0.9, 3.0, '#7f5e52'); }), [[P.box, null, 'shed'], [P.roof, null, null]], 0.05); c.occAdd(x, z, 2); } // a garden shed
     else c.occAdd(x, z, 1.3);
   });
 
@@ -411,7 +452,8 @@ LANDMARKS.zurich = (c) => {
 };
 
 // a bicycle: two wheels and a frame in one colour
-function zhBike(T, c, x, z, yaw) { const y = c.gy(x, z); for (const u of [-0.55, 0.55]) { const [wx, wz] = T.at(x, z, yaw, u, 0); T.add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.04, 0.34, '#2a2a2a', 0, 0, Math.PI / 2); } T.add(P.box, x, y + 0.55, z, yaw, 0.05, 0.05, 1.0, c.R.pick(['#c8382c', '#2f4a6f', '#3a3836', '#e8e2d6', '#3d6b52'])); c.occAdd(x, z, 0.8); }
+function zhBike(T, c, x, z, yaw) { const k = dkMute(() => zhBike0(T, c, x, z, yaw)); zhPut(c.getB(x, z), 'bike', zhOn(c, mkMat(x, c.gy(x, z), z, yaw)), { frame: k[2].c }); }
+function zhBike0(T, c, x, z, yaw) { const y = c.gy(x, z); for (const u of [-0.55, 0.55]) { const [wx, wz] = T.at(x, z, yaw, u, 0); T.add(P.cyl8, wx, y + 0.34, wz, yaw + Math.PI / 2, 0.34, 0.04, 0.34, '#2a2a2a', 0, 0, Math.PI / 2); } T.add(P.box, x, y + 0.55, z, yaw, 0.05, 0.05, 1.0, c.R.pick(['#c8382c', '#2f4a6f', '#3a3836', '#e8e2d6', '#3d6b52'])); c.occAdd(x, z, 0.8); }
 /* fallen leaves: small flat leaves in the scenery batches, on their own random numbers so the rest of the map stays where
    it was. tree(x, z, s): a litter round a tree's foot (off the road and pavements, out of the water); street(): leaves
    along both kerbs, where the wind piles them, fewer across the road, where the traffic blows them off, and over the
@@ -472,7 +514,34 @@ function zhTools(c, T) {
   Z.bollards = (x, z, yaw) => { for (let k = -1; k <= 1; k++) { const [bx, bz] = at(x, z, yaw + Math.PI / 2, 0, k * 1.3); add(P.cyl8, bx, gy(bx, bz), bz, 0, 0.1, 0.8, 0.1, '#3a3c3f'); } c.occAdd(x, z, 1.6); };
   Z.shrub = (x, z) => { const y = gy(x, z); for (let k = 0; k < 3; k++) add(P.ico, x + R.range(-0.6, 0.6), y + 0.35, z + R.range(-0.6, 0.6), R.f() * 3, R.range(0.6, 1.1), R.range(0.5, 0.8), R.range(0.6, 1.1), R.pick(['#a0703f', '#c47b44', '#8d7d45', '#7a8a4a']), 0.08); c.occAdd(x, z, 1.4); };
   Z.flowers = (x, z) => { const y = gy(x, z); add(P.box, x, y - 0.1, z, R.f() * 3, R.range(1.4, 2.4), 0.25, R.range(0.8, 1.4), '#6a5a48'); for (let k = 0; k < 7; k++) add(P.ico, x + R.range(-0.8, 0.8), y + 0.25, z + R.range(-0.5, 0.5), 0, 0.2, 0.18, 0.2, R.pick(ZHC.flowers)); c.occAdd(x, z, 1.3); };
-  return Z;
+  zhModelled(c, T, Z); return Z;
+}
+// zhTools' props as the Blender models: each old builder runs muted, and the model goes in its place
+function zhModelled(c, T, Z) {
+  const { R, gy, getB } = c, old = { ...Z }, put = (name, m, slots, t) => { const e = m.elements; zhPut(getB(e[12], e[14]), name, zhOn(c, m), slots, t); }; // up on the paving
+  Z.sitter = (x, y, z, yaw) => { const k = dkMute(() => old.sitter(x, y, z, yaw)); put('sitter', mkMat(x, y, z, yaw), { legs: k[0].c, cloth: k[1].c, skin: k[2].c }); };
+  Z.terrace = (f, depth) => { // the tables (a leg, its top), chairs (a seat, its back), parasols (a pole, its canopy), planters, the menu board
+    const k = dkMute(() => old.terrace(f, depth)), hex = (q) => q.c.getHexString();
+    for (let i = 0; i < k.length; i++) {
+      const q = k[i], sc = zhScale(q.m);
+      if (q.proto === P.cyl8) { put('cafeTable', q.m, { top: k[i + 1].c }); i++; }
+      else if (q.proto === P.cyl5) { put('parasol', q.m, { c: k[i + 1].c }); i++; }
+      else if (q.proto === P.box && zhNear(sc[1], 0.05)) { put('chair', q.m, { c: q.c }); i++; }
+      else if (q.proto === P.box && hex(q) === '8a7a6a') { put('planter', q.m, { g: k[i + 1].c }, dkShade(q.m.elements[12], q.m.elements[14], 0.05)); i++; }
+      else if (q.proto === P.box && zhNear(sc[1], 1.0)) put('menuBoard', q.m);
+      else { zhMap.miss++; getB(q.m.elements[12], q.m.elements[14]).add(q.proto, q.m, q.c); }
+    }
+  };
+  Z.awning = (f, colr) => zhMap(c, dkMute(() => old.awning(f, colr)), [[P.box, null, 'awning']]);
+  Z.streetTree = (x, z) => { zhMap(c, dkMute(() => T.add(P.box, x, gy(x, z) + 0.02, z, 0, 1.4, 0.04, 1.4, '#4a4c4f')), [[P.box, null, 'grate', () => null]], 0, true); c.addTree(x, z, R.range(0.9, 1.2), 'tree'); };
+  Z.bench = (x, z, yaw) => { dkMute(() => old.bench(x, z, yaw)); put('bench', mkMat(x, gy(x, z), z, yaw)); }; // the old one had its seat turned across: the model's runs along the back
+  Z.bin = (x, z) => { const k = dkMute(() => old.bin(x, z)); put('bin', k[0].m); };
+  Z.column = (x, z) => { const k = dkMute(() => old.column(x, z)); put('litfass', k[0].m, { p0: k[1].c, p1: k[2].c, p2: k[3].c }); };
+  Z.fountain = (x, z, yaw) => { dkMute(() => old.fountain(x, z, yaw)); put('brunnen', mkMat(x, gy(x, z) - 0.1, z, yaw)); };
+  Z.tub = (x, z) => { const k = dkMute(() => old.tub(x, z)); put('tub', k[0].m, { b: k[1].c, f0: k[2].c, f1: k[3].c, f2: k[4].c, f3: k[5].c }); };
+  Z.bollards = (x, z, yaw) => zhMap(c, dkMute(() => old.bollards(x, z, yaw)), [[P.cyl8, null, 'bollard', () => null]], 0, true);
+  Z.shrub = (x, z) => zhMap(c, dkMute(() => old.shrub(x, z)), [[P.ico, null, 'bush']], 0.06);
+  Z.flowers = (x, z) => zhMap(c, dkMute(() => old.flowers(x, z)), [[P.box, null, 'bed', () => null], [P.ico, null, 'bloom']]);
 }
 
 /* ---------- the Quaibrücke: deck, railings, lamps and flags, piers in the Limmat; the missing span ---------- */
@@ -481,17 +550,17 @@ SETPIECES.zhBridge = (c) => {
   const i0 = Math.round(ZH.br0 / DS), i1 = Math.round(ZH.br1 / DS), inGap = (i) => g && i >= g.a - 1 && i < g.b + 1;
   for (let i = i0; i < i1; i++) {
     if (inGap(i)) continue;
-    const [x, z] = st.posAt(i + 0.5, 1, 0), y = (Y[i] + Y[i + 1]) / 2; T.add(P.box, x, y - 1.25, z, H[i], 2 * half + 6, 1.2, DS * 1.04, '#6f7472');
-    for (const side of [1, -1]) { const [rx, rz] = st.posAt(i + 0.5, side, half + 2.9); T.add(P.box, rx, y + 0.1, rz, H[i], 0.18, 1.05, DS * 1.04, '#3f5a54'); c.addBox(rx, rz, 0.2, DS / 2 + 0.1, H[i], 'wall', [y - 1, y + 1.4]); }
+    const [x, z] = st.posAt(i + 0.5, 1, 0), y = (Y[i] + Y[i + 1]) / 2; zhMap(c, dkMute(() => T.add(P.box, x, y - 1.25, z, H[i], 2 * half + 6, 1.2, DS * 1.04, '#6f7472')), [[P.box, null, 'qbDeck', () => null]]);
+    for (const side of [1, -1]) { const [rx, rz] = st.posAt(i + 0.5, side, half + 2.9); zhPut(c.getB(rx, rz), 'qbRail', mkMat(rx, y + 0.1, rz, H[i] + (side > 0 ? 0 : Math.PI), 0.18, 1.05, DS * 1.04)); dkMute(() => T.add(P.box, rx, y + 0.1, rz, H[i], 0.18, 1.05, DS * 1.04, '#3f5a54')); c.addBox(rx, rz, 0.2, DS / 2 + 0.1, H[i], 'wall', [y - 1, y + 1.4]); }
   }
   // the broken ends of the deck: torn steel, a warning board each side
-  for (const k of g ? [g.a - 1, g.b + 1] : []) { const [x, z] = st.posAt(k, 1, 0); for (let q = 0; q < 6; q++) T.add(P.box, x + R.range(-half, half) * Math.cos(H[k]), Y[k] - 1.4, z - R.range(-half, half) * Math.sin(H[k]), H[k] + R.range(-0.4, 0.4), 0.3, 1.2, R.range(1, 2.4), '#5a5e5c', 0, R.range(-0.6, 0.6)); }
+  for (const k of g ? [g.a - 1, g.b + 1] : []) { const [x, z] = st.posAt(k, 1, 0); for (let q = 0; q < 6; q++) zhMap(c, dkMute(() => T.add(P.box, x + R.range(-half, half) * Math.cos(H[k]), Y[k] - 1.4, z - R.range(-half, half) * Math.sin(H[k]), H[k] + R.range(-0.4, 0.4), 0.3, 1.2, R.range(1, 2.4), '#5a5e5c', 0, R.range(-0.6, 0.6))), [[P.box, null, 'tornBeam', () => null]]); }
   for (const d of [70, 35]) for (const sv of [1, -1]) { const k = Math.round(g.a - d / DS), [x, z] = st.posAt(k, sv, half + 1.6); T.sign(x, z, H[k], 2, 1, d === 35 ? 'SPRUNG · JUMP' : 'BRÜCKE GESPERRT', { bg: '#e3b23c', lift: 0.9, y: Y[k] }); }
   // lamps with globes and flags along it, piers in the water
-  for (let i = i0 + 2; i < i1; i += 10) { if (inGap(i)) continue; for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 2.9); T.add(P.cyl5, x, Y[i], z, 0, 0.1, 5.5, 0.1, '#3f5a54'); T.add(P.ico, x, Y[i] + 5.6, z, 0, 0.35, 0.35, 0.35, '#f6eccc'); if ((i / 10) % 2 < 1 && ZH.flag) ZH.flag(x + Math.cos(H[i]) * side * 0.4, z - Math.sin(H[i]) * side * 0.4, side > 0 ? 'ch' : 'zh'); } }
-  for (let i = i0 + 8; i < i1 - 4; i += 12) { if (inGap(i) || inGap(i + 2) || inGap(i - 2)) continue; const [x, z] = st.posAt(i, 1, 0); T.add(P.box, x, wy - ZH.water.bed, z, H[i], 2 * half + 4, Y[i] - 1.8 - (wy - ZH.water.bed), 3.2, '#a9a59c'); }
+  for (let i = i0 + 2; i < i1; i += 10) { if (inGap(i)) continue; for (const side of [1, -1]) { const [x, z] = st.posAt(i, side, half + 2.9); dkMute(() => { T.add(P.cyl5, x, Y[i], z, 0, 0.1, 5.5, 0.1, '#3f5a54'); T.add(P.ico, x, Y[i] + 5.6, z, 0, 0.35, 0.35, 0.35, '#f6eccc'); }); zhPut(c.getB(x, z), 'qbLamp', mkMat(x, Y[i], z, H[i] + Math.PI / 2, 0.1, 5.5, 0.1)); /* its arms along the railing */ if ((i / 10) % 2 < 1 && ZH.flag) ZH.flag(x + Math.cos(H[i]) * side * 0.4, z - Math.sin(H[i]) * side * 0.4, side > 0 ? 'ch' : 'zh'); } }
+  for (let i = i0 + 8; i < i1 - 4; i += 12) { if (inGap(i) || inGap(i + 2) || inGap(i - 2)) continue; const [x, z] = st.posAt(i, 1, 0); zhMap(c, dkMute(() => T.add(P.box, x, wy - ZH.water.bed, z, H[i], 2 * half + 4, Y[i] - 1.8 - (wy - ZH.water.bed), 3.2, '#a9a59c')), [[P.box, null, 'qbPier', () => null]]); }
   // swans and a boat on the water either side; the crowd at both ends
-  for (let q = 0; q < 10; q++) { const [x, z] = st.posAt(Math.round(R.range(i0, i1)), R.chance(0.5) ? 1 : -1, half + R.range(12, 40)); if (T.wet(x, z)) { const y = wy; T.add(P.ico, x, y - 0.1, z, R.f() * 3, 0.5, 0.35, 0.8, '#f6f4ee'); T.add(P.cyl5, x, y + 0.2, z + 0.4, 0, 0.07, 0.6, 0.07, '#f6f4ee', 0, 0.3); } }
+  for (let q = 0; q < 10; q++) { const [x, z] = st.posAt(Math.round(R.range(i0, i1)), R.chance(0.5) ? 1 : -1, half + R.range(12, 40)); if (T.wet(x, z)) { const y = wy; zhMap(c, dkMute(() => { T.add(P.ico, x, y - 0.1, z, R.f() * 3, 0.5, 0.35, 0.8, '#f6f4ee'); T.add(P.cyl5, x, y + 0.2, z + 0.4, 0, 0.07, 0.6, 0.07, '#f6f4ee', 0, 0.3); }), [[P.ico, null, 'swan', () => null], [P.cyl5, null, null]]); } }
   c.crowd(i0 - 6, 1, half + 1, half + 4, 10, 10); c.crowd(i1 + 6, -1, half + 1, half + 4, 12, 12);
 };
 
@@ -502,46 +571,10 @@ SETPIECES.zhBridge = (c) => {
 // overtake after Heimplatz: so every two trams pass each other well before even a driver 40% faster than the test
 // driver gets there (tools/tram_test.js, tramPlan), and nobody ever meets two trams side by side, whatever their pace.
 const ZH_TRAM = { pace: 58, v: 11, lane: 1.6, L: 7.4, n: 4, lead: 18, lines: [[-1, 700], [-1, 810], [-1, 920], [-1, 1030], [1, 1290], [1, 1400], [1, 1510]] };
-// one section of a Zürich tram (blue skirt, white body, windows between white pillars, a door each side, roof gear);
-// cab: a raked windscreen in a white frame, the route display above it, headlights low on a tapered nose
-function zhTramSection(cab) {
-  const b = new Batch(), add = (x, y, z, w, h, l, hex, rx = 0) => b.add(P.box, mkMat(x, y, z, 0, w, h, l, rx), col(hex));
-  // a flat face from raw corners, wound so it faces `out`
-  const face = (pts, hex, out) => {
-    const c = col(hex), [a, p, q] = pts, ux = p[0] - a[0], uy = p[1] - a[1], uz = p[2] - a[2], vx = q[0] - a[0], vy = q[1] - a[1], vz = q[2] - a[2];
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], o = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? pts.slice().reverse() : pts;
-    for (let k = 1; k < o.length - 1; k++) for (const v of [o[0], o[k], o[k + 1]]) { b.p.push(v[0], v[1], v[2]); b.c.push(c.r, c.g, c.b); }
-  };
-  const W = 2.4, z0 = -3.5, z1 = cab ? 3.15 : 3.5, BL = ZHC.blue, WH = ZHC.white, GL = '#22303a';
-  add(0, 0.05, (z0 + z1) / 2, 2.2, 0.3, z1 - z0 - 0.1, '#3a3c3f'); // underframe and bogies
-  add(0, 0.35, (z0 + z1) / 2, W, 0.95, z1 - z0, BL); add(0, 1.3, (z0 + z1) / 2, W, 1.55, z1 - z0, WH);
-  add(0, 1.55, (z0 + z1) / 2, W + 0.02, 0.85, z1 - z0 - 0.3, GL); // the window band, cut into panes by pillars
-  for (let z = z0 + 0.35; z < z1 - 0.2; z += 1.25) add(0, 1.5, z, W + 0.04, 0.95, 0.14, WH);
-  for (const sx of [1, -1]) { add(sx * (W / 2 + 0.01), 0.45, cab ? -1.6 : 0.6, 0.04, 1.95, 1.3, '#3c4a54'); add(sx * (W / 2 + 0.03), 0.45, cab ? -1.6 : 0.6, 0.02, 1.95, 0.05, WH); } // a door each side
-  add(0, 2.85, (z0 + z1) / 2, 2.2, 0.12, z1 - z0 - 0.1, '#d8d8d4'); add(0, 2.97, cab ? -1.2 : 0, 1.4, 0.34, 2.6, '#b8bab8'); // roof, the cooling unit
-  add(0, 0.5, z0 - 0.2, 2.1, 2.3, 0.4, '#4a4d50'); // the bellows to the next section
-  if (cab) {
-    // the nose: a tapered loft from the body (half-width 1.2 at z1) to the front (0.92 at zf); blue below, white above
-    const zf = 4.3, wf = 0.92, yb = 0.35, ym = 1.3, yw = 1.42, yt = 2.85;
-    const ring = (z, w, y) => [[-w, y, z], [w, y, z]];
-    for (const [ya, yb2, hex] of [[yb, ym, BL], [ym, yw, WH]]) {
-      face([[-W / 2, ya, z1], [-wf, ya, zf], [-wf, yb2, zf], [-W / 2, yb2, z1]], hex, [-1, 0, 0.4]);
-      face([[W / 2, ya, z1], [wf, ya, zf], [wf, yb2, zf], [W / 2, yb2, z1]], hex, [1, 0, 0.4]);
-      face([[-wf, ya, zf], [wf, ya, zf], [wf, yb2, zf], [-wf, yb2, zf]], hex, [0, 0, 1]);
-    }
-    // the windscreen, raked back from the nose to the roof: a white frame, the glass inset in it, the route display on top
-    const gB = ring(zf - 0.02, wf, yw), gT = ring(z1 + 0.05, W / 2 - 0.05, yt), nrm = [0, 0.75, 0.66];
-    face([gB[0], gB[1], gT[1], gT[0]], WH, nrm);
-    face([[-W / 2, yw, z1], [-wf, yw, zf], [-W / 2 + 0.05, yt, z1 + 0.05]], WH, [-1, 0, 0]); face([[W / 2, yw, z1], [wf, yw, zf], [W / 2 - 0.05, yt, z1 + 0.05]], WH, [1, 0, 0]); // the side cheeks
-    const lerp3 = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u], off = (p) => [p[0], p[1] + 0.016, p[2] + 0.016];
-    const glass = (u0, u1, inset, hex) => { const l0 = lerp3(gB[0], gT[0], u0), r0 = lerp3(gB[1], gT[1], u0), l1 = lerp3(gB[0], gT[0], u1), r1 = lerp3(gB[1], gT[1], u1); face([[l0[0] + inset, l0[1], l0[2]], [r0[0] - inset, r0[1], r0[2]], [r1[0] - inset, r1[1], r1[2]], [l1[0] + inset, l1[1], l1[2]]].map(off), hex, nrm); };
-    glass(0.08, 0.74, 0.12, GL); glass(0.8, 0.95, 0.22, '#141414'); glass(0.84, 0.91, 0.36, '#f0a830'); // glass; the display, its amber line
-    add(0, yt, z1 - 0.05, W - 0.1, 0.06, 0.3, WH); // the roof's front edge over it
-    for (const x of [-0.62, 0.62]) add(x, 0.78, zf - 0.01, 0.34, 0.16, 0.04, '#fff6dc'); // headlights
-    add(0, 0.5, zf - 0.01, 1.3, 0.05, 0.04, '#e8e8e2'); // the coupler cover's white line
-  } else { add(0, 3.3, 2.1, 0.05, 0.05, 1.8, '#3a3836', 0.6); add(0, 3.3, 2.1, 0.05, 0.05, 1.8, '#3a3836', -0.6); } // pantograph
-  return b.geometry();
-}
+// one section of a Zürich tram, the Blender model (tools/zurich_models.py: a blue skirt, white body, windows between white
+// pillars, doors each side, roof gear); cab: the tapered nose, a raked windscreen in a white frame, the route display,
+// headlights. In its own frame: 2.4 wide, along z from -3.5 (the bellows) to the nose
+function zhTramSection(cab) { const b = new Batch(); zhPut(b, cab ? 'tramCab' : 'tramMid', new THREE.Matrix4()); return b.geometry(); }
 SETPIECES.zhTrams = (c) => {
   const { st, W } = c, vAvg = (st.finishIdx - st.startIdx) * DS / ZH_TRAM.pace, pace = (s) => (s - st.startIdx * DS) / vAvg;
   W.movers = W.movers || []; W.zhTrams = [];
@@ -563,9 +596,7 @@ SETPIECES.zhTrams = (c) => {
   // car stays level on the slope; its name along the roof
   {
     const PB = ZH.polybahn, L = Math.hypot(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]), slope = (PB.b[2] - PB.a[2]) / L, yaw = Math.atan2(PB.b[0] - PB.a[0], PB.b[1] - PB.a[1]);
-    const b = new Batch(), add = (x, y, z, w, h, l, hex, rx = 0) => b.add(P.box, mkMat(x, y, z, 0, w, h, l, rx), col(hex));
-    add(0, -0.2, 0, 2.2, 0.5, 9, '#3a3c3f', -Math.atan(slope));
-    for (let k = 0; k < 3; k++) { const zc = -3 + k * 3, yc = zc * slope; add(0, yc, zc, 2.5, 2.6, 3.05, '#d8282a'); add(0, yc + 1.0, zc, 2.54, 1.0, 2.6, '#2c3a44'); add(0, yc + 2.6, zc, 2.6, 0.2, 3.1, '#f2f2ee'); }
+    const b = new Batch(); zhPut(b, 'pbCar', new THREE.Matrix4()); // the Blender model: three compartments stepped up the slope
     const mesh = new THREE.Mesh(b.geometry(), MAT.vc); mesh.castShadow = true; W.group.add(mesh);
     { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#f2f2ee'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#1f1f1f'; x.font = '600 44px Jost, Futura, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLYBAHN', 256, 34);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.8), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) })); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI / 2; m.position.set(0, 3 * slope * 0 + 2.75, 0); mesh.add(m); }
