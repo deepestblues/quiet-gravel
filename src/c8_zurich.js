@@ -20,7 +20,7 @@ const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -115
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
   // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
   // this many, this far apart (metres along the road)
-  court: 12, cafes: 11, cafeGap: 55, park: [-30, 62, 6, 80], lead: 24, // park: the start's left side, a park of trees (u along the road from its first sample, v out to its left: [u0, u1, v0, v1]); lead: how far the road runs on behind the stage's first sample (c_world)
+  court: 12, cafes: 11, cafeGap: 55, park: [-30, 62, 6, 80], lead: 24, // park: the start's sides, a park of trees (u along the road from its first sample, v out to either side: [u0, u1, v0, v1]); lead: how far the road runs on behind the stage's first sample (c_world)
   // a park smaller than this (m²) stays a park beside the road; bigger ones get street fronts before them
   pocket: 2500 };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
@@ -399,10 +399,10 @@ LANDMARKS.zurich = (c) => {
     m += placed ? w + R.range(0.2, 1.0) : 2;
   }
   /* ---- side streets (parked cars along them), parks, tram tracks at the junctions ---- */
-  // the start's left side (Central's square and the streets round it, Hanno 2026-12-11: too many roads there) is a park
-  // of trees: its streets are not drawn, and the park is planted at the end (zhStartPark)
+  // the start's sides (Central's square and the streets round it, Hanno 2026-12-11: too many roads there, and on the
+  // right one cut off from the road) are a park of trees: their streets are not drawn, and the park is planted at the end
   const [sx0, sz0] = st.posAt(0, 1, 0), sdx = Math.sin(H[0]), sdz = Math.cos(H[0]);
-  const atStart = (x, z) => { const u = (x - sx0) * sdx + (z - sz0) * sdz, v = (x - sx0) * sdz - (z - sz0) * sdx, q = ZH.park; return u > q[0] && u < q[1] && v > q[2] && v < q[3]; };
+  const atStart = (x, z) => { const u = (x - sx0) * sdx + (z - sz0) * sdz, v = Math.abs((x - sx0) * sdz - (z - sz0) * sdx), q = ZH.park; return u > q[0] && u < q[1] && v > q[2] && v < q[3]; };
   const freed = new Set(), fkey = (x, z) => Math.round(x * 1000) + ',' + Math.round(z * 1000); // the ground its streets claimed (claimed still, as before: the park may use it)
   // the ground a street claims, piece by piece as it always has (so everything placed after it stands where it did);
   // the street itself is drawn by zhStreets
@@ -559,8 +559,8 @@ LANDMARKS.zurich = (c) => {
     const free = (x, z, r) => { for (const o of W.occ.query(x, z, r + 3, out)) { const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r) && !freed.has(fkey(o.x, o.z))) return false; } return true; };
     Object.assign(R, PR);
     try {
-      for (let u = q[0] + 3; u < q[1]; u += 4.2) for (let v = ZH.court; v < q[3]; v += 4.2) {
-        const uu = u + PR.range(-1.5, 1.5), vv = v + PR.range(-1.5, 1.5), x = sx0 + sdx * uu + sdz * vv, z = sz0 + sdz * uu - sdx * vv;
+      for (const side of [1, -1]) for (let u = q[0] + 3; u < q[1]; u += 4.2) for (let v = ZH.court; v < q[3]; v += 4.2) {
+        const uu = u + PR.range(-1.5, 1.5), vv = side * (v + PR.range(-1.5, 1.5)), x = sx0 + sdx * uu + sdz * vv, z = sz0 + sdz * uu - sdx * vv;
         if (PR.chance(0.1) || !atStart(x, z) || rd(x, z) < ZH.court || T.wet(x, z) || pbDist(x, z) < 6 || zhIn(x, z, HGP) || !free(x, z, 1.7)) continue;
         if (PR.chance(0.14)) c.addTree(x, z, PR.range(0.9, 1.2), 'cypress'); else c.addTree(x, z, PR.range(1.0, 1.55), 'tree');
       }
