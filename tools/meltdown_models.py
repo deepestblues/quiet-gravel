@@ -343,9 +343,10 @@ def m_md_disc_posts(): return disc('md_disc_posts', True)
 # ================================================================== the fan
 @model
 def m_md_fanring():
-    """the fan's ring frame, its hub's height at the origin: a ring 11 m round across the road, legs either side down to
-    the lava, and the support down to the hub behind the blades."""
-    M = Mdl('md_fanring', ground=None); R = 11.2; K = 32
+    """the fan's ring frame, its hub's height at the origin (HUB, MD.fan.hub: 7.5 m over the road, so the blades sweep
+    through the flight): a ring 11 m round across the gap, legs either side down to the lava, and the support down to the
+    hub behind the blades."""
+    M = Mdl('md_fanring', ground=None); R = 11.2; K = 32; HUB = 7.5
     V, F = [], []
     rings = [ring((0, 0, -0.6), R, R, K), ring((0, 0, -0.6), R + 0.9, R + 0.9, K), ring((0, 0, 0.6), R + 0.9, R + 0.9, K), ring((0, 0, 0.6), R, R, K)]
     for k in range(K):
@@ -353,7 +354,7 @@ def m_md_fanring():
             a, b = rings[j], rings[(j + 1) % 4]
             M.addfm([a[k], a[(k + 1) % K], b[(k + 1) % K], b[k]], [[0, 1, 2, 3]], [C['yellow'] if (k // 2) % 2 else C['black']])
     for sx in (-1, 1):
-        M.add(box(1.4, 3.4 - LAVA + 2, 1.4, y0=True), C['steel2'], T((sx * 11.6, -3.4 + LAVA - 1, 0)))
+        M.add(box(1.4, HUB - LAVA + 2, 1.4, y0=True), C['steel2'], T((sx * 11.6, -HUB + LAVA - 1, 0)))
         lamp(M, sx * 12.4, 0, 0, C['red'], 0.35)
     M.add(box(0.8, R - 1.4, 0.8, y0=True), C['steel2'], T((0, 1.4, 1.1)))
     M.add(cyl(1.0, 1.0, 1.0, 10, y0=0.2), C['steel'], T((0, 0, 0), (math.pi / 2, 0, 0)))
