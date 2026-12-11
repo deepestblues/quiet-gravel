@@ -7,7 +7,7 @@
    university by name, short name or city, a wheel whose lit band holds the pick (scroll, arrows, a click; Enter or
    Confirm wears it), and a big "I'm not a student". It opens
    for a new player right after the username (UNI.first, before the menu tour is offered), and for a player from before it
-   the next time the title is free (as NOTE's cards); Later or Escape asks again on the next opening. Settings, Account
+   the next time the title has been free for UNI.WAIT (2.5 s; as NOTE's cards), zooming up from the middle; Later or Escape asks again on the next opening. Settings, Account
    has Change.
    qg:uni: the id, '-' (not a student) or nothing (not asked yet). The server keeps it per account, else per device (table
    unis, /api/uni, server/src/index.js; GET /api/uni counts who wears each, the wheel's "N others"): the boards send it with each row (u), an account brings it to each device it
@@ -64,11 +64,13 @@ const UNI = {
     if (!ACCT.on) return;
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.unip'); if (b && !b.closest('#uniTip')) { e.stopPropagation(); e.preventDefault(); if (this.tipFor === b) this.untip(); else this.tip(b); } else if (!(e.target.closest && e.target.closest('#uniTip'))) this.untip(); }, true);
     window.addEventListener('scroll', () => this.untip(), true);
-    if (this.mine() == null && !this.t) this.t = setInterval(() => this.poll(), 700);
+    if (this.mine() == null && !this.t) this.t = setInterval(() => this.poll(), 250);
   },
+  WAIT: 2500, // ms the title must be free before the prompt comes (Hanno: be on the menu a couple of seconds first)
   poll() {
     if (this.mine() != null || this.later) { clearInterval(this.t); this.t = 0; return; }
-    const nick = store.get('qg:nick', ''); if (!nick || NAMES.bad(nick) || this.asking || NOTE.shown || !NOTE.free()) return;
+    const nick = store.get('qg:nick', ''); if (!nick || NAMES.bad(nick) || this.asking || NOTE.shown || !NOTE.free()) { this.freeAt = 0; return; }
+    const now = performance.now(); if (!this.freeAt) this.freeAt = now; if (now - this.freeAt < this.WAIT) return;
     clearInterval(this.t); this.t = 0; this.ask(null);
   },
   // a new player, right after the username: this, then f (the menu tour's offer)
@@ -204,7 +206,7 @@ const UNI = {
   },
   ask(after, must) {
     this.build(); this.counts(); this.after = after; this.must = !!must; this.asking = true; this.sel = null; this.mid = null;
-    const box = $('uniAsk'); box.hidden = false; $('title').inert = $('settings').inert = true;
+    const box = $('uniAsk'); clearTimeout(this.outT); box.classList.remove('out'); box.hidden = false; $('title').inert = $('settings').inert = true; // shown: it zooms up from the middle (CSS uniZoom)
     $('uniIn').value = ''; this.list(false); const own = this.get(this.mine()); this.center(own ? own.id : null, false); this.pick(own ? own.id : null); // Change: the wheel opens on what they wear
     $('uniLater').hidden = !!must; // a new player answers now (Not a student is one press)
     if (!this.keys) this.keys = (e) => {
@@ -220,7 +222,8 @@ const UNI = {
   done(v) { this.set(v); this.close(); if (v !== '-') popup(`Wearing ${UNIS[v].s} · ${UNIS[v].n}`); },
   close() {
     if (!this.asking) return; this.asking = false;
-    $('uniAsk').hidden = true; $('title').inert = $('settings').inert = false; $('uniIn').blur();
+    const box = $('uniAsk'); box.classList.add('out'); clearTimeout(this.outT); this.outT = setTimeout(() => { box.hidden = true; box.classList.remove('out'); }, 260); // zooms back down, then goes
+    $('title').inert = $('settings').inert = false; $('uniIn').blur();
     for (const k of ['keydown', 'keyup']) window.removeEventListener(k, this.keys, true);
     const f = this.after; this.after = null; if (f) f();
   },
@@ -242,7 +245,15 @@ button.unip{display:inline-flex;align-items:center;justify-content:center;font:5
 button.unip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #uniTip{position:fixed;left:0;top:0;z-index:80;display:grid;grid-template-columns:auto 1fr;gap:1px 9px;align-items:center;background:var(--paper-solid);color:var(--ink);padding:9px 12px;border-radius:10px;box-shadow:0 8px 28px rgba(20,18,14,.24);pointer-events:auto;font-size:13px}
 #uniTip[hidden]{display:none}#uniTip .unip{grid-row:span 2;margin:0;font-size:11px;padding:4px 8px 3px}#uniTip b{font-weight:400;line-height:1.25}#uniTip small{font-size:11px;color:var(--ink-3)}
-#uniAsk{z-index:41;pointer-events:auto;background:rgba(5,4,3,.72);overflow-y:auto;display:flex;padding:12px;box-sizing:border-box}#uniAsk[hidden]{display:none}
+#uniAsk{z-index:41;pointer-events:auto;background:rgba(5,4,3,.72);overflow-y:auto;display:flex;padding:12px;box-sizing:border-box;animation:uniDim .45s ease both}#uniAsk[hidden]{display:none}
+#uniAsk .unihall{animation:uniZoom .7s cubic-bezier(.16,.9,.3,1.04) both}#uniAsk .uniin{animation:uniFade .5s .25s ease-out both}#uniAsk .unisash{animation:uniSash .55s .5s cubic-bezier(.2,.9,.3,1.1) both}
+#uniAsk.out{animation:uniDim .26s ease reverse both;pointer-events:none}#uniAsk.out .unihall{animation:uniZoomOut .26s ease-in both}
+@keyframes uniDim{from{background-color:rgba(5,4,3,0)}to{background-color:rgba(5,4,3,.72)}}
+@keyframes uniZoom{0%{transform:scale(.3);opacity:0;filter:blur(10px)}55%{opacity:1;filter:blur(0)}100%{transform:scale(1);opacity:1;filter:none}}
+@keyframes uniZoomOut{to{transform:scale(.6);opacity:0;filter:blur(6px)}}
+@keyframes uniFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes uniSash{from{opacity:0;translate:-60px -60px}to{opacity:1;translate:0 0}}
+@media (prefers-reduced-motion:reduce){#uniAsk .unihall,#uniAsk .uniin,#uniAsk .unisash,#uniAsk.out .unihall{animation:uniFade .2s ease both}}
 .unihall{position:relative;margin:auto;width:min(1180px,100%);min-height:min(640px,100%);border-radius:28px;overflow:hidden;background:#090807;color:#efe7d6;box-shadow:0 30px 90px rgba(0,0,0,.6),inset 0 0 0 1px rgba(239,231,214,.08);display:flex}
 .unibg{position:absolute;inset:0;width:100%;height:100%}
 .unidust{position:absolute;left:50%;top:0;width:520px;max-width:100%;height:330px;transform:translateX(-50%);pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(60% 80% at 50% 10%,#000,transparent);mask-image:radial-gradient(60% 80% at 50% 10%,#000,transparent)}
