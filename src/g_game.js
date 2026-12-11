@@ -140,6 +140,7 @@ const shownSt = () => G.pend || G.st; // the stage the title shows
 function titleStart() { if (typeof MP !== 'undefined' && MP.soloOff && MP.soloOff() && $('mpStart')) { if (!$('mpStart').disabled) $('mpStart').click(); } else startStage(); }
 function startStage() {
   if (WIPE.busy) return;
+  { const d = G.pend ? G.pend.def : stageDef(); if (d && d.mpOnly && !(typeof MP !== 'undefined' && MP.race)) { popup('Meltdown is for online races: join a room or the public room'); return; } } // online races only (g7_multi starts it)
   if (G.pend) withLoader(() => newStage(G.opts.seed), G.pend.def ? G.pend.def.name : 'Random stage', startCountdown); else startCountdown();
 }
 function newStage(seed) {
@@ -478,11 +479,12 @@ function endReplay() {
   const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), worldNow()), ci = sp.i; // clear of the movers (g4_extras; online on the race's clock, which ran on through the replay)
   placeCarAt(ci, sp.lat); G.safeT = sp.prot;
   TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
-  G.pen.rec++; if (!TRAFFIC.active()) G.pen.recS += 5;
+  const party = !!(G.st.def && G.st.def.mpOnly); // Meltdown: falling off is the price, no +5 s on top
+  G.pen.rec++; if (!TRAFFIC.active() && !party) G.pen.recS += 5;
   G.rp = null; GFX.bars = 0; G.rec = newRec();
   G.camYaw = G.car.yaw; G.camT.set(G.car.x, G.car.y, G.car.z);
   setState('run');
-  showMsg(TRAFFIC.active() ? `Back on the road · ${TR.BACK} m back` : 'Back on the road · +5 s', 2.2);
+  showMsg(TRAFFIC.active() ? `Back on the road · ${TR.BACK} m back` : party ? 'Back on the course' : 'Back on the road · +5 s', 2.2);
   // re-call the next notes from here
   G.noteIdx = 0; while (G.noteIdx < G.st.notes.length && G.st.notes[G.noteIdx].s < ci * DS) G.noteIdx++;
 }
@@ -1730,11 +1732,12 @@ const SCARD = { TOP: 33, cv: new Map(), t0: 0,
   },
   frame(now) { const box = $('stageList'); if (!box.classList.contains('sgrid') || !box.offsetParent) return; // from the game's loop, on the title
     if (!SCARD.t0) SCARD.t0 = now;
-    for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
+    for (const b of box.children) if (b.dataset.id && (b.getAttribute('aria-pressed') === 'true' || b.matches(':hover') || b.classList.contains('party'))) peekDraw(SCARD.canvas(b.dataset.id).getContext('2d'), b.dataset.id, 2 + (now - SCARD.t0) / 1000, { s: 1, top: SCARD.TOP });
   },
 };
 addEventListener('resize', () => { clearTimeout(SCARD.fitTm); SCARD.fitTm = setTimeout(() => { SCARD.tabs(); SCARD.fit(); }, 120); });
 function fmtShort(t) { return t == null ? '' : fmtTime(t).replace(/\.\d+$/, m => m.slice(0, 2)); }
+function mpOnlyBtn() { const d = stageDef(), only = !!(d && d.mpOnly) && !(typeof MP !== 'undefined' && MP.r); $('startBtn').disabled = only; if (only) $('startBtn').textContent = 'Join a room to race'; }
 function renderTitle() {
   renderKeyHints();
   const tab = G.sel.tab;
@@ -1750,16 +1753,19 @@ function renderTitle() {
   if (daily) DAILY.renderList(box);
   else if (traffic) TRAFFIC.renderList(box);
   else if (!camp) { // the campaign's is the 3D map (g9w_worldmap)
-  const rows = CAMPAIGN.map(id => STAGE_BY_ID[id]).concat([{ id: 'random', name: 'Random stage', mode: 'rally' }], tab === 'lab' ? LAB.stages() : []);
+  // the stages for online races only (Meltdown) first in the Multiplayer tab, a card across the whole row with a border that glows and turns
+  const party = tab === 'multi' ? MP_ONLY.map(id => STAGE_BY_ID[id]) : [];
+  const rows = party.concat(CAMPAIGN.map(id => STAGE_BY_ID[id]), [{ id: 'random', name: 'Random stage', mode: 'rally' }], tab === 'lab' ? LAB.stages() : []);
   rows.forEach((d, n) => {
-    const b = document.createElement('button'); b.className = 'scard'; b.dataset.id = d.id; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
+    const b = document.createElement('button'); b.className = 'scard' + (d.mpOnly ? ' party' : ''); b.dataset.id = d.id; b.setAttribute('aria-pressed', String(G.sel.stageId === d.id));
+    if (!d.mpOnly) n -= party.length; // the numbers are the rally stages'
     const best = d.id === 'random' ? null : medalBest('qg:best:' + d.id), md = d.id === 'random' ? null : medalFor(best, MEDALS[d.id]);
     const pk = document.createElement('span'); pk.className = 'pk'; pk.append(SCARD.canvas(d.id));
-    const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.id === 'random' ? '··' : d.lab ? 'LB' : String(n + 1).padStart(2, '0');
+    const nn = document.createElement('span'); nn.className = 'n'; nn.textContent = d.mpOnly ? 'Party · online only' : d.id === 'random' ? '··' : d.lab ? 'LB' : String(n + 1).padStart(2, '0');
     const cap = document.createElement('span'); cap.className = 'cap';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
     const dot = document.createElement('i'); dot.className = 'mdot' + (md ? ' ' + md : ''); if (!best) dot.hidden = true;
-    const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = best ? fmtShort(best) : '';
+    const bt = document.createElement('span'); bt.className = 'bt'; bt.textContent = d.mpOnly ? `2–${d.maxPlayers || MP_ROOM_MAX} players` : best ? fmtShort(best) : '';
     cap.append(nm, dot, bt); b.append(pk, nn, cap);
     b.onclick = () => { if (G.sel.stageId !== d.id) pickStage(d.id, d.id === 'random' ? randomSeed() : undefined); };
     box.appendChild(b);
@@ -1795,6 +1801,8 @@ function renderTitle() {
   const sw = $('carSw'); sw.innerHTML = ''; for (const c of [pc.body, pc.stripe]) { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); }
   if (skn !== 'factory') $('carRole').textContent = ck.role + ' · ' + SKINS[skn].name;
   if (typeof MP !== 'undefined' && MP.renderUI) MP.renderUI(); // online races live in their own tab
+  // a stage for online races only (Meltdown, mpOnly): out of a room its button says how to race it (startStage won't)
+  mpOnlyBtn();
   SCARD.tabs(); SCARD.fit();
   WMAP.sync(); // wide screens: the campaign as a 3D world map (g9w_worldmap)
 }

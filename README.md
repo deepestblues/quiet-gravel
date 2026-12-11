@@ -33,6 +33,7 @@ the pace notes, ghosts to race, live online races with friends or the public roo
 - **Campaign:** the seasons in order. Bronze on a stage opens the next one, bronze on a few of them wins a new car,
   and gold on a stage wins a paint job with a look of its own. Gold everywhere wins Solid Gold.
 - **Multiplayer:** jump into the public room (up to 12 drivers, the next stage, weather and hour voted on after each race), or race friends in a room of your own: send them the invite link. Every car is open there.
+- **Meltdown:** a party course for online races only. Three kilometres of steel causeway over a lake of lava, past wrecking balls, a sweeper, a hammer over a jump, doors that may or may not open, flame vents, presses, a pinball field, hatches that open under you, two turntables and a fan. Knock each other off; the lava does the rest.
 - **Daily:** one new stage a day, the same for everyone. Set the fastest time before midnight (UTC).
 - **Traffic:** a six-lane highway full of traffic and a clock (2 minutes unless you change it). Weave through it, one
   way or both ways, in five levels of traffic, alone or with a room, and see how far you get: every setting has its

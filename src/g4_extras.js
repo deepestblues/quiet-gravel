@@ -199,7 +199,7 @@ function cliffCheck() {
 /* ---------- canyon gaps ---------- */
 // short of the far side: the car drops into the canyon, crashes, and the marshals put it back on the landing side
 const inGap = (st, i) => st.gaps && st.gaps.find(g => i >= g.a && i < g.b);
-const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return g.fly && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight
+const gapSafeIdx = (st, idx) => { for (const g of st.gaps || []) if (idx > g.a - 22 && idx < g.b + 6) return (g.fly || g.back) && idx <= g.a ? g.a - 25 : g.b + 10; return idx; }; // never across a flight; a gap marked back (Meltdown's) is tried again from its run-up
 function canyonCheck() {
   const c = G.car, st = G.st; if (!st.gaps || !st.gaps.length || !c.prog || G.state !== 'run') return;
   if (!inGap(st, c.prog.i)) return;
@@ -301,6 +301,7 @@ function setpieceStep(dt) {
   airStep(); // Carrier Run: the jets over the grid and over the car near the carrier
   floridaStep(dt); // Everglades and Florida Keys: gators, airboats, the sea battle (c3_florida)
   zhStep(); // Rämistrasse: tram bells (c8_zurich)
+  mdStep(dt); // Meltdown: the obstacles, the doors, the lava (c9_meltdown)
   duneStep(dt); // Dakar Dunes: the sandstorm (c7_desert)
   iceStep(dt); // frozen lakes: cracks spreading as the car comes near, the thin ice breaking up behind it (c1_ice)
   sakuraStep(dt); // cherry petals drifting round the car on Sakura Pass (c5_japan)
@@ -390,6 +391,7 @@ function worksCheck() {
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
   if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { const Sw = wetUnder(c.x, c.z); c.lastHit = null; crash(Math.max(16, c.speed() + 10), Sw ? { sink: Sw.y } : { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; } // over water it goes in
+  mdCheck(); if (G.state !== 'run') return; // Meltdown: the knocks, the turntables, the doors (c9_meltdown)
   if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, t); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
   const S = st.sea || st.water;
@@ -621,7 +623,7 @@ function moverAt(x, y, z, yaw, t) {
    they never come to the road behind the crossing, and crashing on purpose must not let a car through one.
    Returns { i, lat, safe (false: no spot was clear), prot (the protection's seconds; none on a map without movers) } */
 function safeSpot(idx, t) {
-  const st = G.st, W = G.W; idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
+  const st = G.st, W = G.W; if (st.mdBack) idx = st.mdBack(idx); /* Meltdown: back to the start of the obstacle you fell off (c9_meltdown) */ idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
   if (!W || !W.movers || !W.movers.some(m => m.box)) return { i: idx, lat: 0, safe: true, prot: 0 };
   const prot = TUNE.v.respawnSafe;
   const clearFor = TUNE.v.respawnClear, free = (i, lat) => {
