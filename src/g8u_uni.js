@@ -68,13 +68,13 @@ const UNI = {
   },
   WAIT: 2500, // ms the title must be free before the prompt comes (Hanno: be on the menu a couple of seconds first)
   poll() {
-    if (this.mine() != null || this.later) { clearInterval(this.t); this.t = 0; return; }
+    if (this.mine() != null || (this.later && !this.pend)) { clearInterval(this.t); this.t = 0; return; }
     const nick = store.get('qg:nick', ''); if (!nick || NAMES.bad(nick) || this.asking || NOTE.shown || !NOTE.free()) { this.freeAt = 0; return; }
     const now = performance.now(); if (!this.freeAt) this.freeAt = now; if (now - this.freeAt < this.WAIT) return;
-    clearInterval(this.t); this.t = 0; this.ask(null);
+    clearInterval(this.t); this.t = 0; const f = this.pend; this.pend = null; this.ask(f, !!f); // a new player's: then the menu tour's offer
   },
-  // a new player, right after the username: this, then f (the menu tour's offer)
-  first(f) { if (!ACCT.on || this.mine() != null) return f(); this.ask(f, true); },
+  // a new player, right after the username: this (after the same UNI.WAIT on the menu as everyone), then f (the menu tour's offer)
+  first(f) { if (!ACCT.on || this.mine() != null) return f(); this.pend = f; this.freeAt = 0; clearInterval(this.t); this.t = setInterval(() => this.poll(), 250); },
 
   /* ---------- the prompt: the dark hall (picked by Hanno 2026-12-11 from mockups) ----------
      A dark hall: pillars as silhouettes fading into fog on both sides, a cone of light with dust in it on a plinth where the
@@ -202,7 +202,7 @@ const UNI = {
   others(id) {
     if (!this.cnt) return '';
     const n = Math.max(0, (this.cnt[id] || 0) - (this.cntMine === id ? 1 : 0)); // not this player, where they were counted
-    return n ? `<em>${n | 0}</em> other${n === 1 ? '' : 's'}` : 'be the first'; // markup: the number in white (a whole number, nothing else goes in)
+    return n ? `<em>${n | 0}</em> other${n === 1 ? '' : 's'}` : ''; // markup: the number in white (a whole number, nothing else goes in); nobody else: nothing
   },
   ask(after, must) {
     this.build(); this.counts(); this.after = after; this.must = !!must; this.asking = true; this.sel = null; this.mid = null;
