@@ -732,7 +732,7 @@ function showResults() {
   const lapRace = !!G.st.loop && !campLap(); // an online race's laps on a circuit: its total is no lap time, so nothing is kept (the laps were, in lapDone); the campaign's one lap is a run like any other
   const key = bestKey(), raw = store.get(key, null), prev = medalBest(key), isBest = !lapRace && !noMedal && (prev == null || total < prev), last = lapRace ? null : store.get(lastKey(), null);
   // the ghost and its splits follow your best run since the last campaign reset (g4_extras)
-  const gPrev = ghostTime(), newGhost = !G.st.loop && !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
+  const gPrev = ghostTime(), newGhost = !lapRace && !noMedal && (gPrev == null || total < gPrev) && ghostSave(G.carKey, total);
   const prevMed = prev; if (!noMedal && !lapRace) medalNote(key, total);
   if (isBest && (raw == null || total < raw)) store.set(key, total);
   if (newGhost) store.set(key + ':splits', G.splits);
