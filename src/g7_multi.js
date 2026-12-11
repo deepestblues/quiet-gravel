@@ -122,7 +122,9 @@ const MP_WORDS = ['fox', 'owl', 'rally', 'gravel', 'dune', 'pine', 'ridge', 'com
 const MP_WX = [['clear', 'Clear'], ['wet', 'Rain · snow'], ['sig', 'Stage’s own']], MP_HR = [[0, 'Day'], [1, 'Golden'], [2, 'Night'], ['sig', 'Stage’s own']]; // the vote's weather and hour, the first of each what nobody voting for either gets
 const MP_WX0 = MP_WX[0][0], MP_HR0 = MP_HR[0][0];
 const MP_WAIT = 10000, MP_LEAD = 3500, MP_GRACE = 3000; // ms: the longest the start waits for loaders; GO this far after everyone is in; a player who hasn't answered by then isn't coming
-const MP_MIN = 2, MP_ALONE = 'Waiting for a second player'; // the fewest players in a room for a race: alone in one, no race starts (leave the room to drive alone)
+// the fewest players in a room for a race: alone in one, no race starts (leave the room to drive alone). On the test site
+// (rally-staging, as the TEST SITE tag in shell.html tells it) one is enough, so online races can be tried alone there
+const MP_MIN = /^rally-staging\./.test(location.hostname) ? 1 : 2, MP_ALONE = 'Waiting for a second player';
 const MP_NEXT_ARM = 4000; // ms: the host's second press of Next stage, with players still driving, counts within this long
 const MP_LIVE = ['countdown', 'run', 'finish', 'crash', 'replay', 'paused'];
 const MP_COLORS = ['#e0533c', '#2f7fd0', '#3aa36b', '#c9a24f', '#9b59b6', '#1fa2a8', '#d0457e', '#7a6a5e']; // a race on a circuit is this many laps
