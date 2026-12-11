@@ -3,8 +3,9 @@
    (src/a4_unis.js), on the leaderboards, in an online room's player list and its results standings, and in Settings,
    Account. Never on the name tag over a car or the live standings while driving (Hanno, 2026-12-11). A press on a pill
    names the university.
-   The prompt (#uniAsk, built here): an arch of pills over "Choose your university", a search over every university by
-   name, short name or city, the list (arrows and Enter, or a click and Confirm), and a big "I'm not a student". It opens
+   The prompt (#uniAsk, built here): a dark hall of pillars with the chosen pill on a lit plinth, a search over every
+   university by name, short name or city, a wheel whose lit band holds the pick (scroll, arrows, a click; Enter or
+   Confirm wears it), and a big "I'm not a student". It opens
    for a new player right after the username (UNI.first, before the menu tour is offered), and for a player from before it
    the next time the title is free (as NOTE's cards); Later or Escape asks again on the next opening. Settings, Account
    has Change.
@@ -73,33 +74,73 @@ const UNI = {
   // a new player, right after the username: this, then f (the menu tour's offer)
   first(f) { if (!ACCT.on || this.mine() != null) return f(); this.ask(f, true); },
 
-  /* ---------- the prompt ---------- */
-  ARCH: ['eth', 'lmu', 'rwth', 'epfl', 'tu-berlin', 'uzh', 'kit', 'hsg', 'tuwien', 'tum'],
+  /* ---------- the prompt: the dark hall (picked by Hanno 2026-12-11 from mockups) ----------
+     A dark hall: pillars as silhouettes fading into fog on both sides, a cone of light with dust in it on a plinth where the
+     chosen pill stands, and a wheel: the row in the lit band is the one. With no search the band holds "scroll or search",
+     so nothing is picked until the player picks; typing puts the best match in it. */
+  ROW: 44, // a wheel row's height, px (CSS .unir)
   build() {
     if ($('uniAsk')) return;
     const s = document.createElement('section'); s.id = 'uniAsk'; s.className = 'overlay'; s.hidden = true;
-    s.innerHTML = `<div class="card unicard" role="dialog" aria-modal="true" aria-labelledby="uniH">
-      <div class="uniarc" aria-hidden="true"><svg viewBox="0 0 440 130" preserveAspectRatio="none"><path d="M30 128 A190 112 0 0 1 410 128" /></svg><div class="unikey" id="uniKey"><span>?</span></div></div>
-      <div class="kicker">Rep your uni</div>
-      <h2 id="uniH">Choose your university</h2>
-      <p>It shows as a tag beside your name on the leaderboards and in online rooms.</p>
-      <label class="unisearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input id="uniIn" type="search" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Search by name, short name or city" aria-label="Search universities" aria-controls="uniList"></label>
-      <div class="unilist" id="uniList" role="listbox" aria-label="Universities"></div>
-      <div class="cardbtns"><button class="primary" id="uniGo" disabled>Confirm</button><button class="linkbtn" id="uniLater">Later</button></div>
-      <button class="uninone" id="uniNone">I’m not a student</button>
+    s.innerHTML = `<div class="unihall" role="dialog" aria-modal="true" aria-labelledby="uniH">
+      <svg class="unibg" viewBox="0 0 1180 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+      <div class="unidust" aria-hidden="true"></div>
+      <div class="unisash" aria-hidden="true">Rep your uni</div>
+      <div class="uniin">
+        <h2 id="uniH">Choose your university</h2>
+        <div class="uniplinth" id="uniKey"></div>
+        <label class="unisearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input id="uniIn" type="search" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Search by name, short name or city" aria-label="Search universities" aria-controls="uniList"></label>
+        <div class="uniwheel"><div class="unilist" id="uniList" role="listbox" aria-label="Universities"></div><div class="uniband" aria-hidden="true"></div></div>
+        <div class="unibtns"><button class="uninone" id="uniNone">I’m not a student</button><button class="unigo" id="uniGo" disabled>Confirm</button></div>
+        <button class="unilater" id="uniLater">Later</button>
+      </div>
     </div>`;
     document.body.appendChild(s);
-    // the arch: well-known pills along the curve, each bobbing a little out of step
-    const arc = s.querySelector('.uniarc'), h = this.ARCH.length / 2;
-    this.ARCH.forEach((id, i) => { // five each side, evenly round the curve, the keystone's place between them
-      const a = (i < h ? 168 - i * 16 : 76 - (i - h) * 16) * Math.PI / 180, x = 50 + 44 * Math.cos(a), y = 106 - 88 * Math.sin(a), p = this.pill(id, 'arcp' + (i === h - 1 || i === h ? ' near' : '')); p.tabIndex = -1; // near: beside the keystone, left out on a phone
-      p.style.left = x + '%'; p.style.top = y + 'px'; p.style.setProperty('--r', ((x - 50) * 0.55).toFixed(1) + 'deg'); p.style.animationDelay = (-i * 0.37).toFixed(2) + 's';
-      arc.appendChild(p);
-    });
+    this.hall(s.querySelector('.unibg'));
+    const dust = s.querySelector('.unidust');
+    for (let i = 0; i < 30; i++) { const d = document.createElement('i'); d.style.left = (8 + Math.random() * 84) + '%'; d.style.top = (20 + Math.random() * 75) + '%'; d.style.setProperty('--dx', (Math.random() * 30 - 15) + 'px'); d.style.animationDuration = (6 + Math.random() * 8) + 's'; d.style.animationDelay = (-Math.random() * 14) + 's'; dust.appendChild(d); }
+    const L = $('uniList'); let t = 0;
+    for (const ev of ['wheel', 'touchstart', 'pointerdown']) L.addEventListener(ev, () => { this.user = true; }, { passive: true });
+    L.onscroll = () => { this.mark(); clearTimeout(t); t = setTimeout(() => { const r = this.mark(); if (r) this.at = [...L.querySelectorAll('.unir')].indexOf(r); if (!this.user) return; this.user = false; if (r) this.pick(r.dataset.id || null); }, 130); }; // the player turned the wheel: what stops in the band is theirs
     $('uniIn').oninput = () => this.list(true);
     $('uniGo').onclick = () => { if (this.sel) this.done(this.sel); };
     $('uniNone').onclick = () => this.done('-');
     $('uniLater').onclick = () => { if (!this.must) this.later = true; this.close(); };
+  },
+  // the hall, drawn once: A's pillar profile as dark silhouettes with a warm rim on the side facing the light, fogged with depth,
+  // tops lost in a black ceiling, reflected in a polished floor; a cone of light from above onto the plinth
+  hall(svg) {
+    const W = 1180, H = 640, vx = W / 2, vy = H * 0.36, fy = vy + 96, BG = [9, 8, 7];
+    const mix = (c, f) => 'rgb(' + c.map((v, i) => Math.round(v + (BG[i] - v) * f)).join(',') + ')';
+    let defs = `<linearGradient id="uhCeil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050404"/><stop offset=".55" stop-color="#050404" stop-opacity=".85"/><stop offset="1" stop-color="#050404" stop-opacity="0"/></linearGradient>
+      <linearGradient id="uhCone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c89a" stop-opacity=".2"/><stop offset=".7" stop-color="#e0a36f" stop-opacity=".07"/><stop offset="1" stop-color="#e0a36f" stop-opacity="0"/></linearGradient>
+      <radialGradient id="uhPool"><stop offset="0" stop-color="#e0a36f" stop-opacity=".13"/><stop offset="1" stop-color="#e0a36f" stop-opacity="0"/></radialGradient>
+      <linearGradient id="uhFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0a08"/><stop offset="1" stop-color="#16130f"/></linearGradient>
+      <linearGradient id="uhRefl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <mask id="uhReflM" maskUnits="userSpaceOnUse" x="0" y="${fy}" width="${W}" height="${H - fy}"><rect x="0" y="${fy}" width="${W}" height="${H - fy}" fill="url(#uhRefl)"/></mask>
+      <filter id="uhBlur"><feGaussianBlur stdDeviation="10"/></filter><filter id="uhSoft"><feGaussianBlur stdDeviation="1.4"/></filter>`;
+    const pil = (x, top, bot, w, f, sd, id) => {
+      const h = bot - top, cap = h * .07, base = h * .065, dark = mix([30, 27, 22], f), mid = mix([52, 46, 37], f), rim = `rgba(232,170,112,${(.55 * (1 - f)).toFixed(3)})`;
+      defs += `<linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="${sd < 0 ? dark : mid}"/><stop offset=".5" stop-color="${dark}"/><stop offset="1" stop-color="${sd < 0 ? mid : dark}"/></linearGradient>`;
+      const ri = sd < 0 ? x + w * .5 - 1.6 : x - w * .5, fl = [0, 1, 2, 3, 4].map(i => `<line x1="${x - w * .36 + i * w * .18}" y1="${top + cap}" x2="${x - w * .36 + i * w * .18}" y2="${bot - base}" stroke="rgba(0,0,0,.35)" stroke-width="${Math.max(.5, w * .03)}"/>`).join('');
+      return `<g><rect x="${x - w * .85}" y="${top}" width="${w * 1.7}" height="${cap * .4}" fill="${mid}"/><path d="M${x - w * .7} ${top + cap * .4} H${x + w * .7} L${x + w * .52} ${top + cap} H${x - w * .52}Z" fill="${dark}"/>
+        <rect x="${x - w * .5}" y="${top + cap}" width="${w}" height="${h - cap - base}" fill="url(#${id})"/>${fl}<rect x="${ri}" y="${top + cap}" width="1.6" height="${h - cap - base}" fill="${rim}"/>
+        <path d="M${x - w * .52} ${bot - base} H${x + w * .52} L${x + w * .7} ${bot - base * .55} H${x - w * .7}Z" fill="${dark}"/><rect x="${x - w * .85}" y="${bot - base * .55}" width="${w * 1.7}" height="${base * .55}" fill="${mid}"/>
+        <rect x="${sd < 0 ? x + w * .85 - 1.4 : x - w * .85}" y="${bot - base * .55}" width="1.4" height="${base * .55}" fill="${rim}"/></g>`;
+    };
+    let g = `<rect width="${W}" height="${H}" fill="#090807"/><rect x="0" y="${fy}" width="${W}" height="${H - fy}" fill="url(#uhFloor)"/>`;
+    for (const k of [-1.4, -.9, -.55, -.28, 0, .28, .55, .9, 1.4]) g += `<line x1="${vx + k * W * .6}" y1="${H}" x2="${vx + k * 70}" y2="${fy}" stroke="rgba(239,231,214,.035)"/>`;
+    g += `<ellipse cx="${vx}" cy="${fy + 120}" rx="360" ry="70" fill="url(#uhPool)"/>`;
+    const D = [1, .82, .68, .57, .48, .41, .35, .3, .26]; let cols = '', refl = '';
+    for (const sd of [-1, 1]) for (let i = D.length - 1; i >= 0; i--) {
+      const t = D[i], f = Math.min(.95, (1 - t) * 1.35), x = vx + sd * (vx - 70) * t, top = vy - (vy + 40) * t, bot = fy + (H - 60 - fy) * t, w = 64 * t;
+      const p = pil(x, top, bot, w, f, sd, `uhp${sd < 0 ? 'l' : 'r'}${i}`);
+      cols += `<ellipse cx="${x}" cy="${bot}" rx="${w * 1.3}" ry="${w * .14}" fill="rgba(0,0,0,.7)"/>` + p; refl += `<g transform="translate(0 ${2 * bot}) scale(1 -1)">${p}</g>`;
+    }
+    g += `<g mask="url(#uhReflM)" filter="url(#uhSoft)" opacity=".8">${refl}</g>${cols}<rect width="${W}" height="${vy + 40}" fill="url(#uhCeil)"/>`;
+    g += `<path d="M${vx - 70} 0 L${vx + 70} 0 L${vx + 250} ${fy + 40} L${vx - 250} ${fy + 40}Z" fill="url(#uhCone)" filter="url(#uhBlur)"/>`;
+    g += `<rect width="${W}" height="${H}" fill="none" stroke="rgba(0,0,0,.6)" stroke-width="80" filter="url(#uhBlur)"/>`;
+    svg.innerHTML = `<defs>${defs}</defs>${g}`;
   },
   // a search term as it is compared: lower case, no accents (ü is u, ß is ss)
   norm: (s) => String(s).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, ''),
@@ -110,34 +151,50 @@ const UNI = {
     const rank = (x) => { const w0 = words[0]; return x.s === words.join('') ? 0 : x.s.startsWith(w0) ? 1 : x.w.some(w => w.startsWith(w0)) ? 2 : 3; };
     return this.idx.filter(x => words.every(w => x.hay.includes(w))).map(x => [rank(x), x]).sort((a, b) => a[0] - b[0]).map(r => r[1].u);
   },
+  // the wheel's rows: "scroll or search" first while nothing is typed, then every match; typed: the best match into the band
   list(typed) {
-    const box = $('uniList'), found = this.find($('uniIn').value); box.textContent = '';
-    if (typed) this.pick(found[0] ? found[0].id : null, true);
-    if (!found.length) { box.appendChild(Object.assign(document.createElement('div'), { className: 'none', textContent: 'No university by that name. Try its city, or its short name.' })); return; }
+    const L = $('uniList'), q = $('uniIn').value.trim(), found = this.find(q); L.textContent = '';
+    const sp = () => Object.assign(document.createElement('div'), { className: 'unisp' }); L.appendChild(sp());
+    const row = (id, kids, cls) => { const r = document.createElement('div'); r.className = 'unir' + (cls ? ' ' + cls : ''); r.setAttribute('role', 'option'); r.dataset.id = id; r.append(...kids); L.appendChild(r); return r; };
+    if (!q) row('', [Object.assign(document.createElement('span'), { textContent: 'Scroll or search · ' + UNI_LIST.length + ' universities' })], 'ph');
+    else if (!found.length) row('', [Object.assign(document.createElement('span'), { textContent: 'No university by that name. Try its city.' })], 'ph');
     for (const u of found) {
-      const r = document.createElement('div'); r.className = 'unir' + (u.id === this.sel ? ' on' : ''); r.setAttribute('role', 'option'); r.dataset.id = u.id; r.setAttribute('aria-selected', String(u.id === this.sel));
-      const t = document.createElement('div'); t.append(Object.assign(document.createElement('b'), { textContent: u.n }), Object.assign(document.createElement('small'), { textContent: u.q.replace(/\s*\)\s*\S.*$/, ')') }));
-      r.append(this.pill(u.id), t); r.onclick = () => this.pick(u.id); r.ondblclick = () => this.done(u.id);
-      box.appendChild(r);
+      const r = row(u.id, [this.pill(u.id), Object.assign(document.createElement('b'), { textContent: u.n })]); r.title = u.n + ' · ' + u.q.replace(/\s*\(.*$/, '');
+      r.onclick = () => { this.center(u.id, true); this.pick(u.id); }; r.ondblclick = () => this.done(u.id);
     }
+    L.appendChild(sp());
+    if (typed) { const id = q && found[0] ? found[0].id : null; this.center(id, false); this.pick(id); }
   },
-  // u highlighted in the list and shown in the arch's keystone; quiet: as the search moves it (no scrolling to it)
-  pick(id, quiet) {
-    this.sel = id; const u = this.get(id), k = $('uniKey');
-    for (const r of $('uniList').children) { const on = r.dataset && r.dataset.id === id; r.classList.toggle('on', on); r.setAttribute('aria-selected', String(on)); if (on && !quiet) r.scrollIntoView({ block: 'nearest' }); }
+  // the row for id (null: the first) into the band
+  center(id, smooth) {
+    const L = $('uniList'), r = (id && L.querySelector(`.unir[data-id="${id}"]`)) || L.querySelector('.unir'); if (!r) return;
+    this.at = [...L.querySelectorAll('.unir')].indexOf(r); // where the wheel is going (a smooth scroll is still on its way)
+    L.scrollTo({ top: r.offsetTop - (L.clientHeight - this.ROW) / 2, behavior: smooth ? 'smooth' : 'auto' }); this.mark();
+  },
+  // the row in the band, lit; returns it
+  mark() {
+    const L = $('uniList'), rows = L.querySelectorAll('.unir'), r = rows[Math.max(0, Math.min(rows.length - 1, Math.round(L.scrollTop / this.ROW)))];
+    if (r !== this.mid) { if (this.mid) this.mid.classList.remove('mid'); if (r) r.classList.add('mid'); this.mid = r; }
+    return r;
+  },
+  // id stands on the plinth (null: an empty dashed one) and is what Confirm wears
+  pick(id) {
+    const u = this.get(id), k = $('uniKey'); if (u && this.sel === u.id && k.firstChild && !k.firstChild.classList.contains('empty')) return;
+    this.sel = u ? u.id : null; k.textContent = '';
+    const p = u ? this.pill(u.id, 'unibig') : Object.assign(document.createElement('span'), { className: 'unip unibig empty', textContent: '?' });
+    p.tabIndex = -1; if (u) p.classList.add('unipop'); k.appendChild(p);
+    for (const r of $('uniList').querySelectorAll('.unir')) r.setAttribute('aria-selected', String(!!u && r.dataset.id === u.id));
     $('uniGo').disabled = !u; $('uniGo').textContent = u ? 'Wear ' + u.s : 'Confirm';
-    k.classList.remove('on'); k.style.background = k.style.color = '';
-    k.firstChild.textContent = u ? u.s : '?';
-    if (u) { void k.offsetWidth; k.classList.add('on'); k.style.background = u.c; k.style.color = this.ink(u.c); }
   },
+  // the arrows: one row along the wheel, and that row is picked
   move(d) {
-    const rows = [...$('uniList').querySelectorAll('.unir')]; if (!rows.length) return;
-    const i = rows.findIndex(r => r.dataset.id === this.sel), j = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + d)); this.pick(rows[j].dataset.id);
+    const rows = [...$('uniList').querySelectorAll('.unir')], i = this.at != null ? this.at : rows.indexOf(this.mark()), r = rows[Math.max(0, Math.min(rows.length - 1, i + d))]; if (!r) return;
+    this.center(r.dataset.id || null, true); this.pick(r.dataset.id || null);
   },
   ask(after, must) {
-    this.build(); this.after = after; this.must = !!must; this.asking = true; this.sel = null;
+    this.build(); this.after = after; this.must = !!must; this.asking = true; this.sel = null; this.mid = null;
     const box = $('uniAsk'); box.hidden = false; $('title').inert = $('settings').inert = true;
-    $('uniIn').value = ''; this.list(false); this.pick(this.get(this.mine()) ? this.mine() : null); $('uniList').scrollTop = 0; if (this.sel) this.pick(this.sel);
+    $('uniIn').value = ''; this.list(false); const own = this.get(this.mine()); this.center(own ? own.id : null, false); this.pick(own ? own.id : null); // Change: the wheel opens on what they wear
     $('uniLater').hidden = !!must; // a new player answers now (Not a student is one press)
     if (!this.keys) this.keys = (e) => {
       if (document.documentElement.classList.contains('intro')) return; e.stopImmediatePropagation(); if (e.type !== 'keydown') return;
@@ -146,6 +203,7 @@ const UNI = {
       else if (e.code === 'Escape' && !$('uniLater').hidden) { e.preventDefault(); this.later = true; this.close(); }
     };
     for (const k of ['keydown', 'keyup']) window.addEventListener(k, this.keys, true);
+    requestAnimationFrame(() => { if (this.asking) this.center(own ? own.id : null, false); }); // laid out now: its height is known
     setTimeout(() => { if (this.asking && !matchMedia('(pointer:coarse)').matches) $('uniIn').focus({ preventScroll: true }); }, 60); // no keyboard popping up over it on a phone
   },
   done(v) { this.set(v); this.close(); if (v !== '-') popup(`Wearing ${UNIS[v].s} · ${UNIS[v].n}`); },
@@ -173,30 +231,40 @@ button.unip{display:inline-flex;align-items:center;justify-content:center;font:5
 button.unip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #uniTip{position:fixed;left:0;top:0;z-index:80;display:grid;grid-template-columns:auto 1fr;gap:1px 9px;align-items:center;background:var(--paper-solid);color:var(--ink);padding:9px 12px;border-radius:10px;box-shadow:0 8px 28px rgba(20,18,14,.24);pointer-events:auto;font-size:13px}
 #uniTip[hidden]{display:none}#uniTip .unip{grid-row:span 2;margin:0;font-size:11px;padding:4px 8px 3px}#uniTip b{font-weight:400;line-height:1.25}#uniTip small{font-size:11px;color:var(--ink-3)}
-#uniAsk{z-index:41;pointer-events:auto;background:rgba(20,18,14,.5);overflow-y:auto}#uniAsk[hidden]{display:none}
-#uniAsk .unicard{background:var(--paper-solid);margin:auto;max-width:520px;width:calc(100% - 24px);box-sizing:border-box;position:relative;overflow:hidden}
-#uniAsk h2{font-size:30px;margin:2px 0 8px}#uniAsk p{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--ink-2)}
-.uniarc{position:relative;height:126px;margin:-8px -10px 2px}
-.uniarc svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.uniarc path{fill:none;stroke:var(--ink-3);stroke-width:1;stroke-dasharray:2 5;vector-effect:non-scaling-stroke}
-.uniarc .arcp{position:absolute;margin:0;transform:translate(-50%,-50%) rotate(var(--r));animation:uniBob 3.4s ease-in-out infinite;pointer-events:none;font-size:10.5px;padding:4px 8px 3px}
-@keyframes uniBob{0%,100%{transform:translate(-50%,-50%) rotate(var(--r))}50%{transform:translate(-50%,calc(-50% - 4px)) rotate(var(--r))}}
-.unikey{position:absolute;left:50%;top:20px;transform:translateX(-50%);min-width:64px;height:38px;border-radius:999px;border:1.5px dashed var(--ink-3);display:flex;align-items:center;justify-content:center;color:var(--ink-3);font:400 18px var(--f-mono)}
-.unikey.on{border:0;box-shadow:0 6px 18px rgba(20,18,14,.25),inset 0 -2px 0 rgba(0,0,0,.18);animation:uniPop .38s cubic-bezier(.3,1.6,.5,1)}.unikey span{padding:0 16px;letter-spacing:.08em}
-@keyframes uniPop{0%{transform:translateX(-50%) scale(.6)}100%{transform:translateX(-50%) scale(1)}}
-.unisearch{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ink-3);padding:0 2px}.unisearch:focus-within{border-color:var(--accent)}
-.unisearch svg{width:18px;height:18px;fill:none;stroke:var(--ink-2);stroke-width:1.6;stroke-linecap:round;flex:none}
-#uniIn{flex:1;min-width:0;font:inherit;font-size:18px;color:var(--ink);background:none;border:0;padding:9px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto;-webkit-appearance:none;appearance:none}
+#uniAsk{z-index:41;pointer-events:auto;background:rgba(5,4,3,.72);overflow-y:auto;display:flex;padding:12px;box-sizing:border-box}#uniAsk[hidden]{display:none}
+.unihall{position:relative;margin:auto;width:min(1180px,100%);min-height:min(640px,100%);border-radius:28px;overflow:hidden;background:#090807;color:#efe7d6;box-shadow:0 30px 90px rgba(0,0,0,.6),inset 0 0 0 1px rgba(239,231,214,.08);display:flex}
+.unibg{position:absolute;inset:0;width:100%;height:100%}
+.unidust{position:absolute;left:50%;top:0;width:520px;max-width:100%;height:330px;transform:translateX(-50%);pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(60% 80% at 50% 10%,#000,transparent);mask-image:radial-gradient(60% 80% at 50% 10%,#000,transparent)}
+.unidust i{position:absolute;width:2px;height:2px;border-radius:50%;background:#f3d2ab;opacity:0;animation:uniMote linear infinite}
+@keyframes uniMote{0%{opacity:0;transform:translate(0,0)}15%{opacity:.7}85%{opacity:.5}100%{opacity:0;transform:translate(var(--dx),-80px)}}
+.uniin{position:relative;display:flex;flex-direction:column;align-items:center;width:min(800px,100%);margin:auto;padding:40px 20px 26px;box-sizing:border-box}
+.unisash{position:absolute;left:-60px;top:58px;width:300px;transform:rotate(-45deg);background:linear-gradient(90deg,#9c6a40,#d9a06b 50%,#9c6a40);color:#140f0a;font:500 13px/1 var(--f-mono);letter-spacing:.38em;text-transform:uppercase;text-align:center;padding:11px 0 10px;box-shadow:0 6px 18px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,236,210,.45),inset 0 -1px 0 rgba(0,0,0,.3);z-index:2;pointer-events:none}
+#uniAsk h2{font-weight:400;font-size:40px;letter-spacing:.2em;margin:8px -.2em 0 0;text-transform:uppercase;text-align:center;line-height:1.15;text-shadow:0 0 30px rgba(224,163,111,.18);color:#efe7d6}
+.uniplinth{margin:22px 0 14px;height:96px;width:340px;max-width:100%;display:flex;align-items:center;justify-content:center;position:relative}
+.uniplinth::before{content:'';position:absolute;bottom:4px;left:84px;right:84px;height:18px;background:linear-gradient(#5f5546,#211d17);clip-path:polygon(6% 0,94% 0,100% 100%,0 100%);box-shadow:0 -1px 0 rgba(224,163,111,.35)}
+.uniplinth::after{content:'';position:absolute;bottom:-6px;left:24px;right:24px;height:16px;border-radius:50%;background:radial-gradient(closest-side,rgba(224,163,111,.38),transparent)}
+.uniplinth .unip.unibig{position:relative;top:-12px;margin:0;font-size:23px;padding:10px 22px 9px;letter-spacing:.09em;cursor:default;box-shadow:0 0 34px rgba(224,163,111,.25),0 10px 24px rgba(0,0,0,.6),inset 0 -2px 0 rgba(0,0,0,.25)}
+.uniplinth .unip.empty{background:none;color:rgba(239,231,214,.5);border:1.5px dashed rgba(239,231,214,.45);box-shadow:none}
+.unipop{animation:uniPop .4s cubic-bezier(.3,1.5,.5,1)}@keyframes uniPop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+.unisearch{width:min(660px,100%);display:flex;align-items:center;gap:10px;background:rgba(9,8,7,.72);border-radius:999px;padding:2px 20px;box-sizing:border-box;box-shadow:inset 0 0 0 1px rgba(239,231,214,.14)}.unisearch:focus-within{box-shadow:inset 0 0 0 1px #e0a36f}
+.unisearch svg{width:18px;height:18px;fill:none;stroke:rgba(239,231,214,.6);stroke-width:1.6;stroke-linecap:round;flex:none}
+#uniIn{flex:1;min-width:0;font:inherit;font-size:17px;color:#efe7d6;background:none;border:0;padding:9px 0;min-height:44px;outline:none;user-select:text;-webkit-user-select:text;touch-action:auto;-webkit-appearance:none;appearance:none}#uniIn::placeholder{color:rgba(239,231,214,.45)}
 #uniIn::-webkit-search-cancel-button{display:none}
-.unilist{max-height:min(34vh,290px);overflow-y:auto;margin:0 -8px 14px;overscroll-behavior:contain}
-.unir{display:grid;grid-template-columns:58px minmax(0,1fr);gap:0 10px;align-items:center;width:100%;text-align:left;padding:8px 8px;border-bottom:1px solid var(--hair);cursor:pointer;color:var(--ink)}
-.unir .unip{margin:0;justify-self:center;pointer-events:none;font-size:10.5px;padding:4px 8px 3px}
-.unir b{font-weight:400;font-size:14px;line-height:1.25;display:block}.unir small{display:block;font-size:11px;color:var(--ink-3);margin-top:1px}
-.unir.on{background:rgba(181,101,63,.11);box-shadow:inset 2px 0 0 var(--accent)}@media (hover:hover){.unir:hover{background:rgba(42,40,36,.05)}.unir.on:hover{background:rgba(181,101,63,.14)}}
-.unilist .none{padding:16px 8px;font-size:13px;color:var(--ink-3)}
-#uniAsk .cardbtns{align-items:center}#uniGo[disabled]{opacity:.4;cursor:default}
-.uninone{display:block;width:100%;margin-top:16px;padding:15px 12px;border:1px solid var(--ink-3);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-2);font-weight:400;transition:border-color .2s,color .2s}
-.uninone:hover,.uninone:focus-visible{border-color:var(--ink);color:var(--ink)}
-@media (max-width:480px){.uniarc .arcp.near{display:none}.uniarc .arcp{font-size:9.5px;padding:3px 6px 2px}}
-@media (max-height:620px){.uniarc{height:84px;margin-top:-12px}.uniarc .arcp{display:none}.unikey{top:16px}#uniAsk h2{font-size:24px;margin-bottom:4px}#uniAsk p{margin-bottom:6px;font-size:13px}.unilist{max-height:30vh}.uninone{margin-top:10px;padding:11px}}
+.uniwheel{--wh:220px;position:relative;width:min(660px,100%);height:var(--wh);margin-top:12px}
+.unilist{position:relative;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent)}.unilist::-webkit-scrollbar{display:none}
+.unisp{height:calc(var(--wh) / 2 - 22px)}
+.unir{height:44px;scroll-snap-align:center;display:flex;align-items:center;justify-content:center;gap:12px;padding:0 50px;box-sizing:border-box;opacity:.42;transition:opacity .15s,transform .15s;cursor:pointer;color:#efe7d6}
+.unir .unip{margin:0;pointer-events:none;font-size:11px;padding:4px 9px 3px}.unir b{font-weight:300;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.unir.mid{opacity:1;transform:scale(1.06)}.unir.ph{font:400 11px var(--f-mono);letter-spacing:.24em;text-transform:uppercase;color:rgba(239,231,214,.7)}
+.uniband{position:absolute;left:36px;right:36px;top:calc(var(--wh) / 2 - 22px);height:44px;border-top:1px solid rgba(224,163,111,.5);border-bottom:1px solid rgba(224,163,111,.5);pointer-events:none;background:linear-gradient(90deg,transparent,rgba(224,163,111,.08),transparent)}
+.unibtns{display:flex;gap:16px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+.unigo,.uninone{padding:16px 38px;font-size:13px;letter-spacing:.24em;text-transform:uppercase;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:transform .18s cubic-bezier(.3,1.4,.5,1),background .18s,box-shadow .18s}
+.unigo{background:#efe7d6;color:#14130f;font-weight:500}.unigo:not([disabled]):hover{transform:scale(1.08);background:#fff}.unigo[disabled]{opacity:.35;cursor:default}
+.uninone{color:#efe7d6;box-shadow:inset 0 0 0 1px rgba(239,231,214,.45);background:rgba(9,8,7,.5)}.uninone:hover{transform:scale(1.08);background:rgba(239,231,214,.12);box-shadow:inset 0 0 0 1px #efe7d6}
+.unigo:focus-visible,.uninone:focus-visible{outline:2px solid #e0a36f;outline-offset:3px}
+.unilater{margin-top:12px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgba(239,231,214,.45);min-height:32px}.unilater:hover{color:#efe7d6}.unilater[hidden]{display:none}
+@media (max-width:640px){.unisash{left:-62px;top:40px;width:250px;font-size:10.5px;padding:8px 0 7px}#uniAsk h2{font-size:24px;letter-spacing:.14em;margin-right:-.14em}.uniplinth{height:76px;margin:14px 0 10px}.uniplinth .unip.unibig{font-size:19px}.unir{padding:0 30px}.unir b{font-size:14px}.unigo,.uninone{padding:14px 24px;font-size:12px}.uniband{left:12px;right:12px}}
+@media (max-height:700px){.uniin{padding:22px 16px 16px}#uniAsk h2{font-size:26px}.uniplinth{height:66px;margin:10px 0 8px}.uniplinth .unip.unibig{font-size:18px;top:-8px}.uniwheel{--wh:176px}.unibtns{margin-top:10px}.unigo,.uninone{padding:12px 26px}}
+@media (max-height:460px){.uniin{padding:12px 16px 10px}#uniAsk h2{font-size:20px}.uniplinth{height:48px;margin:4px 0 4px}.uniplinth::before{height:10px}.uniplinth .unip.unibig{font-size:15px;padding:7px 16px 6px;top:-6px}.uniwheel{--wh:132px;margin-top:6px}.unibtns{margin-top:6px}.unigo,.uninone{padding:10px 22px;font-size:11.5px}.unilater{margin-top:4px;min-height:24px}.unisash{left:-56px;top:38px;width:236px;font-size:10px;padding:7px 0 6px}}
 .setuni{display:flex;align-items:center;gap:10px;margin:6px 0 4px;font-size:13px;color:var(--ink-2)}.setuni .unip{margin:0;font-size:10.5px;padding:4px 8px 3px}.setuni .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 `; document.head.appendChild(css); }
