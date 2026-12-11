@@ -1,13 +1,13 @@
 /* ============================================================
-   The developers' paints (DEVP): Green Rain (binary digits raining down gloss black, green lettering) and Debug View
+   The developers' paints (DEVP): Green Rain (binary digits raining down gloss black, a green DEV on the roof) and Debug View
    (the car as the engine sees it: every edge drawn in cyan, a grid, a scan sweeping over it, axes on the boot). Any
    car can wear them, but only the accounts in the server's DEVS list (server/src/devs.js): /api/account/me says devp,
    and the server keeps them off everyone else's car in race rooms and leaders' ghosts. Everyone sees them on a
    developer's car. Hooks: SKINS (two entries, key 'dev-*', a 'dev' field), buildCarFor (wrapped: the effect goes on
    after the car is built), CAMP.skinUnlocked / colorsOf, ACCT.init / enter (the car is built again once the account
    says so). The look: a shader on the car's paint, drawn in the car's own coordinates (aCar, so it rides with the car
-   and stays on a dented panel), animated by one clock (DEVP.U.uTime); lettering on canvas planes placed by raycasts
-   on the car's own body, so it fits every car. DEVP.force = true (console) shows them without an account, on this
+   and stays on a dented panel), animated by one clock (DEVP.U.uTime); DEV on the roof, a canvas plane placed by raycasts
+   on the car's own body, so it fits every car (no lettering on the doors: taken off 2026-12-11, Hanno). DEVP.force = true (console) shows them without an account, on this
    screen only. Self-contained (after g9_campaign in build.sh): take this file out and the two paints are gone (a saved one falls back to
    the factory's).
    ============================================================ */
@@ -39,17 +39,16 @@ const DEVP = {
   shade(m, glsl, box) {
     const U = this.U; this.glyphs();
     m.onBeforeCompile = sh => {
-      sh.uniforms.uTime = U.uTime; sh.uniforms.uGlyph = U.uGlyph; sh.uniforms.uRoof = box.roof; sh.uniforms.uSide = box.side; sh.uniforms.uSideZ = box.sideZ; sh.uniforms.uLen = box.len;
+      sh.uniforms.uTime = U.uTime; sh.uniforms.uGlyph = U.uGlyph; sh.uniforms.uRoof = box.roof; sh.uniforms.uLen = box.len;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCar; varying vec3 vCar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = aCar;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uTime, uLen; uniform sampler2D uGlyph; uniform vec4 uRoof, uSide; uniform vec2 uSideZ; varying vec3 vCar;
+uniform float uTime, uLen; uniform sampler2D uGlyph; uniform vec4 uRoof; varying vec3 vCar;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float glyph(vec2 cell, vec2 f, float rate) { float idx = floor(h21(cell + floor(uTime * rate + h21(cell) * 9.0)) * 16.0); return texture2D(uGlyph, vec2((idx + clamp(f.x, 0.08, 0.92)) / 16.0, clamp(f.y, 0.05, 0.95))).r; }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 vec3 fn = normalize(cross(dFdx(vCar), dFdy(vCar))); vec3 an = abs(fn);
 vec2 uvp = an.y > max(an.x, an.z) ? vCar.xz : an.x > an.z ? vCar.zy : vCar.xy;
-float clear = max(step(uSide.x, abs(vCar.x)) * step(uSide.y, vCar.y) * step(vCar.y, uSide.z) * step(uSideZ.x, vCar.z) * step(vCar.z, uSideZ.y),
-  step(uRoof.w, vCar.y) * step(abs(vCar.x), uRoof.x) * step(uRoof.y, vCar.z) * step(vCar.z, uRoof.z));
+float clear = step(uRoof.w, vCar.y) * step(abs(vCar.x), uRoof.x) * step(uRoof.y, vCar.z) * step(vCar.z, uRoof.z);
 ${glsl}`);
     };
     m.customProgramCacheKey = () => 'devp:' + glsl.length; m.needsUpdate = true;
@@ -64,7 +63,6 @@ vec3 col = mix(mix(vec3(0.012, 0.24, 0.07), vec3(0.13, 1.0, 0.35), b), vec3(0.85
 float dim = mix(1.0, 0.22, clear);
 diffuseColor.rgb = vec3(0.008, 0.02, 0.012) + col * 0.35 * dim; totalEmissiveRadiance += col * 1.7 * dim; roughnessFactor = 0.22;`,
       roof: (x, e, W, H) => DEVP.say(x, e, 'DEV', W / 2, H * 0.54, W * 0.9, H * 0.8, { stroke: '#000', fill: '#6bff94', glow: '#1fdc50' }),
-      side: (x, e, W, H) => DEVP.say(x, e, 'Developer', W / 2, H * 0.54, W * 0.94, H * 0.8, { stroke: '#000', fill: '#6bff94', glow: '#1fdc50' }),
     },
     debug: {
       hub: ['#06121c', '#40e8ff', 0.4], edges: '#43e6ff', axes: true,
@@ -73,7 +71,6 @@ float scan = exp(-abs(vCar.z - (mod(uTime * 2.2, uLen + 2.5) - uLen * 0.5 - 1.25
 diffuseColor.rgb = vec3(0.016, 0.035, 0.08) + vec3(0.04, 0.29, 0.44) * gl * 0.25;
 totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8) + vec3(0.0, 0.08, 0.16) + vec3(0.25, 0.94, 1.0) * scan * 0.9; roughnessFactor = 0.3;`,
       roof: (x, e, W, H, cm) => { DEVP.say(x, e, 'DEV', W / 2, H * 0.47, W * 0.7, H * 0.62, { line: '#43e6ff' }); DEVP.say(x, e, `${cm.tris.toLocaleString('en')} tris · ${cm.draws} draws`, W / 2, H * 0.86, W * 0.84, H * 0.14, { fill: '#43e6ff', glow: '#1a7a90', weight: 500 }); },
-      side: (x, e, W, H, cm) => { DEVP.say(x, e, `mesh: ${cm.key} · paint: debug`, 10, H * 0.16, W * 0.9, H * 0.18, { align: 'left', fill: '#43e6ff', glow: '#1a7a90', weight: 500 }); DEVP.say(x, e, 'Developer', W / 2, H * 0.62, W * 0.9, H * 0.6, { line: '#43e6ff' }); },
     },
   },
   // a line of lettering on the colour canvas (x) and the light canvas (e)
@@ -101,7 +98,7 @@ totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8)
     const shell = [], meshes = [];
     root.traverse(o => { if (!o.isMesh || !o.material || Array.isArray(o.material)) return; meshes.push(o); if (o.material.color && paint.has(o.material.color.getHex())) shell.push(o); });
     for (const o of meshes) {
-      if (o.material.map) o.visible = false; // the number on the doors
+      if (o.material.map) o.visible = false; // the number on the doors: the sides stay clean
       if (o.material.color && o.material.color.getHex() === hub) { o.material.color.set(fx.hub[0]); o.material.emissive.set(fx.hub[1]); o.material.emissiveIntensity = fx.hub[2]; }
     }
     // the shell in car coordinates (each geometry its own, so a dent moves the panel and not the pattern)
@@ -113,9 +110,9 @@ totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8)
       o.geometry.setAttribute('aCar', new THREE.BufferAttribute(a, 3));
       o.onBeforeRender = this.tick;
     }
-    // where the lettering goes, found on the car's own body: the roof's top round shape.roof, the doors between the arches
+    // where DEV goes, found on the car's own body: the roof's top round shape.roof
     const rc = new THREE.Raycaster(), hit = (o, d) => { rc.set(o, d); const h = rc.intersectObjects(shell, false)[0]; return h ? h.point.applyMatrix4(inv) : null; };
-    const down = new THREE.Vector3(0, -1, 0), toward = new THREE.Vector3(-1, 0, 0), top = (x, z) => { const h = hit(new THREE.Vector3(x, 6, z).applyMatrix4(body.matrixWorld), down.clone().transformDirection(body.matrixWorld)); return h ? h.y : -1; };
+    const down = new THREE.Vector3(0, -1, 0), top = (x, z) => { const h = hit(new THREE.Vector3(x, 6, z).applyMatrix4(body.matrixWorld), down.clone().transformDirection(body.matrixWorld)); return h ? h.y : -1; };
     // the roof's height: the middle of what lies across it (a scoop or vent on top is not the roof), then out to where it falls away
     const rz = S.roof ? S.roof[1] : -0.4, ts = []; for (let x = -0.45; x <= 0.451; x += 0.05) for (const dz of [-0.15, 0, 0.15]) ts.push(top(x, rz + dz));
     ts.sort((a, b) => a - b); const ry = ts[ts.length >> 1], on = (x, z) => top(x, z) > ry - 0.06;
@@ -129,10 +126,8 @@ totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8)
     const rw = Math.min(1.1, hw * 2 * 0.88), rd = Math.min(rw * 0.6, (best[1] - best[0]) * 0.95), rz2 = (best[0] + best[1]) / 2;
     if (!best.ok) for (let x = -rw / 2; x <= rw / 2 + 1e-6; x += 0.05) for (let z = rz2 - rd / 2; z <= rz2 + rd / 2 + 1e-6; z += 0.05) { rcA.set(new THREE.Vector3(x, 6, z).applyMatrix4(body.matrixWorld), down.clone().transformDirection(body.matrixWorld)); const h = rcA.intersectObjects(meshes, false)[0]; if (h) lift = Math.max(lift, h.point.applyMatrix4(inv).y - ry); }
     if (lift > 0.2) lift = 0;
-    const W = S.wheel || { r: 0.33, zf: 1.35, zr: -1.3 }, z0 = W.zr + W.r * 1.25, z1 = W.zf - W.r * 1.25, sl = Math.min(1.7, (z1 - z0) * 0.92), sz = (z0 + z1) / 2, sy = (S.bodyY || 0.6) + 0.08, sh = Math.min(0.3, sl * 0.19);
-    let sx = 0; for (let z = sz - sl / 2; z <= sz + sl / 2 + 1e-6; z += 0.1) for (const y of [sy - sh / 2, sy, sy + sh / 2]) { const h = hit(new THREE.Vector3(3, y, z).applyMatrix4(body.matrixWorld), toward.clone().transformDirection(body.matrixWorld)); if (h) sx = Math.max(sx, h.x); }
-    if (!sx) sx = S.door || 0.9;
-    const box = { roof: { value: new THREE.Vector4(rw / 2, rz2 - rd / 2, rz2 + rd / 2, ry - 0.08) }, side: { value: new THREE.Vector4(sx - 0.12, sy - sh / 2, sy + sh / 2, 0) }, sideZ: { value: new THREE.Vector2(sz - sl / 2, sz + sl / 2) }, len: { value: S.L || 4.4 } };
+    const W = S.wheel || { zr: -1.3 };
+    const box = { roof: { value: new THREE.Vector4(rw / 2, rz2 - rd / 2, rz2 + rd / 2, ry - 0.08) }, len: { value: S.L || 4.4 } };
     const mats = new Set(shell.map(o => o.material));
     for (const m of mats) { m.color.set('#ffffff'); m.emissive.set('#000000'); m.metalness = 0.05; m.roughness = 0.4; this.shade(m, fx.glsl, box); }
     // stats for the debug lettering
@@ -140,8 +135,6 @@ totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8)
     cm.tris = Math.round(cm.tris);
     const put = (g, m) => { const o = new THREE.Mesh(g, m); o.renderOrder = 1; body.add(o); return o; };
     if (ry > 0) { const m = this.decal(rw, rd, fx.roof, cm), g = new THREE.PlaneGeometry(rw, rd); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); put(g, m).position.set(0, ry + lift + 0.006, rz2); }
-    const sm = this.decal(sl, sh, fx.side, cm);
-    for (const s of [1, -1]) { const g = new THREE.PlaneGeometry(sl, sh); g.rotateY(s * Math.PI / 2); put(g, sm).position.set(s * (sx + 0.005), sy, sz); }
     if (fx.edges) this.edges(meshes, fx.edges);
     if (fx.axes) { const y = top(0, W.zr), at = new THREE.Vector3(0, (y > 0 ? y : (S.bodyY || 0.6) + 0.3) + 0.02, W.zr);
       for (const [d, c] of [[[1, 0, 0], '#ff3a3a'], [[0, 1, 0], '#3aff6a'], [[0, 0, 1], '#3a8aff']]) body.add(new THREE.ArrowHelper(new THREE.Vector3(...d), at, 0.5, c, 0.13, 0.07)); }
