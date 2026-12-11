@@ -30,8 +30,7 @@ placement is kit, position, yaw and a stretch along and up.
   - dormers on the steep roofs; the hall's ridge lanterns glazed;
   - the platform hall: steel columns between the lanterns, glazed lanterns;
   - the Alfred Escher fountain on the Bahnhofplatz (Richard Kissling, 1889; where OpenStreetMap has it, ESCHER): its basin,
-    the rock with the allegories, the pedestal and the bronze statue; left out while the route passes within 12 m of it
-    (the jump's ramps stand there).
+    the rock with the allegories, the pedestal and the bronze statue, 9.5 m high; the route's jump flies over it.
 The route drives into the station: its finish is a jump over the Bahnhofplatz through the main entrance into the Haupthalle
 (zh2Jump in src/c9_zurich2.js). Its openings are tools/zh2_city.py's CUTS for the station (read from that file, with its
 terrain reader and cutting solids, so both tools cut the same holes): Wanner's building is cut by them (Blender's exact
@@ -170,6 +169,7 @@ CROWN = 0.3
 PORTAL = dict(w=23.0, d=1.6, arch_w=2 * (CUTS[0]['hw'] + 0.3), spring=CUTS[0]['h'] + CROWN - CUTS[0]['hw'] - 0.3, ped=3.0,
               col_r=0.55, cols=(7.9, 10.3), col_top=14.6, ent=2.0, attic=4.6, bal=1.0, plinth=1.0)
 ESCHER = (47.3771287, 8.5399549)  # OpenStreetMap's "Alfred Escher-Statue" (node 356298160): WGS84
+ESCHER_R = 5.2  # its basin's radius (make_escher)
 
 def wgs_lv95(lat, lon):
     """swisstopo's approximate formulas (about 1 m)"""
@@ -958,9 +958,11 @@ def main():
     facades(shell, lay, hist, edges, front)
     roofs(shell, lay, hist)
     plat = platform_columns(members)
-    # the fountain: facing the portal, unless the route's jump comes over it (its ramps reach 9 m either side of the line)
-    if ROUTE.dist(ex, -ey) > 12: put('escher', (ex, G, -ey), front['yaw'] + math.pi)
-    print('Escher fountain at %.1f, %.1f, %.1f m from the route%s' % (ex, -ey, ROUTE.dist(ex, -ey), '' if PUT.get('escher') else ': left out, under the jump'))
+    # the fountain, facing the portal, its foot on the street's lowest point round its basin (ESCHER_R): the route's jump
+    # (zh2Jump) flies over it
+    ez = min(AT(ex + ESCHER_R * math.cos(a), -ey + ESCHER_R * math.sin(a)) for a in [k * math.pi / 8 for k in range(16)])
+    put('escher', (ex, round(ez, 2), -ey), front['yaw'] + math.pi)
+    print('Escher fountain at %.1f, %.2f, %.1f, %.1f m from the route' % (ex, ez, -ey, ROUTE.dist(ex, -ey)))
     print('placements left out in the openings:', dict(DROPPED))
     glaze_hall(shell, lay, hist)
     for f in shell.faces: f.material_index = GROOF if f[lay] == -1 else (RUST if f.material_index == 1 else BASE) if f[lay] == INSIDE else shell_colour(f, members, lay, hist)

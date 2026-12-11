@@ -607,7 +607,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
   survey shell by them with a boolean, the cut's faces in the rusticated stone; the arch is open (no lunette or bars),
   centred on the route and 0.3 m larger than the cut; kits inside the cuts are left out (not the portal, its statues and
   flags). Its floors stand on the terrain model's street at the entrance (408.3 m; the survey's wall feet are 405.1 m).
-  The Alfred Escher fountain is left out: it stood 1.5 m from the route, under the landing hill.
+  The Alfred Escher fountain was left out here (under the landing hill); since 2026-12-11 the jump flies over it (below).
 - `zh2HbModel` (`c9_zurich2.js`) builds it at its real place through `zh2KitMeshes` (shared with the ETH: 227,566
   triangles, unchanged) in 28 m chunks; while the car is in the openings the whole station fades (one `W.decks` entry,
   like the city model's chunk it replaces: `zh2CityModel` skips its own station, the footprints with a cut on the station's
@@ -684,7 +684,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
   same 3D facades; the Hauptbahnhof (one building in the model: the Südtrakt and the Haupthalle) in sandstone, its main
   entrance cut through as an arch 12 m wide and 13.5 m high and the Haupthalle hollowed out behind it (a boolean
   difference); it fades while the car is inside (`fade` in its chunk).
-- **The jump into the Hauptbahnhof** (`ZH2HB`, `zh2Jump`): on Bahnhofstrasse a kicker 5 m high (a concave entry into an 8°
+- **The jump into the Hauptbahnhof** (`ZH2HB`, `zh2Jump`; replaced on 2026-12-11 by the jump over the Escher fountain, below): on Bahnhofstrasse a kicker 5 m high (a concave entry into an 8°
   ramp, plywood on scaffolding, red and blue kickboards, rails), a 6 m gap over Bahnhofplatz, and a landing hill that
   follows the flight of a car leaving the lip at 173 km/h less 6 % (so every slower car lands with a sink of about 6 % of
   its speed), easing onto the hall's floor on a 200 m fillet. The finish is the arch, 40 m past the lip, with a banner and
@@ -699,7 +699,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
   (169.0 s on the clock), crossing the finish line in the air 5.3 m up at 133 km/h and landing 47 m past the lip (2.4);
   after it the car brakes to 66 km/h and the first net stops it. Earlier runs (before the last terrain and jump changes)
   got through that bend: the Meridian to the finish in 173.5 s, the Cuneo in 177.0 s. The Escher fountain on
-  Bahnhofplatz isn't in swissSURFACE3D 2024, so it is left out.
+  Bahnhofplatz isn't in swissSURFACE3D 2024, so it was left out (the jump flies over it since 2026-12-11, below).
 - **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the start's tram
   hits the Cuneo under the scripted driver at 5.5 s (`autoDrive`'s line through the hairpin; on `main` as well); the
   scripted driver's line through Oetenbachgasse's bend (above).
@@ -769,6 +769,32 @@ of the test site at about 1,380 m)
   touches nothing in the hairpin: its only contacts are in Oetenbachgasse's bend, as before.
 - **Open:** a small hook in the white edge line at the inside wall's end; the corner building's green awning (the city
   model's) reaches over the road's outer edge 2.6 m up.
+
+**The jump over the Escher fountain (2026-12-11)** (`ZH2HB`, `zh2JumpFrame`, `zh2Jump`, `zh2Escher` in `c9_zurich2.js`; the
+fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steeper kicker, and the jump over the statue)
+
+- **The kicker:** 5.5 m high, a concave entry (radius 20 m) into a 25° ramp, 16 m long, in the same plywood, kickboards,
+  rails and scaffold. It was 5 m high, 8° and 43 m long, with a 6 m gap and a 60 m landing hill behind it; both are gone,
+  and past the lip is Bahnhofplatz as it is. The lip is 36 m before the fountain and 59 m before the arch.
+- **Why not lower:** the ground lifts a car at most 10 m/s (`gvy` in `d_car`, the physics), so a car leaves any kicker
+  steeper than about 22° at 10 m/s up and rises at most 5.1 m over its lip, however fast it is. The statue's head is 9.5 m
+  over the fountain's foot, and the street at the lip is 0.35 m below the foot, so the lip stands 5.5 m to clear the head
+  by about half a metre.
+- **The fountain:** the Alfred Escher fountain (basin, rock with the allegories, pedestal, statue: `make_escher` in
+  `zh2_hb.py`, left out until now under the landing hill) stands at its real place, 1.5 m beside the route, its foot on
+  the street's lowest point round its basin. Its parts are colliders up to their tops (`ZH2HB.escher`: radius and top),
+  so a car that comes up short hits it.
+- **The flight:** with 110-155 km/h at the lip the car passes 0.5-0.6 m over the statue's head (0.25 m at 100 km/h) and
+  through the arch 4-9 m up, so it crosses the finish line in the air. It lands in the hall 7-41 m past the arch with an
+  impact of 13-14: past the finish, where a landing is no crash. Under about 100 km/h at the lip the car lands at the
+  finish line or short of it (a crash), and under about 90 km/h it hits the fountain. The finish is the chequered line in
+  the arch; the banner across it went with the landing hill.
+- **Checks:** no page errors; screenshots from behind the kicker, beside the fountain and from above, the car over the
+  statue. Every car flat out from the corner before Bahnhofstrasse reaches the lip at 130-147 km/h (the Piuma slowest,
+  the Taurus fastest), clears the head by 0.5-0.7 m, crosses the finish line 8-9 m up and lands 24-37 m past the arch.
+  The Meridian with the scripted driver reaches the finish in 172.8 s, with no crash.
+- **Open:** the landings in the hall are hard (13-14, a crash anywhere before the finish); a slow car that doesn't make the
+  fountain crashes into it.
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
