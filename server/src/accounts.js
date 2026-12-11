@@ -104,7 +104,8 @@ async function enter(req, env, a, dev) {
   const st = [env.DB.prepare('INSERT INTO sessions (token, acc, created, host) VALUES (?, ?, ?, ?)').bind(await sha(token), a.id, Date.now(), https(req) ? 1 : null)];
   if (old) st.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(await sha(old)));
   if (dev) st.push(env.DB.prepare('UPDATE times SET acc = ? WHERE dev = ? AND acc IS NULL').bind(a.id, dev), ghostNames(env, a.name, 't.acc = ?2', a.id), // what this device drove before counts for the account
-    env.DB.prepare('INSERT OR IGNORE INTO unis (who, uni, at) SELECT ?1, uni, at FROM unis WHERE who = ?2').bind('a:' + a.id, 'd:' + dev)); // and its university, if the account has none
+    env.DB.prepare('INSERT OR IGNORE INTO unis (who, uni, at) SELECT ?1, uni, at FROM unis WHERE who = ?2').bind('a:' + a.id, 'd:' + dev), // and its university, if the account has none
+    env.DB.prepare('DELETE FROM unis WHERE who = ?').bind('d:' + dev)); // then the account's is the one: a player is counted once (GET /api/uni)
   await env.DB.batch(st);
   return withCookie(req, json({ name: a.name, id: a.id, epoch: a.epoch, devp: isDev(env, a) || undefined, uni: await uniOf(env, a.id) }), token, YEAR); // the epoch: a device whose first sync fails still knows which campaign it has
 }
