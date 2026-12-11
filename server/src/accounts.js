@@ -129,6 +129,7 @@ async function forget(req, env, b, dev, ip) {
     env.DB.prepare(`DELETE FROM shared_ghosts WHERE ${mine}`).bind(acc, d), // its "Beat my ghost" links stop working
     env.DB.prepare('DELETE FROM notices WHERE acc = ?1 OR dev = ?2').bind(acc, d),
     env.DB.prepare('DELETE FROM fixes WHERE acc = ?1 OR dev = ?2').bind(acc, d),
+    env.DB.prepare('DELETE FROM unis WHERE who = ?1 OR who = ?2').bind('a:' + acc, 'd:' + d), // a university chosen while the pill was live (migrations/0019; the feature is on staging until it returns)
   ];
   if (dev) st.push(...['renames', 'seen', 'devices'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE dev = ?`).bind(dev)));
   if (a) st.push(...['save_ghosts', 'saves', 'sessions'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE acc = ?`).bind(a.id)), env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id));

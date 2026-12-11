@@ -20,7 +20,7 @@ const ZH = { hg: { x: 167.3, z: -1066.0, ry: 0.2985 }, polybahn: { a: [-75, -115
     [-440, 280], [-427, 119], [-357, 95], [-313, 87], [-281, 67], [-246, 51], [-248, 36], [-239, 23], [-245, -12], [-264, -21], [-270, -82], [-266, -241], [-261, -310], [-262, -360]] },
   // the forecourt band beside the pavement (paved out to this distance from the road's centre); café terraces at most
   // this many, this far apart (metres along the road)
-  court: 12, cafes: 11, cafeGap: 55, lead: 24, // lead: how far the road runs on behind the stage's first sample (c_world)
+  court: 12, cafes: 11, cafeGap: 55, park: [-30, 62, 6, 80], lead: 24, // park: the start's sides, a park of trees (u along the road from its first sample, v out to either side: [u0, u1, v0, v1]); lead: how far the road runs on behind the stage's first sample (c_world)
   // a park smaller than this (m²) stays a park beside the road; bigger ones get street fronts before them
   pocket: 2500 };
 // the landmarks built by hand (their real footprints' buildings are left out); [x0, z0, x1, z1] boxes
@@ -98,10 +98,10 @@ function zhFlat(acc, kind, a, b, c) {
    only: the ground the streets claim is claimed as before (claim in LANDMARKS.zurich), so nothing else moves */
 const ZHS = { step: 3, kerb: 0.3, walk: 1.6, kerbCol: '#a8a49a', railCol: '#4e5053', rail: 0.09 };
 function zhStreets(c, o) {
-  const { st, gy, getB } = c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet } = o, cut = half + 2.7;
+  const { st, gy, getB } = c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet } = o, cut = half + 2.7, skip = o.skip || (() => false);
   // a grid of the ways' segments, to ask whether a point lies in a street (other than one's own)
   const G2 = new Map(), C = 24, key = (i, j) => i * 100003 + j, segs = [];
-  D.L.forEach(([w, l], id) => { for (let k = 0; k + 1 < l.length; k++) { const s2 = [l[k], l[k + 1], w / 2, id]; segs.push(s2);
+  D.L.forEach(([w, l], id) => { for (let k = 0; k + 1 < l.length; k++) { if (skip((l[k][0] + l[k + 1][0]) / 2, (l[k][1] + l[k + 1][1]) / 2)) continue; const s2 = [l[k], l[k + 1], w / 2, id]; segs.push(s2);
     const x0 = Math.min(l[k][0], l[k + 1][0]) - w, x1 = Math.max(l[k][0], l[k + 1][0]) + w, z0 = Math.min(l[k][1], l[k + 1][1]) - w, z1 = Math.max(l[k][1], l[k + 1][1]) + w;
     for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) { const kk = key(i, j); (G2.get(kk) || G2.set(kk, []).get(kk)).push(s2); } } });
   const inStreet = (x, z, skip, m) => { for (const [a, b, hw, id] of G2.get(key(Math.floor(x / C), Math.floor(z / C))) || []) { if (id === skip) continue;
@@ -125,7 +125,7 @@ function zhStreets(c, o) {
     const E = P.map((p, i) => [-1, 1].map(sd => edge(p, [p[0] + Nn[i][0] * hw * sd, p[1] + Nn[i][1] * hw * sd])));
     const ok = (i) => E[i][0] && E[i][1], own = (i, s2) => E[i][s2] && Math.hypot(E[i][s2][0] - P[i][0], E[i][s2][1] - P[i][1]) > hw * Math.hypot(Nn[i][0], Nn[i][1]) - 0.01; // not pulled back
     for (let i = 0; i + 1 < P.length; i++) {
-      if (!ok(i) && !ok(i + 1)) continue;
+      if (!ok(i) && !ok(i + 1) || skip((P[i][0] + P[i + 1][0]) / 2, (P[i][1] + P[i + 1][1]) / 2)) continue; // a street not drawn (the start's park)
       // the asphalt: where only one end is off the pavement, the edge points of the other run along the pavement's back edge
       const pt = (i2, s2) => { const e = E[i2][s2] || edge(E[i2 === i ? i + 1 : i][s2] || P[i2 === i ? i + 1 : i], [P[i2][0] + Nn[i2][0] * hw * (s2 ? 1 : -1), P[i2][1] + Nn[i2][1] * hw * (s2 ? 1 : -1)]); return e; };
       const a = pt(i, 0), b = pt(i, 1), c2 = pt(i + 1, 1), d = pt(i + 1, 0); if (!a || !b || !c2 || !d) continue;
@@ -399,14 +399,19 @@ LANDMARKS.zurich = (c) => {
     m += placed ? w + R.range(0.2, 1.0) : 2;
   }
   /* ---- side streets (parked cars along them), parks, tram tracks at the junctions ---- */
+  // the start's sides (Central's square and the streets round it, Hanno 2026-12-11: too many roads there, and on the
+  // right one cut off from the road) are a park of trees: their streets are not drawn, and the park is planted at the end
+  const [sx0, sz0] = st.posAt(0, 1, 0), sdx = Math.sin(H[0]), sdz = Math.cos(H[0]);
+  const atStart = (x, z) => { const u = (x - sx0) * sdx + (z - sz0) * sdz, v = Math.abs((x - sx0) * sdz - (z - sz0) * sdx), q = ZH.park; return u > q[0] && u < q[1] && v > q[2] && v < q[3]; };
+  const freed = new Set(), fkey = (x, z) => Math.round(x * 1000) + ',' + Math.round(z * 1000); // the ground its streets claimed (claimed still, as before: the park may use it)
   // the ground a street claims, piece by piece as it always has (so everything placed after it stands where it did);
   // the street itself is drawn by zhStreets
   const claim = (line, w, skipNear) => { for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue; const n = Math.max(1, Math.ceil(L / 4));
     for (let k = 0; k < n; k++) { const x0 = a[0] + (b[0] - a[0]) * k / n, z0 = a[1] + (b[1] - a[1]) * k / n, x1 = a[0] + (b[0] - a[0]) * (k + 1) / n, z1 = a[1] + (b[1] - a[1]) * (k + 1) / n;
       if (skipNear && rd((x0 + x1) / 2, (z0 + z1) / 2) < half + skipNear) continue;
-      if (w > 2) c.occAdd((x0 + x1) / 2, (z0 + z1) / 2, w / 2); } } };
-  zhStreets(c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet: T.wet });
+      if (w > 2) { c.occAdd((x0 + x1) / 2, (z0 + z1) / 2, w / 2); if (atStart((x0 + x1) / 2, (z0 + z1) / 2)) freed.add(fkey((x0 + x1) / 2, (z0 + z1) / 2)); } } } };
+  zhStreets(c, { D, rd, half, paveAcc, HGP, pbDist, inPark, wet: T.wet, skip: atStart });
   for (const [w, line] of D.L) {
     claim(line, w, 1.2);
     // cars parked along both kerbs, a bicycle or a scooter between them
@@ -546,6 +551,21 @@ LANDMARKS.zurich = (c) => {
   /* ---- out: the buildings in a few meshes of one material, the paving and the lawns; the leaves in the street ---- */
   for (const m of M.meshes()) W.group.add(m);
   paveFlush();
+  // the start's park: trees close together where Central's streets were, on their own random numbers (R's methods
+  // swapped, as the hairpin copses do), so nothing else on the map moves; its ground is free where only those
+  // streets claimed it
+  {
+    const keep = { ...R }, PR = rngTools(mulberry32(7717)), q = ZH.park, out = [];
+    const free = (x, z, r) => { for (const o of W.occ.query(x, z, r + 3, out)) { const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r) && !freed.has(fkey(o.x, o.z))) return false; } return true; };
+    Object.assign(R, PR);
+    try {
+      for (const side of [1, -1]) for (let u = q[0] + 3; u < q[1]; u += 4.2) for (let v = ZH.court; v < q[3]; v += 4.2) {
+        const uu = u + PR.range(-1.5, 1.5), vv = side * (v + PR.range(-1.5, 1.5)), x = sx0 + sdx * uu + sdz * vv, z = sz0 + sdz * uu - sdx * vv;
+        if (PR.chance(0.1) || !atStart(x, z) || rd(x, z) < ZH.court || T.wet(x, z) || pbDist(x, z) < 6 || zhIn(x, z, HGP) || !free(x, z, 1.7)) continue;
+        if (PR.chance(0.14)) c.addTree(x, z, PR.range(0.9, 1.2), 'cypress'); else c.addTree(x, z, PR.range(1.0, 1.55), 'tree');
+      }
+    } finally { Object.assign(R, keep); }
+  }
   LF.street(); c.addTree = addTree0;
 };
 
