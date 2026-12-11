@@ -1043,6 +1043,55 @@ const peekDraw = (() => {
     finish(null);
   };
 
+
+  /* ---- Meltdown (online races only): a foundry on a lake of lava at dusk, the causeway across it, a wrecking ball
+     swinging over it, the sweeper turning on its platform, flames from the vents, embers rising ---- */
+  PEEK['meltdown'] = () => { HZ = '#e0703a';
+    const road = spline([[262, 250, 26], [250, 200, 18], [232, 150, 11], [222, 118, 6.5], [228, 96, 3.5]], 8), plat = [230, 132, 64, 16];
+    layer('bg', () => {
+      sky(['#2a1618', '#6a2c22', '#c4552a', '#f08a40'], 96);
+      // the works on the far shore: stacks, cooling towers, a blast furnace, lit from below
+      const dark = '#3a2420', edge = '#8a3a1e';
+      [[30, 40, 8], [62, 58, 6], [410, 52, 7], [452, 34, 9]].forEach(([x, h, w]) => { R(x - w / 2, 96 - h, w, h, dark); R(x - w / 2, 96 - h, w, 3, '#c8382c'); R(x - w / 2, 96 - h + 8, w, 2, '#e8e2d6'); });
+      [[110, 26, 16], [360, 30, 18]].forEach(([x, h, w]) => P([[x - w, 96], [x - w * 0.62, 96 - h * 0.55], [x - w * 0.66, 96 - h], [x + w * 0.66, 96 - h], [x + w * 0.62, 96 - h * 0.55], [x + w, 96]], dark));
+      P([[150, 96], [154, 60], [160, 50], [170, 50], [176, 60], [180, 96]], dark); R(148, 70, 34, 3, '#5a3a30'); R(190, 78, 40, 18, dark); R(290, 74, 52, 22, dark);
+      for (let k = 0; k < 10; k++) R(194 + k * 3.6, 84, 2, 4, '#ffb050'); for (let k = 0; k < 12; k++) R(294 + k * 4, 80, 2.2, 5, '#ffb050');
+      R(0, 94, W, 3, edge);
+      // the lava: a hot gradient, crust in rafts, glowing seams between them
+      g.fillStyle = vg(96, H, ['#ff9a30', '#ff6a1a', '#d8401a']); g.fillRect(0, 96, W, H - 96);
+      for (let i = 0; i < 90; i++) { const y = 98 + Math.pow(rnd(i, 3), 0.8) * (H - 96), s = scale(y), x = rnd(i, 4) * W, w = (14 + rnd(i, 5) * 34) * s, h = w * 0.32;
+        P([[x - w, y], [x - w * 0.4, y - h], [x + w * 0.5, y - h * 0.8], [x + w, y + h * 0.1], [x + w * 0.2, y + h * 0.7], [x - w * 0.6, y + h * 0.5]], rnd(i, 6) < 0.5 ? '#4a2018' : '#5e2a1c'); }
+      // the platform and the causeway: steel with hazard stripes
+      E(plat[0], plat[1] + 5, plat[2], plat[3] + 3, '#2a2422'); E(plat[0], plat[1], plat[2], plat[3], '#5a5c60'); E(plat[0], plat[1], plat[2] * 0.82, plat[3] * 0.82, '#6e7276');
+      for (let k = 0; k < 24; k++) { const a0 = k / 24 * TAU, a1 = (k + 1) / 24 * TAU; P([[plat[0] + Math.cos(a0) * plat[2], plat[1] + Math.sin(a0) * plat[3]], [plat[0] + Math.cos(a1) * plat[2], plat[1] + Math.sin(a1) * plat[3]], [plat[0] + Math.cos(a1) * plat[2] * 0.9, plat[1] + Math.sin(a1) * plat[3] * 0.9], [plat[0] + Math.cos(a0) * plat[2] * 0.9, plat[1] + Math.sin(a0) * plat[3] * 0.9]], k % 2 ? '#f2c230' : '#26262a'); }
+      ribbon(road, '#2a2422', 1.35); ribbon(road, '#f2c230', 1.16); { const [a, b] = sides(road, 1.16); for (const sd of [a, b]) for (let k = 0; k < sd.length - 1; k += 2) L([sd[k], sd[k + 1]], '#26262a', 2.2); } ribbon(road, '#4c4b4e');
+      // the gantry over the road, its towers rising out of the lava
+      for (const x of [150, 352]) { for (let k = 0; k < 7; k++) { L([[x - 5, 196 - k * 14], [x + 5, 182 - k * 14]], '#f2c230', 1.4); L([[x + 5, 196 - k * 14], [x - 5, 182 - k * 14]], '#c89a20', 1.2); } R(x - 6, 96, 2, 104, '#f2c230'); R(x + 4, 96, 2, 104, '#c89a20'); }
+      R(140, 92, 222, 8, '#5a5c60'); for (let k = 0; k < 18; k++) R(142 + k * 12, 92, 6, 3, k % 2 ? '#f2c230' : '#26262a');
+    });
+    // glowing seams breathing in the lava, and heat over it
+    add(() => { for (let i = 0; i < 26; i++) { const y = 104 + rnd(i, 7) * (H - 104), x = wrap(rnd(i, 8) * W + T * 3, W); glow(x, y, (10 + rnd(i, 9) * 20) * scale(y), '#ffd060', 0.18 + 0.14 * Math.sin(T * (1 + rnd(i, 10)) + i)); } });
+    // smoke from the stacks
+    [[30, 56], [62, 38], [410, 44], [452, 62]].forEach(([x, top], j) => { for (let k = 0; k < 7; k++) { const u = wrap(T * 0.18 + k / 7 + j * 0.13, 1); C(x + u * 50 + Math.sin(T + k) * 3, top - u * 60, 5 + u * 18, rgba('#3a2a2a', 0.42 * (1 - u))); } });
+    // the sweeper: four striped arms turning round its hub
+    const [px, py, rx, ry] = plat, sa = T * 0.7;
+    for (let j = 0; j < 4; j++) { const a = sa + j * Math.PI / 2, ex = px + Math.cos(a) * rx * 0.95, ey = py + Math.sin(a) * ry * 0.95 - 3;
+      L([[px, py - 3], [ex, ey]], '#f4f0e6', 3); for (let k = 1; k < 8; k += 2) L([[px + (ex - px) * k / 8, py - 3 + (ey - py + 3) * k / 8], [px + (ex - px) * (k + 1) / 8, py - 3 + (ey - py + 3) * (k + 1) / 8]], '#d0382a', 3.2); C(ex, ey, 2.6, '#d0382a'); }
+    cyl(px, py, 7, 8, '#f2c230'); R(px - 7, py - 6, 14, 2, '#26262a');
+    // the wrecking ball on its chain, swinging across the road
+    const th = Math.sin(T * 1.75) * 0.85, bx = 251 + Math.sin(th) * 74, by = 100 + Math.cos(th) * 74;
+    L([[251, 100], [bx, by]], '#8a8e94', 1.6, [2.5, 1.5]); C(bx + 3, by + 4, 13, 'rgba(20,10,8,0.35)'); C(bx, by, 12, '#3a3c3f'); C(bx - 3.5, by - 3.5, 6, '#5e6266');
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + th; P([[bx + Math.cos(a - 0.2) * 11, by + Math.sin(a - 0.2) * 11], [bx + Math.cos(a) * 17, by + Math.sin(a) * 17], [bx + Math.cos(a + 0.2) * 11, by + Math.sin(a + 0.2) * 11]], '#c8ccd0'); }
+    R(bx - 12, by - 2, 24, 4, '#f2c230');
+    // the flame vents: a burst every so often, in turn
+    [[214, 182, 0], [292, 178, 0.33], [240, 224, 0.66]].forEach(([x, y, ph]) => { const u = wrap(T / 2.4 + ph, 1), on = u > 0.55 && u < 0.85, k = on ? Math.sin((u - 0.55) / 0.3 * Math.PI) : 0, s = scale(y);
+      E(x, y, 7 * s, 2.4 * s, '#1a1414'); E(x, y, 5 * s, 1.6 * s, on || u > 0.45 ? '#ff7a2a' : '#5a2a1a');
+      if (k > 0) { const h = 60 * k * s; add(() => { glow(x, y - h * 0.4, h * 0.7, '#ff8a2a', 0.5); }); P([[x - 7 * s, y], [x - 3 * s + Math.sin(T * 30) * 2, y - h * 0.6], [x + Math.sin(T * 23) * 3, y - h], [x + 4 * s, y - h * 0.55], [x + 7 * s, y]], '#ff9a2a'); P([[x - 4 * s, y], [x + Math.sin(T * 27) * 2, y - h * 0.7], [x + 4 * s, y]], '#ffe080'); } });
+    // embers rising
+    fall(40, { seed: 9, vy: -16, vx: 4, sway: 6, y0: 60, y1: H, draw: (x, y, d, i) => { add(() => C(x, y, 0.7 + d * 0.7, rgba('#ffc060', 0.5 + 0.5 * Math.sin(T * 5 + i)))); } });
+    finish('#ff6a20', 0.16);
+  };
+
   /* ---- Random stages: a panorama of every region rolling past, any one of them could be next ---- */
   PEEK.random = () => { HZ = '#eeeeee'; const SEG = 220, kinds = ['snow', 'desert', 'autumn', 'sakura', 'coast', 'sierra'], tot = SEG * kinds.length;
     let c = cache.get('pano'); if (!c) { c = document.createElement('canvas'); c.width = tot * S; c.height = (H + TOP) * S; const keep = g; g = c.getContext('2d'); g.setTransform(S, 0, 0, S, 0, TOP * S);

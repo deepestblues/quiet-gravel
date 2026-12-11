@@ -274,6 +274,15 @@ const MEDALS = {
 // the bronzes before 2026-12-09 (MEDALS' bronze tightened then): a stage your campaign time beat under them stays
 // beaten (CAMP.done), so the stages and cars it opened stay open; its medal is only the new one's
 const BRONZE_WAS = { 'col-du-ciel': 160, 'harbour-gymkhana': 136, 'kuusi-jumps': 120, 'olive-terraces': 120, 'hairpin-ladder': 140, 'snowbound': 146, 'night-pines': 118, 'autumn-ford': 101, 'marathon': 144, 'blind-crests': 131, 'pedal-to-the-metal': 184, 'quiet-park': 96, 'iron-works': 104, 'sakura-pass': 101, 'frozen-lake': 155, 'dakar-dunes': 120, 'carrier-run': 173, 'alpine-lift': 163 };
+// stages for online races only (mpOnly: no campaign, medals, ghosts or leaderboard, noBoard). After MEDALS on purpose:
+// server/stages.js takes the stages listed before MEDALS as the ones with boards, each with its medals; these have neither
+STAGES.push(
+  // Meltdown, an obstacle course (c9_meltdown.js builds it): the foundry over a lake of lava; its obstacles run on the
+  // race's clock, so every screen sees them alike
+  { id: 'meltdown', name: 'Meltdown', mode: 'rally', biome: 'foundry', seed: 6611, tod: 1, weather: 'clear', mpOnly: true, noBoard: true, maxPlayers: 12,
+    blurb: 'A party race for your room: across a foundry on a lake of lava, past wrecking balls, a sweeper, a hammer over a jump, a wall of doors that may or may not open, flame vents, presses, a pinball field, hatches that open under you, two turntables and a fan. Knock each other off; the lava does the rest.',
+    gen: MD_GEN }
+);
 const STAGE_BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
 // the campaign: every stage in the order you play it, season by season. Bronze on a stage unlocks the next one;
 // the random stage opens when all are beaten (g9_campaign)
@@ -285,3 +294,5 @@ const SEASONS = [
   { key: 'desert', name: 'Desert', stages: ['dakar-dunes'] },
 ];
 const CAMPAIGN = SEASONS.flatMap(s => s.stages);
+// stages for online races only (mpOnly): in the Multiplayer tab ahead of the rest, started only in a room (g7_multi)
+const MP_ONLY = STAGES.filter(s => s.mpOnly).map(s => s.id);
