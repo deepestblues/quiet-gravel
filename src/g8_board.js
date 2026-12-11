@@ -261,16 +261,16 @@ const LB = {
     list.slice(0, this.TOP).forEach((r, i) => {
       const top = i < 3 ? ' top' : '', mine = this.mine(r) ? ' me' : '';
       if (i < 3) { const d = document.createElement('i'); d.className = 'mdot ' + ['gold', 'silver', 'bronze'][i]; d.title = ['1st', '2nd', '3rd'][i]; out.appendChild(d); } else cell(String(i + 1), 'n');
-      const nm = cell(String(r.name), (top + mine).trim()); UNI.tag(nm, r.u); if (i === 0 && !b.far) this.playBtn(nm, b.key, r, at); // u: the player's university (g8u_uni) cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top);
+      const nm = cell(String(r.name), (top + mine).trim()); if (i === 0 && !b.far) this.playBtn(nm, b.key, r, at); cell(CARS[r.car] ? CARS[r.car].name : String(r.car), 'c'); cell(b.fmt(+r.time), 't' + top);
       if (i === 2 && list.length > 3) { const sep = document.createElement('div'); sep.className = 'sep'; out.appendChild(sep); }
     });
     this.fit(); $('lbScroll').scrollTop = back; this.fit();
     // not among them: your place, time and what is missing to the last one shown
     if (list.you && !ACCT.user && list.you.name !== me && !this.told) { this.told = true; this.rename(me); } // a name changed before the server was told
-    const myIdx = list.findIndex(r => this.mine(r)), you = myIdx >= 0 ? { rank: myIdx + 1, car: list[myIdx].car, time: list[myIdx].time, name: list[myIdx].name, u: list[myIdx].u } : list.you;
+    const myIdx = list.findIndex(r => this.mine(r)), you = myIdx >= 0 ? { rank: myIdx + 1, car: list[myIdx].car, time: list[myIdx].time, name: list[myIdx].name } : list.you;
     if (you && you.rank > this.TOP) {
       const sep = document.createElement('div'); sep.className = 'sep'; you$.appendChild(sep);
-      cell(String(you.rank), 'n me', you$); UNI.tag(cell(String(you.name), 'me', you$), you.u); const last = list[this.TOP - 1].time; // a tie doesn't get in
+      cell(String(you.rank), 'n me', you$); cell(String(you.name), 'me', you$); const last = list[this.TOP - 1].time; // a tie doesn't get in
       cell(b.far ? `${Math.max(1, Math.ceil(last - you.time))} m to top ${this.TOP}` : `${Math.max(0.01, you.time - last).toFixed(2)} s to top ${this.TOP}`, 'c', you$); cell(b.fmt(+you.time), 't', you$); $('lbMine').textContent = '';
     } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${b.fmt(+you.time)}` : b.far ? `Drive with these settings to get on the board as ${me}.` : mapChanged(def.id) ? `Map changed · times reset. Finish this stage to get on the board as ${me}.` : `Finish this stage to get on the board as ${me}.`;
   },

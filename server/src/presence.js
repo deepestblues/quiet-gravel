@@ -34,5 +34,5 @@ const SHAPE = {
   pv: obj({ r: id, o: (v) => Array.isArray(v) && v.length <= 6 && v.every(s => /^[a-z0-9-]{1,40}$/.test(s)) ? v : undefined, left: num(120000) }, ['r', 'o', 'left']),
   vt: obj({ r: id, s: str(/^[a-z0-9-]{1,40}$/), w: str(/^(sig|clear|wet)$/), h: (v) => v === 'sig' || v === 0 || v === 1 || v === 2 ? v : undefined }, ['r']),
 };
-const all = obj({ ...SHAPE, nick: (v) => typeof v === 'string' ? v.slice(0, 60) : undefined, uni: str(/^[a-z0-9-]{1,24}$/) }, []); // uni: the university pill (src/a4_unis.js; the game checks it is one, g8u_uni)
+const all = obj({ ...SHAPE, nick: (v) => typeof v === 'string' ? v.slice(0, 60) : undefined }, []);
 export const clean = (p) => all(p) || {};
