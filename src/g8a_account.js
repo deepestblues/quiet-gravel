@@ -33,8 +33,8 @@ const ACCT = {
     const o = this.own;
     try { const j = await this.req('me'); this.user = j.none ? null : j; }
     catch (e) { if (o && !o.out) this.user = { id: o.id, name: o.name, devp: o.devp }; } // the server can't be reached: as it was (devp: may wear the developers' paints, g9p_devpaint)
-    if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name, devp: !!this.user.devp }); store.set('qg:nick', this.user.name); UNI.adopt(this.user.uni); this.soon(0); }
-    UNI.init(); NOTE.check(); // the university pill (g8u_uni) // a message for this player (below)
+    if (this.user) { if (o && o.id !== this.user.id) this.clear(); this.put({ id: this.user.id, name: this.user.name, devp: !!this.user.devp }); store.set('qg:nick', this.user.name); this.soon(0); }
+    NOTE.check(); // a message for this player (below)
   },
   // the prompt on opening: without a name, when this device's login has run out, or when its name has an account by now
   opening(noName) {
@@ -116,7 +116,7 @@ const ACCT = {
       else {
         if (NAMES.bad(n)) throw { code: 'bad' };
         if (this.on) { let f = null; try { f = await this.req('free?name=' + encodeURIComponent(n)); } catch (e) { } if (f && !f.free) throw { code: f.why }; }
-        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n); LB.step('name'); UNI.first(() => TUT.due()); // a new player: their university (g8u_uni), then the menu tour is offered (g9x_tutorial)
+        store.set('qg:acctHint', true); this.close(); MP.setNick(n); LB.rename(n); LB.step('name'); TUT.due(); // a new player: the menu tour is offered (g9x_tutorial)
       }
     } catch (e) { $('anErr').textContent = this.err(e); if (this.asking) $(e.code === 'nopw' || e.code === 'wrong' ? 'anPw' : 'anIn').focus(); }
     this.sending = false; $('anGo').disabled = false;
@@ -157,7 +157,6 @@ const ACCT = {
       const n = NAMES.tidy(ni.value); if (n.length < 2) throw { code: 'short' }; if (NAMES.bad(n)) throw { code: 'bad' };
       if (n !== MP.nick) MP.setNick(await this.rename(n)); d.nick = null; return 'Username saved.';
     }, [ni]);
-    UNI.setting(g, menu);
     TUT.setting(grp);
     const g2 = grp(u ? 'Change password' : 'Play on every device');
     if (!u) g2.appendChild(el('div', 'pnote', `Create a password for ${MP.nick}, then sign in with it on your other devices.`));
@@ -192,7 +191,7 @@ const ACCT = {
   },
   enter(u) {
     const o = this.own; if (o && o.id !== u.id) this.clear(); // progress that belongs to another account doesn't go into this one
-    this.user = { id: u.id, name: u.name, devp: !!u.devp }; this.put({ id: u.id, name: u.name, devp: !!u.devp }); UNI.adopt(u.uni); // the account's university, or this device's for it
+    this.user = { id: u.id, name: u.name, devp: !!u.devp }; this.put({ id: u.id, name: u.name, devp: !!u.devp });
     if (typeof u.epoch === 'number' && (this.own || {}).epoch == null) this.put({ epoch: u.epoch }); // so a first sync that fails never leaves this device with no epoch to send
     if (store.get('qg:tut', null)) store.set('qg:tut', 'done'); // a player from another device
     this.close(); this.draft = {}; MP.setNick(u.name); LB.cache.clear(); this.shown(); popup(`Signed in as ${u.name}`); this.soon(0); NOTE.check();
@@ -202,7 +201,7 @@ const ACCT = {
   async logout() {
     if (!await this.sync() && this.user) throw { code: 'unsaved' };
     await this.req('logout', {});
-    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:renamed', 'qg:uni']) localStorage.removeItem(k); } catch (e) { }
+    this.user = null; this.clear(); try { for (const k of ['qg:device', 'qg:nick', 'qg:renamed']) localStorage.removeItem(k); } catch (e) { }
     store.set('qg:tut', 'done'); // not a new player
     location.reload();
   },
@@ -310,7 +309,7 @@ const NOTE = {
   },
   free() {
     const h = document.documentElement.classList;
-    return G.state === 'title' && !h.contains('intro') && !ACCT.asking && !UNI.asking && $('settings').hidden && $('carsel').hidden && !(typeof TUT !== 'undefined' && (TUT.touring || TUT.choosing || TUT.active() || (TUT.well && !TUT.well.hidden))) && !(typeof WIPE !== 'undefined' && WIPE.up);
+    return G.state === 'title' && !h.contains('intro') && !ACCT.asking && $('settings').hidden && $('carsel').hidden && !(typeof TUT !== 'undefined' && (TUT.touring || TUT.choosing || TUT.active() || (TUT.well && !TUT.well.hidden))) && !(typeof WIPE !== 'undefined' && WIPE.up);
   },
   tryShow() {
     if (this.shown || !this.list.length) { if (!this.shown && this.t) { clearInterval(this.t); this.t = 0; } return; }
