@@ -181,7 +181,7 @@ const UNI = {
   pick(id) {
     const u = this.get(id), k = $('uniKey'); if (u && this.sel === u.id && k.firstChild && !k.firstChild.classList.contains('empty')) return;
     this.sel = u ? u.id : null; k.textContent = '';
-    const p = u ? this.pill(u.id, 'unibig') : Object.assign(document.createElement('span'), { className: 'unip unibig empty', textContent: '?' });
+    const p = u ? this.pill(u.id, 'unibig') : Object.assign(document.createElement('span'), { className: 'unip unibig empty', textContent: '?' }); // nothing picked yet: a grey pill with a question mark
     p.tabIndex = -1; if (u) p.classList.add('unipop'); k.appendChild(p);
     for (const r of $('uniList').querySelectorAll('.unir')) r.setAttribute('aria-selected', String(!!u && r.dataset.id === u.id));
     $('uniGo').disabled = !u; $('uniGo').textContent = u ? 'Wear ' + u.s : 'Confirm';
@@ -244,7 +244,7 @@ button.unip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .uniplinth::before{content:'';position:absolute;bottom:4px;left:84px;right:84px;height:18px;background:linear-gradient(#5f5546,#211d17);clip-path:polygon(6% 0,94% 0,100% 100%,0 100%);box-shadow:0 -1px 0 rgba(224,163,111,.35)}
 .uniplinth::after{content:'';position:absolute;bottom:-6px;left:24px;right:24px;height:16px;border-radius:50%;background:radial-gradient(closest-side,rgba(224,163,111,.38),transparent)}
 .uniplinth .unip.unibig{position:relative;top:-12px;margin:0;font-size:23px;padding:10px 22px 9px;letter-spacing:.09em;cursor:default;box-shadow:0 0 34px rgba(224,163,111,.25),0 10px 24px rgba(0,0,0,.6),inset 0 -2px 0 rgba(0,0,0,.25)}
-.uniplinth .unip.empty{background:none;color:rgba(239,231,214,.5);border:1.5px dashed rgba(239,231,214,.45);box-shadow:none}
+.uniplinth .unip.empty{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:0;min-width:40px;font-family:var(--f-mono);font-weight:500;background:linear-gradient(#4a453d,#34302a);color:rgba(239,231,214,.62);box-shadow:0 10px 24px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),inset 0 -2px 0 rgba(0,0,0,.3)}
 .unipop{animation:uniPop .4s cubic-bezier(.3,1.5,.5,1)}@keyframes uniPop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
 .unisearch{width:min(660px,100%);display:flex;align-items:center;gap:10px;background:rgba(9,8,7,.72);border-radius:999px;padding:2px 20px;box-sizing:border-box;box-shadow:inset 0 0 0 1px rgba(239,231,214,.14)}.unisearch:focus-within{box-shadow:inset 0 0 0 1px #e0a36f}
 .unisearch svg{width:18px;height:18px;fill:none;stroke:rgba(239,231,214,.6);stroke-width:1.6;stroke-linecap:round;flex:none}
