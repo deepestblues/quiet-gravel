@@ -27,7 +27,9 @@
    after it opened at most) the winner starts as a race for the whole room: anyone still driving is pulled in, anyone
    who came in during a race joins the next one. Collisions are on, physics and car settings are the defaults; the
    runner leaving hands it all to the next in line (a vote carries on, a race too). Its results show the standings with
-   the gap to the car in front, and the vote beside them (`voteUI`).
+   the gap to the car in front, and the vote beside them (`voteUI`). A driver whose car hasn't moved for MP_STALL (30 s:
+   paused, a tab in the background, gone from the keys) is away (`stalled`): they don't count as driving, so the vote
+   opens without them, and they don't run the room (before, one player gone mid-race held the room up for good).
    ============================================================ */
 const MP_ENABLED = true;
 // is this page served by the Quiet Gravel server? (answers false for the artifact, a file, or a plain static host)
@@ -112,6 +114,7 @@ const mpPubIdx = (n) => n === MP_PUB ? 0 : Math.min(MP_PUB_ROOMS - 1, Math.max(0
 const mpPubCard = (i) => { const id = (x) => i ? '' : ` id="${x}"`; return `<div class="mphead"><span class="mpdot"${id('pubDot')}></span><span class="kicker">Public room${i ? ' ' + (i + 1) : ''}</span><span class="mpsub"${id('pubSub')} hidden></span><span class="mpstat"${id('pubStat')}></span><button class="linkbtn pgo"${id('pubGo')} hidden>Join</button></div>
 <div class="pdots"${id('pubDots')}></div><div class="pnow"${id('pubNow')}></div><div class="pprog"${id('pubProg')} hidden></div><div class="mppeers"${id('pubPeers')}></div>
 <div class="mprow"><button class="primary mpjoin pjoin"${id('pubJoin')}>Join public room</button><span class="hint phint"${id('pubHint')}></span><button class="linkbtn pinv"${id('pubInvite')} title="Copy a link that opens this game straight into this public room" hidden>Copy invite link</button></div>`; };
+const MP_STALL = 30000; // ms: a driver in a public room race whose car hasn't moved for this long is away (paused, a tab in the background, nobody at the keys): they no longer hold up the vote or run the room
 const MP_VOTE_MAX = 120000, MP_VOTE_AFTER = 30000; // ms: a vote runs at most this long after it opened, and closes this long after everyone has finished (or after it opened, with nobody racing)
 // private rooms are named with three easy words, amber-fox-valley (anyone can still type their own): too many to guess, so
 // nobody can find or fill other people's rooms; friends join by the invite link
@@ -653,19 +656,32 @@ const MP = {
   clearWrecks() { for (const o of this.wrecks) { if (o.parent) o.parent.remove(o); if (o.geometry && o.geometry !== DAMAGE.shardGeo) o.geometry.dispose(); } this.wrecks = []; },
   /* ---------- the public room: no host (see the header) ---------- */
   // who runs it: whoever has been in the room longest (the room's j; then the id, so every screen agrees)
+  // (an away driver only if everyone is away: `stalled`)
   coordId() {
-    let best = null, bj = Infinity;
-    for (const p of this.r.peers()) { const j = p.presence && typeof p.presence.j === 'number' ? p.presence.j : Infinity; if (j < bj || (j === bj && (best == null || String(p.peer) < String(best)))) { bj = j; best = p.peer; } }
+    let best = null, bj = Infinity, ps = this.r.peers();
+    if (this.pub) { const here = ps.filter(p => !this.stalled(p)); if (here.length) ps = here; }
+    for (const p of ps) { const j = p.presence && typeof p.presence.j === 'number' ? p.presence.j : Infinity; if (j < bj || (j === bj && (best == null || String(p.peer) < String(best)))) { bj = j; best = p.peer; } }
     return best;
   },
   // the room's newest race (null: nobody has raced) and how many in it have finished and are still driving
   roomRace(peers) {
     let R = null; for (const p of peers) { const r = (p.presence || {}).race; if (r && Number.isInteger(r.id) && (!R || r.id > R.id)) R = r; }
     if (!R) return null;
-    const ps = peers.map(p => p.presence || {}).filter(q => q.race && q.race.id === R.id);
+    const ps = peers.filter(p => (p.presence || {}).race && p.presence.race.id === R.id), fin = (p) => typeof p.presence.fin === 'number';
     const cars = peers.filter(p => { const q = p.presence || {}; return q.race && q.race.id === R.id && (typeof q.fin === 'number' || !q.out); })
       .map(p => { const q = p.presence || {}; return { f: typeof q.fin === 'number' ? 1 : mpShare(R.stage, q.prog), col: this.colorOf(p.peer) }; }); // each car's share of the stage: the public room's panel (pubProgUI)
-    return { id: R.id, stage: R.stage, fin: ps.filter(q => typeof q.fin === 'number').length, drv: ps.filter(q => typeof q.fin !== 'number' && !q.out).length, cars };
+    return { id: R.id, stage: R.stage, fin: ps.filter(fin).length, drv: ps.filter(p => !fin(p) && !p.presence.out && !(this.pub && this.stalled(p))).length, cars }; // an away driver isn't driving: the vote opens without them
+  },
+  // a player in a race they haven't finished whose car hasn't moved 3 m in MP_STALL ms: every screen tells from the
+  // presence it gets (mine from my own), so they agree on who runs the room. A tab in the background sends no presence
+  // (only the heartbeat), so it reads as standing still
+  stalled(p) {
+    const q = p.presence || {}, r = q.race, M = this.moved || (this.moved = new Map());
+    if (!r || q.out || typeof q.fin === 'number') { M.delete(p.peer); return false; }
+    const pos = Array.isArray(q.pose) ? [+q.pose[0] || 0, +q.pose[2] || 0] : null, m = M.get(p.peer), t = Date.now();
+    if (!m || m.id !== r.id || (pos && m.pos && Math.hypot(pos[0] - m.pos[0], pos[1] - m.pos[1]) > 3)) { M.set(p.peer, { id: r.id, pos, t }); return false; }
+    if (!m.pos && pos) m.pos = pos;
+    return t - m.t > MP_STALL;
   },
   // the vote as the room sees it: mine if I run it, else the runner's as it last said (its end on my clock)
   shownVote() {
