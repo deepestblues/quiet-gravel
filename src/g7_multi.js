@@ -400,7 +400,7 @@ const MP = {
     const prog = st ? (st.loop ? (G.progIdx - st.startIdx) / (st.N - 1) : (G.progIdx - st.startIdx) / Math.max(1, st.finishIdx - st.startIdx)) : 0;
     // a race I left (back in the menu) stays in my presence, marked out, so the others' standings keep my time
     const R = this.race || (this.last && this.last.race), out = !this.race && !!this.last;
-    const P = { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut(), rw: railOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic); rw: the railway's train, timed to me (c4_alpine)
+    const P = { nick: this.nick, uni: UNI.wear(), car: G.carKey, skin: CAMP.skinOf(G.carKey), s: RV.on ? 'results' : G.state, race: R ? { id: R.id, stage: R.stage, col: !!R.col, phys: R.phys || null, set: R.set || null, tr: R.tr || null } : null, out: out ? 1 : null, prog: out ? this.last.prog : +prog.toFixed(4), lap, fin: out ? this.last.fin : this.myFin, crashed: G.state === 'crash' || (G.state === 'replay' && !RV.on), jd: G.jumpDist != null ? +G.jumpDist.toFixed(1) : null, fl: TRAFFIC.flashOut(), rw: railOut() }; // jd: a ski jump's distance (c4_alpine); fl: my last headlight flashes on the highway (g9t_traffic); rw: the railway's train, timed to me (c4_alpine)
     // the start (see the header): loading, ready, my clock until GO; as the lead also GO, who's still loading and the echoes
     const pre = this.race && (this.phase === 'load' || this.phase === 'wait'), LD = this.lead && this.race && this.lead.id === this.race.id ? this.lead : null;
     const leading = LD && (LD.go == null || this.clk() < LD.go + 1000);
@@ -621,9 +621,9 @@ const MP = {
       const ps = p.presence || {}; if (!(ps.race && ps.race.id === mine.id)) continue;
       const me = p.sameTab, fin = me ? this.myFin : (typeof ps.fin === 'number' ? ps.fin : null);
       const lap = me ? (G.lap || 0) : (+ps.lap || 0), prog = me ? (G.st.loop ? (G.progIdx - G.st.startIdx) / (G.st.N - 1) : (G.progIdx - G.st.startIdx) / Math.max(1, G.st.finishIdx - G.st.startIdx)) : (+ps.prog || 0);
-      rows.push({ me, peer: p.peer, car: me ? G.carKey : ps.car, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), fin, prog, out: me ? G.state === 'crash' || (G.state === 'replay' && !RV.on) : !!ps.crashed, left: !me && !!ps.out });
+      rows.push({ me, peer: p.peer, car: me ? G.carKey : ps.car, nick: me ? this.nick : String(ps.nick || 'Driver').slice(0, 18), uni: me ? UNI.wear() : ps.uni, fin, prog, out: me ? G.state === 'crash' || (G.state === 'replay' && !RV.on) : !!ps.crashed, left: !me && !!ps.out });
     }
-    if (!rows.some(r => r.me)) rows.push({ me: true, peer: this.myId(), car: G.carKey, nick: this.nick, fin: this.myFin, prog: 0 });
+    if (!rows.some(r => r.me)) rows.push({ me: true, peer: this.myId(), car: G.carKey, nick: this.nick, uni: UNI.wear(), fin: this.myFin, prog: 0 });
     if (mine.tr) { const L = this.stageLen(), far = (r) => r.fin != null ? r.fin : r.prog * L; rows.sort((a, b) => !!a.left - !!b.left || far(b) - far(a)); return rows; } // the highway: furthest first (fin is metres)
     rows.sort((a, b) => (a.fin == null) - (b.fin == null) || (a.fin != null ? a.fin - b.fin : !!a.left - !!b.left || b.prog - a.prog)); // finished, then still racing, then those who left
     return rows;
@@ -967,12 +967,13 @@ const MP = {
     const peers = this.r.peers().slice().sort((a, b) => (b.sameTab - a.sameTab) || String(a.peer).localeCompare(String(b.peer)));
     box.textContent = ''; // how many: in the card's header
     for (const p of peers) {
-      const me = p.sameTab, ps = me ? { nick: this.nick, car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
+      const me = p.sameTab, ps = me ? { nick: this.nick, uni: UNI.wear(), car: G.carKey, skin: CAMP.skinOf(G.carKey), s: G.state, fin: this.myFin, race: this.race } : (p.presence || {});
       const row = el('div', 'mpp' + (me ? ' me' : '')), c = el('i', 'mpc'); c.style.background = this.colorOf(p.peer);
       const car = this.real(CARS, ps.car) ? CARS[ps.car].name : '—', paint = ps.skin !== 'factory' && this.real(SKINS, ps.skin) ? ' · ' + SKINS[ps.skin].name : '';
       const stg = ps.race && this.real(STAGE_BY_ID, ps.race.stage) ? STAGE_BY_ID[ps.race.stage].name : '';
       const doing = ps.s && ps.s !== 'title' ? (typeof ps.fin === 'number' ? `finished ${stg} · ${this.fmtFin(ps.fin, ps.race && ps.race.tr)}` : stg ? `racing ${stg}` : 'driving') : this.pub ? 'waiting for the next race' : 'in the menu';
-      row.append(c, el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')), el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
+      const nb = el('b', null, String(ps.nick || 'Driver').slice(0, 18) + (me ? ' (you)' : '')); UNI.tag(nb, ps.uni); // their university (g8u_uni)
+      row.append(c, nb, el('span', 'mpcar', car + paint), el('span', 'mpdo', doing));
       box.appendChild(row);
     }
     return peers.length;
@@ -1061,7 +1062,7 @@ const MP = {
     rows.forEach((r, i) => {
       const fin = r.fin != null, row = el('div', 'r' + (r.me ? ' me' : '') + (r.left && !fin ? ' left' : '')), d = el('i', 'd'), f = clamp(+r.prog || 0, 0, 1);
       d.style.background = this.colorOf(r.peer);
-      const nm = el('span', 'nm', r.nick); nm.appendChild(el('small', null, this.real(CARS, r.car) ? CARS[r.car].name : ''));
+      const nm = el('span', 'nm', r.nick); UNI.tag(nm, r.uni); nm.appendChild(el('small', null, this.real(CARS, r.car) ? CARS[r.car].name : '')); // the university only here, at the end, never while driving (g8u_uni)
       row.append(el('span', 'p', fin ? String(i + 1) : ''), d, nm);
       if (fin) row.append(el('span', 't', this.fmtFin(r.fin)), el('span', 'g', i === 0 ? 'leader' : prev != null && !tr ? '+' + (r.fin - prev).toFixed(2) : ''));
       else if (r.left) row.append(el('span', 't', 'left'), el('span', 'g', ''));
