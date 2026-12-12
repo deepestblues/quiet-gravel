@@ -273,7 +273,9 @@ const LB = {
     if (you && you.rank > this.TOP) {
       const sep = document.createElement('div'); sep.className = 'sep'; you$.appendChild(sep);
       cell(String(you.rank), 'n me', you$); UNI.tag(cell(String(you.name), 'me', you$), you.u); const last = list[this.TOP - 1].time; // a tie doesn't get in
-      cell(b.far ? `${Math.max(1, Math.ceil(last - you.time))} m to top ${this.TOP}` : `${Math.max(0.01, you.time - last).toFixed(2)} s to top ${this.TOP}`, 'c', you$); cell(b.fmt(+you.time), 't', you$); $('lbMine').textContent = '';
-    } else $('lbMine').textContent = you ? `You (${you.name}): ${you.rank}${['st', 'nd', 'rd'][you.rank - 1] || 'th'} of ${list.total} · ${b.fmt(+you.time)}` : b.far ? `Drive with these settings to get on the board as ${me}.` : mapChanged(def.id) ? `Map changed · times reset. Finish this stage to get on the board as ${me}.` : `Finish this stage to get on the board as ${me}.`;
+      cell(b.far ? `${Math.max(1, Math.ceil(last - you.time))} m to top ${this.TOP}` : `${Math.max(0.01, you.time - last).toFixed(2)} s to top ${this.TOP}`, 'c', you$); cell(b.fmt(+you.time), 't', you$);
+    }
+    const ord = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); // 11th, 21st, 22nd
+    $('lbMine').textContent = you ? `You (${you.name}): ${ord(you.rank)} of ${list.total} · ${b.fmt(+you.time)}` : b.far ? `Drive with these settings to get on the board as ${me}.` : mapChanged(def.id) ? `Map changed · times reset. Finish this stage to get on the board as ${me}.` : `Finish this stage to get on the board as ${me}.`;
   },
 };
