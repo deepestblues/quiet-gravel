@@ -22,8 +22,9 @@
    The ETH main building is modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js, drawn by zh2EthModel):
    swisstopo's LoD2 shell with 3D facades on it. Without that file it falls back to the one built by hand on OSM's
    outline (zh2Eth, ZH2E). Its colliders are OSM's ring either way.
-   The map's trams have their model, none placed yet: Zürich's Flexity, modelled in Blender (tools/zh2_flexity.py, ZH2_FLEXITY in
-   c9_zurich2_flexity.js), built by zh2Flexity and posed articulated along a track by zh2FlexityPose (below zh2EthModel).
+   The map's trams have their model, none placed yet: Zürich's Flexity, modelled in Blender (tools/zh2_flexity.py,
+   ZH2_FLEXITY in c9_zurich2_flexity.js), built by zh2Flexity and posed articulated along a track by zh2FlexityPose
+   (below zh2EthModel).
    Frame: x = E - ZH2_DEM.E0 (east), z = ZH2_DEM.N0 - N (south), y = H - ZH2_DEM.Y0 (metres above the lake).
    ============================================================ */
 const ZH2 = (() => {
