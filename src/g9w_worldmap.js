@@ -25,7 +25,7 @@ const WM_SEASON = {
    won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
    there the camera comes round in front of it and reads it straight on (dist m away, look rad above its face). Its own bit of land (groups.plaque) keeps it on the
    island once the tutorial's stop goes */
-const WM_PLQ = { x: -38, z: 9, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
+const WM_PLQ = { x: -31, z: 7.5, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
