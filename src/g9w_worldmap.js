@@ -23,9 +23,9 @@ const WM_SEASON = {
    on a pedestal like the stages', its board in the Solid Gold paint's own polished gold with everyone who has the paint
    engraved in black (server/src/plaque.js; your own name too once you have it), in a grid that fills up as they are
    won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
-   there the camera comes in close enough to read it (zoom). Its own bit of land (groups.plaque) keeps it on the
+   there the camera comes round in front of it and reads it straight on (dist m away, look rad above its face). Its own bit of land (groups.plaque) keeps it on the
    island once the tutorial's stop goes */
-const WM_PLQ = { x: -38, z: 9, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
+const WM_PLQ = { x: -33, z: 5, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
@@ -148,6 +148,7 @@ const WMAP = {
     cv.addEventListener('wheel', (e) => { if (!this.on) return; this.D.x += (e.deltaX + e.deltaY) * this.mpp() * 0.8; this.clampD(); e.preventDefault(); }, { passive: false });
     window.addEventListener('keydown', (e) => {
       if (!this.on || !$('carsel').hidden || !$('settings').hidden || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
+      if (e.code === 'Escape' && this.at === 'plaque') { this.focus(G.sel.stageId); e.preventDefault(); e.stopPropagation(); return; } // back to the map
       if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
       const ids = ['plaque'].concat(nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone()))), i = this.at === 'plaque' ? 0 : ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
       if (ids[j] && j !== i) this.pick(ids[j]); e.preventDefault(); e.stopPropagation(); // the plaque is one more stop, left of the first stage
@@ -207,8 +208,16 @@ const WMAP = {
     document.body.classList.toggle('wplq', this.at === 'plaque'); // the stage's leaderboard steps aside while you read it
     this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt); this.zoom = damp(this.zoom, this.at === 'plaque' ? WM_PLQ.zoom : 1, 3.5, dt);
     const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = (this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1) * this.zoom; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
-    cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);
-    G.camT.set(tx, 0, tz);
+    cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); _wml.set(tx, 0, tz);
+    // at the plaque the camera swings round in front of the board and looks at it straight on (pf: 0 on the map, 1 there)
+    this.pf = damp(this.pf || 0, this.at === 'plaque' ? 1 : 0, 3, dt);
+    if (this.pf > 0.001 && this.plq) {
+      const e = this.pf * this.pf * (3 - 2 * this.pf), m = this.plq.mid, a = WM_PLQ.lean + WM_PLQ.look, d = WM_PLQ.dist * zk / this.zoom;
+      _wmp.set(WM_O.x + m.x, m.y, WM_O.z + m.z); cam.position.lerp(_wmv.set(_wmp.x, _wmp.y + Math.sin(a) * d, _wmp.z + Math.cos(a) * d), e); _wml.lerp(_wmp, e);
+      this.dist = this.dist + (d - this.dist) * e;
+    }
+    cam.updateProjectionMatrix(); cam.lookAt(_wml);
+    G.camT.copy(_wml);
     cam.updateMatrixWorld(); const W2 = window.innerWidth, H2 = window.innerHeight, v = _wmv;
     for (const n of this.nodes) {
       v.set(WM_O.x + n.x, n.y + 6, WM_O.z + n.z).project(cam);
@@ -239,7 +248,7 @@ const WMAP = {
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
     // the plate: the paint's gold, the names cut into it in black; metal, the paint's sky in it
     const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: this.plaqueEnv(), envMapIntensity: SHINE.envDay, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.12 }); // a touch of light of its own: upright, it faces the ground's side of the sky
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.08); plate.rotation.x = -L; g.add(plate);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.2); plate.rotation.x = -L; g.add(plate); // well clear of the frame's face (0.08): from the map's distance closer flickered
     // glints: the paint's soft stars, flaring one after another on the name plates there are
     const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), gl = [];
     for (let k = 0; k < 4; k++) {
@@ -307,4 +316,4 @@ const WMAP = {
     p.tex.needsUpdate = true;
   },
 };
-const _wmv = new THREE.Vector3(), _wmd = new THREE.Vector3(), _wmr = new THREE.Raycaster();
+const _wmv = new THREE.Vector3(), _wmd = new THREE.Vector3(), _wml = new THREE.Vector3(), _wmp = new THREE.Vector3(), _wmr = new THREE.Raycaster();
