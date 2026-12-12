@@ -25,7 +25,7 @@ const WM_SEASON = {
    won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
    there the camera comes round in front of it and reads it straight on (dist m away, look rad above its face). Its own bit of land (groups.plaque) keeps it on the
    island once the tutorial's stop goes */
-const WM_PLQ = { x: 0, z: 21, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
+const WM_PLQ = { x: 0, z: 21, W: 8, H: 5.6, lean: 0.06, frame: 0.32, frameD: 0.28, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
@@ -241,28 +241,29 @@ const WMAP = {
     add(P.box, X, top, bz, 0, sw + 0.8, 0.45, sd + 0.9, '#cbb48a', 0.02);
     const up = new THREE.Vector3(0, Math.cos(L), -Math.sin(L)), nrm = new THREE.Vector3(0, Math.sin(L), Math.cos(L));
     const mid = new THREE.Vector3(X, top + 0.45, bz).addScaledVector(up, sh / 2).addScaledVector(nrm, sd / 2);
-    // the gold: the Solid Gold paint's own (d3_cars: its colour and metal, its polished sky, its glints), the slab, its frame and the board alike
-    const gold = SKINS.gold, env = skinShineEnv(), mGold = new THREE.MeshStandardMaterial({ color: gold.body, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, flatShading: true });
+    // the gold: the Solid Gold paint's own (d3_cars: its colour, metal and finish), the slab, its frame and the board alike;
+    // no glints of their own: it shines only where the sun and the sky catch it
+    const gold = SKINS.gold, env = this.plaqueEnv(), mGold = new THREE.MeshStandardMaterial({ color: gold.body, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, flatShading: true });
     const slab = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mGold); slab.position.set(X, top + 0.45, bz).addScaledVector(up, sh / 2); slab.rotation.x = -L; slab.castShadow = true; g.add(slab);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, H + 0.3, 0.12), mGold); frame.position.copy(mid).addScaledVector(nrm, 0.02); frame.rotation.x = -L; frame.castShadow = true; g.add(frame);
+    // a raised frame round the board: four bars standing proud of it, so its edges catch the light and throw a shadow on it
+    const fr = WM_PLQ.frame, fd = WM_PLQ.frameD, bar = (w, h, du, dv) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, fd), mGold); m.position.copy(mid).addScaledVector(up, dv).addScaledVector(nrm, fd / 2); m.position.x += du; m.rotation.x = -L; m.castShadow = true; g.add(m); };
+    bar(W + 2 * fr, fr, 0, (H + fr) / 2); bar(W + 2 * fr, fr, 0, -(H + fr) / 2); bar(fr, H, -(W + fr) / 2, 0); bar(fr, H, (W + fr) / 2, 0);
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * H / W);
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
     // the board: the paint's gold (its colour drawn into the canvas, plaqueDraw), the names cut into it in black
     const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.2); plate.rotation.x = -L; g.add(plate); // well clear of the frame's face (0.08): from the map's distance closer flickered
-    // glints: the paint's soft stars (SHINE), flaring one after another anywhere on the slab and its board
-    const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    for (let k = 0; k < SHINE.glints; k++) {
-      const s = new THREE.Sprite(gm), ph = k / SHINE.glints; let cyc = -1; s.scale.setScalar(0.001); plate.add(s);
-      s.onBeforeRender = () => {
-        const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c;
-        if (c !== cyc) { cyc = c; s.position.set((Math.random() - 0.5) * sw * 0.95, (Math.random() - 0.5) * sh * 0.95, 0.05); }
-        s.scale.setScalar(SHINE.size * 1.6 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
-        if (k === 0 && GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1), e = lerp(SHINE.envNight, SHINE.envDay, day); mat.envMapIntensity = mGold.envMapIntensity = e; gm.opacity = 0.35 + 0.65 * day; }
-      };
-    }
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.12); plate.rotation.x = -L; plate.receiveShadow = true; g.add(plate);
+    // the paint's sky follows the light, as on the car (skinShine): dim at night
+    plate.onBeforeRender = () => { if (GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1); mat.envMapIntensity = mGold.envMapIntensity = lerp(SHINE.envNight, SHINE.envDay, day); } };
     this.plq = { cv, tex, plate, mid: mid.clone() };
     this.plaqueDraw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.plaqueDraw()); // Jost may come after the first drawing
+  },
+  // the paint's polished sky (skinShineEnv) with a light, warm ground: a car seen from above reflects the bright top of
+  // it, but a board you face reflects the ground's half, and in the paint's own sky that half is dark brown (the gold came
+  // out a dull mustard)
+  plaqueEnv() {
+    const face = (top, mid, bot) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(1, bot); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return cv; };
+    const side = face('#fffaf0', '#ffffff', '#efdcb4'), t = new THREE.CubeTexture([side, side, face('#fff8ea', '#fff8ea', '#fff8ea'), face('#e6d0a2', '#e6d0a2', '#e6d0a2'), side, side]); t.needsUpdate = true; return t;
   },
   // is the pointer over the plaque?
   plaqueHit(e) {
@@ -285,11 +286,18 @@ const WMAP = {
     const key = (n) => n.toLowerCase().replace(/\s+/g, ''), seen = new Set(), names = [];
     for (const n of this.pl.names.concat(this.pl.me ? [this.pl.me] : [])) if (n && !seen.has(key(n))) { seen.add(key(n)); names.push(n); }
     // the Solid Gold paint's own colour all over (SKINS.gold.body: the material is the paint's metal), engraved in black
-    c.fillStyle = SKINS.gold.body; c.fillRect(0, 0, W, H);
+    // polished: the paint's colour, a touch lighter towards the top left and deeper towards the bottom right, with a fine
+    // brushed grain, so the flat board reads as metal head-on
+    const fin = c.createLinearGradient(0, 0, W * 0.6, H * 1.2); fin.addColorStop(0, '#ffe7a0'); fin.addColorStop(0.45, SKINS.gold.body); fin.addColorStop(1, '#e2a62e');
+    c.fillStyle = fin; c.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 4) { c.fillStyle = `rgba(${(y * 7919) % 3 ? '255,250,230' : '120,80,10'},${0.025 + ((y * 104729) % 7) / 400})`; c.fillRect(0, y, W, 2); }
     const F = 'Jost, Futura, "Helvetica Neue", sans-serif', INK = '#140d03', LIT = 'rgba(255,246,214,.85)';
     const cut = (t, x, y) => { c.fillStyle = LIT; c.fillText(t, x, y + 3); c.fillStyle = INK; c.fillText(t, x, y); }; // a groove: dark, its lower edge catching the light
     const ls = (v) => { if ('letterSpacing' in c) c.letterSpacing = v; };
-    c.strokeStyle = LIT; c.lineWidth = 6; c.strokeRect(36, 39, W - 72, H - 72); c.strokeStyle = INK; c.strokeRect(36, 36, W - 72, H - 72);
+    // a bevelled step inside the frame: lit along the top and left, in shade along the bottom and right
+    const bv = 34, lw = 18; c.lineWidth = lw;
+    c.strokeStyle = 'rgba(255,248,215,.75)'; c.beginPath(); c.moveTo(bv, H - bv); c.lineTo(bv, bv); c.lineTo(W - bv, bv); c.stroke();
+    c.strokeStyle = 'rgba(110,70,8,.55)'; c.beginPath(); c.moveTo(W - bv, bv); c.lineTo(W - bv, H - bv); c.lineTo(bv, H - bv); c.stroke();
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     c.font = `600 120px ${F}`; ls('16px'); cut('SOLID GOLD', W / 2, 168);
     c.font = `400 44px ${F}`; ls('6px'); cut('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 236); ls('0px');
