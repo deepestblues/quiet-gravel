@@ -22,6 +22,8 @@
    The ETH main building is modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js, drawn by zh2EthModel):
    swisstopo's LoD2 shell with 3D facades on it. Without that file it falls back to the one built by hand on OSM's
    outline (zh2Eth, ZH2E). Its colliders are OSM's ring either way.
+   The map's trams have their model, none placed yet: Zürich's Flexity, modelled in Blender (tools/zh2_flexity.py, ZH2_FLEXITY in
+   c9_zurich2_flexity.js), built by zh2Flexity and posed articulated along a track by zh2FlexityPose (below zh2EthModel).
    Frame: x = E - ZH2_DEM.E0 (east), z = ZH2_DEM.N0 - N (south), y = H - ZH2_DEM.Y0 (metres above the lake).
    ============================================================ */
 const ZH2 = (() => {
@@ -734,6 +736,70 @@ function zh2EthModel(c) {
   }
   ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
   return true;
+}
+/* ---- Zürich's Flexity tram (VBZ Be 6/8), modelled in Blender (tools/zh2_flexity.py, ZH2_FLEXITY in
+   c9_zurich2_flexity.js; the same tram as models/zurich/flexity.glb), an asset for any map: nothing places one yet.
+   zh2Flexity(parent) builds one tram into parent (W.group): its seven modules (the pantograph on the first bogie
+   module), then its six bellows, meshes of MAT.vc whose geometries are decoded once and shared by every tram (~22k
+   triangles a tram). Every part's frame: x to the tram's left (its doors are on its right, -x), y up from the rails'
+   top, z forward.
+   zh2FlexityPose(tram, at, s, dir, apply) puts it on a track: at(d) gives [x, y, z] of the track's middle (y the
+   rails' top) d metres along it; s is where the nose is, dir +1 when the tram runs towards a growing d. Each module's
+   two ends are on the track (a cab's nose and its joint, a middle module's two joints), a chord of its own length
+   apart, so on a curve the joints meet exactly and the middles hang inside it, as a real one's do. Returns the poses
+   ({ x, y, z, ry, rx }, the movers' form) of the parts and the bellows, and tail (the track it takes, nose to tail);
+   apply (default true) sets the meshes too (their rotation order is YXZ: yaw, then pitch).
+   zh2FlexityMovers(tram, at, sAt, dir, msg) makes it W.movers (sAt(t): the nose at the clock t, or null where it
+   isn't running): the modules with their boxes (touching one is a crash), the bellows without. ---- */
+const ZH2F = { geo: null };
+function zh2FlexityGeo() {
+  if (ZH2F.geo) return ZH2F.geo;
+  const D = ZH2_FLEXITY, pal = D.pal.map(h => col(h)), geo = {};
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  for (const nm in D.parts) {
+    const p = D.parts[nm], v = new Int16Array(bytes(p.v).buffer), n = new Int8Array(bytes(p.n).buffer), idx = new Uint16Array(bytes(p.i).buffer), c = bytes(p.c);
+    const nv = v.length / 3, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), C = new Float32Array(nv * 3);
+    for (let k = 0; k < nv * 3; k++) { pos[k] = v[k] / 1000; nor[k] = n[k] / 127; }
+    for (let t = 0; t < c.length; t++) { const q = pal[c[t]]; for (let j = 0; j < 3; j++) { const o = idx[t * 3 + j] * 3; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b; } } // the tool splits vertices by colour
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); geo[nm] = g;
+  }
+  return (ZH2F.geo = geo);
+}
+function zh2Flexity(parent) {
+  const D = ZH2_FLEXITY, geo = zh2FlexityGeo(), mk = (g) => { const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; return m; };
+  const parts = D.train.map(([name, a, b, extra]) => {
+    const mesh = mk(geo[name]); if (extra) mesh.add(mk(geo[extra])); parent.add(mesh);
+    return { name, a, b, mesh, box: { hx: D.box.hx, hy: D.box.hy, hz: (b - a) / 2 } };
+  });
+  const bellows = D.joints.map(d => { const mesh = mk(geo.bellows); parent.add(mesh); return { d, mesh }; });
+  return { parts, bellows, len: D.len };
+}
+function zh2FlexityPose(tram, at, s, dir = 1, apply = true) {
+  const set = (m, q) => { if (apply) { m.position.set(q.x, q.y, q.z); m.rotation.set(q.rx, q.ry, 0); } return q; };
+  const dist = (P, Q) => Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]);
+  // from the nose back: each module's rear end is the point on the track its own length (a chord, not the arc) behind
+  // its front end, so on a curve the joints meet exactly and the tram takes a little more track than when straight
+  let d = 0, A = at(s); const joints = [];
+  const parts = tram.parts.map(p => {
+    const L = p.b - p.a; let e = d + L, B = at(s - dir * e);
+    for (let it = 0; it < 6; it++) { const c = dist(A, B); if (Math.abs(c - L) < 1e-4) break; e += L - c; B = at(s - dir * e); }
+    const dx = A[0] - B[0], dy = A[1] - B[1], dz = A[2] - B[2];
+    const q = set(p.mesh, { x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, z: (A[2] + B[2]) / 2, ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, Math.hypot(dx, dz)) });
+    joints.push(B); d = e; A = B; return q;
+  });
+  const bellows = tram.bellows.map((j, k) => {
+    const P = joints[k], q0 = parts[k], q1 = parts[k + 1]; let a = q1.ry - q0.ry; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; // halfway between its two modules
+    return set(j.mesh, { x: P[0], y: P[1], z: P[2], ry: q0.ry + a / 2, rx: (q0.rx + q1.rx) / 2 });
+  });
+  return { parts, bellows, tail: d };
+}
+function zh2FlexityMovers(tram, at, sAt, dir = 1, msg = 'Hit by a tram') {
+  let tc = NaN, qs = null;
+  const all = (t) => { if (t !== tc) { tc = t; const s = sAt(t); qs = s == null ? null : zh2FlexityPose(tram, at, s, dir, false); } return qs; };
+  return [...tram.parts.map((p, k) => ({ mesh: p.mesh, box: p.box, msg, pose: (t) => { const q = all(t); return q && q.parts[k]; } })),
+          ...tram.bellows.map((j, k) => ({ mesh: j.mesh, pose: (t) => { const q = all(t); return q && q.bellows[k]; } }))];
 }
 function zh2City(c, M) {
   const { W, st, R, gy, half } = c, O = ZH2_OSM, T = flTools(c), Z = zhTools(c, T), L = ZH2C.lift;
