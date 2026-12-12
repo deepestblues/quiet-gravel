@@ -150,8 +150,9 @@ const WMAP = {
       if (!this.on || !$('carsel').hidden || !$('settings').hidden || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
       if (e.code === 'Escape' && this.at === 'plaque') { this.focus(G.sel.stageId); e.preventDefault(); e.stopPropagation(); return; } // back to the map
       if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
-      const ids = ['plaque'].concat(nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone()))), i = this.at === 'plaque' ? 0 : ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
-      if (ids[j] && j !== i) this.pick(ids[j]); e.preventDefault(); e.stopPropagation(); // the plaque is one more stop, left of the first stage
+      const ids = nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone())); ids.splice(ids.indexOf(CAMPAIGN[0]), 0, 'plaque'); // the plaque is one more stop, right before the first stage
+      const i = ids.indexOf(this.at === 'plaque' ? 'plaque' : G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
+      if (ids[j] && j !== i) this.pick(ids[j]); e.preventDefault(); e.stopPropagation();
     }, true);
   },
   small(w, h) { return w <= 900 || h <= 520; },
@@ -238,36 +239,30 @@ const WMAP = {
     for (const [dx, dz, hh] of [[-5.4, -3.2, 4.6], [5.6, -2.8, 4.1], [-7.2, 0.6, 3.4]]) { const x = X + dx, z = Z + dz, y = Math.max(hAt(x, z), y0 - 1); add(P.cyl5, x, y - 0.2, z, 0, 0.16, 0.8, 0.16, '#6a5a4a'); add(P.cone6, x, y + 0.45, z, R.f(), 0.8, hh, 0.8, R.pick(['#3d5a46', '#46624d', '#365240']), 0.05); }
     const sw = W + 1, sh = H + 1, sd = 0.9, bz = Z - 0.6;
     add(P.box, X, top, bz, 0, sw + 0.8, 0.45, sd + 0.9, '#cbb48a', 0.02);
-    add(P.box, X, top + 0.45, bz, 0, sw, sh, sd, '#d8c49a', 0.03, -L);
     const up = new THREE.Vector3(0, Math.cos(L), -Math.sin(L)), nrm = new THREE.Vector3(0, Math.sin(L), Math.cos(L));
     const mid = new THREE.Vector3(X, top + 0.45, bz).addScaledVector(up, sh / 2).addScaledVector(nrm, sd / 2);
-    // the gold: the Solid Gold paint's own (d3_cars: metal, its polished sky, its glints) on the frame, the lamp tops and the name plates
+    // the gold: the Solid Gold paint's own (d3_cars: its colour and metal, its polished sky, its glints), the slab, its frame and the board alike
     const gold = SKINS.gold, env = skinShineEnv(), mGold = new THREE.MeshStandardMaterial({ color: gold.body, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, flatShading: true });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mGold); slab.position.set(X, top + 0.45, bz).addScaledVector(up, sh / 2); slab.rotation.x = -L; slab.castShadow = true; g.add(slab);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, H + 0.3, 0.12), mGold); frame.position.copy(mid).addScaledVector(nrm, 0.02); frame.rotation.x = -L; frame.castShadow = true; g.add(frame);
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * H / W);
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
-    // the plate: the paint's gold, the names cut into it in black; metal, the paint's sky in it
-    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: this.plaqueEnv(), envMapIntensity: SHINE.envDay, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.12 }); // a touch of light of its own: upright, it faces the ground's side of the sky
+    // the board: the paint's gold (its colour drawn into the canvas, plaqueDraw), the names cut into it in black
+    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.2); plate.rotation.x = -L; g.add(plate); // well clear of the frame's face (0.08): from the map's distance closer flickered
-    // glints: the paint's soft stars, flaring one after another on the name plates there are
-    const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), gl = [];
-    for (let k = 0; k < 4; k++) {
-      const s = new THREE.Sprite(gm), ph = k / 4; let cyc = -1; s.scale.setScalar(0.001); plate.add(s); gl.push(s);
+    // glints: the paint's soft stars (SHINE), flaring one after another anywhere on the slab and its board
+    const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let k = 0; k < SHINE.glints; k++) {
+      const s = new THREE.Sprite(gm), ph = k / SHINE.glints; let cyc = -1; s.scale.setScalar(0.001); plate.add(s);
       s.onBeforeRender = () => {
-        const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c, sl = this.plq.lit;
-        if (c !== cyc) { cyc = c; const q = sl.length ? sl[Math.floor(Math.random() * sl.length)] : null; s.visible = !!q; if (q) s.position.set((q[0] + (Math.random() - 0.5) * q[2]) * W - W / 2, H / 2 - (q[1] + (Math.random() - 0.5) * q[3]) * H, 0.05); }
-        s.scale.setScalar(0.7 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
+        const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c;
+        if (c !== cyc) { cyc = c; s.position.set((Math.random() - 0.5) * sw * 0.95, (Math.random() - 0.5) * sh * 0.95, 0.05); }
+        s.scale.setScalar(SHINE.size * 1.6 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
         if (k === 0 && GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1), e = lerp(SHINE.envNight, SHINE.envDay, day); mat.envMapIntensity = mGold.envMapIntensity = e; gm.opacity = 0.35 + 0.65 * day; }
       };
     }
-    this.plq = { cv, tex, plate, mid: mid.clone(), lit: [] };
+    this.plq = { cv, tex, plate, mid: mid.clone() };
     this.plaqueDraw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.plaqueDraw()); // Jost may come after the first drawing
-  },
-  // the paint's sky (skinShineEnv) with its horizon eased out: on a car's curves that sharp line is the shine, across a
-  // flat upright board it was a dark stripe through the title
-  plaqueEnv() {
-    const face = (top, bot) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, top); g.addColorStop(1, bot); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return cv; };
-    const side = face('#fffaf0', '#d9c39a'), t = new THREE.CubeTexture([side, side, face('#fff8ea', '#fff8ea'), face('#cbb48a', '#cbb48a'), side, side]); t.needsUpdate = true; return t;
   },
   // is the pointer over the plaque?
   plaqueHit(e) {
@@ -301,8 +296,6 @@ const WMAP = {
     c.fillStyle = LIT; c.fillRect(W / 2 - 380, 272, 760, 3); c.fillStyle = INK; c.fillRect(W / 2 - 380, 269, 760, 3);
     const [cols, rows] = WM_PLQ.grids.find(([a, b]) => a * b >= names.length) || WM_PLQ.grids[WM_PLQ.grids.length - 1];
     const gx0 = 80, gx1 = W - 80, gy0 = 300, gy1 = H - 70, cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows;
-    p.lit = [];
-    if (!names.length) { c.font = `italic 400 52px ${F}`; c.fillStyle = 'rgba(20,13,3,.6)'; c.fillText('Take gold on every stage and your name goes here.', W / 2, gy0 + ch * 0.5 + 18); }
     names.slice(0, cols * rows).forEach((n, i) => {
       const cx = gx0 + (i % cols + 0.5) * cw, cy = gy0 + (Math.floor(i / cols) + 0.5) * ch;
       // as large as fits on one line; a long name that would come out small breaks at the space nearest its middle
@@ -311,7 +304,6 @@ const WMAP = {
       const sp = [...n.matchAll(/ /g)].map(m => m.index).sort((a, b) => Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
       if (fs < f0 * 0.7 && sp > 0) { ls = [n.slice(0, sp), n.slice(sp + 1)]; fs = fit(ls, Math.round(Math.min(f0, ch * 0.42))); }
       ls.forEach((l, k) => { const y = cy + fs * 0.36 + (k - (ls.length - 1) / 2) * fs * 1.02; cut(l, cx, y); });
-      p.lit.push([cx / W, cy / H, Math.min(Math.max(...ls.map(l => c.measureText(l).width)), cw) / W, fs * ls.length / H]);
     });
     p.tex.needsUpdate = true;
   },
