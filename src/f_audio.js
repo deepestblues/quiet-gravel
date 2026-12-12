@@ -490,6 +490,19 @@ const AU = {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(this.amb);
     for (const f of [311, 370, 466]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * k, t + 0.12); g.gain.setValueAtTime(0.06 * k, t + 1.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9); o.connect(g); g.connect(lp); o.start(t); o.stop(t + 2); }
   },
+  // a tram's emergency stop (the Zürich map's, c9_zurich2): steel squealing on the rails over a hiss of sand, sliding down a
+  // little as it slows, gone as it stops (dur s)
+  tramBrake(k, dur) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, end = t + Math.max(0.3, dur), out = c.createGain(); out.connect(this.sfx);
+    out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.045 * k, t + 0.08); out.gain.setValueAtTime(0.045 * k, end - 0.25); out.gain.exponentialRampToValueAtTime(0.0001, end + 0.1);
+    for (const [f, a] of [[2350, 1], [3120, 0.55], [4480, 0.25]]) {
+      const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 0.93, end); lfo.frequency.value = 6 + f / 1000; lg.gain.value = f * 0.01;
+      g.gain.value = a; lfo.connect(lg); lg.connect(o.frequency); o.connect(g); g.connect(out); o.start(t); lfo.start(t); o.stop(end + 0.15); lfo.stop(end + 0.15);
+    }
+    const n = this.noise(false), bp = c.createBiquadFilter(), ng = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 3800; bp.Q.value = 0.8; ng.gain.value = 1.3;
+    n.connect(bp); bp.connect(ng); ng.connect(out); n.start(t, Math.random() * 0.5); n.stop(end + 0.15);
+  },
   /* the recorded crowd as voices: one for each group of spectators near the car (g_game crowdVoicesStep), its level
      following how close the group is: a muffled murmur from far off (heard before it is seen), the whole roar as you pass,
      fading again behind you. Nothing starts or stops at once: a voice plays pieces of the cheers back to back, each from
