@@ -20,9 +20,9 @@ const WM_SEASON = {
   plaque: { ground: ['#e2c98c', '#d8bd7a', '#d2c386', '#cbb06e'], beach: '#efe0b8' }, // summer's: it stands on the summer island
 };
 /* The gold plaque (WMAP.plaque): on the summer island just below the first stage, an upright sandstone stone
-   on a pedestal like the stages', its board in the Solid Gold paint's own polished gold with everyone who has the paint
-   engraved in black (server/src/plaque.js; your own name too once you have it), in a grid that fills up as they are
-   won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
+   on a pedestal like the stages', all in the Solid Gold paint's gold, round a wooden board where everyone who has the
+   paint has a gold tag riveted on, the name engraved in black (server/src/plaque.js; your own too once you have it), in
+   a grid that fills up as they are won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
    there the camera comes round in front of it and reads it straight on (dist m away, look rad above its face). Its own bit of land (groups.plaque) keeps it on the
    island once the tutorial's stop goes */
 const WM_PLQ = { x: 0, z: 21, W: 8, H: 5.6, lean: 0.06, frame: 0.32, frameD: 0.28, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
@@ -249,13 +249,13 @@ const WMAP = {
     const fr = WM_PLQ.frame, fd = WM_PLQ.frameD, bar = (w, h, du, dv) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, fd), mGold); m.position.copy(mid).addScaledVector(up, dv).addScaledVector(nrm, fd / 2); m.position.x += du; m.rotation.x = -L; m.castShadow = true; g.add(m); };
     bar(W + 2 * fr, fr, 0, (H + fr) / 2); bar(W + 2 * fr, fr, 0, -(H + fr) / 2); bar(fr, H, -(W + fr) / 2, 0); bar(fr, H, (W + fr) / 2, 0);
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * H / W);
-    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
-    // the board: the paint's gold (its colour drawn into the canvas, plaqueDraw), the names cut into it in black
-    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay });
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; const mr = document.createElement('canvas'); mr.width = cv.width; mr.height = cv.height; const mrTex = new THREE.CanvasTexture(mr);
+    // the board: wood and gold tags, drawn by plaqueDraw into its colours and its finish (the tags the paint's metal, the wood not)
+    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: 1, metalnessMap: mrTex, roughnessMap: mrTex, envMap: env, envMapIntensity: SHINE.envDay });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.12); plate.rotation.x = -L; plate.receiveShadow = true; g.add(plate);
     // the paint's sky follows the light, as on the car (skinShine): dim at night
     plate.onBeforeRender = () => { if (GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1); mat.envMapIntensity = mGold.envMapIntensity = lerp(SHINE.envNight, SHINE.envDay, day); } };
-    this.plq = { cv, tex, plate, mid: mid.clone() };
+    this.plq = { cv, tex, mr, mrTex, plate, mid: mid.clone() };
     this.plaqueDraw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.plaqueDraw()); // Jost may come after the first drawing
   },
   // the paint's polished sky (skinShineEnv) with a light, warm ground: a car seen from above reflects the bright top of
@@ -279,41 +279,51 @@ const WMAP = {
     this.pl.busy = true; this.pl.t = Date.now();
     fetch('/api/plaque').then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.names)) { this.pl.names = j.names.filter(n => typeof n === 'string').map(n => n.slice(0, 24)); this.plaqueDraw(); } }).catch(() => { }).finally(() => { this.pl.busy = false; });
   },
-  // the board: the paint's gold, the title and the names engraved in black straight on it, in a grid that fills up a name at a time
-  // in the order they were won (WM_PLQ.grids: it gets more columns and rows as it fills)
+  // the board, like a donors' board: dark wood, the title in gold letters, and a grid of gold name tags riveted onto it,
+  // the names engraved in black, filling up a tag at a time in the order they were won (WM_PLQ.grids: more columns and
+  // rows as it fills); where there is no tag yet, bare wood. Two canvases: the colours (cv) and the finish (mr: green is
+  // roughness, blue metalness, three's channels), so the gold is the paint's metal and the wood isn't
   plaqueDraw() {
-    const p = this.plq; if (!p) return; const c = p.cv.getContext('2d'), W = p.cv.width, H = p.cv.height;
+    const p = this.plq; if (!p) return; const c = p.cv.getContext('2d'), m = p.mr.getContext('2d'), W = p.cv.width, H = p.cv.height;
     const key = (n) => n.toLowerCase().replace(/\s+/g, ''), seen = new Set(), names = [];
     for (const n of this.pl.names.concat(this.pl.me ? [this.pl.me] : [])) if (n && !seen.has(key(n))) { seen.add(key(n)); names.push(n); }
-    // the Solid Gold paint's own colour all over (SKINS.gold.body: the material is the paint's metal), engraved in black
-    // polished: the paint's colour, a touch lighter towards the top left and deeper towards the bottom right, with a fine
-    // brushed grain, so the flat board reads as metal head-on
-    const fin = c.createLinearGradient(0, 0, W * 0.6, H * 1.2); fin.addColorStop(0, '#ffe7a0'); fin.addColorStop(0.45, SKINS.gold.body); fin.addColorStop(1, '#e2a62e');
-    c.fillStyle = fin; c.fillRect(0, 0, W, H);
-    for (let y = 0; y < H; y += 4) { c.fillStyle = `rgba(${(y * 7919) % 3 ? '255,250,230' : '120,80,10'},${0.025 + ((y * 104729) % 7) / 400})`; c.fillRect(0, y, W, 2); }
-    const F = 'Jost, Futura, "Helvetica Neue", sans-serif', INK = '#140d03', LIT = 'rgba(255,246,214,.85)';
-    const cut = (t, x, y) => { c.fillStyle = LIT; c.fillText(t, x, y + 3); c.fillStyle = INK; c.fillText(t, x, y); }; // a groove: dark, its lower edge catching the light
-    const ls = (v) => { if ('letterSpacing' in c) c.letterSpacing = v; };
-    // a bevelled step inside the frame: lit along the top and left, in shade along the bottom and right
-    const bv = 34, lw = 18; c.lineWidth = lw;
-    c.strokeStyle = 'rgba(255,248,215,.75)'; c.beginPath(); c.moveTo(bv, H - bv); c.lineTo(bv, bv); c.lineTo(W - bv, bv); c.stroke();
-    c.strokeStyle = 'rgba(110,70,8,.55)'; c.beginPath(); c.moveTo(W - bv, bv); c.lineTo(W - bv, H - bv); c.lineTo(bv, H - bv); c.stroke();
-    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    c.font = `600 120px ${F}`; ls('16px'); cut('SOLID GOLD', W / 2, 168);
-    c.font = `400 44px ${F}`; ls('6px'); cut('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 236); ls('0px');
-    c.fillStyle = LIT; c.fillRect(W / 2 - 380, 272, 760, 3); c.fillStyle = INK; c.fillRect(W / 2 - 380, 269, 760, 3);
+    const WOOD = 'rgb(0,215,0)', METAL = `rgb(0,${Math.round(SKINS.gold.rough * 255)},255)`, INK = '#140d03';
+    // walnut: a dark base, grain running across in long wavering streaks, a few knots; the same every time (its own numbers)
+    let sd = 1234567; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    c.fillStyle = '#3a2416'; c.fillRect(0, 0, W, H); m.fillStyle = WOOD; m.fillRect(0, 0, W, H);
+    for (let k = 0; k < 260; k++) {
+      const y0 = rnd() * H, amp = 4 + rnd() * 18, f = 0.002 + rnd() * 0.004, ph = rnd() * 6.3, lw = 1 + rnd() * 5, dark = rnd() < 0.6;
+      c.strokeStyle = dark ? `rgba(20,10,4,${0.15 + rnd() * 0.3})` : `rgba(120,78,44,${0.1 + rnd() * 0.25})`; c.lineWidth = lw; c.beginPath();
+      for (let x = 0; x <= W; x += 16) { const y = y0 + Math.sin(x * f + ph) * amp + Math.sin(x * f * 3.1 + ph * 2) * amp * 0.3; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+    }
+    for (let k = 0; k < 3; k++) { const x = rnd() * W, y = rnd() * H, r = 10 + rnd() * 16; for (let q = 4; q > 0; q--) { c.strokeStyle = `rgba(22,12,5,${0.25 + 0.1 * q})`; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, r * q * 0.9, r * q * 0.35, 0, 0, 6.3); c.stroke(); } }
+    const F = 'Jost, Futura, "Helvetica Neue", sans-serif', goldG = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff0b8'); g.addColorStop(0.5, SKINS.gold.body); g.addColorStop(1, '#d8992a'); return g; };
+    const ls = (v) => { if ('letterSpacing' in c) { c.letterSpacing = v; m.letterSpacing = v; } };
+    // gold letters, raised: a shadow on the wood under them, metal in the finish
+    const letters = (t, x, y, font, y0, y1) => { for (const k of [c, m]) { k.font = font; k.textAlign = 'center'; k.textBaseline = 'alphabetic'; } c.fillStyle = 'rgba(0,0,0,.55)'; c.fillText(t, x + 3, y + 5); c.fillStyle = goldG(y0, y1); c.fillText(t, x, y); m.fillStyle = METAL; m.fillText(t, x, y); };
+    ls('16px'); letters('SOLID GOLD', W / 2, 170, `600 124px ${F}`, 70, 175);
+    ls('6px'); letters('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 240, `500 44px ${F}`, 200, 245); ls('0px');
+    for (const k of [c, m]) { k.fillStyle = k === c ? goldG(268, 276) : METAL; k.fillRect(W / 2 - 400, 268, 800, 7); }
     const [cols, rows] = WM_PLQ.grids.find(([a, b]) => a * b >= names.length) || WM_PLQ.grids[WM_PLQ.grids.length - 1];
-    const gx0 = 80, gx1 = W - 80, gy0 = 300, gy1 = H - 70, cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows;
+    const gx0 = 70, gx1 = W - 70, gy0 = 305, gy1 = H - 60, cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows, pad = Math.max(6, Math.min(cw, ch) * 0.07);
     names.slice(0, cols * rows).forEach((n, i) => {
-      const cx = gx0 + (i % cols + 0.5) * cw, cy = gy0 + (Math.floor(i / cols) + 0.5) * ch;
-      // as large as fits on one line; a long name that would come out small breaks at the space nearest its middle
-      const f0 = Math.round(Math.min(ch * 0.55, 76)), fit = (t, f) => { c.font = `500 ${f}px ${F}`; while (f > 10 && Math.max(...t.map(l => c.measureText(l).width)) > cw - 24) { f -= 2; c.font = `500 ${f}px ${F}`; } return f; };
-      let ls = [n], fs = fit(ls, f0);
-      const sp = [...n.matchAll(/ /g)].map(m => m.index).sort((a, b) => Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
-      if (fs < f0 * 0.7 && sp > 0) { ls = [n.slice(0, sp), n.slice(sp + 1)]; fs = fit(ls, Math.round(Math.min(f0, ch * 0.42))); }
-      ls.forEach((l, k) => { const y = cy + fs * 0.36 + (k - (ls.length - 1) / 2) * fs * 1.02; cut(l, cx, y); });
+      const x = gx0 + (i % cols) * cw + pad, y = gy0 + Math.floor(i / cols) * ch + pad, w = cw - 2 * pad, h = ch - 2 * pad, cx = x + w / 2, cy = y + h / 2;
+      // the tag: its shadow on the wood, the paint's gold, a lighter top edge and a darker bottom one
+      c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x + 4, y + 6, w, h);
+      c.fillStyle = goldG(y, y + h); c.fillRect(x, y, w, h); m.fillStyle = METAL; m.fillRect(x, y, w, h);
+      c.fillStyle = 'rgba(255,250,225,.6)'; c.fillRect(x, y, w, 3); c.fillStyle = 'rgba(110,70,8,.55)'; c.fillRect(x, y + h - 3, w, 3);
+      // a rivet at each end: a domed head, lit on top
+      const rv = Math.max(4, h * 0.09), rx = Math.min(w * 0.06, h * 0.32);
+      for (const px of [x + rx, x + w - rx]) { const g = c.createRadialGradient(px - rv * 0.35, cy - rv * 0.4, rv * 0.1, px, cy, rv); g.addColorStop(0, '#fff6d0'); g.addColorStop(0.5, '#c99a3a'); g.addColorStop(1, '#5a3a0c'); c.fillStyle = g; c.beginPath(); c.arc(px, cy, rv, 0, 6.3); c.fill(); }
+      // the name, engraved: as large as fits between the rivets; a long one that would come out small breaks at the space nearest its middle
+      const room = w - 4 * rx - 8, f0 = Math.round(h * 0.52), fit = (t, f) => { c.font = `600 ${f}px ${F}`; while (f > 8 && Math.max(...t.map(l => c.measureText(l).width)) > room) { f -= 2; c.font = `600 ${f}px ${F}`; } return f; };
+      let lsn = [n], fs = fit(lsn, f0);
+      const sp = [...n.matchAll(/ /g)].map(q => q.index).sort((a, b) => Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
+      if (fs < f0 * 0.7 && sp > 0) { lsn = [n.slice(0, sp), n.slice(sp + 1)]; fs = fit(lsn, Math.round(h * 0.38)); }
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      lsn.forEach((l, k) => { const ty = cy + fs * 0.36 + (k - (lsn.length - 1) / 2) * fs * 1.02; c.fillStyle = 'rgba(255,248,220,.7)'; c.fillText(l, cx, ty + 2); c.fillStyle = INK; c.fillText(l, cx, ty); });
     });
-    p.tex.needsUpdate = true;
+    p.tex.needsUpdate = true; p.mrTex.needsUpdate = true;
   },
 };
 const _wmv = new THREE.Vector3(), _wmd = new THREE.Vector3(), _wml = new THREE.Vector3(), _wmp = new THREE.Vector3(), _wmr = new THREE.Raycaster();
