@@ -700,9 +700,9 @@ first: the traced paint, inventory and surface model are only the guide to what 
   after it the car brakes to 66 km/h and the first net stops it. Earlier runs (before the last terrain and jump changes)
   got through that bend: the Meridian to the finish in 173.5 s, the Cuneo in 177.0 s. The Escher fountain on
   Bahnhofplatz isn't in swissSURFACE3D 2024, so it was left out (the jump flies over it since 2026-12-11, below).
-- **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the start's tram
-  hits the Cuneo under the scripted driver at 5.5 s (`autoDrive`'s line through the hairpin; on `main` as well); the
-  scripted driver's line through Oetenbachgasse's bend (above).
+- **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the
+  scripted driver's line through Oetenbachgasse's bend (above). (The start's tram that hit the Cuneo under the scripted
+  driver at 5.5 s is the Flexity now, coming down the hairpin the way you go, and the route keeps clear of it: below.)
 
 **Central's tram stop, in Blender (2026-12-09)** (`tools/zh2_central.py`, `src/c9_zurich2_central.js`, `zh2Central` in
 `c9_zurich2.js`)
@@ -795,6 +795,27 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   The Meridian with the scripted driver reaches the finish in 172.8 s, with no crash.
 - **Open:** the landings in the hall are hard (13-14, a crash anywhere before the finish); a slow car that doesn't make the
   fountain crashes into it.
+
+**The Flexity down the start's hairpin (2026-12-12)** (`zh2StartFlexity`, `ZH2FX`, `HAIRPIN` in `c9_zurich2.js`)
+
+- **The tram:** the Tram 2000 that climbed the Gloriarank's hairpin is gone; the Flexity (VBZ Be 6/8, modelled in Blender to
+  Alstom's data sheet: `tools/zh2_flexity.py` → `src/c9_zurich2_flexity.js`, `models/zurich/flexity.glb` and `.blend`) comes
+  down it on the outer track, the way you go: from past the GLC round the outside of the hairpin and down the south leg, at
+  4.5 m/s, its middle at the outer track's apex at 6.8 s on the set pieces' clock. The scripted driver is at the route's apex
+  at 6.0 s, so the tram fills the whole outside of the bend as you take it (its tail on the way in, its nose on the way out),
+  and a driver a few seconds slower still meets it there. Past the bend it brakes to a stop at the end of its line (the
+  signal before the right curve, 4-5 m beside the road) and waits. Its bell rings as you come up on it. Touching it is a crash.
+- **The line nearer the apex:** the route's points through the hairpin are swapped in the stage's path (as at the Platte,
+  `GATE`; the traced line and everything placed by its metres stay put). From where it crosses the outer track the line runs
+  straight for the turn-in, 4-5.7 m off the track's middle (it swung out to 1.9-2.9 m off it, where the car would now hit the
+  tram's tail), and round the turn up to 3.3 m nearer the inner kerb (3.3-4.9 m off it, was 7.1-8.6), then back onto the old
+  line down the leg (2.9 m off the inner kerb at the closest). The stage is 5.4 m shorter after it; the UZH tram's trigger
+  and crossing (`ZH2UZ.trig`, `cross`, the stage's metres) moved with it.
+- **Checks:** no page errors; top views and chase views at 0, 3.8, 5.4, 6.4, 20 and 60 s; `autoDrive({ l0: 5, l1: 0.35 })`
+  (Meridian) passes the tram 2.3 m clear and drives on 60 s without a crash; slower (`brkK` 0.45), wider (`l0` 9,
+  `l1` 0.5) and at 45 km/h (`vMax` 12) it passes 2.3-3.1 m clear.
+- **Open:** the tram's display still reads the model's "13 FRANKENTAL" (line 6 or 9 run here: a change in
+  `tools/zh2_flexity.py`, `DST`/`LINE_NO`, and a run of it).
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 

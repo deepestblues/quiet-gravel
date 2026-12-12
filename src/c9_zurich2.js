@@ -377,8 +377,18 @@ const ZH2 = (() => {
   // from..to (D.route's indices) are swapped for these, each at the height of the traced line where it lies nearest; the traced
   // line itself (ZH2.line) stays as it was, so everything placed by its metres stays put
   const GATE = { from: 10, to: 12, pts: [[651.9, -257.6], [647.0, -245.4], [640.4, -236.0], [632.2, -227.0], [622.5, -216.9], [613.6, -209.6], [602.5, -207.6]] };
-  const gatePath = (RT) => { const yAt = (x, z) => { let b = 1e9, y = RT[0][2]; for (let i = 0; i + 1 < RT.length; i++) { const a = RT[i], c = RT[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); if (d < b) { b = d; y = a[2] + (c[2] - a[2]) * t; } } return y; };
+  const yNear = (RT, x, z) => { let b = 1e9, y = RT[0][2]; for (let i = 0; i + 1 < RT.length; i++) { const a = RT[i], c = RT[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); if (d < b) { b = d; y = a[2] + (c[2] - a[2]) * t; } } return y; }; // the traced line's height where it lies nearest
+  const gatePath = (RT) => { const yAt = (x, z) => yNear(RT, x, z);
     return RT.slice(0, GATE.from).concat(GATE.pts.map(([x, z]) => [x, z, yAt(x, z)]), RT.slice(GATE.to + 1)); };
+  // the start's hairpin (the Gloriarank): its outer track is the Flexity's, coming down through it as you take it (zh2StartFlexity),
+  // so the route keeps off it, nearer the apex: the traced line's points from..to (D.route's indices) are swapped for these (every
+  // 4 m from 12 m after the start to 140 m), each at the traced line's height where it lies nearest. From where it crosses the outer
+  // track the line runs straight for the turn-in, 4-5.7 m off the track's middle (it swung out to 1.9-2.9 m off it), round the
+  // turn up to 3.3 m nearer the inner kerb (3.3-4.9 m off it, was 7.1-8.6) and back onto the old line down the leg (2.9 m off the
+  // inner kerb at the closest). The stage's metres after it are 5.4 m shorter (ZH2UZ's trig and cross moved with them); the traced
+  // line (ZH2.line) stays as it was, so everything placed by its metres stays put
+  const HAIRPIN = { from: 1, to: 5, pts: [[691.98, -467.15], [688.55, -465.08], [685.04, -463.07], [681.31, -461.31], [677.41, -460.31], [673.4, -460.09], [669.39, -460.41], [665.48, -461.03], [661.55, -461.76], [657.61, -462.42], [653.6, -462.83], [649.81, -462.78], [646.06, -462.32], [642.54, -461.47], [639.54, -460.11], [637.04, -458.04], [635.06, -455.53], [633.72, -452.77], [633.05, -449.78], [632.96, -446.26], [633.29, -442.46], [633.97, -438.59], [634.97, -434.74], [636.24, -430.95], [637.71, -427.24], [639.45, -423.66], [641.44, -420.2], [643.61, -416.84], [645.88, -413.55], [648.21, -410.3], [650.58, -407.08], [652.95, -403.86], [655.28, -400.61]] };
+  const hairPath = (RT) => RT.slice(0, HAIRPIN.from).concat(HAIRPIN.pts.map(([x, z]) => [x, z, yNear(RT, x, z)]), RT.slice(HAIRPIN.to + 1));
   // over the Lindenhofstrasse bridge the traced line's points lie on its deck, not on the street under it (the model's)
   // the finish (b_stage) is 6 samples into the run-out: the path ends that far short of the route's end, the Hauptbahnhof's arch
   // (zh2Jump's finish line), so the run ends there (FIN m: the spline's samples run a little short of the line's metres)
@@ -386,7 +396,7 @@ const ZH2 = (() => {
     if (L > left + 1e-6) { const t = (L - left) / L; out[out.length - 1] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; break; } left -= L; out.pop(); } return out; };
   const deckPath = (RT) => RT.map(p => { const B = ZH2LB, q = line.along(p[0], p[1], B.s0 - 5, B.s1 + 5); return q && q.d < 0.3 && q.s >= B.s0 && q.s <= B.s1 ? [p[0], p[1], B.y(q.s)] : p; });
   return {
-    at, at0, grid, line, LANES, STAIR, FORE, smooth: SM,
+    at, at0, grid, line, LANES, STAIR, FORE, smooth: SM, HAIRPIN,
     LINE: { w: 0.35, lift: 0.2, col: '#f08a1c', run: '#9a9a96' }, // the route's line: half-width, height over the ground, colour (the run-out grey)
     // retaining walls: a step of rise m or more between two neighbouring grid points is a wall, solid from under m below its
     // foot to clear m below its top; neighbours along it join into one collider while their feet and tops stay within
@@ -407,7 +417,7 @@ const ZH2 = (() => {
       // tall buildings' at the start; a stronger sun and less fill, the same brightness, so trees, lamps, walls and houses all cast them
       light: { day: { sun: 1.25, hemi: 0.9, bounceK: 0.35, exp: 1.1 } },
       blurb: 'Work in progress (Lab only): from the GLC down the Gloriarank, past the ETH main building, down through the Polyterrasse, down the Seilergraben and Zähringerstrasse to Central, over the Bahnhofbrücke, through the Bahnhofquai’s underpass, over and back under the Lindenhofstrasse bridge, along Bahnhofstrasse and with a jump over the Alfred Escher fountain and through the Hauptbahnhof’s main entrance to the finish, on swisstopo’s terrain, with Stadt Zürich’s 3D buildings and OpenStreetMap’s streets. The orange line is the route.',
-      gen: { dem: { cs, reach: 150, at }, path: [START.at].concat(deckPath(gatePath(endTrim(RT, FIN)))), startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: D.runout + FIN, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
+      gen: { dem: { cs, reach: 150, at }, path: [START.at].concat(deckPath(hairPath(gatePath(endTrim(RT, FIN))))), startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: D.runout + FIN, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
         // steep faces (the retaining walls) in stone
         at: { finishGate: ZH2HB.gate, surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
   };
@@ -3335,25 +3345,90 @@ function zh2PolyName() {
   x.fillStyle = '#ffffff'; x.font = '600 62px Jost, Futura, "Helvetica Neue", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLYBAHN', 256, 52);
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.32), new THREE.MeshLambertMaterial({ map: t }));
 }
-/* ---- The Tram 2000 up the start's hairpin (zh2Tram2000): VBZ's Be 4/6 as modelled in Blender (tools/zh2_tram.py, ZH2_T2K
-   in c9_zurich2_tram.js) climbs Gloriastrasse slowly on the hairpin's outer track as you come down to it, so its outside
-   is taken and the hairpin has to be driven tight: running wide into it is a crash ('Hit by a tram'). Its line is
-   OpenStreetMap's track (ZH2T2K.line: from the south leg round the outside of the hairpin and on up past the GLC), its
-   height the ground's under it. Two sections on three bogies: each section's ends ride the track at its pivots (its outer
-   bogie and the articulation, 2 piv m apart), the bellows at the articulation between them; v m/s, the articulation
-   passing the hairpin's outermost point (apex) at `at` s on the set pieces' clock (worksTime): a driver at the scripted
-   driver's pace (at the apex at 6.3 s) passes it as it leaves the hairpin, a slower one on the leg above it, where it
-   still takes the outside: on the scripted line a driver at the apex at 6.8-7.4 s meets its nose on the leg above, 1 m
-   further inside clears it at any pace; 3 m wide: 'Hit by a tram'. Past the end of its
-   line it is gone. The bell rings as it comes (zhStep, W.zhTrams). Its own random numbers (none drawn). ---- */
-const ZH2T2K = {
-  line: [[675.1, -361.1], [633.1, -424.6], [630.1, -429.4], [628.2, -433.3], [626.8, -436.8], [625.7, -440.5], [625.4, -442.7], [625.2, -444.7], [625.5, -448.5], [625.8, -450.2], [626.8, -453.5],
-    [627.5, -455.1], [628.3, -456.7], [629.4, -458.4], [631.3, -460.7], [632.9, -462.4], [634.5, -463.6], [637.6, -465.5], [641.3, -467.1], [643.9, -467.7], [646.3, -468.1], [648.6, -468.3],
-    [651.8, -468.3], [653.8, -468.1], [658.3, -467.5], [662.5, -466.7], [711.2, -455.7], [773.7, -441.2], [780.4, -439.5], [793.0, -435.1], [799.2, -432.4], [806.5, -428.8], [812.3, -425.4], [819.2, -421.0]],
-  apex: [625.2, -444.7], v: 4.5, at: 4.33, smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1,
-  dest: { line: '6', to: 'Zoo', col: '#d9a441' }, // the display: line 6 up the hill to the Zoo (its colour)
+/* ---- Zürich's Flexity tram (VBZ Be 6/8), modelled in Blender to Alstom's data sheet (tools/zh2_flexity.py, ZH2_FLEXITY in
+   c9_zurich2_flexity.js; the same tram as models/zurich/flexity.glb), an asset for any map: the start's hairpin has one
+   (zh2StartFlexity).
+   zh2Flexity(parent) builds one tram into parent (W.group): its seven modules (the pantograph on the first bogie
+   module), then its six bellows, meshes of MAT.vc whose geometries are decoded once and shared by every tram (~31k
+   triangles a tram). Every part's frame: x to the tram's left (its doors are on its right, -x), y up from the rails'
+   top, z forward.
+   zh2FlexityPose(tram, at, s, dir, apply) puts it on a track: at(d) gives [x, y, z] of the track's middle (y the
+   rails' top) d metres along it; s is where the nose is, dir +1 when the tram runs towards a growing d. Each module's
+   two ends are on the track (a cab's nose and its joint, a middle module's two joints), a chord of its own length
+   apart, so on a curve the joints meet exactly and the middles hang inside it, as a real one's do. Returns the poses
+   ({ x, y, z, ry, rx }, the movers' form) of the parts and the bellows, and tail (the track it takes, nose to tail);
+   apply (default true) sets the meshes too (their rotation order is YXZ: yaw, then pitch).
+   zh2FlexityMovers(tram, at, sAt, dir, msg) makes it W.movers (sAt(t): the nose at the clock t, or null where it
+   isn't running): the modules with their boxes (touching one is a crash), the bellows without. ---- */
+const ZH2F = { geo: null };
+function zh2FlexityGeo() {
+  if (ZH2F.geo) return ZH2F.geo;
+  const D = ZH2_FLEXITY, pal = D.pal.map(h => col(h)), geo = {};
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  for (const nm in D.parts) {
+    const p = D.parts[nm], v = new Int16Array(bytes(p.v).buffer), n = new Int8Array(bytes(p.n).buffer), idx = new Uint16Array(bytes(p.i).buffer), c = bytes(p.c);
+    const nv = v.length / 3, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), C = new Float32Array(nv * 3);
+    for (let k = 0; k < nv * 3; k++) { pos[k] = v[k] / 1000; nor[k] = n[k] / 127; }
+    for (let t = 0; t < c.length; t++) { const q = pal[c[t]]; for (let j = 0; j < 3; j++) { const o = idx[t * 3 + j] * 3; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b; } } // the tool splits vertices by colour
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); geo[nm] = g;
+  }
+  return (ZH2F.geo = geo);
+}
+function zh2Flexity(parent) {
+  const D = ZH2_FLEXITY, geo = zh2FlexityGeo(), mk = (g) => { const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; return m; };
+  const parts = D.train.map(([name, a, b, extra]) => {
+    const mesh = mk(geo[name]); if (extra) mesh.add(mk(geo[extra])); parent.add(mesh);
+    return { name, a, b, mesh, box: { hx: D.box.hx, hy: D.box.hy, hz: (b - a) / 2 } };
+  });
+  const bellows = D.joints.map(d => { const mesh = mk(geo.bellows); parent.add(mesh); return { d, mesh }; });
+  return { parts, bellows, len: D.len };
+}
+function zh2FlexityPose(tram, at, s, dir = 1, apply = true) {
+  const set = (m, q) => { if (apply) { m.position.set(q.x, q.y, q.z); m.rotation.set(q.rx, q.ry, 0); } return q; };
+  const dist = (P, Q) => Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]);
+  // from the nose back: each module's rear end is the point on the track its own length (a chord, not the arc) behind
+  // its front end, so on a curve the joints meet exactly and the tram takes a little more track than when straight
+  let d = 0, A = at(s); const joints = [];
+  const parts = tram.parts.map(p => {
+    const L = p.b - p.a; let e = d + L, B = at(s - dir * e);
+    for (let it = 0; it < 6; it++) { const c = dist(A, B); if (Math.abs(c - L) < 1e-4) break; e += L - c; B = at(s - dir * e); }
+    const dx = A[0] - B[0], dy = A[1] - B[1], dz = A[2] - B[2];
+    const q = set(p.mesh, { x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, z: (A[2] + B[2]) / 2, ry: Math.atan2(dx, dz), rx: -Math.atan2(dy, Math.hypot(dx, dz)) });
+    joints.push(B); d = e; A = B; return q;
+  });
+  const bellows = tram.bellows.map((j, k) => {
+    const P = joints[k], q0 = parts[k], q1 = parts[k + 1]; let a = q1.ry - q0.ry; a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI; // halfway between its two modules
+    return set(j.mesh, { x: P[0], y: P[1], z: P[2], ry: q0.ry + a / 2, rx: (q0.rx + q1.rx) / 2 });
+  });
+  return { parts, bellows, tail: d };
+}
+function zh2FlexityMovers(tram, at, sAt, dir = 1, msg = 'Hit by a tram') {
+  let tc = NaN, qs = null;
+  const all = (t) => { if (t !== tc) { tc = t; const s = sAt(t); qs = s == null ? null : zh2FlexityPose(tram, at, s, dir, false); } return qs; };
+  return [...tram.parts.map((p, k) => ({ mesh: p.mesh, box: p.box, msg, pose: (t) => { const q = all(t); return q && q.parts[k]; } })),
+          ...tram.bellows.map((j, k) => ({ mesh: j.mesh, pose: (t) => { const q = all(t); return q && q.bellows[k]; } }))];
+}
+/* ---- The Flexity down the start's hairpin (zh2StartFlexity): Zürich's Flexity (VBZ Be 6/8, zh2Flexity, modelled in Blender
+   to Alstom's data sheet) comes down Gloriastrasse from past the GLC on the hairpin's outer track (ZH2FX.line: OpenStreetMap's,
+   from the east round the outside of the hairpin and on down the south leg to where its curve right begins), the way you go,
+   and is in the bend as you take it: its middle passes the outer track's apex (apex) at `at` s on the set pieces' clock
+   (worksTime), v m/s, so at the scripted driver's pace (at the route's apex at about 6 s) it fills the whole outside of the
+   bend beside you, its tail on the way in and its nose on the way out; a driver a few seconds slower still meets it there.
+   You come up on its tail on the way in and pass it on the inside, so the route keeps in towards the apex (HAIRPIN in ZH2);
+   touching it is a crash ('Hit by a tram'). Its seven modules ride the track, articulated (zh2FlexityPose), its height the
+   ground's under it. Past the bend it runs on down the south leg and brakes (brake m/s²) to a stop at the end of its line,
+   at its signal before the curve right, beside the road, where it waits. Its bell rings as you come up on it (zhStep,
+   W.zhTrams). Its own random numbers (none drawn). ---- */
+const ZH2FX = {
+  line: [[819.2, -421.0], [812.3, -425.4], [806.5, -428.8], [799.2, -432.4], [793.0, -435.1], [780.4, -439.5], [773.7, -441.2], [711.2, -455.7], [662.5, -466.7], [658.3, -467.5], [653.8, -468.1],
+    [651.8, -468.3], [648.6, -468.3], [646.3, -468.1], [643.9, -467.7], [641.3, -467.1], [637.6, -465.5], [634.5, -463.6], [632.9, -462.4], [631.3, -460.7], [629.4, -458.4], [628.3, -456.7],
+    [627.5, -455.1], [626.8, -453.5], [625.8, -450.2], [625.5, -448.5], [625.2, -444.7], [625.4, -442.7], [625.7, -440.5], [626.8, -436.8], [628.2, -433.3], [630.1, -429.4], [633.1, -424.6],
+    [675.1, -361.1], [678.4, -355.9], [681.3, -350.6], [683.2, -346.0], [684.2, -342.2], [684.7, -338.3], [684.7, -336.2], [684.2, -331.9], [683.4, -328.6]],
+  apex: [625.2, -444.7], v: 4.5, at: 6.8, brake: 1.0, smooth: 2,
 };
-// a Tram 2000's line of track (Z.line, [x, z] points): every 0.5 m, a running mean over ±Z.smooth m (the bends' corners
+// a tram's line of track (Z.line, [x, z] points): every 0.5 m, a running mean over ±Z.smooth m (the bends' corners
 // rounded), its metres along it (Ds), the ground's height under it, and at(s): x, y, z at s m along it
 function zh2T2kLine(Z, H) {
   const raw = []; for (let k = 0; k + 1 < Z.line.length; k++) { const [ax, az] = Z.line[k], [bx, bz] = Z.line[k + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) * 2)); for (let q = 0; q < n; q++) raw.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
@@ -3401,18 +3476,21 @@ function zh2T2kCars(c, Z, ln, sArt) {
     return { x, y, z, ry: a.ry + wrapA(b.ry - a.ry) / 2, rx: (a.rx + b.rx) / 2 }; } });
   return gone;
 }
-function zh2Tram2000(c, H) {
-  if (typeof ZH2_T2K === 'undefined') return;
-  const Z = ZH2T2K, PIV = ZH2_T2K.piv, st = c.st, W = c.W, ln = zh2T2kLine(Z, H), { S, Ds, L, at } = ln;
+function zh2StartFlexity(c, H) {
+  if (typeof ZH2_FLEXITY === 'undefined') return;
+  const Z = ZH2FX, st = c.st, W = c.W, ln = zh2T2kLine(Z, H), { S, Ds, L, at } = ln, tram = zh2Flexity(W.group), half = tram.len / 2;
   let ka = 0; for (let k = 1; k < S.length; k++) if (Math.hypot(S[k][0] - Z.apex[0], S[k][1] - Z.apex[1]) < Math.hypot(S[ka][0] - Z.apex[0], S[ka][1] - Z.apex[1])) ka = k;
-  const sApex = Ds[ka];
-  const sArt = (t) => sApex + Z.v * (t - Z.at); // the articulation, by the clock
-  const gone = zh2T2kCars(c, Z, ln, sArt);
-  /* ---- its bell as it comes: the road's metres of its nose (zhStep rings once it is within 70 m ahead of the car) ---- */
+  const sApex = Ds[ka], v = Z.v, end = L - 0.5;
+  // the nose's metres along the line by the clock: at v, then braking at `brake` to a stop at the line's end
+  const sb = end - v * v / (2 * Z.brake), tb = Z.at + (sb - half - sApex) / v;
+  const sNose = (t) => { t = Math.max(0, t); if (t <= tb) return sApex + half + v * (t - Z.at); const u = Math.min(t - tb, v / Z.brake); return sb + v * u - Z.brake * u * u / 2; };
+  for (const p of tram.parts) p.mesh.visible = false; for (const j of tram.bellows) j.mesh.visible = false;
+  W.movers = W.movers || []; W.movers.push(...zh2FlexityMovers(tram, at, sNose, 1));
+  /* ---- its bell as you come up on it: the road's metres of its nose (zhStep rings once it is within 25 m ahead of the car) ---- */
   const rs = S.map(([x, z]) => { const q = st.project(x, z); return q ? q.s : 0; });
   W.zhTrams = W.zhTrams || [];
-  W.zhTrams.push({ dir: -1, lane: 1, rang: false, called: false, sAt(t) { const s = clamp(sArt(t) + 2 * PIV + Z.nose, 0, L), k = Math.min(rs.length - 1, Math.round(s * 2)); return gone(sArt(t)) ? -1e9 : rs[k]; } });
-  ZH2.t2k = { sApex, L, at, sArt }; // for tests
+  W.zhTrams.push({ dir: 1, lane: -1, rang: false, called: true, sAt(t) { const k = clamp(Math.round(sNose(t) * 2), 0, rs.length - 1); return rs[k]; } });
+  ZH2.fx = { sApex, L, at, sNose, tram, half }; // for tests
 }
 /* ---- A Tram 2000 through the UZH junction (zh2TramUzh): up Rämistrasse from Heimplatz (from the left as you come down
    Gloriastrasse to the junction) and on up it past the ETH, on the northbound track (ZH2UZ.line: the survey's axes). It
@@ -3428,7 +3506,7 @@ function zh2Tram2000(c, H) {
 const ZH2UZ = {
   line: [[431.1, -103.0], [429.1, -109.9], [426.0, -120.0], [423.0, -129.6], [420.6, -136.9], [393.5, -221.7], [383.9, -251.4], [378.4, -269.0], [375.5, -278.6],
     [371.8, -290.6], [368.0, -302.6], [350.1, -357.5], [344.7, -374.2], [339.7, -391.0], [336.8, -400.6], [331.6, -418.0], [326.0, -435.3], [319.9, -454.2]],
-  trig: 470, cross: 584, wait: 45, v: 25 / 3.6, acc: 1.2, hold: 12, past: 4, brake: 2.0, emerg: 4, room: 3.5, side: 2.7, look: 60,
+  trig: 464.5, cross: 578.5, wait: 45, v: 25 / 3.6, acc: 1.2, hold: 12, past: 4, brake: 2.0, emerg: 4, room: 3.5, side: 2.7, look: 60,
   smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1,
   dest: { line: '9', to: 'Hirzenbach', col: '#7d5aa6' }, // the display: line 9 up past the ETH (its colour)
 };
@@ -4052,7 +4130,7 @@ function zh2City(c, M) {
   zh2Mouths(c, H, 'dress'); // and their kerbs and planting (on their own random numbers, ZH2M.seed)
   zh2OwnR(c, 6157, () => zh2PlatteWorks(c, H, PF)); // the carriageway on the route's right past the platforms: closed, the site's machines in it // past Careum and the Platte: kerbs, markings, the red bike lane, the Zone 30 gate, the island, the shelters
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
-  zh2OwnR(c, 6158, () => zh2Tram2000(c, H)); // the Tram 2000 climbing the start's hairpin on its outer track
+  zh2OwnR(c, 6158, () => zh2StartFlexity(c, H)); // the Flexity coming down the start's hairpin on its outer track as you take it
   zh2OwnR(c, 6161, () => zh2TramUzh(c, H)); // a Tram 2000 up Rämistrasse through the UZH junction, setting off as you come
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
