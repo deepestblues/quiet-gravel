@@ -49,9 +49,15 @@ ZH2_FLEXITY = { pal: ['#rrggbb', ...], len (m), gap (m between bodies), box: { h
   half height, from the rail up),
   parts: { <name>: { v: base64 Int16 x, y, z in mm, n: base64 Int8 normals x, y, z (/127), i: base64 Uint16 triangles,
            c: base64 Uint8 palette index per triangle } },   cabF, susp, bog, cabR, panto (on the first bogie module),
-           bellows (at each joint)
+           bellows (at each joint); and each module's displays for each line, <name>@<line> (cabF@6, bog@9 ...): the
+           line's square and the lettering, in the module's frame, drawn as a child of it
   train: [[part, a, b, extra?], ...]  front to back, a and b the part's reference points in metres from the nose,
-  joints: [d, ...] the joints' distances from the nose }
+  joints: [d, ...] the joints' distances from the nose, lines: [line, ...] the lines it can show (the first the
+  default: the GLB's) }
+
+The displays (LINES): one tram, any of these lines. The line's square, its number and the destination on the front,
+rear and side displays are parts of their own (Part.signs), built once per line; the modules themselves are the same for
+every line.
 """
 import sys, os, math, base64, struct, json
 
@@ -89,12 +95,13 @@ PAL = ['#2366c4',  # 0 VBZ blue, below the white line
        '#6a737c',  # 19 roof grilles
        '#9aa0a6',  # 20 bellows
        '#4d5258',  # 21 the bellows' folds
-       '#33373c']  # 22 bogie skirts
+       '#33373c',  # 22 bogie skirts
+       '#7d5aa6']  # 23 line 9's square (its violet)
 (BLUE, WHITE, BAND, ROOF, COVER, GLASS, BLACK, UNDER, ENDS, WHEEL, DISPLAY, LINE, TEXT, LAMPH, HEAD, TAIL, AMBER, PANTO,
- INSUL, GRILLE, BELLOWS, FOLD, SKIRT) = range(23)
+ INSUL, GRILLE, BELLOWS, FOLD, SKIRT, LINE9) = range(24)
 PAL_NAMES = ['blue', 'white', 'band', 'roof', 'cover', 'glass', 'black', 'under', 'ends', 'wheel', 'display', 'line',
              'text', 'lamp_housing', 'headlight', 'tail_light', 'indicator', 'pantograph', 'insulator', 'grille',
-             'bellows', 'fold', 'skirt']
+             'bellows', 'fold', 'skirt', 'line_9']
 
 # ---------------------------------------------------------------- the tram's numbers (metres), from the data sheet
 LENGTH = 42.86
@@ -119,7 +126,12 @@ RAKE = [(1.10, 0.0), (1.21, 0.025), (1.55, 0.095), (2.35, 0.225), (3.14, 0.345),
 SIDE_Y = [0.55, Y_SKIRT, 0.86, 1.065, 1.10, Y_BLUE, Y_LINE, 1.55, 1.95, 2.35, Y_BAND, 2.79, Y_SEAM]   # the side's rows
 NOSE_K = 26         # the nose's columns, side to tip
 GLASS_Y = (1.26, 2.56)                # side windows and doors: bottom and top
-DST, LINE_NO, FLEET = 'BAHNHOF ENGE', '6', '4002'   # line 6 down from the Zoo past the ETH (the Gloriarank's hairpin)
+FLEET = '4002'
+# the lines it shows (number, destination, the square's colour), the first the default (the GLB's): line 6 down from the
+# Zoo past the ETH (the Gloriarank's hairpin); line 9 up Rämistrasse to Hirzenbach (the Tannenstrasse corner)
+LINES = {'6': ('6', 'BAHNHOF ENGE', LINE), '9': ('9', 'HIRZENBACH', LINE9)}
+CUR = LINES['6']   # the line being built (build)
+DEF = next(iter(LINES))   # the default line
 TOP = Y_SH + RSY
 
 # the modules' bodies, in their own frames (z forward, origin halfway between the two reference points)
@@ -139,7 +151,10 @@ def dot(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 class Part:
     """a bmesh in the game's frame: faces carry a palette index and whether they are shaded smooth"""
-    def __init__(s, name): s.name = name; s.bm = bmesh.new(); s.cache = {}
+    def __init__(s, name): s.name = name; s.bm = bmesh.new(); s.cache = {}; s.sign = None
+    def signs(s):  # the part's displays' content (the line's square, the lettering): a part of its own, one per line
+        if s.sign is None: s.sign = Part(s.name + '@')
+        return s.sign
     def v(s, p): return s.bm.verts.new(B(p))
     def vc(s, p):  # a vertex shared by every face that meets at p (the body's grid, its two halves)
         k = (round(p[0], 5), round(p[1], 5), round(p[2], 5))
@@ -477,9 +492,9 @@ def window(P, ch, u0, u1, v0=GLASS_Y[0], v1=GLASS_Y[1], r=0.12, fw=0.04, display
         U0, U1 = ext(u0), ext(u1); a0 = lambda v: U0(v) + 0.05; a1 = lambda v: U1(v) - 0.05; vd0, vd1 = 2.12, 2.41
         panel(P, ch, a0, a1, vd0, vd1, 0.02, 0.010, DISPLAY, ustep=0.3)
         vm = (vd0 + vd1) / 2; ul = a0(vm) + 0.03
-        panel(P, ch, ul, ul + 0.27, vd0 + 0.03, vd1 - 0.03, 0.02, 0.013, LINE)
-        letter(P, ch, LINE_NO, ul + 0.135, vm, 0.15, 0.015, WHITE, 0.9)
-        letter(P, ch, DST, (ul + 0.30 + a1(vm)) / 2, vm, 0.085, 0.013, TEXT, 0.85)
+        Q = P.signs(); panel(Q, ch, ul, ul + 0.27, vd0 + 0.03, vd1 - 0.03, 0.02, 0.013, CUR[2])
+        letter(Q, ch, CUR[0], ul + 0.135, vm, 0.15, 0.015, WHITE, 0.9)
+        letter(Q, ch, CUR[1], (ul + 0.30 + a1(vm)) / 2, vm, 0.085, 0.013, TEXT, 0.85)
 
 def door(P, ch, u0, u1, leaves):
     """a door from the floor to the band's top: its outline, the leaves' windows, the lintel over it"""
@@ -629,9 +644,9 @@ def cab(name, door_x, lamp, front=True):
     da = lambda v: -u_at_d(v, 0.62); db = lambda v: u_at_d(v, 0.62); D = (2.79, 3.44)
     panel(P, ch, da, db, D[0], D[1], 0.10, 0.008, DISPLAY, ustep=0.12, vstep=0.15)
     frame(P, ch, da, db, D[0], D[1], 0.10, 0.025, 0.012, BLACK, step=0.12)
-    panel(P, ch, -0.17, 0.17, 3.17, 3.41, 0.02, 0.012, LINE, ustep=0.1)
-    letter(P, ch, LINE_NO, 0.0, 3.29, 0.17, 0.014, WHITE, 0.9)
-    letter(P, ch, DST, 0.0, 2.96, 0.12, 0.013, TEXT, 0.85)
+    Q = P.signs(); panel(Q, ch, -0.17, 0.17, 3.17, 3.41, 0.02, 0.012, CUR[2], ustep=0.1)
+    letter(Q, ch, CUR[0], 0.0, 3.29, 0.17, 0.014, WHITE, 0.9)
+    letter(Q, ch, CUR[1], 0.0, 2.96, 0.12, 0.013, TEXT, 0.85)
     # the lamps: a white housing along each lower corner, round onto the side, three lamps in it
     for s in (1, -1):
         a0, a1 = u_at_x(0.96, 0.19), u_at_d(0.96, 0.83)
@@ -679,14 +694,21 @@ for nm, L, extra in MODS: TRAIN.append((nm, round(d, 4), round(d + L, 4), extra)
 assert abs(d - LENGTH) < 1e-6, d
 JOINTS = [b for _, _, b, _ in TRAIN[:-1]]
 
-def build():
+def build(line):
+    """the parts showing line: the modules (for the default line only, the first of LINES) and their displays, <name>@<line>"""
+    global CUR; CUR = LINES[line]; first = line == next(iter(LINES))
     parts = {}
     parts['cabF'] = cab('cabF', -1, HEAD)
     r = cab('cabR', 1, TAIL, front=False)  # the rear cab: built nose first with its door on the left, then turned round
-    bmesh.ops.rotate(r.bm, verts=r.bm.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi, 3, 'Z'))
+    for P in (r, r.sign): bmesh.ops.rotate(P.bm, verts=P.bm.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(math.pi, 3, 'Z'))
     parts['cabR'] = r
     parts['susp'] = suspended(); parts['bog'] = bogie_module(); parts['panto'] = pantograph(); parts['bellows'] = bellows()
-    return parts
+    out = {}
+    for nm, P in parts.items():
+        if first: out[nm] = P
+        else: P.bm.free()
+        if P.sign is not None: P.sign.name = nm + '@' + line; out[P.sign.name] = P.sign
+    return out
 
 # ---------------------------------------------------------------- Blender meshes, the export
 def materials():
@@ -745,8 +767,8 @@ def assemble(meshes):
         ob = bpy.data.objects.new(name, me); ob.location = B((0, 0, zc)); col.objects.link(ob); obs.append(ob); return ob
     for k, (nm, a, b, extra) in enumerate(TRAIN):
         zc = LENGTH / 2 - (a + b) / 2; ob = put(meshes[nm], '%d_%s' % (k + 1, nm), zc)
-        if extra:
-            ch = bpy.data.objects.new('%d_%s' % (k + 1, extra), meshes[extra]); ch.parent = ob; col.objects.link(ch); obs.append(ch)
+        for c in ([extra] if extra else []) + ([nm + '@' + DEF] if nm + '@' + DEF in meshes else []):  # what rides on it: the pantograph, the displays
+            ch = bpy.data.objects.new('%d_%s' % (k + 1, c), meshes[c]); ch.parent = ob; col.objects.link(ch); obs.append(ch)
     for k, j in enumerate(JOINTS): put(meshes['bellows'], 'bellows_%d' % (k + 1), LENGTH / 2 - j)
     return obs
 
@@ -802,14 +824,16 @@ def check(co, out):
 # ---------------------------------------------------------------- main
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    mats = materials(); parts = build(); meshes = {nm: to_mesh(P, mats) for nm, P in parts.items()}
+    mats = materials(); parts = {}
+    for line in LINES: parts.update(build(line))
+    meshes = {nm: to_mesh(P, mats) for nm, P in parts.items()}
     data, tot = {}, 0
     for nm, me in meshes.items():
         data[nm], nv, nt = export_part(me); print('%-8s %6d vertices %6d triangles' % (nm, nv, nt))
-    for nm, a, b, extra in TRAIN: tot += len(meshes[nm].polygons) + (len(meshes[extra].polygons) if extra else 0)
+    for nm, a, b, extra in TRAIN: tot += len(meshes[nm].polygons) + (len(meshes[extra].polygons) if extra else 0) + (len(meshes[nm + '@' + DEF].polygons) if nm + '@' + DEF in meshes else 0)
     tot += len(JOINTS) * len(meshes['bellows'].polygons); print('the whole tram: %d triangles, %.2f m' % (tot, LENGTH))
     D = {'pal': PAL, 'len': LENGTH, 'gap': GAP, 'box': {'hx': W2, 'hy': 1.8}, 'parts': data,
-         'train': [[nm, a, b] + ([extra] if extra else []) for nm, a, b, extra in TRAIN], 'joints': JOINTS}
+         'train': [[nm, a, b] + ([extra] if extra else []) for nm, a, b, extra in TRAIN], 'joints': JOINTS, 'lines': list(LINES)}
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write('// Zürich\'s Flexity tram (VBZ Be 6/8), modelled in Blender by tools/zh2_flexity.py to the measurements of\n')
         f.write('// Alstom\'s data sheet: never edit by hand, run the tool. Its header gives the format; zh2Flexity and\n')

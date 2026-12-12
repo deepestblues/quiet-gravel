@@ -3348,9 +3348,10 @@ function zh2PolyName() {
 /* ---- Zürich's Flexity tram (VBZ Be 6/8), modelled in Blender to Alstom's data sheet (tools/zh2_flexity.py, ZH2_FLEXITY in
    c9_zurich2_flexity.js; the same tram as models/zurich/flexity.glb), an asset for any map: the start's hairpin has one
    (zh2StartFlexity).
-   zh2Flexity(parent) builds one tram into parent (W.group): its seven modules (the pantograph on the first bogie
+   zh2Flexity(parent, line) builds one tram into parent (W.group): its seven modules (the pantograph on the first bogie
    module), then its six bellows, meshes of MAT.vc whose geometries are decoded once and shared by every tram (~31k
-   triangles a tram). Every part's frame: x to the tram's left (its doors are on its right, -x), y up from the rails'
+   triangles a tram); its displays show line (one of ZH2_FLEXITY.lines: '6' Bahnhof Enge, the default, or '9' Hirzenbach),
+   each module's own part (<name>@<line>) on it. Every part's frame: x to the tram's left (its doors are on its right, -x), y up from the rails'
    top, z forward.
    zh2FlexityPose(tram, at, s, dir, apply) puts it on a track: at(d) gives [x, y, z] of the track's middle (y the
    rails' top) d metres along it; s is where the nose is, dir +1 when the tram runs towards a growing d. Each module's
@@ -3376,10 +3377,12 @@ function zh2FlexityGeo() {
   }
   return (ZH2F.geo = geo);
 }
-function zh2Flexity(parent) {
+function zh2Flexity(parent, line) {
   const D = ZH2_FLEXITY, geo = zh2FlexityGeo(), mk = (g) => { const m = new THREE.Mesh(g, MAT.vc); m.castShadow = true; m.rotation.order = 'YXZ'; return m; };
+  const ln = line || (D.lines && D.lines[0]);
   const parts = D.train.map(([name, a, b, extra]) => {
     const mesh = mk(geo[name]); if (extra) mesh.add(mk(geo[extra])); parent.add(mesh);
+    const sg = geo[name + '@' + ln]; if (sg) { const m = mk(sg); m.castShadow = false; mesh.add(m); } // its displays
     return { name, a, b, mesh, box: { hx: D.box.hx, hy: D.box.hy, hz: (b - a) / 2 } };
   });
   const bellows = D.joints.map(d => { const mesh = mk(geo.bellows); parent.add(mesh); return { d, mesh }; });
@@ -3554,10 +3557,10 @@ function zh2TramUzh(c, H) {
     U.went = went;
   });
 }
-/* ---- Two Tram 2000s at the Tannenstrasse corner (zh2TramsTannen, ZH2TN), where the route turns left off Rämistrasse into
-   Tannenstrasse (about 860 m), at the stop ETH/Universitätsspital. Line 9 (nine) runs ahead of you up Rämistrasse's northbound
+/* ---- Two trams at the Tannenstrasse corner (zh2TramsTannen, ZH2TN), where the route turns left off Rämistrasse into
+   Tannenstrasse (about 860 m), at the stop ETH/Universitätsspital. Line 9 (nine, a Flexity) runs ahead of you up Rämistrasse's northbound
    track and straight on through the junction into the stop on Universitätstrasse beyond it: as you come to the corner it is
-   just pulling in there, the way straight on full of tram, and you take the turn. Line 10 (ten) is just turning out of the
+   just pulling in there, the way straight on full of tram, and you take the turn. Line 10 (ten, a Tram 2000) is just turning out of the
    stop on the far side, down the curve into Tannenstrasse, on the outside of your turn; as you drift past it, it makes an
    emergency stop (emerg m/s², the bell, the brakes' squeal), its hazard lights on, short of your road, and stays there.
    Both are timed to you, so a fast and a slow driver meet the same scene: each waits (its nose at `wait`) until you pass its
@@ -3570,10 +3573,10 @@ function zh2TramUzh(c, H) {
    it can. Their ways are logged as driven (zh2T2kClock), so a replay sees
    the same; a restart clears them. Lines: the survey's track axes, OpenStreetMap's beyond them. ---- */
 const ZH2TN = {
-  nine: { // up Rämistrasse's northbound track, straight on through the junction to the far end of the stop's platform
+  nine: { // a Flexity (zh2Flexity, its displays on line 9) up Rämistrasse's northbound track, straight on through the junction to the far end of the stop's platform
     line: [[350.1, -357.5], [344.7, -374.2], [339.7, -391.0], [336.8, -400.6], [331.6, -418.0], [326.0, -435.3], [319.9, -454.2], [317.7, -460.8], [313.3, -474.0],
       [309.6, -484.8], [305.4, -497.4], [303.8, -502.1], [301.4, -509.6], [299.0, -517.0], [293.7, -531.2], [291.2, -539.5], [290.0, -544.7], [289.0, -551.4], [288.5, -557.0], [288.2, -566.3]],
-    wait: [321.6, -449.0], goal: [304.8, -499.5], stop: [291.6, -538.0], trig: 400, meet: 846,
+    flexity: true, wait: [321.6, -449.0], goal: [298.0, -519.7], stop: [290.7, -541.5], trig: 400, meet: 846, // goal: 42.9 m long, its tail is past the corner as you get there
     vmin: 3, vmax: 13, vcr: 10, acc: 1.4, brake: 1.1, early: 2, ring: 30,
     dest: { line: '9', to: 'Hirzenbach', col: '#7d5aa6' } },
   ten: { // from the stop on Universitätstrasse's southbound track round the curve into Tannenstrasse, westbound
@@ -3581,7 +3584,7 @@ const ZH2TN = {
       [300.6, -501.8], [301.0, -500.2], [301.3, -498.6], [301.5, -496.9], [301.6, -495.4], [301.6, -493.9], [301.5, -492.3], [301.3, -490.7], [300.9, -489.2], [300.4, -487.7], [299.8, -486.2],
       [299.0, -484.8], [298.1, -483.5], [297.1, -482.2], [296.0, -481.1], [294.8, -480.0], [293.5, -479.0], [292.0, -478.1], [290.3, -477.2], [287.8, -476.1], [284.6, -474.9], [282.2, -474.0],
       [279.8, -473.1], [277.4, -472.3], [275.4, -471.7], [270.9, -470.3], [266.3, -468.9], [261.6, -467.6], [257.0, -466.4], [249.6, -464.5]],
-    wait: [300.8, -501.0], goal: [300.0, -486.6], hold: [296.6, -481.7], trig: 700, meet: 866, pass: 877,
+    wait: [300.8, -501.0], goal: [300.7, -488.5], hold: [296.6, -481.7], trig: 700, meet: 866, pass: 875,
     vmin: 1.5, vmax: 6.5, vcr: 5.5, acc: 1.2, brake: 1.3, emerg: 3.6, early: 0,
     dest: { line: '10', to: 'Bahnhofplatz/HB', col: '#e2127a' } },
   dims: { smooth: 2, nose: 2.85, gap: 0.3, hy: 1.75, hw: 1.1 }, // as ZH2UZ's
@@ -3613,20 +3616,25 @@ function zh2TramsTannen(c, H) {
   const stopAt = (d, b) => Math.sqrt(2 * b * Math.max(0, d)); // the speed that still stops in d m at b m/s²
   const need = (Z, d) => { const da = Z.vcr * Z.vcr / (2 * Z.acc); return d <= da ? Math.sqrt(2 * d / Z.acc) : Z.vcr / Z.acc + (d - da) / Z.vcr; }; // from rest to d m on: up to vcr at acc
   const trams = ['nine', 'ten'].map(key => {
-    const Z = Object.assign({}, T.dims, T[key]), NOSE = 2 * PIV + Z.nose, ln = zh2T2kLine(Z, H), m = (p) => ln.near(p[0], p[1]);
+    const Z = Object.assign({}, T.dims, T[key]), fx = Z.flexity && typeof ZH2_FLEXITY !== 'undefined', ln = zh2T2kLine(Z, H), m = (p) => ln.near(p[0], p[1]);
+    const NOSE = fx ? 0 : 2 * PIV + Z.nose; // the log's metres to its nose: a Tram 2000 logs its articulation, the Flexity its nose
     const U = { key, ln, log: [], s0: m(Z.wait) - NOSE, goal: m(Z.goal), stop: Z.stop ? m(Z.stop) : Infinity, hold: Z.hold ? m(Z.hold) : Infinity, met: null, em: null, vEm: 0, ts: null, rang: false, on: false, rung: 0 };
     U.reset = () => { U.met = U.em = U.ts = null; U.vEm = 0; U.rang = false; };
     // an emergency stop pitches it nose down while it brakes, and it rocks back once it stands
     Z.tilt = (t) => { if (U.em == null || t < U.em) return 0; const k = T.dive * Math.min(1, U.vEm / 4); if (U.ts == null || t < U.ts) return k * Math.min(1, (t - U.em) / 0.25);
       const u = t - U.ts; return k * Math.cos(u * 2 * Math.PI / 0.9) * Math.exp(-u / 0.45); };
-    const sArt = U.sArt = zh2T2kClock(U, U.s0), cars = zh2T2kCars(c, Z, ln, sArt), haz = zh2T2kHazards(cars, Z);
-    return { Z, U, NOSE, sArt, haz };
+    const sArt = U.sArt = zh2T2kClock(U, U.s0); let haz = () => {}, tail;
+    if (fx) { const tram = zh2Flexity(W.group, Z.dest.line); for (const p of tram.parts) p.mesh.visible = false; for (const j of tram.bellows) j.mesh.visible = false;
+      W.movers = W.movers || []; W.movers.push(...zh2FlexityMovers(tram, ln.at, sArt, 1)); tail = (t) => sArt(t) - tram.len; }
+    else { const cars = zh2T2kCars(c, Z, ln, sArt); if (Z.emerg) haz = zh2T2kHazards(cars, Z); tail = (t) => sArt(t) - 2 * PIV - Z.nose; }
+    U.nose = (t) => sArt(t) + NOSE; // (for tests)
+    return { Z, U, NOSE, sArt, haz, tail };
   });
   W.zhTn = trams.map(r => r.U); // (for tests)
   W.steps = W.steps || [];
   W.steps.push(() => {
     const t = worksTime(), car = G.car;
-    for (const { Z, U, NOSE, sArt, haz } of trams) {
+    for (const { Z, U, NOSE, haz, tail } of trams) {
       zh2T2kNewRun(U, t, U.reset);
       if (G.state === 'run' && !RV.on) {
         const p = car.prog, s = p ? p.s : 0, q = U.log[U.log.length - 1];
@@ -3635,8 +3643,9 @@ function zh2TramsTannen(c, H) {
           const h = t - q[0], v = q[2], nose = q[1] + NOSE;
           if (U.met == null && (s >= Z.meet || nose >= U.goal)) U.met = Math.max(v, Z.vmin); // there: on at this pace
           let vt = U.met != null ? U.met : clamp((U.goal - nose) / Math.max(0.3, zh2EtaTo(st, s, car.speed(), Z.meet)), Z.vmin, Z.vmax), dec = Z.brake;
-          vt = Math.min(vt, stopAt(U.stop - nose, Z.brake));
-          if (Z.pass != null) { if (s < Z.pass) vt = Math.min(vt, stopAt(U.hold - nose, Z.emerg * 0.9)); else if (U.em == null) { U.em = t; U.vEm = v; if (v === 0) U.ts = t; } } // you are past: it stops dead
+          let d = U.stop - nose; vt = Math.min(vt, stopAt(d, Z.brake));
+          if (Z.pass != null) { if (s < Z.pass) { d = Math.min(d, U.hold - nose); vt = Math.min(vt, stopAt(U.hold - nose, Z.emerg * 0.9)); } else if (U.em == null) { U.em = t; U.vEm = v; if (v === 0) U.ts = t; } } // you are past: it stops dead
+          if (vt < v) dec = Math.min(Z.emerg || 4, Math.max(dec, v * v / (2 * Math.max(0.05, d)))); // as hard as it takes to stop short of `stop` and `hold`
           if (U.em != null) { vt = 0; dec = Z.emerg; }
           const v1 = vt < v ? Math.max(vt, v - dec * h) : Math.min(vt, v + Z.acc * h);
           if (v1 > 0 || v > 0) U.log.push([t, q[1] + (v + v1) / 2 * h, v1]);
@@ -3649,7 +3658,7 @@ function zh2TramsTannen(c, H) {
       if (on && !U.on && live && t - U.em < 0.5) { if (AU.bell) AU.bell(0.75); if (AU.tramBrake && U.vEm > 0.5) AU.tramBrake(Math.min(1, U.vEm / 4), U.vEm / Z.emerg); U.rung = 1; }
       if (on && U.rung === 1 && t - U.em > 0.32) { if (live && AU.bell) AU.bell(0.75); U.rung = 2; }
       if (!on) U.rung = 0; U.on = on;
-      if (Z.ring) { const sa = sArt(t), [x, , z] = U.ln.at(sa - 2 * PIV - Z.nose), near = U.log.length > 0 && t >= U.log[0][0] && Math.hypot(car.x - x, car.z - z) < Z.ring;
+      if (Z.ring) { const [x, , z] = U.ln.at(tail(t)), near = U.log.length > 0 && t >= U.log[0][0] && Math.hypot(car.x - x, car.z - z) < Z.ring;
         if (near && !U.rang && live && AU.bell) AU.bell(0.6); if (near) U.rang = true; }
     }
   });
@@ -4242,7 +4251,7 @@ function zh2City(c, M) {
   zh2OwnR(c, 6153, () => zh2CareumDress(c, H));
   zh2OwnR(c, 6158, () => zh2StartFlexity(c, H)); // the Flexity coming down the start's hairpin on its outer track as you take it
   zh2OwnR(c, 6161, () => zh2TramUzh(c, H)); // a Tram 2000 up Rämistrasse through the UZH junction, setting off as you come
-  zh2OwnR(c, 6165, () => zh2TramsTannen(c, H)); // two Tram 2000s at the Tannenstrasse corner: line 9 pulling into the stop straight on, line 10 turning out of it and stopping dead as you drift past
+  zh2OwnR(c, 6165, () => zh2TramsTannen(c, H)); // two trams at the Tannenstrasse corner: line 9 (a Flexity) pulling into the stop straight on, line 10 turning out of it and stopping dead as you drift past
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)
