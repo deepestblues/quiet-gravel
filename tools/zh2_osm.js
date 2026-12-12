@@ -15,7 +15,7 @@
 // bollards, drinking fountains, post boxes, ticket machines, shelters and sculptures (no tower cranes: their jibs would
 // cross the follow camera's view). Tunnels, anything below ground and indoor ways
 // are left out. A building, wall or tree that stands on the route's own road (within CLEAR or CLEAR_PT m of its centreline) is
-// dropped and listed, so the route can always be driven. Coordinates in decimetres. Data © OpenStreetMap contributors
+// dropped and listed, so the route can always be driven (the route's old loop over the Lindenhof, DEM.loop, counts as route). Coordinates in decimetres. Data © OpenStreetMap contributors
 // (ODbL).
 const fs = require('fs'), path = require('path');
 const srcs = process.argv.slice(2);
@@ -40,15 +40,19 @@ const pts = (w) => w.nodes.map(id => N.get(id)).filter(Boolean).map(n => n.p);
 const R0 = DEM.route.map(q => [q[0], q[1]]);
 { const a = R0[R0.length - 2], b = R0[R0.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); R0.push([b[0] + (b[0] - a[0]) / L * RUNOUT, b[1] + (b[1] - a[1]) / L * RUNOUT]); }
 const ROUTE = DEM.route.map(q => [q[0], q[1]]);
+// the route's old loop over the Lindenhof (DEM.loop, until 2026-12-12; still built as scenery): it counts as the route here,
+// for the reach and the clearance, so the city along it stays as it was and its streets stay clear to drive
+const LOOP = DEM.loop ? DEM.loop.route.map(q => [q[0], q[1]]) : [];
 const dseg = (px, pz, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((px - a[0]) * dx + (pz - a[1]) * dz) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - a[0] - t * dx, pz - a[1] - t * dz); };
 const distTo = (line) => (x, z) => { let m = 1e9; for (let i = 0; i + 1 < line.length; i++) m = Math.min(m, dseg(x, z, line[i], line[i + 1])); return m; };
-const reach = distTo(R0), onRoute = distTo(ROUTE);
+const both = (f, g) => (x, z) => Math.min(f(x, z), g(x, z));
+const reach = both(distTo(R0), distTo(LOOP)), onRoute = both(distTo(ROUTE), distTo(LOOP));
 const inPoly = (x, z, pl) => { let c = false; for (let k = 0, m = pl.length - 1; k < pl.length; m = k++) { const [xa, za] = pl[k], [xb, zb] = pl[m]; if ((za > z) !== (zb > z) && x < (xb - xa) * (z - za) / (zb - za) + xa) c = !c; } return c; };
 // how close a polygon comes to the route's centreline (0 if the route runs through it)
 const polyToRoute = (pl) => {
   let m = 1e9;
   for (let i = 0; i < pl.length; i++) { const a = pl[i], b = pl[(i + 1) % pl.length]; for (let s = 0; s <= 10; s++) m = Math.min(m, onRoute(a[0] + (b[0] - a[0]) * s / 10, a[1] + (b[1] - a[1]) * s / 10)); }
-  for (let i = 0; i + 1 < ROUTE.length; i++) for (let s = 0; s <= 10; s++) { const x = ROUTE[i][0] + (ROUTE[i + 1][0] - ROUTE[i][0]) * s / 10, z = ROUTE[i][1] + (ROUTE[i + 1][1] - ROUTE[i][1]) * s / 10; if (inPoly(x, z, pl)) return 0; }
+  for (const R of [ROUTE, LOOP]) for (let i = 0; i + 1 < R.length; i++) for (let s = 0; s <= 10; s++) { const x = R[i][0] + (R[i + 1][0] - R[i][0]) * s / 10, z = R[i][1] + (R[i + 1][1] - R[i][1]) * s / 10; if (inPoly(x, z, pl)) return 0; }
   return m;
 };
 const dp = (p, eps) => { if (p.length < 3) return p; let dm = 0, ix = 0; const a = p[0], b = p[p.length - 1]; for (let i = 1; i < p.length - 1; i++) { const q = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dd = Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / L; if (dd > dm) { dm = dd; ix = i; } } if (dm > eps) return dp(p.slice(0, ix + 1), eps).slice(0, -1).concat(dp(p.slice(ix), eps)); return [a, b]; };

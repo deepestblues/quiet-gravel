@@ -3,10 +3,11 @@
 //   node tools/zh2_terrain.js <folder with the swissALTI3D tiles> [--to metres]
 // The tiles: swissALTI3D, 0.5 m, Cloud Optimized GeoTIFF, LV95 (swissalti3d_<year>_<E>-<N>_0.5_2056_5728.tif, 1 x 1 km,
 // named by their south-west corner in km; download list from swisstopo.admin.ch, swissALTI3D, selection by rectangle).
-// The whole route (3,672 m: the GLC, the ETH main building, the cut under the Polyterrasse, the Seilergraben under the
+// The whole route (3,382 m: the GLC, the ETH main building, the cut under the Polyterrasse, the Seilergraben under the
 // Polybahn, Mühlegasse, Zähringerstrasse, round Central, over the Bahnhofbrücke, the Bahnhofquai's hairpin and underpass,
-// the Lindenhof, Uraniastrasse and Bahnhofstrasse to the Hauptbahnhof's main entrance) needs 2682-1247, 2682-1248,
-// 2683-1247, 2683-1248, 2684-1247, 2684-1248.
+// Werdmühlestrasse, Werdmühleplatz, Uraniastrasse and Bahnhofstrasse to the Hauptbahnhof's main entrance; the old loop over
+// the Lindenhof, the KML's "Lindenhof loop", is built as scenery) needs 2682-1247, 2682-1248, 2683-1247, 2683-1248,
+// 2684-1247, 2684-1248.
 // --to: how far along the route (metres from the start) this build goes, by default all of it; the map's own run-out
 // (RUNOUT) follows it.
 // The frame: Swiss coordinates in metres, x = E - E0 (east), z = N0 - N (south), y = H - Y0 (height above the lake).
@@ -69,13 +70,28 @@ const FLATTEN = [
 ];
 
 // ---- the route: Main 2 from the KML, WGS84 -> LV95 (swisstopo's approximate formulas, about 1 m) ----
+// The KML's second placemark, "Lindenhof loop", is the route's old way from Werdmühlestrasse to Uraniastrasse (over the
+// Lindenhofstrasse bridge, until 2026-12-12): its first and last points are Main 2's. Main 2 with the loop in its place is
+// the old route (legacy): the cuts and the flattened streets are measured along it, so their metres stay the old ones and
+// the ground comes out as it did; the terrain reaches round the loop too, and the loop goes out with its heights (loop), for
+// the scenery still built along it (the bridge over Uraniastrasse, c9_zurich2).
 const kml = fs.readFileSync(path.join(__dirname, 'zurich2', 'main2.kml'), 'utf8');
-const ll = kml.split('<coordinates>')[1].split('</coordinates>')[0].trim().split(/\s+/).map(s => s.split(',').map(Number));
+const coords = (pm) => pm.split('<coordinates>')[1].split('</coordinates>')[0].trim().split(/\s+/).map(s => s.split(',').map(Number));
+const ll = coords(kml), loopPm = kml.split('<Placemark>').find(pm => pm.includes('<name>Lindenhof loop</name>'));
 const lv95 = ([lon, lat]) => {
   const p = (lat * 3600 - 169028.66) / 10000, l = (lon * 3600 - 26782.5) / 10000;
   return [2600072.37 + 211455.93 * l - 10938.51 * l * p - 0.36 * l * p * p - 44.54 * l * l * l,
     1200147.07 + 308807.95 * p + 3745.25 * l * l + 76.63 * p * p - 194.56 * l * l * p + 119.79 * p * p * p];
 };
+const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+const legacyLL = (() => {
+  if (!loopPm) return ll;
+  const lp = coords(loopPm), i0 = ll.findIndex(q => same(q, lp[0])), i1 = ll.findIndex(q => same(q, lp[lp.length - 1]));
+  if (i0 < 0 || i1 <= i0) throw new Error('the Lindenhof loop must start and end on points of Main 2');
+  return ll.slice(0, i0).concat(lp, ll.slice(i1 + 1));
+})();
+// a line from the KML's points, in the game's frame, cut at TO metres along and nudged
+function line(ll, TO) {
 const full = ll.map(lv95).map(([E, N]) => [E - E0, N0 - N]);
 // cut it at TO metres along
 const route = [full[0]]; let s = 0;
@@ -99,7 +115,20 @@ const LEN = Math.round(s * 100) / 100; // the route's length as built
   }
   route.length = 0; route.push(...out);
 }
-// the stretch the terrain has to reach: the route and the map's straight run-out past its end
+return { route, LEN };
+}
+const { route, LEN } = line(ll, TO);
+// the old route, and the loop on it: from where it leaves Main 2 to where it rejoins it (the nudges end before it, so its
+// points are Main 2's to the bit). Only once the route reaches the loop (--to).
+const legacy = line(legacyLL, Infinity).route, lk0 = legacy.findIndex(q => !route.some(p => same(p, q))) - 1;
+const lk1 = lk0 < 0 ? -1 : legacy.findIndex((q, k) => k > lk0 + 1 && route.some(p => same(p, q)));
+const hasLoop = lk0 >= 0 && route.some(p => same(p, legacy[lk0])) && lk1 > lk0;
+const loop = hasLoop ? legacy.slice(lk0, lk1 + 1) : [];
+const along = (pts, k) => { let m = 0; for (let i = 1; i <= k; i++) m += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return m; };
+const loopS0 = hasLoop ? along(legacy, lk0) : 0, loopS1 = hasLoop ? along(legacy, lk1) : 0;
+// what the cuts and flattened streets measure along: the old route where the loop is built, else the route
+const meas = hasLoop ? legacy : route;
+// the stretch the terrain has to reach: the route and the map's straight run-out past its end, and the loop
 const a = route[route.length - 2], b = route[route.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
 const reach = route.concat([[b[0] + (b[0] - a[0]) / L * RUNOUT, b[1] + (b[1] - a[1]) / L * RUNOUT]]);
 
@@ -151,9 +180,9 @@ const sample = (E, N) => {
 
 // ---- the grid ----
 const dseg = (px, pz, p, q) => { const dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1; let t = ((px - p[0]) * dx + (pz - p[1]) * dz) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - p[0] - t * dx, pz - p[1] - t * dz); };
-const dist = (x, z) => { let m = 1e9; for (let i = 0; i + 1 < reach.length; i++) m = Math.min(m, dseg(x, z, reach[i], reach[i + 1])); return m; };
+const dist = (x, z) => { let m = 1e9; for (const P of [reach, loop]) for (let i = 0; i + 1 < P.length; i++) m = Math.min(m, dseg(x, z, P[i], P[i + 1])); return m; };
 let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-for (const [x, z] of reach) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+for (const [x, z] of reach.concat(loop)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
 x0 = Math.floor((x0 - REACH) / GRID) * GRID; z0 = Math.floor((z0 - REACH) / GRID) * GRID; x1 = Math.ceil((x1 + REACH) / GRID) * GRID; z1 = Math.ceil((z1 + REACH) / GRID) * GRID;
 const nx = (x1 - x0) / GRID + 1, nz = (z1 - z0) / GRID + 1;
 // height at a grid point (game frame): the mean of the 0.5 m samples within GRID/2 of it
@@ -162,8 +191,9 @@ const heightAt = (x, z) => {
   for (let u = -GRID / 2 + 0.25; u < GRID / 2; u += 0.5) for (let v = -GRID / 2 + 0.25; v < GRID / 2; v += 0.5) { const h = sample(E + u, N + v); if (h === h) { sum += h; n++; } }
   return n ? sum / n : NaN;
 };
-// a cut's footprint: where a point lies along the route (s) and beside it (l, to the right), on the nearest segment
-const routeSeg = []; { let s0 = 0; for (let i = 0; i + 1 < route.length; i++) { const p = route[i], q = route[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); routeSeg.push({ p, dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, s0 }); s0 += L; } }
+// a cut's footprint: where a point lies along the route (s) and beside it (l, to the right), on the nearest segment (of the
+// old route, meas: the cuts' and flattened streets' metres are its)
+const routeSeg = []; { let s0 = 0; for (let i = 0; i + 1 < meas.length; i++) { const p = meas[i], q = meas[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]); routeSeg.push({ p, dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, s0 }); s0 += L; } }
 const alongRoute = (x, z) => {
   let best = null;
   for (const g of routeSeg) { const rx = x - g.p[0], rz = z - g.p[1], t = Math.max(0, Math.min(g.L, rx * g.dx + rz * g.dz)), d = Math.hypot(rx - g.dx * t, rz - g.dz * t); if (!best || d < best.d) best = { d, s: g.s0 + t, l: -rx * g.dz + rz * g.dx }; }
@@ -192,7 +222,7 @@ const ease01 = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // the traced line's corners every point of a fan would project onto the corner and take one height (a crease)
 const roundSeg = []; {
   const pts = []; for (const g of routeSeg) for (let t = 0; t < g.L; t += 1) pts.push([g.p[0] + g.dx * t, g.p[1] + g.dz * t]);
-  pts.push(route[route.length - 1]);
+  pts.push(meas[meas.length - 1]);
   let P = pts; for (let pass = 0; pass < 3; pass++) P = P.map((q, k) => { if (k < 5 || k >= P.length - 5) return q; let x = 0, z = 0; for (let j = k - 5; j <= k + 5; j++) { x += P[j][0]; z += P[j][1]; } return [x / 11, z / 11]; });
   let m = 0; for (let i = 0; i + 1 < P.length; i++) { const p = P[i], q = P[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1e-6; roundSeg.push({ p, dx: (q[0] - p[0]) / L, dz: (q[1] - p[1]) / L, L, s0: m }); m += L; }
   let top = 0; for (const g of roundSeg) { top = Math.max(top, alongRoute(g.p[0], g.p[1]).s); g.rs = top; }
@@ -275,20 +305,26 @@ for (let j = 0; j < nz; j++) {
 // the route's heights: the ground under each point as built (a cut's floor, a bridge's deck, a pit filled)
 const bilinear = (x, z) => { const fx = (x - x0) / GRID, fz = (z - z0) / GRID, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j; return (Hg[j * nx + i] * (1 - u) + Hg[j * nx + i + 1] * u) * (1 - v) + (Hg[(j + 1) * nx + i] * (1 - u) + Hg[(j + 1) * nx + i + 1] * u) * v; };
 const inPits = (x, z) => PITS.some(P => x >= P.box[0] && x <= P.box[1] && z >= P.box[2] && z <= P.box[3]);
-const routeY = route.map(([x, z]) => Math.round(((inPits(x, z) ? bilinear(x, z) : ground(x, z)) - Y0) * 100) / 100);
+const yOf = ([x, z]) => Math.round(((inPits(x, z) ? bilinear(x, z) : ground(x, z)) - Y0) * 100) / 100;
+const routeY = route.map(yOf);
 const b64 = (arr) => Buffer.from(arr).toString('base64');
 const rowsBuf = Buffer.alloc(rows.length * 2); rows.forEach((v, k) => rowsBuf.writeUInt16LE(v, 2 * k));
 const out = `// The Zürich city map's terrain and route (phase 1, ${LEN} m), generated by tools/zh2_terrain.js from
 // swisstopo's swissALTI3D (0.5 m, ${[...tiles.keys()].sort().join(', ')}) and tools/zurich2/main2.kml. Do not edit by hand.
 // Frame: x = E - ${E0} (east), z = ${N0} - N (south), y = H - ${Y0} m. Route: nudged onto the streets' middles where the traced
 // line ran beside them. Cuts: s0-s1 m along the route, the floor w m either side of it, level over level from y0 to y1.
-// Flattened: s0-s1 m along the route, l0-l1 m beside it. Bridges (${BRIDGES.map(B => B.name).join(', ')}): the river raised to a deck. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
+// Flattened: s0-s1 m along the route, l0-l1 m beside it.${hasLoop ? ` The metres of both are the old route's (the Lindenhof loop in
+// place of Werdmühlestrasse and Werdmühleplatz: the same as the route's up to ${loopS0.toFixed(0)} m; Oetenbachgasse's is on the loop).
+// Loop: the old route's way over the Lindenhof, from s0 to s1 m along the old route (it leaves the route at s0 and rejoins it
+// at ${along(route, route.findIndex(p => same(p, legacy[lk1]))).toFixed(2)} m), x, z, y as the route's: the scenery still built along it.` : ''}
+// Bridges (${BRIDGES.map(B => B.name).join(', ')}): the river raised to a deck. Grid: ${GRID} m, ${nx} x ${nz} from (${x0}, ${z0}), points within
 // ${REACH} m of the route; heights in cm above ${Y0} m, rows as [row, first column, count], values as byte deltas (128 escapes a
 // two-byte one). Data © swisstopo (swissALTI3D).
 const ZH2_DEM = { E0: ${E0}, N0: ${N0}, Y0: ${Y0}, cs: ${GRID}, x0: ${x0}, z0: ${z0}, nx: ${nx}, nz: ${nz}, to: ${LEN}, runout: ${RUNOUT},
   flat: ${JSON.stringify(FLATTEN.map(F => ({ name: F.name, s0: F.r0, s1: F.r1, l0: F.l0, l1: F.l1 })))},
   cuts: ${JSON.stringify(CUTS.map(T => ({ name: T.name, s0: T.s0, s1: T.s1, w: T.w, level: T.level, y0: +(T.y0 - Y0).toFixed(2), y1: +(T.y1 - Y0).toFixed(2) })))},
-  route: ${JSON.stringify(route.map(([x, z], k) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100, routeY[k]]))},
+  route: ${JSON.stringify(route.map(([x, z], k) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100, routeY[k]]))},${hasLoop ? `
+  loop: { s0: ${loopS0.toFixed(2)}, s1: ${loopS1.toFixed(2)}, route: ${JSON.stringify(loop.map(([x, z]) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100, yOf([x, z])]))} },` : ''}
   rows: '${rowsBuf.toString('base64')}',
   data: '${b64(bytes)}' };
 `;

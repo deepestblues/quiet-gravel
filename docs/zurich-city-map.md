@@ -663,7 +663,8 @@ first: the traced paint, inventory and surface model are only the guide to what 
 - **The line** (3,672 m in all, from 2,228 m on: OpenStreetMap's street middles): over the Bahnhofbrücke, right onto the
   Bahnhofquai and left down into its underpass under the bridge's junction, right and left over the Lindenhofstrasse
   bridge, round by Oetenbachgasse past the Urania car park and back under that bridge along Uraniastrasse, up to
-  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance.
+  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance. (Since 2026-12-12 down Werdmühlestrasse instead, the
+  loop over the Lindenhof kept as scenery: below.)
 - **The data:** two more swissALTI3D tiles (2682-1247, 2682-1248) and an OpenStreetMap extract of the area
   (`osm-west.json.gz`, read after `osm-route.json.gz`); the terrain runs to the Hauptbahnhof.
 - **The underpass** (`ZH2UP`, the third of `ZH2.LANES`): the Bahnhofquai's ramp down under the junction, its floor laid to
@@ -795,6 +796,36 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   The Meridian with the scripted driver reaches the finish in 172.8 s, with no crash.
 - **Open:** the landings in the hall are hard (13-14, a crash anywhere before the finish); a slow car that doesn't make the
   fountain crashes into it.
+
+**Rerouted down Werdmühlestrasse (2026-12-12)** (asked for with a red line drawn on the drone's view: `tools/zurich2/main2.kml`,
+`tools/zh2_terrain.js`, `tools/zh2_osm.js`, `ZH2.loop`, `zh2Lindenhof`, `zh2FadeAt`, `zh2Parapets` in `c9_zurich2.js`)
+
+- **The line:** from Beatenplatz left onto Werdmühlestrasse as before (2,818 m), then on down Werdmühlestrasse (a right
+  bend, a straight, a left bend) and Werdmühleplatz to Uraniastrasse, right onto it (an arc of radius 12 m, 90.6°), and
+  on as before: right onto Bahnhofstrasse, the jump, the Hauptbahnhof. OSM's street middles (ways 146778074 and
+  146778067, their nodes as they are), the corner joined by the arc. The drawn line was matched to the map by putting the
+  drone where its readout said, raycasting the red stroke onto the terrain and laying it over OSM's streets (the finger
+  was 3-5 m off them). 3,382 m in all (290 m shorter); it rejoins the old line at 2,993 m (the old 3,283 m).
+- **The old loop stays as scenery:** the Amtshaus's passage, the Lindenhofstrasse bridge, Oetenbachgasse and Uraniastrasse
+  under the bridge are kept as they were. It is the KML's second placemark, "Lindenhof loop" (its first and last points are
+  Main 2's). The terrain tool measures its cuts and flattened streets along the old route (Main 2 with the loop in its
+  place) and reaches round the loop too, so the terrain grid comes out byte for byte as before (checked); it writes the loop
+  out (`ZH2_DEM.loop`: the old route's metres, from 2,818 to 3,283 m). The OSM tool counts the loop as route (its reach and
+  clearance), so the city along it is the same (the file changed only in its header: nothing of OSM stands within 3-4 m of
+  the new line). `tools/zh2_city.py` (and `tools/zh2_hb.py`, which uses its reader) reads the old route, the loop spliced back in
+  (`read_dem`; checked: the same route as before, point for point), so running it again gives the same buildings; it was
+  not run here (no Blender). The old line passes within 36 m of the new one everywhere, well inside its 80 m.
+- **In the game:** `ZH2.loop` is the loop as a line in the old metres; the bridge (`ZH2LB`), its abutments (`ABUT`) and the
+  parapet over the Urania car park (`ZH2PW`, `loop: true`) are placed along it with their old numbers. The deck is ground
+  for your car when it is on it or level with it (by its height, as the highway's ramps: the road samples are the new
+  route's), so the street below drives on under it; the deck and the Amtshaus's passage fade by where the car is
+  (`zh2FadeAt`, from `W.steps`) instead of by road samples. The route's line no longer runs over the bridge (`deckPath`
+  went), and the loop's bare stretches are paved as before (the apron).
+- **Checks:** no page errors; the drone's view from the screenshot again, the orange line on the red one; no collider
+  within 4.7 m of the new line (the nearest, a house on Werdmühleplatz); a car on the deck stays on it over the open span,
+  one on Uraniastrasse drives under it with the deck faded. The scripted driver (`autoDrive({ l0: 5, l1: 0.35 })`, the
+  Meridian) finishes in 156.1 s with no crash (172.8 s before), at the lip with 139 km/h (141 before). The Cuneo still
+  meets the start's tram at 5.5 s, as before (above).
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
