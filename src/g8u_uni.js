@@ -6,8 +6,9 @@
    The prompt (#uniAsk, built here): a dark hall of pillars with the chosen pill on a lit plinth, a search over every
    university by name, short name or city, a wheel whose lit band holds the pick (scroll, arrows, a click; Enter or
    Confirm wears it), and a big "I'm not a student". It opens
-   for a new player right after the username (UNI.first, before the menu tour is offered), and for a player from before it
-   the next time the title has been free for UNI.WAIT (2.5 s; as NOTE's cards), zooming up from the middle; Later or Escape asks again on the next opening. Settings, Account
+   once the title has been free for UNI.WAIT (2.5 s; as NOTE's cards), zooming up from the middle, for a player with a
+   username saved when the page opened: so never on a new player's first opening (UNI.fresh, Hanno 2026-12-12: the
+   tutorial, username and menu tour are enough for one visit), only from the next one on; Later or Escape asks again on the next opening. Settings, Account
    has Change.
    qg:uni: the id, '-' (not a student) or nothing (not asked yet). The server keeps it per account, else per device (table
    unis, /api/uni, server/src/index.js; GET /api/uni counts who wears each, the wheel's "N others"): the boards send it with each row (u), an account brings it to each device it
@@ -62,9 +63,10 @@ const UNI = {
   // after ACCT.init: a player from before this who has a name and no answer yet is asked when the title is free
   init() {
     if (!ACCT.on) return;
+    this.fresh = !store.get('qg:nick', ''); // no username yet as the page opens: a new player's first opening, not asked until the next
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.unip'); if (b && !b.closest('#uniTip')) { e.stopPropagation(); e.preventDefault(); if (this.tipFor === b) this.untip(); else this.tip(b); } else if (!(e.target.closest && e.target.closest('#uniTip'))) this.untip(); }, true);
     window.addEventListener('scroll', () => this.untip(), true);
-    if (this.mine() == null && !this.t) this.t = setInterval(() => this.poll(), 250);
+    if (this.mine() == null && !this.fresh && !this.t) this.t = setInterval(() => this.poll(), 250);
   },
   WAIT: 2500, // ms the title must be free before the prompt comes (Hanno: be on the menu a couple of seconds first)
   poll() {
@@ -73,8 +75,8 @@ const UNI = {
     const now = performance.now(); if (!this.freeAt) this.freeAt = now; if (now - this.freeAt < this.WAIT) return;
     clearInterval(this.t); this.t = 0; const f = this.pend; this.pend = null; this.ask(f, !!f); // a new player's: then the menu tour's offer
   },
-  // a new player, right after the username: this (after the same UNI.WAIT on the menu as everyone), then f (the menu tour's offer)
-  first(f) { if (!ACCT.on || this.mine() != null) return f(); this.pend = f; this.freeAt = 0; clearInterval(this.t); this.t = setInterval(() => this.poll(), 250); },
+  // right after the username: this (after the same UNI.WAIT on the menu as everyone), then f (the menu tour's offer); on a new player's first opening only f
+  first(f) { if (!ACCT.on || this.mine() != null || this.fresh) return f(); this.pend = f; this.freeAt = 0; clearInterval(this.t); this.t = setInterval(() => this.poll(), 250); },
 
   /* ---------- the prompt: the dark hall (picked by Hanno 2026-12-11 from mockups) ----------
      A dark hall: pillars as silhouettes fading into fog on both sides, a cone of light with dust in it on a plinth where the
