@@ -19,12 +19,13 @@ const WM_SEASON = {
   random: { shield: '#7a6a9e', ground: ['#b9b2a2', '#aea796'], beach: '#d8d1c2', ped: '#c9c2b2' },
   plaque: { ground: ['#e2c98c', '#d8bd7a', '#d2c386', '#cbb06e'], beach: '#efe0b8' }, // summer's: it stands on the summer island
 };
-/* The gold plaque (WMAP.plaque): on the summer island, left of and below the first stage, an upright dark stone whose
-   board lists everyone with the Solid Gold paint (server/src/plaque.js; your own name too once you have it) on gold
-   plates in a grid that fills up as they are won, all in the paint's own polished gold. The arrow keys reach it from
-   the first stage as if it were one more stop, a click on it goes there too, and there the camera comes in close
-   enough to read it (zoom). Its own bit of land (groups.plaque) keeps it on the island once the tutorial's stop goes */
-const WM_PLQ = { x: -36, z: 14, W: 13, H: 9.75, lean: 0.06, zoom: 0.2, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
+/* The gold plaque (WMAP.plaque): on the summer island, left of and below the first stage, an upright sandstone stone
+   on a pedestal like the stages', its board in the Solid Gold paint's own polished gold with everyone who has the paint
+   engraved in black (server/src/plaque.js; your own name too once you have it), in a grid that fills up as they are
+   won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
+   there the camera comes in close enough to read it (zoom). Its own bit of land (groups.plaque) keeps it on the
+   island once the tutorial's stop goes */
+const WM_PLQ = { x: -38, z: 9, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
@@ -109,7 +110,7 @@ const WMAP = {
     const palm = (x, z, s) => { const y = hAt(x, z), lean = R.range(-0.3, 0.3); add(P.cyl5, x, y - 0.2, z, 0, 0.22 * s, 4.4 * s, 0.22 * s, '#a08a6e', 0, lean); const tx = x - Math.sin(lean) * 4.3 * s, ty = y + 4.1 * s; for (let f = 0; f < 6; f++) { const a = f / 6 * TAU; add(P.box, tx + Math.sin(a) * 1.1 * s, ty, z + Math.cos(a) * 1.1 * s, a, 0.6 * s, 0.1, 2.4 * s, '#5f9a5a', 0.08, 0.35); } };
     const house = (x, z, w, d, wall, roof) => { const y = hAt(x, z) - 0.2, ry = R.f() * TAU; add(P.box, x, y, z, ry, w, 2.6, d, wall, 0.03); into.add(P.roof, mkMat(x, y + 2.6, z, ry, w * 1.1, 1.6, d * 1.1), col(roof)); };
     for (let q = 0; q < 2600; q++) {
-      const x = R.range(x0 + 10, x1 - 10), z = R.range(z0 + 6, z1 - 6), L = land(x, z); if (L.h < 0.6 || !free(x, z, 1.5) || Math.hypot(x - WM_PLQ.x, (z - WM_PLQ.z) * 1.2) < 12) { if (L.h < -1 && L.h > -2.4 && L.k === 'winter' && R.chance(0.08)) add(P.cyl8, x, -0.35, z, R.f() * 3, R.range(1.5, 4), 0.3, R.range(1.5, 4), '#eef6fa'); continue; }
+      const x = R.range(x0 + 10, x1 - 10), z = R.range(z0 + 6, z1 - 6), L = land(x, z); if (L.h < 0.6 || !free(x, z, 1.5) || Math.hypot(x - WM_PLQ.x, (z - WM_PLQ.z) * 1.2) < 9) { if (L.h < -1 && L.h > -2.4 && L.k === 'winter' && R.chance(0.08)) add(P.cyl8, x, -0.35, z, R.f() * 3, R.range(1.5, 4), 0.3, R.range(1.5, 4), '#eef6fa'); continue; }
       into = L.k === SEASONS[0].key && x < 48 && L.h - land(x, z, true).h > 0.1 ? bT : b; // on the tutorial's land: goes with it
       const r = R.f();
       if (L.k === 'summer') { if (r < 0.45) tree(x, z, R.range(0.6, 0.9), R.pick(['#8a956a', '#97a07a', '#7c885e'])); else if (r < 0.62) { const y = hAt(x, z); add(P.cone6, x, y, z, 0, 0.5, 4, 0.5, '#5f6c4e'); } else if (r < 0.66) house(x, z, 4, 3.5, '#f1eadb', '#bd8062'); else if (r < 0.8) add(P.box, x, hAt(x, z), z, 0.2, 0.4, 0.5, 5, '#6f7a45'); }
@@ -221,25 +222,24 @@ const WMAP = {
   plaqueBuild(g, b, hAt) {
     const R = rngTools(mulberry32(77)), X = WM_PLQ.x, Z = WM_PLQ.z, y0 = Math.max(hAt(X, Z), 0.3), add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx) => b.add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, 0), col(cl), vary || 0, R.f);
     const W = WM_PLQ.W, H = WM_PLQ.H, L = WM_PLQ.lean;
-    // a little paved square, cypresses round its back, two lamp posts in front
-    add(P.cyl8, X, y0 - 1.2, Z, 0.2, 10.5, 1.6, 8.5, '#d9d2c2', 0.02);
-    const top = y0 + 0.4;
-    for (let k = 0; k < 7; k++) { const a = Math.PI * (0.1 + 0.8 * k / 6), x = X + Math.cos(a) * 10, z = Z - 1 - Math.sin(a) * 7.5, y = Math.max(hAt(x, z), y0 - 1); add(P.cyl5, x, y - 0.2, z, 0, 0.18, 0.9, 0.18, '#6a5a4a'); add(P.cone6, x, y + 0.5, z, R.f(), 0.9, R.range(4.2, 5.6), 0.9, R.pick(['#3d5a46', '#46624d', '#365240']), 0.05); }
-    // the stone: a white base and an upright slab (lean: a touch back from upright), standing like everything else on the map
-    const sw = W + 1.6, sh = H + 1.6, sd = 1.2, bz = Z - 1;
-    add(P.box, X, top, bz, 0, sw + 1.4, 0.8, 4.6, '#efeae0', 0.01);
-    add(P.box, X, top + 0.8, bz + 0.8, 0, sw, sh, sd, '#2f2c2a', 0.02, -L);
+    // a pedestal like the stages' own (the summer stone), three cypresses behind it, and on it the stone: sandstone like
+    // the pedestals, upright (lean: a touch back), its face the board
+    const S = WM_SEASON.summer; add(P.cyl8, X, y0 - 1, Z, 0.3, 6.2, 2.2, 4.4, S.ped, 0.04); add(P.cyl8, X, y0 + 1.1, Z, 0.1, 5.6, 0.25, 3.9, S.ped, 0.02);
+    const top = y0 + 1.35;
+    for (const [dx, dz, hh] of [[-5.4, -3.2, 4.6], [5.6, -2.8, 4.1], [-7.2, 0.6, 3.4]]) { const x = X + dx, z = Z + dz, y = Math.max(hAt(x, z), y0 - 1); add(P.cyl5, x, y - 0.2, z, 0, 0.16, 0.8, 0.16, '#6a5a4a'); add(P.cone6, x, y + 0.45, z, R.f(), 0.8, hh, 0.8, R.pick(['#3d5a46', '#46624d', '#365240']), 0.05); }
+    const sw = W + 1, sh = H + 1, sd = 0.9, bz = Z - 0.6;
+    add(P.box, X, top, bz, 0, sw + 0.8, 0.45, sd + 0.9, '#cbb48a', 0.02);
+    add(P.box, X, top + 0.45, bz, 0, sw, sh, sd, '#d8c49a', 0.03, -L);
     const up = new THREE.Vector3(0, Math.cos(L), -Math.sin(L)), nrm = new THREE.Vector3(0, Math.sin(L), Math.cos(L));
-    const mid = new THREE.Vector3(X, top + 0.8, bz + 0.8).addScaledVector(up, sh / 2).addScaledVector(nrm, sd / 2);
+    const mid = new THREE.Vector3(X, top + 0.45, bz).addScaledVector(up, sh / 2).addScaledVector(nrm, sd / 2);
     // the gold: the Solid Gold paint's own (d3_cars: metal, its polished sky, its glints) on the frame, the lamp tops and the name plates
     const gold = SKINS.gold, env = skinShineEnv(), mGold = new THREE.MeshStandardMaterial({ color: gold.body, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, flatShading: true });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.16), mGold); frame.position.copy(mid).addScaledVector(nrm, 0.02); frame.rotation.x = -L; frame.castShadow = true; g.add(frame);
-    for (const s of [-1, 1]) { const x = X + s * 7.8, z = Z + 4.2, y = top; add(P.cyl8, x, y, z, 0, 0.12, 3.2, 0.12, '#2e2c2a'); const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), mGold); ball.position.set(x, y + 3.45, z); g.add(ball); }
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, H + 0.3, 0.12), mGold); frame.position.copy(mid).addScaledVector(nrm, 0.02); frame.rotation.x = -L; frame.castShadow = true; g.add(frame);
     const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * H / W);
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
-    // the plate: the canvas is the board's colours, metal everywhere (dark bronze between the plates, gold on them), the paint's sky in it
-    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.3 }); // a little light of its own: upright, it faces the ground's side of the sky
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.11); plate.rotation.x = -L; g.add(plate);
+    // the plate: the paint's gold, the names cut into it in black; metal, the paint's sky in it
+    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: this.plaqueEnv(), envMapIntensity: SHINE.envDay, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.12 }); // a touch of light of its own: upright, it faces the ground's side of the sky
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.08); plate.rotation.x = -L; g.add(plate);
     // glints: the paint's soft stars, flaring one after another on the name plates there are
     const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), gl = [];
     for (let k = 0; k < 4; k++) {
@@ -247,17 +247,23 @@ const WMAP = {
       s.onBeforeRender = () => {
         const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c, sl = this.plq.lit;
         if (c !== cyc) { cyc = c; const q = sl.length ? sl[Math.floor(Math.random() * sl.length)] : null; s.visible = !!q; if (q) s.position.set((q[0] + (Math.random() - 0.5) * q[2]) * W - W / 2, H / 2 - (q[1] + (Math.random() - 0.5) * q[3]) * H, 0.05); }
-        s.scale.setScalar(1.1 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
+        s.scale.setScalar(0.7 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
         if (k === 0 && GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1), e = lerp(SHINE.envNight, SHINE.envDay, day); mat.envMapIntensity = mGold.envMapIntensity = e; gm.opacity = 0.35 + 0.65 * day; }
       };
     }
     this.plq = { cv, tex, plate, mid: mid.clone(), lit: [] };
     this.plaqueDraw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.plaqueDraw()); // Jost may come after the first drawing
   },
+  // the paint's sky (skinShineEnv) with its horizon eased out: on a car's curves that sharp line is the shine, across a
+  // flat upright board it was a dark stripe through the title
+  plaqueEnv() {
+    const face = (top, bot) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, top); g.addColorStop(1, bot); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return cv; };
+    const side = face('#fffaf0', '#d9c39a'), t = new THREE.CubeTexture([side, side, face('#fff8ea', '#fff8ea'), face('#cbb48a', '#cbb48a'), side, side]); t.needsUpdate = true; return t;
+  },
   // is the pointer over the plaque?
   plaqueHit(e) {
     if (!this.plq) return false; const r = $('gl').getBoundingClientRect(); _wmr.setFromCamera(_wmv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1, 0), GFX.cam);
-    const c = this.plq.mid, o = _wmv.set(WM_O.x + c.x, c.y, WM_O.z + c.z); return _wmr.ray.distanceSqToPoint(o) < (WM_PLQ.W * 0.6) ** 2;
+    const c = this.plq.mid, o = _wmv.set(WM_O.x + c.x, c.y, WM_O.z + c.z); return _wmr.ray.distanceSqToPoint(o) < (WM_PLQ.W * 0.75) ** 2;
   },
   // the names: the server's list, in the order they were won (every few minutes, on the website), and yours once you have the paint
   plaqueSync() {
@@ -268,24 +274,26 @@ const WMAP = {
     this.pl.busy = true; this.pl.t = Date.now();
     fetch('/api/plaque').then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.names)) { this.pl.names = j.names.filter(n => typeof n === 'string').map(n => n.slice(0, 24)); this.plaqueDraw(); } }).catch(() => { }).finally(() => { this.pl.busy = false; });
   },
-  // the board: dark bronze, a gold title, and the names in gold straight on it, in a grid that fills up a name at a time
+  // the board: the paint's gold, the title and the names engraved in black straight on it, in a grid that fills up a name at a time
   // in the order they were won (WM_PLQ.grids: it gets more columns and rows as it fills)
   plaqueDraw() {
     const p = this.plq; if (!p) return; const c = p.cv.getContext('2d'), W = p.cv.width, H = p.cv.height;
     const key = (n) => n.toLowerCase().replace(/\s+/g, ''), seen = new Set(), names = [];
     for (const n of this.pl.names.concat(this.pl.me ? [this.pl.me] : [])) if (n && !seen.has(key(n))) { seen.add(key(n)); names.push(n); }
-    const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#2a241c'); bg.addColorStop(1, '#17130e'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
-    const F = 'Jost, Futura, "Helvetica Neue", sans-serif', goldG = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff0b8'); g.addColorStop(0.5, '#ffd36a'); g.addColorStop(1, '#e8a93a'); return g; };
+    // the Solid Gold paint's own colour all over (SKINS.gold.body: the material is the paint's metal), engraved in black
+    c.fillStyle = SKINS.gold.body; c.fillRect(0, 0, W, H);
+    const F = 'Jost, Futura, "Helvetica Neue", sans-serif', INK = '#140d03', LIT = 'rgba(255,246,214,.85)';
+    const cut = (t, x, y) => { c.fillStyle = LIT; c.fillText(t, x, y + 3); c.fillStyle = INK; c.fillText(t, x, y); }; // a groove: dark, its lower edge catching the light
     const ls = (v) => { if ('letterSpacing' in c) c.letterSpacing = v; };
-    c.strokeStyle = '#f2c55c'; c.lineWidth = 6; c.strokeRect(36, 36, W - 72, H - 72);
+    c.strokeStyle = LIT; c.lineWidth = 6; c.strokeRect(36, 39, W - 72, H - 72); c.strokeStyle = INK; c.strokeRect(36, 36, W - 72, H - 72);
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-    c.font = `600 120px ${F}`; c.fillStyle = goldG(60, 170); ls('16px'); c.fillText('SOLID GOLD', W / 2, 168);
-    c.font = `400 44px ${F}`; ls('6px'); c.fillStyle = '#e6c77a'; c.fillText('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 236); ls('0px');
-    c.fillStyle = '#c9963a'; c.fillRect(W / 2 - 380, 270, 760, 3);
+    c.font = `600 120px ${F}`; ls('16px'); cut('SOLID GOLD', W / 2, 168);
+    c.font = `400 44px ${F}`; ls('6px'); cut('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 236); ls('0px');
+    c.fillStyle = LIT; c.fillRect(W / 2 - 380, 272, 760, 3); c.fillStyle = INK; c.fillRect(W / 2 - 380, 269, 760, 3);
     const [cols, rows] = WM_PLQ.grids.find(([a, b]) => a * b >= names.length) || WM_PLQ.grids[WM_PLQ.grids.length - 1];
     const gx0 = 80, gx1 = W - 80, gy0 = 300, gy1 = H - 70, cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows;
     p.lit = [];
-    if (!names.length) { c.font = `italic 400 52px ${F}`; c.fillStyle = 'rgba(230,199,122,.55)'; c.fillText('Take gold on every stage and your name goes here.', W / 2, gy0 + ch * 0.5 + 18); }
+    if (!names.length) { c.font = `italic 400 52px ${F}`; c.fillStyle = 'rgba(20,13,3,.6)'; c.fillText('Take gold on every stage and your name goes here.', W / 2, gy0 + ch * 0.5 + 18); }
     names.slice(0, cols * rows).forEach((n, i) => {
       const cx = gx0 + (i % cols + 0.5) * cw, cy = gy0 + (Math.floor(i / cols) + 0.5) * ch;
       // as large as fits on one line; a long name that would come out small breaks at the space nearest its middle
@@ -293,7 +301,7 @@ const WMAP = {
       let ls = [n], fs = fit(ls, f0);
       const sp = [...n.matchAll(/ /g)].map(m => m.index).sort((a, b) => Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
       if (fs < f0 * 0.7 && sp > 0) { ls = [n.slice(0, sp), n.slice(sp + 1)]; fs = fit(ls, Math.round(Math.min(f0, ch * 0.42))); }
-      ls.forEach((l, k) => { const y = cy + fs * 0.36 + (k - (ls.length - 1) / 2) * fs * 1.02; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillText(l, cx, y + 3); c.fillStyle = goldG(y - fs, y); c.fillText(l, cx, y); });
+      ls.forEach((l, k) => { const y = cy + fs * 0.36 + (k - (ls.length - 1) / 2) * fs * 1.02; cut(l, cx, y); });
       p.lit.push([cx / W, cy / H, Math.min(Math.max(...ls.map(l => c.measureText(l).width)), cw) / W, fs * ls.length / H]);
     });
     p.tex.needsUpdate = true;
