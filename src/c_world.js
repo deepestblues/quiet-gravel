@@ -73,6 +73,7 @@ function buildWorld(st, weather) {
   /* ---------- terrain grid ---------- */
   // a map with a terrain model (P.dem, the Zürich city map: c9_zurich2): its own grid, and the ground is the model's
   const DEM = st.P && st.P.dem;
+  const LID = DEM && DEM.lid; // a terrain model's lids: levels laid over its grid (c9_zurich2's retaining wall at Central, zh2WallLid)
   const CS = DEM ? DEM.cs : (st.P && st.P.cell) || 6, PAD = DEM ? DEM.reach : (st.P && st.P.pad) || (st.P && st.P.path ? 190 : 118); // drawn maps need ground under whole city blocks and infields; a stage can ask for less (gen.cell: a finer ground grid, the Everglades' shores, 3 m) (gen.pad: the highway, 8 km long, whose barriers hide the rest)
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
   for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
@@ -177,7 +178,8 @@ function buildWorld(st, weather) {
     const u = fx - i, v = fz - j;
     const hA = Hh[j * VW + i], hB = Hh[j * VW + i + 1], hC = Hh[(j + 1) * VW + i + 1], hD = Hh[(j + 1) * VW + i];
     if (hA !== hA || hB !== hB || hC !== hC || hD !== hD) return st.base(x, z);
-    return v > u ? hA + u * (hC - hD) + v * (hD - hA) : hA + u * (hB - hA) + v * (hC - hB);
+    const y = v > u ? hA + u * (hC - hD) + v * (hD - hA) : hA + u * (hB - hA) + v * (hC - hB);
+    return LID ? LID(x, z, y) : y;
   };
   st.terrainAt = terrainAt;
   // the ground mesh is a coarse 6 m grid, so a triangle can reach from a rising rock face across the road edge and
