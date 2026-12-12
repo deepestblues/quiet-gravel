@@ -448,9 +448,9 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - The moments built out: trams at the Gloriarank, on the Bahnhofstrasse, at Paradeplatz and at Bellevue, the main
   station, the Polybahn and its car, the Polyterrasse tunnel,
   crowds and barriers that look good.
-  The tram for them is built: the Flexity (VBZ Be 6/8) modelled in Blender, `tools/zh2_flexity.py` →
-  `src/c9_zurich2_flexity.js` and `models/zurich/flexity.glb`; `zh2Flexity`, `zh2FlexityPose` and `zh2FlexityMovers` in
-  `c9_zurich2` build it, pose it articulated along any track (OSM's `tram` lines) and make it movers.
+  The tram for them is built: the Flexity (VBZ Be 6/8) modelled in Blender to the measurements of Alstom's data sheet,
+  `tools/zh2_flexity.py` → `src/c9_zurich2_flexity.js`, `models/zurich/flexity.glb` and `flexity.blend`; `zh2Flexity`,
+  `zh2FlexityPose` and `zh2FlexityMovers` in `c9_zurich2` build it, pose it articulated along any track (OSM's `tram` lines) and make it movers.
 - Landmarks: Central, the Hauptbahnhof, Bahnhofstrasse, Paradeplatz, Fraumünster, Wasserkirche, Grossmünster, Opera.
 - Lighting, sound, the co-driver's calls, medals, performance (`bench.js`).
 

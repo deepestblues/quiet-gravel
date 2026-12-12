@@ -738,10 +738,10 @@ function zh2EthModel(c) {
   ZH2.ethTris = tris; ZH2.ethMeshes = jobs.size;
   return true;
 }
-/* ---- Zürich's Flexity tram (VBZ Be 6/8), modelled in Blender (tools/zh2_flexity.py, ZH2_FLEXITY in
+/* ---- Zürich's Flexity tram (VBZ Be 6/8), modelled in Blender to Alstom's data sheet (tools/zh2_flexity.py, ZH2_FLEXITY in
    c9_zurich2_flexity.js; the same tram as models/zurich/flexity.glb), an asset for any map: nothing places one yet.
    zh2Flexity(parent) builds one tram into parent (W.group): its seven modules (the pantograph on the first bogie
-   module), then its six bellows, meshes of MAT.vc whose geometries are decoded once and shared by every tram (~22k
+   module), then its six bellows, meshes of MAT.vc whose geometries are decoded once and shared by every tram (~31k
    triangles a tram). Every part's frame: x to the tram's left (its doors are on its right, -x), y up from the rails'
    top, z forward.
    zh2FlexityPose(tram, at, s, dir, apply) puts it on a track: at(d) gives [x, y, z] of the track's middle (y the
