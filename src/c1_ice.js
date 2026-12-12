@@ -70,7 +70,10 @@ SETPIECES.thinIce = (c) => {
   geo.setAttribute('color', new THREE.BufferAttribute(gc, 3));
   const mesh = new THREE.InstancedMesh(geo, MAT.instC, n); mesh.receiveShadow = true; mesh.castShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // lumps of ploughed snow riding on the shards along the road's edges (they tip and sink with them)
-  const lgeo = new THREE.IcosahedronGeometry(1, 0); // already non-indexed in r128 lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
+  // white vertex colours for MAT.instC to tint per lump (without them the colour read as 0: black lumps); the icosahedron
+  // is already non-indexed in r128
+  const lgeo = new THREE.IcosahedronGeometry(1, 0);
+  lgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lgeo.attributes.position.count * 3).fill(1), 3));
   const S = { n, x: new Float32Array(n), z: new Float32Array(n), y: new Float32Array(n), ax: new Float32Array(n), az: new Float32Array(n), bx: new Float32Array(n), bz: new Float32Array(n),
     key: new Float32Array(n), axis: new Float32Array(n), tilt: new Float32Array(n), float: new Uint8Array(n), sink: new Float32Array(n), tb: new Float32Array(n).fill(NaN), shr: new Float32Array(n), tri: shards };
   const lumpOf = new Int32Array(n).fill(-1), lumpSc = [];

@@ -207,6 +207,7 @@ const UNI = {
   ask(after, must) {
     this.build(); this.counts(); this.after = after; this.must = !!must; this.asking = true; this.sel = null; this.mid = null;
     const box = $('uniAsk'); clearTimeout(this.outT); box.classList.remove('out'); box.hidden = false; $('title').inert = $('settings').inert = true; // shown: it zooms up from the middle (CSS uniZoom)
+    if (typeof TUT !== 'undefined') TUT.snd.bowl(); // the tutorial's prompt sound: a new prompt, and nothing else (no sound on a click or key)
     $('uniIn').value = ''; this.list(false); const own = this.get(this.mine()); this.center(own ? own.id : null, false); this.pick(own ? own.id : null); // Change: the wheel opens on what they wear
     $('uniLater').hidden = !!must; // a new player answers now (Not a student is one press)
     if (!this.keys) this.keys = (e) => {
