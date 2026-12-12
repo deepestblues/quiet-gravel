@@ -814,8 +814,9 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
 - **Checks:** no page errors; top views and chase views at 0, 3.8, 5.4, 6.4, 20 and 60 s; `autoDrive({ l0: 5, l1: 0.35 })`
   (Meridian) passes the tram 2.3 m clear and drives on 60 s without a crash; slower (`brkK` 0.45), wider (`l0` 9,
   `l1` 0.5) and at 45 km/h (`vMax` 12) it passes 2.3-3.1 m clear.
-- **Open:** the tram's display still reads the model's "13 FRANKENTAL" (line 6 or 9 run here: a change in
-  `tools/zh2_flexity.py`, `DST`/`LINE_NO`, and a run of it).
+- **Its display:** "6 BAHNHOF ENGE", line 6 (Zoo – Central – HB – Bahnhof Enge, the line down the Gloriarank) in its
+  ochre brown (#be8543) with a white number, front and side displays (`DST`, `LINE_NO` and `PAL` in
+  `tools/zh2_flexity.py`, run again; it was the model's "13 FRANKENTAL").
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 

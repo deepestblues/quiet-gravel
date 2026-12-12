@@ -78,7 +78,7 @@ PAL = ['#2366c4',  # 0 VBZ blue, below the white line
        '#3a3f46',  # 8 the modules' ends
        '#5a5e63',  # 9 wheels
        '#101215',  # 10 the displays
-       '#f2c200',  # 11 the line number's square (line 13: yellow)
+       '#be8543',  # 11 the line number's square (line 6: its ochre brown)
        '#f4f2ea',  # 12 lettering (the displays' LEDs)
        '#e4e8eb',  # 13 lamp housings
        '#fff3d2',  # 14 headlights
@@ -119,7 +119,7 @@ RAKE = [(1.10, 0.0), (1.21, 0.025), (1.55, 0.095), (2.35, 0.225), (3.14, 0.345),
 SIDE_Y = [0.55, Y_SKIRT, 0.86, 1.065, 1.10, Y_BLUE, Y_LINE, 1.55, 1.95, 2.35, Y_BAND, 2.79, Y_SEAM]   # the side's rows
 NOSE_K = 26         # the nose's columns, side to tip
 GLASS_Y = (1.26, 2.56)                # side windows and doors: bottom and top
-DST, LINE_NO, FLEET = 'FRANKENTAL', '13', '4002'
+DST, LINE_NO, FLEET = 'BAHNHOF ENGE', '6', '4002'   # line 6 down from the Zoo past the ETH (the Gloriarank's hairpin)
 TOP = Y_SH + RSY
 
 # the modules' bodies, in their own frames (z forward, origin halfway between the two reference points)
@@ -478,7 +478,7 @@ def window(P, ch, u0, u1, v0=GLASS_Y[0], v1=GLASS_Y[1], r=0.12, fw=0.04, display
         panel(P, ch, a0, a1, vd0, vd1, 0.02, 0.010, DISPLAY, ustep=0.3)
         vm = (vd0 + vd1) / 2; ul = a0(vm) + 0.03
         panel(P, ch, ul, ul + 0.27, vd0 + 0.03, vd1 - 0.03, 0.02, 0.013, LINE)
-        letter(P, ch, LINE_NO, ul + 0.135, vm, 0.15, 0.015, BLACK, 0.9)
+        letter(P, ch, LINE_NO, ul + 0.135, vm, 0.15, 0.015, WHITE, 0.9)
         letter(P, ch, DST, (ul + 0.30 + a1(vm)) / 2, vm, 0.085, 0.013, TEXT, 0.85)
 
 def door(P, ch, u0, u1, leaves):
@@ -630,7 +630,7 @@ def cab(name, door_x, lamp, front=True):
     panel(P, ch, da, db, D[0], D[1], 0.10, 0.008, DISPLAY, ustep=0.12, vstep=0.15)
     frame(P, ch, da, db, D[0], D[1], 0.10, 0.025, 0.012, BLACK, step=0.12)
     panel(P, ch, -0.17, 0.17, 3.17, 3.41, 0.02, 0.012, LINE, ustep=0.1)
-    letter(P, ch, LINE_NO, 0.0, 3.29, 0.17, 0.014, BLACK, 0.9)
+    letter(P, ch, LINE_NO, 0.0, 3.29, 0.17, 0.014, WHITE, 0.9)
     letter(P, ch, DST, 0.0, 2.96, 0.12, 0.013, TEXT, 0.85)
     # the lamps: a white housing along each lower corner, round onto the side, three lamps in it
     for s in (1, -1):
