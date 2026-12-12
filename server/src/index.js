@@ -12,6 +12,7 @@
    /api/share/ghost  POST { stage, car, name, time, dev, ox, oz, sc, d } -> { id }: a run shared as a "Beat my ghost" link; GET ?id= -> that run
    /g/<id>           a "Beat my ghost" link: the game, its link preview naming who, where and how fast (challenge()), noindex
    /api/account/  accounts and saves across devices (accounts.js)
+   /api/plaque       GET -> { names }: the players with the Solid Gold paint, for the gold plaque on the campaign map (plaque.js)
    /api/notice       GET (header x-qg-dev, the account's cookie) -> { notes: [{ id, text }] } not yet seen, fixes: [{ stage, from, to }]; POST /api/notice/seen { id, dev } -> seen
    /manifest.webmanifest, /icon.svg   the web app's manifest and icon
    /robots.txt       for crawlers: the live site welcomes search engines and AI assistants; the test site is noindex throughout
@@ -29,6 +30,7 @@ import { isDev, DEV_SKIN } from './devs.js';
 import { seen, stats, dayOf, step, heldApi } from './stats.js';
 import { holdWhy } from './held.js';
 import { move } from './move.js';
+import { plaque } from './plaque.js';
 import { sweep } from './sweep.js';
 import { CARS, carIn, stageOk, floorOf, further, distOk } from './stages.js';
 import NAMES from '../../src/a3_names.js'; // the names that aren't allowed, shared with the game
@@ -111,6 +113,7 @@ async function route(req, env, ctx) {
   if (path === '/api/uni') return req.method === 'POST' ? uniPut(req, env) : uniCounts(req, env, ctx); // the university pill (src/g8u_uni.js)
   if (path === '/api/ghost') return req.method === 'POST' ? ghostPut(req, env) : ghostGet(url, env);
   if (path === '/api/share/ghost') return req.method === 'POST' ? sharePut(req, env) : shareGet(url, env);
+  if (path === '/api/plaque' && req.method === 'GET') return plaque(req, env, ctx); // the Solid Gold plaque on the campaign map
   if (path === '/api/notice' && req.method === 'GET') return notices(req, env);
   if (path === '/api/notice/seen' && req.method === 'POST') return noticeSeen(req, env);
   if (path.startsWith('/api/account/')) { const r = await account(req, url, env); if (/\/(create|login|rename|forget)$/.test(path)) boards.clear(); return r; } // whose rows are whose has changed

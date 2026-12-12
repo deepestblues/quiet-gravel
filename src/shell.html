@@ -110,6 +110,7 @@ body.wmap #stageList{display:none}
 .wbadge.cur .wsh{animation:wbob 1.1s ease-in-out infinite}
 @keyframes wbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 .wbadge.shake .wsh{animation:wshake .4s}
+#lbPanel{transition:opacity .3s}body.wplq #lbPanel{opacity:0;pointer-events:none} /* at the gold plaque (WMAP.at): the stage's board steps aside */
 @keyframes wshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .campsum{font-size:12.5px;color:var(--ink-2);margin:-2px 0 8px;display:flex;align-items:center;gap:10px}
 .campsum strong{color:var(--ink);font-weight:600}.campsum strong.g{color:#b8901f}

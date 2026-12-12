@@ -17,9 +17,16 @@ const WM_SEASON = {
   florida: { shield: '#159ca3', ground: ['#b8c77f', '#c7cd8c', '#a9bd75', '#d6cf9a'], beach: '#f0e3c0', ped: '#efe1bd' },
   desert: { shield: '#c98f3c', ground: ['#e2b77a', '#d9ab6c', '#e8c38a', '#d4a364'], beach: '#f0d8a8', ped: '#f0dcbc' },
   random: { shield: '#7a6a9e', ground: ['#b9b2a2', '#aea796'], beach: '#d8d1c2', ped: '#c9c2b2' },
+  plaque: { ground: ['#e2c98c', '#d8bd7a', '#d2c386', '#cbb06e'], beach: '#efe0b8' }, // summer's: it stands on the summer island
 };
+/* The gold plaque (WMAP.plaque): on the summer island, left of and below the first stage, an upright dark stone whose
+   board lists everyone with the Solid Gold paint (server/src/plaque.js; your own name too once you have it) on gold
+   plates in a grid that fills up as they are won, all in the paint's own polished gold. The arrow keys reach it from
+   the first stage as if it were one more stop, a click on it goes there too, and there the camera comes in close
+   enough to read it (zoom). Its own bit of land (groups.plaque) keeps it on the island once the tutorial's stop goes */
+const WM_PLQ = { x: -36, z: 14, W: 13, H: 9.75, lean: 0.06, zoom: 0.2, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
-  on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null,
+  on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
   sync() { const w = this.want(); if (w && !this.on) this.enter(); else if (!w && this.on) this.leave(); else if (this.on) this.badges(); },
   /* ---------- the world ---------- */
@@ -42,11 +49,12 @@ const WMAP = {
     // which season's land a point is, and how high: the land hugs the road through each season's stops
     const segD = (px, pz, a, c) => { const dx = c.x - a.x, dz = c.z - a.z, L2 = dx * dx + dz * dz || 1, t = clamp(((px - a.x) * dx + (pz - a.z) * dz) / L2, 0, 1); return Math.hypot(px - a.x - t * dx, pz - a.z - t * dz); };
     const groups = {}; for (const n of nodes) (groups[n.season] = groups[n.season] || []).push(n);
+    groups.plaque = [{ x: WM_PLQ.x, z: WM_PLQ.z }];
     const land = (px, pz, gone) => { // gone: without the tutorial's stop, which only shapes the land west of CUT
       let best = null, bh = -9;
       for (const k in groups) {
         const ns = gone && k === SEASONS[0].key ? groups[k].slice(1) : groups[k]; let d = 1e9; for (let i = 0; i < ns.length; i++) d = Math.min(d, i ? segD(px, pz, ns[i - 1], ns[i]) : Math.hypot(px - ns[0].x, pz - ns[0].z));
-        const r = (k === 'random' ? 18 : 34) + fbm(px / 40, pz / 40, 7, 2) * 12, h = (r - d) / 9;
+        const r = (k === 'random' ? 18 : k === 'plaque' ? 13 : 34) + fbm(px / 40, pz / 40, 7, 2) * 12, h = (r - d) / 9;
         if (h > bh) { bh = h; best = k; }
       }
       return { k: best, h: bh > 0 ? Math.min(1, bh) * (2.2 + Math.max(0, fbm(px / 55, pz / 55, 3, 3)) * 7) + (bh > 1 ? 0 : 0) - 0.6 : -2.5 + bh * 0.4 };
@@ -101,7 +109,7 @@ const WMAP = {
     const palm = (x, z, s) => { const y = hAt(x, z), lean = R.range(-0.3, 0.3); add(P.cyl5, x, y - 0.2, z, 0, 0.22 * s, 4.4 * s, 0.22 * s, '#a08a6e', 0, lean); const tx = x - Math.sin(lean) * 4.3 * s, ty = y + 4.1 * s; for (let f = 0; f < 6; f++) { const a = f / 6 * TAU; add(P.box, tx + Math.sin(a) * 1.1 * s, ty, z + Math.cos(a) * 1.1 * s, a, 0.6 * s, 0.1, 2.4 * s, '#5f9a5a', 0.08, 0.35); } };
     const house = (x, z, w, d, wall, roof) => { const y = hAt(x, z) - 0.2, ry = R.f() * TAU; add(P.box, x, y, z, ry, w, 2.6, d, wall, 0.03); into.add(P.roof, mkMat(x, y + 2.6, z, ry, w * 1.1, 1.6, d * 1.1), col(roof)); };
     for (let q = 0; q < 2600; q++) {
-      const x = R.range(x0 + 10, x1 - 10), z = R.range(z0 + 6, z1 - 6), L = land(x, z); if (L.h < 0.6 || !free(x, z, 1.5)) { if (L.h < -1 && L.h > -2.4 && L.k === 'winter' && R.chance(0.08)) add(P.cyl8, x, -0.35, z, R.f() * 3, R.range(1.5, 4), 0.3, R.range(1.5, 4), '#eef6fa'); continue; }
+      const x = R.range(x0 + 10, x1 - 10), z = R.range(z0 + 6, z1 - 6), L = land(x, z); if (L.h < 0.6 || !free(x, z, 1.5) || Math.hypot(x - WM_PLQ.x, (z - WM_PLQ.z) * 1.2) < 12) { if (L.h < -1 && L.h > -2.4 && L.k === 'winter' && R.chance(0.08)) add(P.cyl8, x, -0.35, z, R.f() * 3, R.range(1.5, 4), 0.3, R.range(1.5, 4), '#eef6fa'); continue; }
       into = L.k === SEASONS[0].key && x < 48 && L.h - land(x, z, true).h > 0.1 ? bT : b; // on the tutorial's land: goes with it
       const r = R.f();
       if (L.k === 'summer') { if (r < 0.45) tree(x, z, R.range(0.6, 0.9), R.pick(['#8a956a', '#97a07a', '#7c885e'])); else if (r < 0.62) { const y = hAt(x, z); add(P.cone6, x, y, z, 0, 0.5, 4, 0.5, '#5f6c4e'); } else if (r < 0.66) house(x, z, 4, 3.5, '#f1eadb', '#bd8062'); else if (r < 0.8) add(P.box, x, hAt(x, z), z, 0.2, 0.4, 0.5, 5, '#6f7a45'); }
@@ -118,6 +126,7 @@ const WMAP = {
     { const n = at('iron-works'); if (n) { const x = n.x + 9, z = n.z - 14, y = hAt(x, z); add(P.cyl8, x, y, z, 0, 1.1, 14, 1.1, '#8c5a44'); add(P.box, x - 5, y, z + 2, 0.2, 7, 4, 9, '#b9ae98'); } }
     { const n = at('everglades'); if (n) for (let k = 0; k < 3; k++) { const x = n.x - 12 + k * 4, z = n.z + 22; add(P.box, x, -0.35, z, 1.2 + k, 0.8, 0.35, 3, '#4a5233'); } }
     for (const n of nodes.filter(q => q.season === 'florida')) { const x = n.x, z = n.z - 40; add(P.box, x, -1.4, z, Math.PI / 2, 4, 3.2, 26, '#8e979c'); add(P.box, x, 1.8, z, Math.PI / 2, 2.6, 3, 6, '#8e979c'); }
+    this.plaqueBuild(g, b, hAt);
     const props = new THREE.Mesh(b.geometry(), MAT.vc); props.castShadow = true; props.receiveShadow = true; g.add(props);
     this.tutMesh = new THREE.Mesh(bT.geometry(), MAT.vc); this.tutMesh.castShadow = this.tutMesh.receiveShadow = true; g.add(this.tutMesh);
     g.visible = false; GFX.scene.add(g); this.built = true;
@@ -129,16 +138,18 @@ const WMAP = {
       box.appendChild(e);
     }
     // move along the map: drag, wheel, arrow keys
-    const cv = $('gl'), grab = (e) => { this.moved = false; if (!this.on || !e.isPrimary) return; this.drag = { x: e.clientX, y: e.clientY, dx: this.D.x, dz: this.D.z }; };
+    const cv = $('gl'), grab = (e) => { this.moved = false; if (!this.on || !e.isPrimary) return; this.drag = { x: e.clientX, y: e.clientY, dx: this.D.x, dz: this.D.z, k: this.mpp() }; }; // k: the scale it started at (leaving the plaque zooms out under the finger)
     cv.addEventListener('pointerdown', grab); box.addEventListener('pointerdown', grab); // a drag can start on a badge too: the badges cover much of a phone's map
-    window.addEventListener('pointermove', (e) => { if (!this.on || !this.drag || !e.isPrimary) return; if (Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > 8) this.moved = true; const k = this.mpp(); this.D.x = this.drag.dx - (e.clientX - this.drag.x) * k; this.D.z = this.drag.dz - (e.clientY - this.drag.y) * k * 1.3; this.clampD(); });
+    window.addEventListener('pointermove', (e) => { if (!this.on || !this.drag || !e.isPrimary) return; if (Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > 8) this.moved = true; const k = this.drag.k; this.D.x = this.drag.dx - (e.clientX - this.drag.x) * k; this.D.z = this.drag.dz - (e.clientY - this.drag.y) * k * 1.3; this.clampD(); });
     for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, (e) => { if (e.isPrimary) this.drag = null; });
+    cv.addEventListener('click', (e) => { if (this.on && !this.moved && this.plaqueHit(e)) this.pick('plaque'); });
+    cv.addEventListener('pointermove', (e) => { if (!this.on || this.drag || e.pointerType !== 'mouse') return; const h = this.plaqueHit(e); if (h !== this.hover) { this.hover = h; cv.style.cursor = h ? 'pointer' : ''; } });
     cv.addEventListener('wheel', (e) => { if (!this.on) return; this.D.x += (e.deltaX + e.deltaY) * this.mpp() * 0.8; this.clampD(); e.preventDefault(); }, { passive: false });
     window.addEventListener('keydown', (e) => {
       if (!this.on || !$('carsel').hidden || !$('settings').hidden || (e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) return;
       if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return;
-      const ids = nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone())), i = ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
-      if (ids[j] && ids[j] !== G.sel.stageId) this.pick(ids[j]); e.preventDefault(); e.stopPropagation();
+      const ids = ['plaque'].concat(nodes.map(n => n.id).filter(id => CAMP.unlocked(id) && !(id === 'tutorial' && this.tutGone()))), i = this.at === 'plaque' ? 0 : ids.indexOf(G.sel.stageId), j = clamp(i + (e.code === 'ArrowRight' ? 1 : -1), 0, ids.length - 1);
+      if (ids[j] && j !== i) this.pick(ids[j]); e.preventDefault(); e.stopPropagation(); // the plaque is one more stop, left of the first stage
     }, true);
   },
   small(w, h) { return w <= 900 || h <= 520; },
@@ -149,9 +160,11 @@ const WMAP = {
     return [Math.round((this.small(w, h) ? w * 0.46 : clamp(w * 0.4, 410, 500)) / 2), 0];
   },
   mpp() { return (2 * Math.tan(THREE.MathUtils.degToRad(GFX.cam.fov / 2)) * this.dist) / Math.max(1, window.innerHeight); }, // metres per pixel at the focus
-  clampD() { this.D.x = clamp(this.D.x, this.nodes[this.tutGone() ? 1 : 0].x - 30, this.nodes[this.nodes.length - 1].x + 30); this.D.z = clamp(this.D.z, -40, 40); },
-  focus(id) { const n = this.nodes.find(q => q.id === id); if (n) { const sm = this.small(window.innerWidth, window.innerHeight); this.D.set(n.x + (sm ? 8 : 18), 0, n.z * (sm ? 1 : 0.6)); this.clampD(); } },
+  clampD() { this.D.x = clamp(this.D.x, Math.min(WM_PLQ.x, this.nodes[this.tutGone() ? 1 : 0].x - 30), this.nodes[this.nodes.length - 1].x + 30); this.D.z = clamp(this.D.z, -40, 40); },
+  focus(id) { if (id === 'plaque') { this.at = 'plaque'; this.D.copy(this.plaqueD()); return; } this.at = null; const n = this.nodes.find(q => q.id === id); if (n) { const sm = this.small(window.innerWidth, window.innerHeight); this.D.set(n.x + (sm ? 8 : 18), 0, n.z * (sm ? 1 : 0.6)); this.clampD(); } },
   pick(id) {
+    if (id === 'plaque') { this.focus('plaque'); this.plaqueSync(); return; }
+    if (this.at && G.sel.stageId === id) { this.focus(id); return; } // back from the plaque to the stage already picked
     if (!CAMP.unlocked(id)) { const i = CAMPAIGN.indexOf(id), prev = i > 0 ? STAGE_BY_ID[CAMPAIGN[i - 1]].name : null; CAMP.note(id === 'random' ? 'Beat every stage to open the random stage.' : `Locked: get bronze on ${prev} first.`); this.flash(id); return; }
     if (G.sel.stageId === id) return; pickStage(id, id === 'random' ? randomSeed() : undefined);
   },
@@ -161,11 +174,11 @@ const WMAP = {
   enter() {
     if (!this.built) this.build();
     this.on = true; this.group.visible = true; this.box.hidden = false; document.body.classList.add('wmap');
-    this.focus(G.sel.stageId); this.T.copy(this.D); this.look(); this.badges();
+    this.focus(G.sel.stageId); this.T.copy(this.D); this.zoom = 1; this.look(); this.badges();
     if (G.sel.stageId === 'tutorial' && this.tutGone()) setTimeout(() => { if (this.on && G.sel.stageId === 'tutorial' && !WIPE.busy) pickStage(CAMPAIGN[0]); }, 0); // back from the tutorial, which isn't on the map
   },
   leave() {
-    this.on = false; this.group.visible = false; this.box.hidden = true; document.body.classList.remove('wmap');
+    this.on = false; this.group.visible = false; this.box.hidden = true; document.body.classList.remove('wmap', 'wplq'); this.at = null;
     if (G.W) G.W.group.visible = true; if (G.carMesh) G.carMesh.root.visible = true; if (GFX.blob) GFX.blob.visible = true;
     applyEnv();
   },
@@ -173,6 +186,7 @@ const WMAP = {
   // the middle. The disc is gold, silver or bronze once you have that medal on the stage, white enamel with the number in
   // the season's colour until then, grey with a padlock while locked; the next stop bounces
   badges() {
+    this.plaqueSync();
     const cur = CAMP.current(); this.tutMesh.visible = this.landT.visible = !(this.landN.visible = this.tutGone());
     for (const n of this.nodes) {
       const open = CAMP.unlocked(n.id), md = n.id === 'random' ? null : CAMP.medal(n.id), S = WM_SEASON[n.season];
@@ -188,8 +202,10 @@ const WMAP = {
   update(dt) {
     if (G.W && G.W.group.visible) G.W.group.visible = false; if (G.carMesh) G.carMesh.root.visible = false; if (GFX.blob) GFX.blob.visible = false;
     if (this.stFor !== G.st || this.todFor !== G.sel.set.tod) this.look(); // a new stage, or the hour changed in Settings: at once
-    this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt);
-    const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
+    if (this.at === 'plaque' && Math.hypot(this.D.x - this.plaqueD().x, this.D.z - this.plaqueD().z) > 12) this.at = null; // dragged or scrolled away from it
+    document.body.classList.toggle('wplq', this.at === 'plaque'); // the stage's leaderboard steps aside while you read it
+    this.T.x = damp(this.T.x, this.D.x, 4, dt); this.T.z = damp(this.T.z, this.D.z, 4, dt); this.zoom = damp(this.zoom, this.at === 'plaque' ? WM_PLQ.zoom : 1, 3.5, dt);
+    const cam = GFX.cam, tx = WM_O.x + this.T.x, tz = WM_O.z + this.T.z, zk = (this.small(window.innerWidth, window.innerHeight) ? clamp(window.innerHeight / 480, 0.7, 1) : 1) * this.zoom; this.dist = 300 * zk; // a phone on its side: closer, or the medals overlap
     cam.fov = 30; cam.position.set(tx, 225 * zk, tz + 198 * zk); cam.updateProjectionMatrix(); cam.lookAt(tx, 0, tz);
     G.camT.set(tx, 0, tz);
     cam.updateMatrixWorld(); const W2 = window.innerWidth, H2 = window.innerHeight, v = _wmv;
@@ -199,5 +215,88 @@ const WMAP = {
       if (show) n.el.style.transform = `translate(${((v.x + 1) / 2 * W2).toFixed(1)}px,${((1 - v.y) / 2 * H2).toFixed(1)}px) translate(-50%,-100%)`;
     }
   },
+  /* ---------- the gold plaque ---------- */
+  // where the camera looks for it: the ground point behind the plate's middle along the line of sight, so the plate is in the middle
+  plaqueD() { const c = this.plq ? this.plq.mid : { x: WM_PLQ.x, y: 6, z: WM_PLQ.z }; return _wmd.set(c.x, 0, c.z - c.y * 198 / 225); },
+  plaqueBuild(g, b, hAt) {
+    const R = rngTools(mulberry32(77)), X = WM_PLQ.x, Z = WM_PLQ.z, y0 = Math.max(hAt(X, Z), 0.3), add = (proto, x, y, z, ry, sx, sy, sz, cl, vary, rx) => b.add(proto, mkMat(x, y, z, ry, sx, sy, sz, rx || 0, 0), col(cl), vary || 0, R.f);
+    const W = WM_PLQ.W, H = WM_PLQ.H, L = WM_PLQ.lean;
+    // a little paved square, cypresses round its back, two lamp posts in front
+    add(P.cyl8, X, y0 - 1.2, Z, 0.2, 10.5, 1.6, 8.5, '#d9d2c2', 0.02);
+    const top = y0 + 0.4;
+    for (let k = 0; k < 7; k++) { const a = Math.PI * (0.1 + 0.8 * k / 6), x = X + Math.cos(a) * 10, z = Z - 1 - Math.sin(a) * 7.5, y = Math.max(hAt(x, z), y0 - 1); add(P.cyl5, x, y - 0.2, z, 0, 0.18, 0.9, 0.18, '#6a5a4a'); add(P.cone6, x, y + 0.5, z, R.f(), 0.9, R.range(4.2, 5.6), 0.9, R.pick(['#3d5a46', '#46624d', '#365240']), 0.05); }
+    // the stone: a white base and an upright slab (lean: a touch back from upright), standing like everything else on the map
+    const sw = W + 1.6, sh = H + 1.6, sd = 1.2, bz = Z - 1;
+    add(P.box, X, top, bz, 0, sw + 1.4, 0.8, 4.6, '#efeae0', 0.01);
+    add(P.box, X, top + 0.8, bz + 0.8, 0, sw, sh, sd, '#2f2c2a', 0.02, -L);
+    const up = new THREE.Vector3(0, Math.cos(L), -Math.sin(L)), nrm = new THREE.Vector3(0, Math.sin(L), Math.cos(L));
+    const mid = new THREE.Vector3(X, top + 0.8, bz + 0.8).addScaledVector(up, sh / 2).addScaledVector(nrm, sd / 2);
+    // the gold: the Solid Gold paint's own (d3_cars: metal, its polished sky, its glints) on the frame, the lamp tops and the name plates
+    const gold = SKINS.gold, env = skinShineEnv(), mGold = new THREE.MeshStandardMaterial({ color: gold.body, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, flatShading: true });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.16), mGold); frame.position.copy(mid).addScaledVector(nrm, 0.02); frame.rotation.x = -L; frame.castShadow = true; g.add(frame);
+    for (const s of [-1, 1]) { const x = X + s * 7.8, z = Z + 4.2, y = top; add(P.cyl8, x, y, z, 0, 0.12, 3.2, 0.12, '#2e2c2a'); const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), mGold); ball.position.set(x, y + 3.45, z); g.add(ball); }
+    const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.round(2048 * H / W);
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
+    // the plate: the canvas is the board's colours, metal everywhere (dark bronze between the plates, gold on them), the paint's sky in it
+    const mat = new THREE.MeshStandardMaterial({ map: tex, metalness: 1, roughness: gold.rough, envMap: env, envMapIntensity: SHINE.envDay, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.3 }); // a little light of its own: upright, it faces the ground's side of the sky
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); plate.position.copy(mid).addScaledVector(nrm, 0.11); plate.rotation.x = -L; g.add(plate);
+    // glints: the paint's soft stars, flaring one after another on the name plates there are
+    const gm = new THREE.SpriteMaterial({ map: GFX.glowTex, color: '#fff3c8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), gl = [];
+    for (let k = 0; k < 4; k++) {
+      const s = new THREE.Sprite(gm), ph = k / 4; let cyc = -1; s.scale.setScalar(0.001); plate.add(s); gl.push(s);
+      s.onBeforeRender = () => {
+        const t = performance.now() / 1000 / SHINE.cycle + ph, c = Math.floor(t), u = t - c, sl = this.plq.lit;
+        if (c !== cyc) { cyc = c; const q = sl.length ? sl[Math.floor(Math.random() * sl.length)] : null; s.visible = !!q; if (q) s.position.set((q[0] + (Math.random() - 0.5) * q[2]) * W - W / 2, H / 2 - (q[1] + (Math.random() - 0.5) * q[3]) * H, 0.05); }
+        s.scale.setScalar(1.1 * Math.pow(Math.sin(Math.PI * u), 6) + 0.001);
+        if (k === 0 && GFX.sun) { const day = clamp((GFX.sun.intensity + GFX.hemi.intensity) / 2, 0, 1), e = lerp(SHINE.envNight, SHINE.envDay, day); mat.envMapIntensity = mGold.envMapIntensity = e; gm.opacity = 0.35 + 0.65 * day; }
+      };
+    }
+    this.plq = { cv, tex, plate, mid: mid.clone(), lit: [] };
+    this.plaqueDraw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.plaqueDraw()); // Jost may come after the first drawing
+  },
+  // is the pointer over the plaque?
+  plaqueHit(e) {
+    if (!this.plq) return false; const r = $('gl').getBoundingClientRect(); _wmr.setFromCamera(_wmv.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1, 0), GFX.cam);
+    const c = this.plq.mid, o = _wmv.set(WM_O.x + c.x, c.y, WM_O.z + c.z); return _wmr.ray.distanceSqToPoint(o) < (WM_PLQ.W * 0.6) ** 2;
+  },
+  // the names: the server's list, in the order they were won (every few minutes, on the website), and yours once you have the paint
+  plaqueSync() {
+    if (!this.plq) return;
+    const me = CAMP.paints().has('gold') ? (typeof LB !== 'undefined' ? LB.name() : String(store.get('qg:nick', '') || 'You')) : null;
+    if (me !== this.pl.me) { this.pl.me = me; this.plaqueDraw(); }
+    if (typeof LB === 'undefined' || !LB.on || this.pl.busy || Date.now() - this.pl.t < WM_PLQ.every) return;
+    this.pl.busy = true; this.pl.t = Date.now();
+    fetch('/api/plaque').then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.names)) { this.pl.names = j.names.filter(n => typeof n === 'string').map(n => n.slice(0, 24)); this.plaqueDraw(); } }).catch(() => { }).finally(() => { this.pl.busy = false; });
+  },
+  // the board: dark bronze, a gold title, and the names in gold straight on it, in a grid that fills up a name at a time
+  // in the order they were won (WM_PLQ.grids: it gets more columns and rows as it fills)
+  plaqueDraw() {
+    const p = this.plq; if (!p) return; const c = p.cv.getContext('2d'), W = p.cv.width, H = p.cv.height;
+    const key = (n) => n.toLowerCase().replace(/\s+/g, ''), seen = new Set(), names = [];
+    for (const n of this.pl.names.concat(this.pl.me ? [this.pl.me] : [])) if (n && !seen.has(key(n))) { seen.add(key(n)); names.push(n); }
+    const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#2a241c'); bg.addColorStop(1, '#17130e'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    const F = 'Jost, Futura, "Helvetica Neue", sans-serif', goldG = (y0, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff0b8'); g.addColorStop(0.5, '#ffd36a'); g.addColorStop(1, '#e8a93a'); return g; };
+    const ls = (v) => { if ('letterSpacing' in c) c.letterSpacing = v; };
+    c.strokeStyle = '#f2c55c'; c.lineWidth = 6; c.strokeRect(36, 36, W - 72, H - 72);
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = `600 120px ${F}`; c.fillStyle = goldG(60, 170); ls('16px'); c.fillText('SOLID GOLD', W / 2, 168);
+    c.font = `400 44px ${F}`; ls('6px'); c.fillStyle = '#e6c77a'; c.fillText('GOLD ON EVERY STAGE OF THE CAMPAIGN', W / 2, 236); ls('0px');
+    c.fillStyle = '#c9963a'; c.fillRect(W / 2 - 380, 270, 760, 3);
+    const [cols, rows] = WM_PLQ.grids.find(([a, b]) => a * b >= names.length) || WM_PLQ.grids[WM_PLQ.grids.length - 1];
+    const gx0 = 80, gx1 = W - 80, gy0 = 300, gy1 = H - 70, cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows;
+    p.lit = [];
+    if (!names.length) { c.font = `italic 400 52px ${F}`; c.fillStyle = 'rgba(230,199,122,.55)'; c.fillText('Take gold on every stage and your name goes here.', W / 2, gy0 + ch * 0.5 + 18); }
+    names.slice(0, cols * rows).forEach((n, i) => {
+      const cx = gx0 + (i % cols + 0.5) * cw, cy = gy0 + (Math.floor(i / cols) + 0.5) * ch;
+      // as large as fits on one line; a long name that would come out small breaks at the space nearest its middle
+      const f0 = Math.round(Math.min(ch * 0.55, 76)), fit = (t, f) => { c.font = `500 ${f}px ${F}`; while (f > 10 && Math.max(...t.map(l => c.measureText(l).width)) > cw - 24) { f -= 2; c.font = `500 ${f}px ${F}`; } return f; };
+      let ls = [n], fs = fit(ls, f0);
+      const sp = [...n.matchAll(/ /g)].map(m => m.index).sort((a, b) => Math.abs(a - n.length / 2) - Math.abs(b - n.length / 2))[0];
+      if (fs < f0 * 0.7 && sp > 0) { ls = [n.slice(0, sp), n.slice(sp + 1)]; fs = fit(ls, Math.round(Math.min(f0, ch * 0.42))); }
+      ls.forEach((l, k) => { const y = cy + fs * 0.36 + (k - (ls.length - 1) / 2) * fs * 1.02; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillText(l, cx, y + 3); c.fillStyle = goldG(y - fs, y); c.fillText(l, cx, y); });
+      p.lit.push([cx / W, cy / H, Math.min(Math.max(...ls.map(l => c.measureText(l).width)), cw) / W, fs * ls.length / H]);
+    });
+    p.tex.needsUpdate = true;
+  },
 };
-const _wmv = new THREE.Vector3();
+const _wmv = new THREE.Vector3(), _wmd = new THREE.Vector3(), _wmr = new THREE.Raycaster();
