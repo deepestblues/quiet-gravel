@@ -19,13 +19,13 @@ const WM_SEASON = {
   random: { shield: '#7a6a9e', ground: ['#b9b2a2', '#aea796'], beach: '#d8d1c2', ped: '#c9c2b2' },
   plaque: { ground: ['#e2c98c', '#d8bd7a', '#d2c386', '#cbb06e'], beach: '#efe0b8' }, // summer's: it stands on the summer island
 };
-/* The gold plaque (WMAP.plaque): on the summer island, left of and below the first stage, an upright sandstone stone
+/* The gold plaque (WMAP.plaque): on the summer island just below the first stage, an upright sandstone stone
    on a pedestal like the stages', its board in the Solid Gold paint's own polished gold with everyone who has the paint
    engraved in black (server/src/plaque.js; your own name too once you have it), in a grid that fills up as they are
    won. The arrow keys reach it from the first stage as if it were one more stop, a click on it goes there too, and
    there the camera comes round in front of it and reads it straight on (dist m away, look rad above its face). Its own bit of land (groups.plaque) keeps it on the
    island once the tutorial's stop goes */
-const WM_PLQ = { x: -31, z: 7.5, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
+const WM_PLQ = { x: 0, z: 21, W: 8, H: 5.6, lean: 0.06, zoom: 0.125, dist: 25, look: 0.1, every: 300e3, grids: [[5, 9], [6, 11], [7, 13], [8, 15], [10, 19], [12, 23]] };
 const WMAP = {
   on: false, built: false, nodes: [], D: new THREE.Vector3(), T: new THREE.Vector3(), drag: null, at: null, zoom: 1, pl: { names: [], t: -1e12, me: null, busy: false },
   want() { return G.state === 'title' && G.sel.tab === 'campaign'; },
