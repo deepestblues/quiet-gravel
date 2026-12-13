@@ -583,7 +583,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
   Two points sit 1 m off it so Central's tram shelters (7 and 8a) stay clear of the road and are kept.
 - **The terrain** runs to **2,228 m** (`--to 2228`; the grid now starts 48 m further west). The finish is at the
   Bahnhofbrücke's east end, and the run-out goes onto the bridge.
-- **The bridge and the river are unfinished** (on hold, 2026-12-06): `BRIDGES` in the tool raises the river bed to a flat
+- **The bridge and the river were unfinished** (on hold, 2026-12-06; the bridge is built since 2026-12-13, below): `BRIDGES` in the tool raises the river bed to a flat
   deck between the two banks where the road crosses (15 m either side of its line); the Limmat on either side is plain
   water (`LIMMAT` in `c9_zurich2`, `gen.at.water`, "Into the Limmat"), traced from the model's river bed, so no
   spectators stand in it. No bridge structure, parapets or quays yet.
@@ -701,7 +701,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
   after it the car brakes to 66 km/h and the first net stops it. Earlier runs (before the last terrain and jump changes)
   got through that bend: the Meridian to the finish in 173.5 s, the Cuneo in 177.0 s. The Escher fountain on
   Bahnhofplatz isn't in swissSURFACE3D 2024, so it was left out (the jump flies over it since 2026-12-11, below).
-- **Open:** the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water; the
+- **Open:** ~~the Bahnhofbrücke and the Limmat are still the terrain raised to a deck and plain water~~ (built, 2026-12-13: below); the
   scripted driver's line through Oetenbachgasse's bend (above). (The start's tram that hit the Cuneo under the scripted
   driver at 5.5 s is the Flexity now, coming down the hairpin the way you go, and the route keeps clear of it: below.)
 
@@ -943,6 +943,48 @@ from above the turn into Leonhardstrasse)
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
+
+**The Bahnhofbrücke, in Blender (2026-12-13)** (`tools/zh2_bridge.py`, `src/c9_zurich2_bridge.js`, `zh2Bridge` in
+`c9_zurich2.js`; asked for with a Google Earth view of the bridge from above and two photos: from the river upstream and
+from the south pavement)
+
+- **What is there:** the slab of 1950-52 on four rows of piers (five spans; the photo from the river shows four), its
+  fascia with a drip groove, the abutments on Central's quay and on the Bahnhofquai, a concrete parapet along both edges
+  with a steel railing on it (posts every 2 m, a flat handrail, a bottom rail and flat bars every 14 cm, square to the
+  railing), granite kerbs, a raised pavement each side (5.7 m on the north, 5 m on the south, along the Globus
+  Provisorium's front at the west end), three pairs of tall lamps at the kerbs with two flat luminaires on a short arm,
+  the two carriageways and the tram zone between them with both tracks and the siding from Central, the expansion joints
+  over both abutments, and the markings: the westbound lanes' dashed line and the arrow in the bus lane at the west end,
+  the tram zone's edge lines (the north one broken over its first 8 m, the south one curving in from Central), the
+  eastbound lanes' dashed line, white to the middle and then the bus lane's yellow, the two merge arrows, BUS and a
+  bicycle in yellow, and the yellow bars of the two crossings by Central where they reach onto the bridge.
+- **The data:** OpenStreetMap for the outline (the bridge's `man_made=bridge` way 300869313: its two nodes on the
+  Bahnhofquai's quay give the west abutment's line) and the tram tracks (27410059, 217192009, 53275981 and the tracks
+  they join); SWISSIMAGE 2025 for everything on the deck, rectified along the bridge's axis at 5 cm (`AXIS`: s metres from
+  the east end towards the west, t across, positive to the south) and read off as straight lines t = a + b (s - s0) and
+  points (`LAYOUT`, `TRAM_S_EAST`, `KERB_S_EAST`, `RAIL_S_EAST`, `LAMPS`, `ARROWS_*`, `BUS`); the lines are a degree off the
+  bridge's edges, so the road narrows from 17.9 to 17.7 m. The city's survey would have the outlines exactly, but its
+  extract stops at E 2683400 (x = -100) and its WFS refused connections from the cloud session that day. A Google Earth
+  view and two photos were only looked at.
+- **The deck's height:** `BRIDGES` raised the river to a plane between the banks, and the car drove on it; the tool fits
+  that plane back from the grid (2.960 - 0.0062 s, within 5 mm over 220 points) and lays the road on it, so nothing about
+  driving across changes: the scripted driver from 2,050 to 2,420 m takes 22.48 s (Cuneo) and 22.15 s (Meridian), as on
+  staging before, no crash, the car's height along the bridge the same.
+- **In the game:** the grid's points under the span and a little behind both abutments' faces (`BACK`, so its slope down
+  from the quay is inside the abutment) go down to the river bed (`low`, 477 points; none where a changed triangle would
+  reach onto a quay beside the deck), and where `BRIDGES` raised the river beside the deck too; the deck is a lid at the
+  road's height (`zh2BrgLid`, with the wall's in `zh2Lids`); the Limmat's water runs on under it (`water`, one more of
+  `LIMMAT`'s polygons). The road, the pavements and the marks are laid in zh2City's own layers (`H.lay3`, which now takes a
+  colour), so they look like the streets round them, and OpenStreetMap's layers give way to them (`zh2BrgZone`'s cut, in
+  `zh2City`'s `triB`); 6 m past each abutment onto the quays, so the grid's changed triangles are under them. The shells
+  and the railings' kits go through `zh2KitMeshes`. Colliders: the parapets and railings (a car on the deck stays on it)
+  and the lamps. People walk the pavements on their own random numbers (6171, 6172).
+- **Size:** about 11,000 triangles of shells and kits (the railings' 841 bars and 61 posts as kits), 3,200 laid and
+  1,500 marks; the file is 0.30 MB. The tool rebuilds the file byte for byte.
+- **Checks:** no page errors; the scripted driver across as above; screenshots from above, from the river upstream and
+  downstream, along the south pavement and from the game camera coming off Central.
+- **Open:** the pavements are drawn 10 cm over the road but the car drives on the road's height there (as on every
+  pavement of the map); no overhead tram wires (none on the rest of the map either).
 
 ## 7. For later (not part of phase 1)
 
