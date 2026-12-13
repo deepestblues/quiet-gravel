@@ -914,6 +914,32 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
 - **Open:** the wall faces west and stands in shadow under the map's day light, so it reads darker than in the afternoon
   view; the levels' asphalt (Auf der Mauer) is a little faceted where the ground model is.
 
+**The Flexity up Tannenstrasse (2026-12-13)** (`zh2TramTannenUp`, `ZH2TU`, `TANN` in `c9_zurich2.js`; the user's drone view
+from above the turn into Leonhardstrasse)
+
+- **The tram:** a Flexity on line 6 to the Zoo (its displays "6 ZOO", `6z` in `LINES` of `tools/zh2_flexity.py`, run again;
+  the other lines' parts and the GLB came out the same to the byte) comes up Tannenstrasse from Haldenegg on the eastbound
+  track, towards you as you come out of the corner off Rämistrasse by the ML and run wide on the right: it passes on your
+  left, the westbound stop's island on your right. Its track: OpenStreetMap's from (160, -458.7) on, through the bulge that
+  crosses the route at the turn into Leonhardstrasse; before that the westbound track's line moved 3 m over (OSM's extract
+  ends there). Past you it carries on at its pace, slows to 18 km/h through the junction's curve right onto Rämistrasse's
+  southbound track and stops along the southbound platform. Its bell rings as its nose comes within 60 m of you. Touching it
+  is a crash ('Hit by a tram').
+- **Timed to you:** it waits at Haldenegg, out of sight, its nose 140 m short of where it meets you, until you pass the
+  trigger (380 m), then sets off once your time to the meeting point (912 m, `zh2EtaTo`) is what it needs from rest, and
+  keeps adjusting its pace (11-43 km/h) to have its nose abreast of you there. Logged as driven, so a replay sees the same.
+- **The line:** the route's points from the corner's exit to the turn-in are swapped in the stage's path (as `HAIRPIN`):
+  smooth, 0.4-1.1 m right of the westbound track along the island, easing out to about 2 m right of it past the island, so
+  it comes to the left turn from the right (it wove from 1.4 m right of the track to 0.4 m left of it, and the eastbound
+  track came within 2.4 m of it). The eastbound track is now 3.3-5 m to the line's left. The stage's metres after it are
+  the same to 0.01 m, so nothing placed by them moves.
+- **Checks:** no page errors; chase views at 880, 900, 918 and 935 m. `autoDrive({ l0: 5, l1: 0.35 })` (Meridian) at its own
+  pace, slower (`brkK` 0.45), wider (`l0` 9, `l1` 0.5), faster (`latK` 0.65, `brkK` 0.8) and capped at 43 and 32 km/h
+  (`vMax` 12, 9): every one passes the tram's nose at 913-917 m, 1.5-2.0 m clear of its side, its tail past the crossing at
+  the turn by 54-79 m when the car gets there; the bell at 872-880 m. To the finish with no crash or reset: Meridian 171.2 s
+  (171.4 before), Cuneo 177.4 s (174.6 before: 0.09 s ahead at 3,000 m, then nearly stalled by the scripted driver at
+  3,092 m, where it already slowed to 6 km/h before).
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
