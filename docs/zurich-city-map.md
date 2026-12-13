@@ -827,6 +827,35 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   Meridian) finishes in 156.1 s with no crash (172.8 s before), at the lip with 139 km/h (141 before). The Cuneo still
   meets the start's tram at 5.5 s, as before (above).
 
+**Seilergraben: markings, pavement, traffic lights, dressing (2026-12-12/13)** (asked for with three Google Earth views:
+`tools/zurich2/survey.json` stretch C, `tools/zh2_survey.py`, `ZH2L`, `ZH2SG`, `ZH2SIG`, `ZH2SGD` in `c9_zurich2.js`)
+
+- **Measured:** survey stretch C runs from the Rechberg along Seilergraben to the Mühlegasse junction and down Mühlegasse
+  to Zähringerstrasse (route 1,500-1,800 m, 40 m either side, the hairpin's own work kept). It touches neither A nor B, so
+  it is a group of its own (`groups`): its trees, bushes and walls are written after theirs and built on random numbers of
+  their own, and nothing in A or B moved (every 20 m cell's triangles hashed against the build before: only three cells on
+  C's edge differ).
+- **Markings** (`ZH2L`, from the orthophoto and the views): white between the tracks, yellow either side, the northbound
+  lanes' dashes, turn arrows, BUS and 30, three yellow zebras across Seilergraben (Rechberg, the steps, the junction) and
+  two on Mühlegasse, stop bars, the left-turn lane's line, give-way teeth at Zähringerstrasse, Hirschengraben's angled bays.
+- **The east side** (`ZH2SG`, `zh2SgWall`): the old terrain stepped up the 3-6 m between Seilergraben and Hirschengraben in
+  2 m facets. Now a concrete wall stands there (coping, formwork joints, a railing where the pavement behind is level with
+  its top), a raised pavement at its foot behind a granite kerb (lowered at the crossings), and the steps down from
+  Hirschengraben come out by the crossing at 118 m. The terrain in front of the wall is cut to the pavement (387 grid
+  points), and the pavement's band is ground at its own height, so the survey's paving no longer climbs the wall.
+- **Traffic lights** (`ZH2SIG`, `zh2Signals`): at the nine points OpenStreetMap marks as traffic_signals: the Rechberg's
+  crossing (a pole each side; the route's on the island's tip), the crossing at the steps (white masts with arms over both
+  carriageways) and the Mühlegasse junction (an arm over the northbound lanes, straight on and left, poles at both
+  crossings, an amber blinker for traffic turning into Mühlegasse across its crossing). Vehicle heads red, amber, green,
+  pedestrians' red and green, push buttons. The lamps run each junction's plan on the set pieces' clock (red and amber
+  before green), so replays and online races see the same; they are unlit, so they glow at night. The poles are solid.
+- **Dressed** (`ZH2SGD`, `zh2SgDress`): Hirschengraben's angled bays filled at their angle (OpenStreetMap maps a parking
+  strip there and parked cars along it, across the paint; they are built quietly now, the same random numbers), people
+  waiting at the crossings and walking both pavements of Seilergraben and Mühlegasse, bins by the lights.
+- **Checks:** no page errors; the scripted Meridian still finishes in 156.1 s with no crash; screenshots from the road
+  and above at each crossing.
+- **Not yet:** Zähringerstrasse from Mühlegasse up to the Polybahn (route 1,797-2,041 m) has none of this.
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
