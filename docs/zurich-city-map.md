@@ -914,6 +914,44 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
 - **Open:** the wall faces west and stands in shadow under the map's day light, so it reads darker than in the afternoon
   view; the levels' asphalt (Auf der Mauer) is a little faceted where the ground model is.
 
+**The corner into Leonhardstrasse and the cut to the ETH Link, in Blender (2026-12-13)** (`tools/zh2_leonhard.py`,
+`src/c9_zurich2_leonhard.js`, `zh2Leonhard` in `c9_zurich2.js`; asked for from a Google Earth view down the cut and a
+Street View picture at Leonhardstrasse 29, route 1,001-1,060 m, from the zebra where measured stretch B ends to the hall's portal)
+
+- **What is there:** on the left the ETH's retaining wall, its garden 4-7 m over the street: sandstone ashlar hung with ivy,
+  its return along Tannenstrasse and the corner pier under a balustrade, then down the cut; a planted bed behind a stone
+  edge at its foot and the pavement (asphalt) behind a granite kerb. On the right the median between the cut and the fire
+  access on the Mensa's roof: a granite kerb, the clipped hedge on the strip that rises to the upper level, a columnar
+  hornbeam near its tip and a street lamp at the tip, a low concrete wall past it. At the mouth the yellow zebra, the
+  forecourt's kerb with four bollards (lowered at the zebra) and the signpost; the forecourt and the Polybahn's top
+  station's surround paved up to its steps; on the fire access its two yellow lines and FEUERWEHR ZUFAHRT FREIHALTEN,
+  paved to the Alumni Pavillon (OpenStreetMap has a 2.5 m footway over lawn there).
+- **The data:** the lines (the ETH's wall and its thickness, the kerbs, the pavement, the bed, the median, the forecourt,
+  the station's surround) from the city's official survey; every level from swissALTI3D 0.5 m, read at least 1.1 m off the
+  walls; the hedge's extent and the hornbeam's place and height from swissSURFACE3D minus swissALTI3D; the paint from
+  SWISSIMAGE 10 cm, read off by hand; the station, its steps and the hedge of the chickens' run beside it from OpenStreetMap.
+  The Google Earth view and the Street View picture were only looked at, for what is there.
+- **Designed:** the masonry, balustrade, copings, ivy, the hedge's form (one smooth clipped form, smoothed along it over
+  2 m), the planting, bollards, signpost (blank blades), the lamp, the hornbeam's form.
+- **In the game:** laid as the wall at Central (`zh2WallSets`: both pieces lower the grid, are lids, cut and zone). The
+  cut's floor is the game's own (`ZH2.LANES`' Leonhardstrasse, which the tool replays), so the pavement and the bed sit on
+  it; a car that mounts them climbs onto them (`walks`, a lift from 0.35 m outside their edge to 0.45 m inside, `ZH2LH`);
+  the bed drives as gravel, the pavement as tarmac. Colliders along the ETH's wall, the hedge (solid from the street to
+  over its top), the lamps, bollards, signpost and the tree; plants on their own
+  random numbers (6170, 6171). `zh2Link` no longer paints the cut before the hall (its made-up FEUERWEHR text, red bike
+  lane and yellow edge lines) and its lane walls start at the hall. About 13,000 triangles, 20,000 more on the stage (+0.7 %).
+- **A fix on the way:** `zh2WallZone`'s `outside` split a ground piece by every cut triangle near it, along all three of the
+  triangle's edge lines, even one it didn't touch: with the corner's 451 thin cut triangles one 12 m ground triangle went
+  into 9.3 million pieces and the page ran out of memory. A cut triangle now splits only what it overlaps (`apart`, a
+  separating-axis test); the area laid is the same.
+- **Checks:** no page errors; the build time is the same (16-17 s in software rendering); the scripted driver
+  (`{ l0: 5, l1: 0.35 }`, trams off) takes the corner and the cut on the same line as before, to 0.1 m, with no crash;
+  `heightAt` round the corner has no step a car can reach; the tool rebuilds the file byte for byte; screenshots from the
+  Google Earth view's and the Street View's places. With the trams on, the scripted driver (Meridian and Cuneo) is hit
+  by a tram at 790 m, before the corner, on staging as it was: not from this change.
+- **Open:** the ground in front of the station follows the terrain model up to its landing (in reality steps), and the
+  station itself is the 3D model's plain building, not the half-timbered one.
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
