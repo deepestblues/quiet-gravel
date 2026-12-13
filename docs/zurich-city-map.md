@@ -973,7 +973,7 @@ from the south pavement)
 - **In the game:** the grid's points under the span and a little behind both abutments' faces (`BACK`, so its slope down
   from the quay is inside the abutment) go down to the river bed (`low`, 477 points; none where a changed triangle would
   reach onto a quay beside the deck), and where `BRIDGES` raised the river beside the deck too; the deck is a lid at the
-  road's height (`zh2BrgLid`, with the wall's in `zh2Lids`); the Limmat's water runs on under it (`water`, one more of
+  road's height (`zh2LidData`, with the wall's and the quays' in `zh2Lids`); the Limmat's water runs on under it (`water`, one more of
   `LIMMAT`'s polygons). The road, the pavements and the marks are laid in zh2City's own layers (`H.lay3`, which now takes a
   colour), so they look like the streets round them, and OpenStreetMap's layers give way to them (`zh2BrgZone`'s cut, in
   `zh2City`'s `triB`); 6 m past each abutment onto the quays, so the grid's changed triangles are under them. The shells
@@ -985,6 +985,69 @@ from the south pavement)
   downstream, along the south pavement and from the game camera coming off Central.
 - **Open:** the pavements are drawn 10 cm over the road but the car drives on the road's height there (as on every
   pavement of the map); no overhead tram wires (none on the rest of the map either).
+
+**The quays by the Bahnhofbrücke, the Limmat's water (2026-12-13)** (`tools/zh2_quay.py`, `src/c9_zurich2_quay.js`,
+`zh2Quays` and `zh2Water` in `c9_zurich2.js`; asked for with five Google Earth views of Central's quays and the Polybahn's
+valley station; the bridge's abutment by Central changed with it, `tools/zh2_bridge.py`)
+
+- **Before:** the banks either side of the bridge were the terrain model's 2 m grid sloping into the river in rock-coloured
+  triangles, a few metres behind the bank's real line; the water a flat cyan sheet with a white blot of sun on it; south
+  of the bridge's east end the river was still `BRIDGES`' raised deck, green above the water, and LIMMAT's polygons left a
+  wedge of it uncovered.
+- **The walls:** along OpenStreetMap's bank of the Limmat (the river's outer way 148349762): Central's quay north of the
+  bridge (132 m, by Hotel Central), Central's quay south of it, with the little bastion at the bridge's south-east corner and
+  on along the Limmatquai (118 m), and the Bahnhofquai north of the bridge (104 m). Each is an ashlar wall from under the
+  river bed to the promenade, its foot dark and wet, the stones 3.5 cm proud of the mortar in courses of random lengths, a
+  coping, the bridge's railing on it, ladders every 42 m, and colliders along the railing. The promenade's height at the
+  wall is the old ground where it stops rising, scanning in from the line (the grid had the bank as a slope); the bastion
+  is a platform level with its walls' tops (`pad`: the lid had followed the old slope into a 1.5 m hollow there, and its
+  south wall was 1.2 m lower than the rest).
+- **In the game:** the grid's points in front of each wall and 2.9 m behind it go down to the river bed (`low`), and the
+  ground behind is a lid at the old heights (`zh2LidData` in `zh2Lids`), so the car and everything on the quays stand
+  exactly where they stood. The river reaches the walls (more of LIMMAT's polygons, `water`), and the wedge south of the
+  bridge's east end goes down and is water up under the deck's edge (`DECK_S`); the points before the east abutment's face
+  that the bridge's tool kept are lowered too (the quay tool reads them from `src/c9_zurich2_bridge.js`, so it runs after
+  that tool). The promenades are laid in zh2City's walk layer and OpenStreetMap's layers give way to them (`zh2QuayZone`,
+  `triQ`); the rest behind the walls is paved in a layer under all of OpenStreetMap's (`qwalk`; it was lawn). Lamps every
+  26 m (none where OpenStreetMap has one), benches facing the river with bins, bollards by the bridge's north-east corner,
+  people on their own random numbers (6173, 6174). About 40,000 triangles (the stones and bars as kits), 0.50 MB.
+- **The bridge's south-east corner:** the deck's edge flares out towards Central there, but the east abutment's side ran
+  straight back, so the grid's points under the flare stood in the river as dark slopes. Its south side now follows the
+  deck's edge back to the bastion (`ABUT['se']`), and the parapet with its railing runs on to the bastion's railing.
+- **The water** (`zh2Water`, `ZH2WT`): c_world's flat, flat-shaded Phong sheet is swapped for a material of its own (as
+  Meltdown swaps it for lava), on the same polygons at the same height: the river's deep green, varying slowly in patches;
+  ripples from eight waves (0.5-7 m long) carried downstream at 0.8 m/s, each faded out where a pixel spans too much of
+  it, so nothing shimmers in the distance; the sky reflected at grazing angles (Schlick's fresnel, the fog's colour); the
+  sun as glints on the ripples instead of one blot. Looks only: the water's height and the crash are as before.
+- **Checks:** no page errors; the scripted driver from 2,050 to 2,420 m drives the same (Cuneo 22.48 s, Meridian
+  22.15 s, no crash); screenshots from the river, both quays, the bastion, from above and from the game's camera.
+- **Open:** south of Central the Limmatquai's street is only 0.8-1.3 m over the water in the terrain model, so the wall is
+  that low there; the west bank south of the bridge (by the Globus Provisorium) still stands a little above the water.
+
+**The Polybahn's valley station and its square (2026-12-13)** (`tools/zh2_talstation.py`, `src/c9_zurich2_talstation.js`,
+`zh2Talstation` in `c9_zurich2.js`; the same views)
+
+- **The house:** the city model's building 7803 (EGID 140004, built 1888) on Central's east side, whose ground floor is
+  the Polybahn's valley station (the cars come in at the first floor from the truss over Seilergraben, `zh2Polybahn`). Its
+  shell is the city's model as it is (walls, the mansard, the stair tower over the north front, the roof's top); its
+  footprint's jogs are the west front's pilasters, so the bays and window axes come from it. On it, as kits: a
+  rusticated sandstone ground floor of round-arched openings over a plinth, the way in under the west front's middle arch
+  with the POLYBAHN sign over it (`zh2Polybahn` puts it at `ZH2_TAL.door`); a string course; windows in stone surrounds
+  on three floors (straight hoods on consoles on the first, keystones on the third); the main cornice with modillions;
+  dormers on the mansard. On the north front, towards the bridge, three advertising panels in plain colours (no lettering
+  or logos: the real ones are brands') either side of the stair tower, glazed behind upright steel fins; the east front
+  on Seilergraben has small windows in its ground floor and leaves the truss's portal free. About 10,000 triangles.
+- **In the game:** `tools/zh2_city.py` now puts the building in a chunk of its own (`OWN`: `own` in the file, the rest of
+  the file the same but for nine kit positions a centimetre apart from Blender's rounding), which `zh2CityModel` leaves
+  out when `ZH2_TAL` is there; its footprint stays the collider it was.
+- **The square:** from the west front to the street's kerb (OpenStreetMap's carriageways at their widths), and on along
+  Limmatquai 142 to Niederdorfstrasse: paved in stone slabs (zh2City's paving layer on the terrain's own triangles;
+  OpenStreetMap's layers give way, `zh2TalZone`, `triT`; it was lawn). On it: iron grates in granite round the trees,
+  a ring bench round the southern tree, bicycle stands with bicycles along the front south of the station, bins, people on
+  their own random numbers (6175, 6176); OpenStreetMap's fountain, ticket machine and bicycle stand stay. Nothing solid and
+  nobody within 6.3 m of the route's line (zh2City's corridor, where it leaves OpenStreetMap's northern tree out too).
+- **Checks:** no page errors; the scripted driver across Central as above, the same to the hundredth; screenshots of every
+  front and the square.
 
 ## 7. For later (not part of phase 1)
 

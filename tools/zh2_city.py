@@ -42,6 +42,7 @@ ZH2_CITY = { pal: ['#rrggbb', ...], flat: [the kits that lie on the walls: they 
           from o), each as x, y, z less the point before; f: per face its point count, then per point 0 for the next point
           of p, else how far back from that one it is (a point used before); c: a palette entry per face;
           put: { <kit>: [x, y, z cm from o, yaw 1e-4 rad, sx cm (stretch along), sy 1/1000 (up), colours (A + 256 B)] },
+          own: the id of the one building in it when it is modelled by a tool of its own (OWN: the game leaves it out then),
           run: { <kit>: [x, y, z cm from o, yaw 1e-4 rad, step cm, n, colours] } (n placements step apart along the wall):
           rows of seven, each written less the row before } ],
   foot: base64 Int16 per building [x0, z0 (m), base dm, top dm (y in the map's frame), n, n points x, z (dm from x0, z0)] }
@@ -73,6 +74,9 @@ CUTS = {
            # the Haupthalle hollowed out, 3 m inside its walls (it runs across the way in, 44-86 m behind the entrance)
            dict(name='the Haupthalle', a=(-305.0, -515.3), b=(-293.6, -549.8), hw=57.0, h=17.2)],
 }
+# buildings modelled by a tool of their own, which the game builds in their place: a chunk of its own each (own: its id),
+# which the game leaves out when that model is in (its footprint stays, colliders and all)
+OWN = {7803: 'the Polybahn\'s Talstation at Central (tools/zh2_talstation.py, src/c9_zurich2_talstation.js)'}
 REACH, ROAD = 80, 3                     # as tools/zh2_buildings.js
 SKIP = ('EO12', 'EO25', 'EO08', 'EO02')
 ETH = 3169989
@@ -851,7 +855,8 @@ def export(shells, foots, info, at):
         ys = [v.co.z for bm in byk.get(key, []) for v in bm.verts]
         o[1] = round(min(ys), 1) if ys else 20.0
         ch = {'o': o}
-        if len(key) > 2:  # the cuts through it: the game fades the chunk while the car is in one (a and b, the line, hw, and its top: the ground's lower end plus h)
+        if len(key) > 2 and key[2] in OWN: ch['own'] = key[2]  # modelled elsewhere (OWN)
+        elif len(key) > 2:  # the cuts through it: the game fades the chunk while the car is in one (a and b, the line, hw, and its top: the ground's lower end plus h)
             ch['fade'] = [[round(v, 2) for v in (*c['a'], *c['b'], c['hw'], min(at(*c['a']), at(*c['b'])) + c['h'])] for c in CUTS[key[2]]]
         # the shells as polygons (the game triangulates them): points welded by position, each face its point count,
         # its points and a colour
@@ -999,7 +1004,7 @@ def main():
     occ = Occ(B, prep, new, (min(xs), min(zs), max(xs), max(zs)))
     shells, foots = [], []; nwin = 0
     for b, o, s, L, rnd, (cx, cz) in info:
-        key = (int(math.floor(cx / CH)), int(math.floor(cz / CH))) + ((b['id'],) if b['id'] in CUTS else ())  # a building with an opening: a chunk of its own (it fades)
+        key = (int(math.floor(cx / CH)), int(math.floor(cz / CH))) + ((b['id'],) if b['id'] in CUTS or b['id'] in OWN else ())  # a building with an opening: a chunk of its own (it fades); one modelled elsewhere (OWN)
         bm, nw = model(b, L, at, occ, roads, route, key, rnd); nwin += nw
         shells.append((key, bm)); foots.append(b)
     print('window runs', nwin)

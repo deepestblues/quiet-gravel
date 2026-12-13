@@ -472,6 +472,9 @@ const ZH2 = (() => {
   // the Bahnhofbrücke (ZH2_BRG, zh2Bridge): the grid's points under its span (BRIDGES in tools/zh2_terrain.js had raised the river
   // to a deck there) go down to the river bed, and the deck is a lid (zh2Lids)
   if (typeof ZH2_BRG !== 'undefined') for (const [id, h] of ZH2_BRG.low) if (grid[id] === grid[id]) grid[id] = Math.min(grid[id], h / 100);
+  // the quays along the Limmat by the bridge (ZH2_QUAY, zh2Quays): the grid's points in front of each wall and just behind it go
+  // down to the river bed, and the ground behind it is a lid (zh2Lids) at the old heights
+  if (typeof ZH2_QUAY !== 'undefined') for (const [id, h] of ZH2_QUAY.low) if (grid[id] === grid[id]) grid[id] = Math.min(grid[id], h / 100);
   const at = (x, z) => bil(grid, x, z);
   // the start: the road begins at `at`, 5.4 m behind the traced line's first point along it (the forecourt, a metre short of the
   // wall), and the start line idx samples along it, so the car stands at idx - 3 (g_game), its tail a few metres off the wall
@@ -483,6 +486,7 @@ const ZH2 = (() => {
     [[-103,-150],[-101,-156],[-101,-162],[-101,-168],[-99,-174],[-97,-180],[-97,-186],[-95,-192],[-93,-198],[-93,-204],[-91,-210],[-89,-216],[-87,-222],[-87,-228],[-85,-234],[-85,-240],[-83,-246],[-81,-252],[-81,-258],[-79,-264],[-79,-270],[-77,-276],[-75,-282],[-75,-288],[-73,-294],[-73,-300],[-71,-306],[-71,-312],[-69,-318],[-69,-324],[-67,-330],[-67,-336],[-67,-342],[-67,-348],[-67,-354],[-67,-360],[-67,-366],[-69,-372],[-71,-378],[-71,-384],[-73,-390],[-75,-394],[-80,-397],[-88,-401],[-115,-408],[-145,-412],[-157,-412],[-161,-408],[-157,-402],[-153,-396],[-151,-390],[-151,-384],[-151,-378],[-151,-372],[-151,-366],[-151,-360],[-151,-354],[-151,-348],[-147,-342],[-147,-336],[-145,-330],[-145,-324],[-145,-318],[-147,-312],[-147,-306],[-149,-300],[-149,-294],[-151,-288],[-153,-282],[-157,-276],[-159,-270],[-161,-264],[-163,-258],[-157,-252],[-151,-246],[-143,-240],[-135,-234],[-125,-228],[-123,-222],[-123,-216],[-121,-210],[-121,-204],[-121,-198],[-121,-192],[-121,-186],[-119,-180],[-119,-174],[-119,-168],[-119,-162],[-119,-156],[-117,-150]],
     [[-83,-438],[-83,-444],[-83,-450],[-83,-456],[-85,-462],[-87,-468],[-89,-474],[-93,-480],[-95,-486],[-97,-492],[-99,-498],[-101,-504],[-103,-510],[-105,-516],[-107,-522],[-109,-528],[-111,-534],[-113,-540],[-117,-546],[-119,-552],[-121,-558],[-123,-564],[-125,-570],[-127,-576],[-129,-582],[-131,-586],[-145,-586],[-163,-582],[-179,-576],[-177,-570],[-179,-564],[-179,-558],[-177,-552],[-175,-546],[-173,-540],[-171,-534],[-169,-528],[-169,-522],[-167,-516],[-167,-510],[-165,-504],[-165,-498],[-165,-492],[-165,-486],[-165,-480],[-165,-474],[-165,-468],[-157,-462],[-155,-456],[-153,-450],[-143,-444],[-97,-438]]] };
   if (typeof ZH2_BRG !== 'undefined') LIMMAT.polys.push(ZH2_BRG.water.map(([x, z]) => [x / 100, z / 100]));
+  if (typeof ZH2_QUAY !== 'undefined') for (const pg of ZH2_QUAY.water) LIMMAT.polys.push(pg.map(([x, z]) => [x / 100, z / 100])); // up to the quays' walls
   // through the Platte the route runs between the tram tracks, between the two platforms (zh2Platte): the traced line's points
   // from..to (D.route's indices) are swapped for these, each at the height of the traced line where it lies nearest; the traced
   // line itself (ZH2.line) stays as it was, so everything placed by its metres stays put
@@ -544,7 +548,7 @@ const ZH2 = (() => {
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { c.gy = zh2SgGy(c.gy); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Jump(c); zh2Line(c); zh2DrawOrder(c.W);
+LANDMARKS.zurich2 = (c) => { c.gy = zh2SgGy(c.gy); zh2Water(c); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Jump(c); zh2Line(c); zh2DrawOrder(c.W);
   if (lift) { const st = c.st, h0 = st.heightAt; st.heightAt = (x, z, h) => h0(x, z, h) + lift(x, z); } }; // the Platte's platforms: a car drives up onto them (zh2PlatLift)
 // something the car can drive under off the route (W.decks fade by the route's road samples): its materials fade while the car
 // (the one the camera follows, flCarPos) stands where under(x, z) holds, lower than 2.5 m under y, as layersStep fades a deck
@@ -710,7 +714,7 @@ function zh2Line(c) {
 // upper half (from its middle to the higher point: the grid's smoothing spreads a wall over the whole step), joined along
 // the wall
 function zh2Walls(c) {
-  const D = ZH2_DEM, g = ZH2.grid, nx = D.nx, nz = D.nz, cs = D.cs, WL = ZH2.WALL, WZ = zh2WallZone(), BZ = zh2BrgZone();
+  const D = ZH2_DEM, g = ZH2.grid, nx = D.nx, nz = D.nz, cs = D.cs, WL = ZH2.WALL, WZ = zh2WallZone(), BZ = zh2BrgZone(), QZ = zh2QuayZone();
   const step = (a, b) => { const ha = g[a], hb = g[b]; if (ha !== ha || hb !== hb || Math.abs(hb - ha) < WL.rise) return null; return { lo: Math.min(ha, hb), hi: Math.max(ha, hb), up: hb > ha }; };
   let n = 0, off = 0;
   // dir 0: steps along x (between (i, j) and (i + 1, j)), joined along z; dir 1: steps along z, joined along x
@@ -724,7 +728,7 @@ function zh2Walls(c) {
         const across = (a + (run.up ? 0.75 : 0.25)) * cs;
         const bx = dir ? D.x0 + mid * cs : D.x0 + across, bz = dir ? D.z0 + across : D.z0 + mid * cs, hx = dir ? k * cs / 2 : cs / 4, hz = dir ? cs / 4 : k * cs / 2;
         run = null;
-        if (zh2OnRoad(bx, bz, hx, hz) || zh2SgIn(bx, bz) || WZ && WZ.inside(bx, bz) || BZ && BZ.inside(bx, bz)) { off++; return; } // the route's road; under Seilergraben's east wall (zh2SgWall's own); the wall at Central (zh2Wall's own); the Bahnhofbrücke's abutments
+        if (zh2OnRoad(bx, bz, hx, hz) || zh2SgIn(bx, bz) || WZ && WZ.inside(bx, bz) || BZ && BZ.inside(bx, bz) || QZ && QZ.inside(bx, bz)) { off++; return; } // the route's road; under Seilergraben's east wall (zh2SgWall's own); the wall at Central (zh2Wall's own); the Bahnhofbrücke's abutments; the quays' walls
         c.addBox(bx, bz, hx, hz, 0, 'wall', y); n++;
       };
       for (let b = 0; b < Bn; b++) {
@@ -1127,8 +1131,8 @@ function zh2Look(name, kind, h, n, f2) {
    (st.sideRoadAt), and buildings, walls, hedges, fences, trees and poles are walls for the car. Nothing stands on the
    route's own road (the tool leaves it out). ---- */
 const ZH2C = {
-  lift: { ctr: 0.03, pave: 0.07, red: 0.105, turf: 0.112, court: 0.02, grass: 0.04, lawn: 0.045, plant: 0.05, dirt: 0.1, gravel: 0.06, paving: 0.06, walk: 0.06, conc: 0.06, stair: 0.075, slab: 0.065, asphalt: 0.09, plat: 0.24, platp: 0.24, platm: 0.25, mark: 0.12, side: 0.14, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap); ctr: Central's road surface (zh2Central), under every other
-  offset: { ctr: 0.6, pave: 2.5, red: 3.5, turf: 3.8, court: 0.5, grass: 1, lawn: 1.2, plant: 1.5, dirt: 1, gravel: 2, paving: 2, walk: 2, conc: 2, stair: 2.4, slab: 2.2, plat: 2, platp: 2, platm: 4, asphalt: 3, mark: 4, side: 3, bed: 3 }, // side: the start's raised pavements (ZH2S), bed: its planted island // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
+  lift: { ctr: 0.03, qwalk: 0.035, pave: 0.07, red: 0.105, turf: 0.112, court: 0.02, grass: 0.04, lawn: 0.045, plant: 0.05, dirt: 0.1, gravel: 0.06, paving: 0.06, walk: 0.06, conc: 0.06, stair: 0.075, slab: 0.065, asphalt: 0.09, plat: 0.24, platp: 0.24, platm: 0.25, mark: 0.12, side: 0.14, bed: 0.3 }, // height over the ground per layer (higher wins where they overlap); ctr: Central's road surface (zh2Central), under every other; qwalk: the quays' paving behind their promenades (zh2Quays), under every other but ctr
+  offset: { ctr: 0.6, qwalk: 0.8, pave: 2.5, red: 3.5, turf: 3.8, court: 0.5, grass: 1, lawn: 1.2, plant: 1.5, dirt: 1, gravel: 2, paving: 2, walk: 2, conc: 2, stair: 2.4, slab: 2.2, plat: 2, platp: 2, platm: 4, asphalt: 3, mark: 4, side: 3, bed: 3 }, // side: the start's raised pavements (ZH2S), bed: its planted island // and its polygon offset (the depth buffer can't tell a few cm apart from the camera's height)
   foot: 2, // the grid zh2InModel tests an OSM building's footprint on (m)
   coarse: 4, // lawns: their triangles' longest side (m)
   chunk: 160, // the layers' meshes are cut into squares this size, so the ones off screen aren't drawn
@@ -3634,7 +3638,8 @@ function zh2Polybahn(c, H) {
     const [sx, sz] = at(0.44, 0); T.sign(sx, sz, yaw, Math.min(4.4, w), 0.8, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: y1 + 0.85, lift: 0, posts: false, weight: 600 }); };
   { const [x, z] = B.p(dA, 0), fy = Math.atan2(0.998, -0.064); portal(x, z, fy, B.y(dA) + yb - 0.5, B.y(dA) + 3.75, 5.2); }
   { const fy = Math.atan2(-0.906, 0.424), q = B.at(top), x = q[0], z = q[1]; portal(x, z, fy, B.y(top) - 0.45, B.y(top) + 3.7, 4.2); }
-  { const x = -16.1, z = -391, fy = -PI / 2 - 0.025, at = (u, v) => [x + Math.sin(fy) * u + Math.cos(fy) * v, z + Math.cos(fy) * u - Math.sin(fy) * v], g = gy(...at(1.2, 0));
+  if (typeof ZH2_TAL !== 'undefined') { const d = ZH2_TAL.door; T.sign(d[0] / 100, d[2] / 100, d[3] / 1e4, 3.4, 0.7, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: d[1] / 100, lift: 0, posts: false, weight: 600 }); } // over the valley station's way in (zh2Talstation: the arch, its doors)
+  else { const x = -16.1, z = -391, fy = -PI / 2 - 0.025, at = (u, v) => [x + Math.sin(fy) * u + Math.cos(fy) * v, z + Math.cos(fy) * u - Math.sin(fy) * v], g = gy(...at(1.2, 0));
     { const [a, b] = at(0.05, 0); T.add(P.box, a, g, b, fy, 2.4, 2.6, 0.1, '#2a3036'); } // the door
     { const [a, b] = at(1.0, 0); T.add(P.box, a, g + 2.9, b, fy, 3.4, 0.14, 2.0, '#2f3336'); } // its canopy
     const [sx, sz] = at(0.3, 0); T.sign(sx, sz, fy, 3.4, 0.7, 'POLYBAHN', { bg: '#d8282a', fg: '#ffffff', y: g + 3.1, lift: 0, posts: false, weight: 600 }); }
@@ -4232,6 +4237,7 @@ function zh2CityModel(c) {
     // top (zh2FadeAt: by where the car is; the route's road samples no longer run through it)
     let fade = null;
     if (ch.fade && ch.fade.some(q => isHb(q[0], q[1]))) continue; // the Hauptbahnhof: zh2HbModel's
+    if (ch.own && typeof ZH2_TAL !== 'undefined' && ch.own === ZH2_TAL.city) continue; // the Polybahn's valley station: zh2Talstation's (its footprint stays above)
     if (ch.fade) { const os = ch.fade.map(q => zh2Opening(q[0], q[1], q[2], q[3], q[4]));
       const mat = MAT.vc.clone(); mat.transparent = true; fade = { mat, group: new THREE.Group(), under: (x, z) => os.some(o => o.inside(x, z, 4)), y: Math.min(...ch.fade.map(q => q[5])) }; }
     for (const [part, cast] of [[list.filter(q => !flat.has(q[8])), true], [list.filter(q => flat.has(q[8])), false]]) {
@@ -4309,6 +4315,8 @@ function zh2City(c, M) {
   const SVZ = zh2SvZone(); let svCut = !!SVZ; const RBZ = zh2RbZone(); // the survey's stretches (zh2Survey), the hairpin onto Seilergraben (ZH2RB)
   const WZ = zh2WallZone(); // the retaining wall at Central (zh2Wall): its levels' ground is its own (cut), OpenStreetMap's walls along it built quietly (inside)
   const BZ = zh2BrgZone(); // the Bahnhofbrücke (zh2Bridge): its deck's ground is its own (cut)
+  const QZ = zh2QuayZone(); // the quays along the Limmat (zh2Quays): the promenades' ground is their own (cut)
+  const TZ = zh2TalZone(); // the square before the Polybahn's valley station (zh2Talstation): its paving is its own (cut)
   // Central's tram stop (zh2Central): OpenStreetMap's platforms, canopies, stops and furniture there give way to it
   const CT = zh2CtrFrame();
   // the ETH Link's hall (zh2Link): OpenStreetMap's layers are cut out of its rectangle (its own floor and the terrace's slab are laid there)
@@ -4341,7 +4349,15 @@ function zh2City(c, M) {
     triB(k, a, b, d, cl);
   };
   const triB = (k, a, b, d, cl) => {
-    if (BZ && BZ.near([a, b, d])) { for (const q of BZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) triS1(k, q[0], q[n], q[n + 1], cl); return; }
+    if (BZ && BZ.near([a, b, d])) { for (const q of BZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) triQ(k, q[0], q[n], q[n + 1], cl); return; }
+    triQ(k, a, b, d, cl);
+  };
+  const triQ = (k, a, b, d, cl) => {
+    if (QZ && QZ.near([a, b, d])) { for (const q of QZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) triT(k, q[0], q[n], q[n + 1], cl); return; }
+    triT(k, a, b, d, cl);
+  };
+  const triT = (k, a, b, d, cl) => {
+    if (TZ && TZ.near([a, b, d])) { for (const q of TZ.outside([a, b, d])) for (let n = 1; n + 1 < q.length; n++) triS1(k, q[0], q[n], q[n + 1], cl); return; }
     triS1(k, a, b, d, cl);
   };
   const triS1 = (k, a, b, d, cl) => {
@@ -4690,8 +4706,10 @@ function zh2City(c, M) {
   const ctrLift = CT && zh2Central(c, H, CT, L.asphalt); // Central's stop: last, once everything else has read the raster (it draws no random numbers)
   if (WZ) zh2Wall(c, H); // the retaining wall on Central's east side: its lids, faces, stair and plants (on its own random numbers)
   if (BZ) zh2Bridge(c, H); // the Bahnhofbrücke: its deck's road, pavements and markings, slab, piers, parapets, railings, lamps; people on it (on random numbers of its own)
+  if (QZ) zh2Quays(c, H); // the quays along the Limmat by the bridge: the walls, copings, railings, the promenades, lamps, benches; people on them (on random numbers of their own)
+  if (TZ) zh2Talstation(c, H); // the Polybahn's valley station at Central and the square before it (on random numbers of their own)
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
-  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'ctr' ? zh2AsphaltMat() : k === 'walk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' || k === 'stair' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' || k === 'plat' ? zh2AsphaltMat(ZH2S.col[k === 'pave' || k === 'plat' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' || k === 'platm' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'platp' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
+  { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'ctr' ? zh2AsphaltMat() : k === 'walk' || k === 'qwalk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' || k === 'stair' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' || k === 'plat' ? zh2AsphaltMat(ZH2S.col[k === 'pave' || k === 'plat' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' || k === 'platm' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'platp' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     const rmats = {}, rmat = (k) => rmats[k] || (rmats[k] = (() => { const m = mat(k).clone(); m.transparent = true; return m; })()); // the underpass's roof: the same, fading
     for (const A of Object.values(lay)) { if (!A.pos.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.pos, 3));
       if (A.k === 'mark' || A.k === 'red' || A.k === 'turf' || A.k === 'platm') g.setAttribute('color', new THREE.Float32BufferAttribute(A.col, 3)); else g.setAttribute('uv', new THREE.Float32BufferAttribute(A.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
@@ -4764,6 +4782,15 @@ function zh2BrgZone() {
   if (ZH2.bz !== undefined) return ZH2.bz;
   return (ZH2.bz = typeof ZH2_BRG === 'undefined' ? null : zh2ZoneOf(ZH2_BRG));
 }
+// the quays along the Limmat (zh2Quays): OpenStreetMap's layers give way to the promenades (cut), zh2Walls' steps there go (zone)
+function zh2QuayZone() {
+  if (ZH2.qz !== undefined) return ZH2.qz;
+  return (ZH2.qz = typeof ZH2_QUAY === 'undefined' ? null : zh2ZoneOf(ZH2_QUAY));
+}
+function zh2TalZone() {
+  if (ZH2.tz !== undefined) return ZH2.tz;
+  return (ZH2.tz = typeof ZH2_TAL === 'undefined' ? null : zh2ZoneOf(ZH2_TAL));
+}
 // a model's zone (the grid's triangles it changed) and cut (where OpenStreetMap's layers give way): D.zone, D.cut, from D.o
 function zh2ZoneOf(D) {
   const Z = zh2WallTris(D.zone, D.o), K = zh2WallTris(D.cut, D.o);
@@ -4789,15 +4816,19 @@ function zh2WallLid() {
   for (const k in D.lid) { const v = zh2WallI16(D.lid[k]); for (let j = 0; j < v.length; j++) F.push((j % 3 === 0 ? ox : j % 3 === 1 ? oy : oz) + v[j] / 100); }
   return zh2LidOf(F);
 }
-// the Bahnhofbrücke's deck (ZH2_BRG.lid: at the road's height over the span and its ends)
-function zh2BrgLid() {
-  if (typeof ZH2_BRG === 'undefined') return null;
-  const [ox, oy, oz] = ZH2_BRG.o, v = zh2WallI16(ZH2_BRG.lid), F = new Array(v.length);
+// a model's lid (D.lid: base64 Int16 x, y, z in cm from D.o, three corners a triangle): the Bahnhofbrücke's deck (ZH2_BRG), the
+// ground behind the quays' walls (ZH2_QUAY)
+function zh2LidData(D) {
+  if (!D) return null;
+  const [ox, oy, oz] = D.o, v = zh2WallI16(D.lid), F = new Array(v.length);
   for (let j = 0; j < v.length; j++) F[j] = (j % 3 === 0 ? ox : j % 3 === 1 ? oy : oz) + v[j] / 100;
   return zh2LidOf(F);
 }
 // every lid (gen.dem.lid): the higher of y and each lid's height there
-function zh2Lids() { const a = zh2WallLid(), b = zh2BrgLid(); return a && b ? (x, z, y) => b(x, z, a(x, z, y)) : a || b; }
+function zh2Lids() {
+  const L = [zh2WallLid(), zh2LidData(typeof ZH2_BRG !== 'undefined' && ZH2_BRG), zh2LidData(typeof ZH2_QUAY !== 'undefined' && ZH2_QUAY)].filter(Boolean);
+  return L.length ? (x, z, y) => { for (const f of L) y = f(x, z, y); return y; } : null;
+}
 // triangles (F: x, y, z of each corner, three corners each) as a lid: (x, z, y) -> the higher of y and its height there
 function zh2LidOf(F) {
   const C = 2;
@@ -4849,7 +4880,7 @@ function zh2Wall(c, H) {
 /* ---- the Bahnhofbrücke over the Limmat (ZH2_BRG, tools/zh2_bridge.py in Blender, from OpenStreetMap's outline and tracks,
    SWISSIMAGE's kerbs, railings, markings and lamps and the terrain model's deck): the terrain model had the river raised to a
    deck there (BRIDGES in tools/zh2_terrain.js); its points under the span are lowered to the river bed (ZH2_BRG.low, in ZH2),
-   the deck is a lid at the road's height (zh2BrgLid in zh2Lids), and the Limmat runs on under it (one more of LIMMAT's
+   the deck is a lid at the road's height (zh2LidData in zh2Lids), and the Limmat runs on under it (one more of LIMMAT's
    polygons). OpenStreetMap's layers give way to the deck (zh2BrgZone's cut) ---- */
 const ZH2BR = { seed: 6171, walk: 0.55 }; // people on the pavements: their own random numbers (seed and seed + 1), the share of the spots with someone on them
 function zh2Bridge(c, H) {
@@ -4865,6 +4896,80 @@ function zh2Bridge(c, H) {
   for (const [x, z, hx, hz, yaw, y0, y1] of D.box) c.addBox(x / 100, z / 100, hx / 100, hz / 100, yaw / 1e4, 'wall', [y0 / 100, y1 / 100]); // the parapets and railings, the lamps
   zh2OwnR(c, ZH2BR.seed, () => { const r = mulberry32(ZH2BR.seed + 1);
     for (const [x, y, z, fx, fz] of D.spots) if (r() < ZH2BR.walk) zh2Person(H.T, r, x / 100 + (r() - 0.5) * 0.4, y / 100, z / 100, Math.atan2(fx, fz) + (r() - 0.5) * 0.3); });
+}
+/* ---- the quays along the Limmat by the Bahnhofbrücke (ZH2_QUAY, tools/zh2_quay.py in Blender, the walls' lines from
+   OpenStreetMap's bank of the river): Central's quays north and south of the bridge and the Bahnhofquai north of it; sandstone
+   walls from under the water to a coping and the bridge's railing, the promenades paved to the streets' kerbs, lamps, benches,
+   bins, bollards. The grid's points in front of each wall and just behind it are lowered to the river bed (in ZH2), the ground
+   behind is a lid at the old heights (zh2Lids), the water reaches the walls (more of LIMMAT's polygons) ---- */
+/* ---- the Limmat's water (2026-12-13): c_world's sheet (one flat, flat-shaded Phong material) read as blue plastic with a big white
+   glint. Here it is the river's deep green, rippled by a sum of waves the current carries downstream (north, ZH2WT.flow m/s), each
+   fading out where a pixel spans too much of it (so nothing shimmers far off), its colour drifting slowly in patches, the sky
+   reflected at grazing angles (Schlick's fresnel), and the sun as glints on the ripples instead of one blot. Looks only (the
+   water's polygons, its height and the crash are as before); W.seaMat is this material (g_game tints its emissive by the fog) ---- */
+const ZH2WT = { color: '#123532', spec: '#63787a', shine: 140, flow: 0.8, sky: 0.8,
+  // the waves: direction (x, z; the river runs to -z), wavelength m, amplitude m
+  waves: [[0.2, -1, 7.0, 0.05], [-0.5, -0.8, 4.3, 0.03], [0.7, -0.6, 3.1, 0.022], [-0.9, -0.3, 2.1, 0.014], [0.3, 0.95, 1.6, 0.009], [0.95, -0.2, 1.1, 0.006],
+    [-0.4, -0.9, 0.75, 0.004], [0.6, 0.7, 0.5, 0.0025]] };
+function zh2Water(c) {
+  const W = c.W, old = W.seaMat; if (!old) return;
+  const m = new THREE.MeshPhongMaterial({ color: ZH2WT.color, specular: ZH2WT.spec, shininess: ZH2WT.shine });
+  m.extensions = { derivatives: true };
+  const U = { uTime: { value: 0 }, uSky: { value: new THREE.Color() }, uFlow: { value: ZH2WT.flow } }, f = (v) => v.toFixed(5);
+  const waves = ZH2WT.waves.map(([dx, dz, L, a], i) => { const n = Math.hypot(dx, dz), k = 2 * Math.PI / L, w = Math.sqrt(9.81 * k) * 0.6;
+    return `g += zwW(q, vec2(${f(dx / n)}, ${f(dz / n)}), ${f(k)}, ${f(w)}, ${f(a)}, ${f(i * 1.7)}, fw);`; }).join('\n    ');
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uTime; uniform vec3 uSky; uniform float uFlow; varying vec3 vWPos;
+vec2 zwW(vec2 q, vec2 d, float k, float w, float a, float ph, float fw) {
+  float s = a * clamp(1.6 - fw * k * 0.5, 0.0, 1.0), x = dot(d, q) * k + w * uTime + ph;
+  return s * k * cos(x) * d;
+}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  vec2 p = vWPos.xz, q = p + vec2(0.0, uFlow * uTime), g = vec2(0.0);
+  float fw = max(length(fwidth(p)), 1e-4);
+  ${waves}
+  vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+  normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  float drift = sin(p.x * 0.11 + sin(q.y * 0.045) * 2.0) * sin(q.y * 0.07 + p.x * 0.03);
+  diffuseColor.rgb *= 0.9 + 0.12 * drift;`).replace('#include <envmap_fragment>', `#include <envmap_fragment>
+  { vec3 Vw = normalize(cameraPosition - vWPos); float c0 = 1.0 - clamp(dot(Vw, nW), 0.0, 1.0), fr = 0.02 + 0.98 * c0 * c0 * c0 * c0 * c0;
+    outgoingLight = mix(outgoingLight, uSky, clamp(fr * ${f(ZH2WT.sky)} + 0.03, 0.0, 0.9)); }`);
+  };
+  m.customProgramCacheKey = () => 'zh2water';
+  W.group.traverse(o => { if (o.isMesh && o.material === old) o.material = m; });
+  W.seaMat = m; old.dispose();
+  let t = 0; (W.steps || (W.steps = [])).push((dt) => { t += dt || 0; U.uTime.value = t; if (GFX.scene.fog) U.uSky.value.copy(GFX.scene.fog.color); });
+  U.uSky.value.set('#cfd8dc');
+}
+const ZH2QY = { seed: 6173, walk: 0.5 }; // people walking the promenades: their own random numbers (seed and seed + 1), the share of the spots with someone
+function zh2Quays(c, H) {
+  const D = ZH2_QUAY, [ox, oy, oz] = D.o, cast = new Set(D.cast), I16 = zh2WallI16, P3 = (v, j) => [ox + v[j] / 100, oy + v[j + 1] / 100, oz + v[j + 2] / 100];
+  zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'quay'); // the walls, copings, railings, ladders, posts, lamps; the stones, bars, benches, bins and bollards (kits)
+  // the promenades (walk) and paving under everything else behind the walls (qwalk, under OpenStreetMap's layers), at the lid's heights; paved for the car
+  for (const k in D.lay) { const v = I16(D.lay[k]), code = k === 'walk' ? 2 : 1;
+    for (let j = 0; j < v.length; j += 9) { const a = P3(v, j), b = P3(v, j + 3), d = P3(v, j + 6); H.lay3(k, a, b, d);
+      if (code) zh2Scan([[[a[0], a[2]], [b[0], b[2]], [d[0], d[2]]]], (x, z) => H.stamp(x, z, code)); } }
+  for (const [x, z, hx, hz, yaw, y0, y1] of D.box) c.addBox(x / 100, z / 100, hx / 100, hz / 100, yaw / 1e4, 'wall', [y0 / 100, y1 / 100]); // the railings, lamps, bollards
+  zh2OwnR(c, ZH2QY.seed, () => { const r = mulberry32(ZH2QY.seed + 1);
+    for (const [x, y, z, fx, fz] of D.spots) if (r() < ZH2QY.walk) zh2Person(H.T, r, x / 100, y / 100, z / 100, Math.atan2(fx, fz) + (r() - 0.5) * 0.3); });
+}
+/* ---- the Polybahn's valley station at Central and the square before it (ZH2_TAL, tools/zh2_talstation.py, 2026-12-13): the
+   house of 1888 (the city model's building 7803, left out of zh2CityModel's chunks; its footprint stays the collider) with its
+   rusticated arches, windows, cornice, dormers, the advertising panels and the stair tower's fins on the north front; the
+   square paved from its west front to the street's kerb (OpenStreetMap's layers give way, TZ), grates, a ring bench, bicycle
+   stands, bins; people on it on random numbers of their own. The POLYBAHN sign over its way in is zh2Polybahn's ---- */
+const ZH2TL = { seed: 6175, walk: 0.6 };
+function zh2Talstation(c, H) {
+  const D = ZH2_TAL, [ox, oy, oz] = D.o, cast = new Set(D.cast), I16 = zh2WallI16, P3 = (v, j) => [ox + v[j] / 100, oy + v[j + 1] / 100, oz + v[j + 2] / 100];
+  zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'talstation'); // the house's shell; its arches, windows, mouldings, dormers, fins; the square's furniture (kits)
+  { const v = I16(D.lay); for (let j = 0; j < v.length; j += 9) { const a = P3(v, j), b = P3(v, j + 3), d = P3(v, j + 6); H.lay3('paving', a, b, d);
+      zh2Scan([[[a[0], a[2]], [b[0], b[2]], [d[0], d[2]]]], (x, z) => H.stamp(x, z, 2)); } } // the square's paving, paved for the car
+  for (const [x, z, hx, hz, yaw, y0, y1] of D.box) c.addBox(x / 100, z / 100, hx / 100, hz / 100, yaw / 1e4, 'wall', [y0 / 100, y1 / 100]); // the bicycle stands
+  for (const [x, z, r] of D.circ) c.addCircle(x / 100, z / 100, r / 100, 'pole'); // the ring bench, the bins
+  zh2OwnR(c, ZH2TL.seed, () => { const r = mulberry32(ZH2TL.seed + 1);
+    for (const [x, y, z, fx, fz] of D.spots) if (r() < ZH2TL.walk) zh2Person(H.T, r, x / 100, y / 100, z / 100, Math.atan2(fx, fz) + (r() - 0.5) * 0.4); });
 }
 function zh2CtrFrame() {
   if (typeof ZH2_CTR === 'undefined') return null;

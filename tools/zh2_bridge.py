@@ -103,7 +103,8 @@ PAVE = 0.10   # the pavements over the road (the kerb's face shows 7 cm with the
 SLAB = dict(edge=0.85, mid=0.95, fascia=0.42, drip=0.06)  # the slab's depth under the road at its edge and in the middle; the fascia band; its drip
 BED = -0.3    # the river bed (the terrain model's, and LIMMAT's: water at 0, bed 0.3)
 PIERS = dict(n=4, w=1.25, inset=2.2, nose=1.0, foot=-1.6)  # four rows: thickness, set in from the deck's edges, the noses' length, how deep they go
-ABUT = dict(w=6.0, foot=-1.6)  # how far back into the quay (past the grid's slope, BACK), how deep
+ABUT = dict(w=6.0, foot=-1.6, se=-5.4)  # how far back into the quay (past the grid's slope, BACK), how deep; the east one's south
+# side runs back along the deck's flaring edge to se, where the bastion's wall at the bridge's south-east corner starts (tools/zh2_quay.py)
 LAMPS = [(16.0, 'N'), (37.5, 'N'), (58.5, 'N'), (16.0, 'S'), (37.5, 'S'), (59.2, 'S')]  # along the kerbs (SWISSIMAGE: their heads' shadows and tops)
 LAMP = dict(h=9.6, r=0.11, arm=0.95, inset=0.75)  # the pole's height over the pavement, its radius at the foot, the head's arm each way, how far from the kerb
 JOINT = 0.32  # the expansion joints over both abutments: their width
@@ -407,7 +408,7 @@ def slab(M):
 
 def parapets(M, Md):
     """the parapets (an upstand on the deck's edge) and on them the railings: posts, a handrail, a bottom rail, flat bars"""
-    runs = [(-1, RN, 0.3, WEST(RN(0)) + 0.2), (1, RS, RAIL_S_EAST[0][0] + 0.3, GLOBUS['s'])]
+    runs = [(-1, RN, 0.3, WEST(RN(0)) + 0.2), (1, RS, ABUT['se'] + 0.25, GLOBUS['s'])]  # the south one on to the bastion's railing
     for side, f, s0, s1 in runs:
         tin = lambda s, f=f: f(s) - side * PAR['w'] / 2; tout = lambda s, f=f: f(s) + side * PAR['w'] / 2
         y_top = lambda s, f=f: pave_y(s, f(s)) + PAR['h']
@@ -493,10 +494,19 @@ def abutments(M):
             ya, yb = road_y(sa, ta) - SLAB['edge'], road_y(sb, tb) - SLAB['edge']
             M.face([P3(sa, ta, foot), P3(sb, tb, foot), P3(sb, tb, 0.5), P3(sa, ta, 0.5)], WET, want=(U[0] * d, 0, U[1] * d))
             M.face([P3(sa, ta, 0.5), P3(sb, tb, 0.5), P3(sb, tb, yb), P3(sa, ta, ya)], ABUTC, want=(U[0] * d, 0, U[1] * d))
-        # its sides, back into the quay (ABUT w deep)
+        # its sides, back into the quay (ABUT w deep); the east one's along the deck's edges (the south one flares out towards
+        # Central, back to the bastion, ABUT se), up under the slab's fascia and behind it under the parapet's outer face
         for t, sd in ((t0, -1), (t1, 1)):
-            s = f_s(t); y = road_y(s, t) - SLAB['edge']; s2 = s - d * ABUT['w']
-            M.face([P3(s, t, foot), P3(s2, t, foot), P3(s2, t, y), P3(s, t, y)], ABUTC, want=(V[0] * sd, 0, V[1] * sd))
+            s = f_s(t)
+            if d == -1:
+                y = road_y(s, t) - SLAB['edge']; s2 = s - d * ABUT['w']
+                M.face([P3(s, t, foot), P3(s2, t, foot), P3(s2, t, y), P3(s, t, y)], ABUTC, want=(V[0] * sd, 0, V[1] * sd))
+                continue
+            edge = (lambda q: RN(q) - PAR['w'] / 2) if sd == -1 else south_edge
+            s2 = ABUT['se'] if sd == 1 else s - ABUT['w']
+            top = lambda q: road_y(q, edge(q)) - (SLAB['edge'] if q >= EAST - 0.2 else SLAB['fascia'] - 0.15)
+            if sd == -1: top = lambda q: road_y(q, edge(q)) - SLAB['edge']
+            wall_st(M, edge, s2, s, lambda q: foot, top, ABUTC, sd, step=0.5)
 
 # ---------------------------------------------------------------- the lamps
 def lamps(M):
