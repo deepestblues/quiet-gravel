@@ -886,7 +886,7 @@ views of Central from the north: `tools/zurich2/survey.json` stretch D, `ZH2L`, 
   other (`zh2City`'s road loop); it drives as tarmac as before.
 - **Measured:** survey stretch D is no stretch of the route (the route passes 8 m off its corner, at 2,256 m): its outline
   alone (`extra`, 7,500 m²), between the Limmat, Central's platforms and the wall's model, round the mouths of
-  Neumühlequai, Stampfenbachstrasse and Weinbergstrasse. A group of its own on random numbers of its own (6170). The
+  Neumühlequai, Stampfenbachstrasse and Weinbergstrasse. A group of its own on random numbers of its own (6177). The
   survey's S-Bahn tracks under Central no longer come up as rails across the square: a track more than a fifth of its
   length under houses or the Limmat is in a tunnel (`tools/zh2_survey.py`).
 - **Markings** (`ZH2L`, placed along the survey's lines, the views only saying what is there): Neumühlequai's middle line,
@@ -895,7 +895,7 @@ views of Central from the north: `tools/zurich2/survey.json` stretch D, `ZH2L`, 
   the red cycle lane with a yellow bike curving into Central, the zebra across it, teeth, arrows; the zebra across
   Stampfenbachstrasse; the yellow zigzag along Central's front. OpenStreetMap's own crossings inside the measured
   stretches are left to these.
-- **Dressed** (`zh2CtrNorth`, its own random numbers 6171): six cars in Neumühlequai's bays, the hotel's café on the corner
+- **Dressed** (`zh2CtrNorth`, its own random numbers 6178): six cars in Neumühlequai's bays, the hotel's café on the corner
   under four green parasols with eight people at its tables, sixteen people waiting at the zebras, thirty standing about the
   pavements, two bins. The parasols' poles are solid.
 - **Checks:** no page errors; everything outside D's box (colliders, knockables, spectators, claimed ground) hashes the

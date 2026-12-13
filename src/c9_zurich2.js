@@ -2766,7 +2766,7 @@ function zh2SvPaint(c, H) {
 // along ZH2L's R, off m west of the tracks' middle; nu along the street du m apart, nv across it dv m apart)
 // the survey's trees left out by hand (x, z in metres, within 1.5 m): the big one (19 m, a 12 m crown) at the sharp left
 // into the cut (998 m), whose crown hid the car through the corner. Built quietly, so the random numbers after it stay the same
-const ZH2SV_DROP = [[183.4, -435.6]], ZH2SV_SEED = [6166, 6170]; // each later group's own random numbers: 6166 (C), 6170 (D); a new group takes one no other part of the map uses
+const ZH2SV_DROP = [[183.4, -435.6]], ZH2SV_SEED = [6166, 6177]; // each later group's own random numbers: 6166 (C), 6177 (D); a new group takes one no other part of the map uses
 const ZH2U = { grid: { s: 265, off: 27, nu: 4, nv: 3, du: 5.4, dv: 5, h: 7.5, cw: 5.2, g: 'Platanus', clear: 3.2 },
   // the corner between the junction and the ASVZ's end block, made tidy (not to the survey: there the survey's pavement, the
   // block's forecourt, OSM's grass and the Platte's road met in scraps): one smooth kerb (kerb: a cubic) from the survey's to the Platte's,
@@ -3374,7 +3374,7 @@ function zh2SgDress(c, H) {
 // chairs, people at some), people waiting at both ends of the crossings (wait: how many at each end), standing and walking
 // about the pavements (stand: n in box, tries), a bin by some crossings. Its own random numbers (seed), last (after the wall),
 // so nothing else moves; the cars and the parasols' poles are solid, the people and chairs scenery only
-const ZH2CN = { seed: 6171, park: 0.8, wait: [0, 2], bins: 0.3,
+const ZH2CN = { seed: 6178, park: 0.8, wait: [0, 2], bins: 0.3,
   cafe: { o: [-67.6, -466.4], u: [0.341, 0.94], v: [2.0, 4.9, 7.8, 10.7], gap: 2.9, s0: 9, s1: 31, r: 1.45, max: 8, sit: 0.55,
     cl: '#2e6a3b', hub: '#3e7f4a', top: '#e8e3d6', chair: '#4b4f52' },
   stand: { n: 30, tries: 400, box: [-92, -518, -20, -436] } };
