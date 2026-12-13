@@ -389,6 +389,17 @@ const ZH2 = (() => {
   // line (ZH2.line) stays as it was, so everything placed by its metres stays put
   const HAIRPIN = { from: 1, to: 5, pts: [[691.98, -467.15], [688.55, -465.08], [685.04, -463.07], [681.31, -461.31], [677.41, -460.31], [673.4, -460.09], [669.39, -460.41], [665.48, -461.03], [661.55, -461.76], [657.61, -462.42], [653.6, -462.83], [649.81, -462.78], [646.06, -462.32], [642.54, -461.47], [639.54, -460.11], [637.04, -458.04], [635.06, -455.53], [633.72, -452.77], [633.05, -449.78], [632.96, -446.26], [633.29, -442.46], [633.97, -438.59], [634.97, -434.74], [636.24, -430.95], [637.71, -427.24], [639.45, -423.66], [641.44, -420.2], [643.61, -416.84], [645.88, -413.55], [648.21, -410.3], [650.58, -407.08], [652.95, -403.86], [655.28, -400.61]] };
   const hairPath = (RT) => RT.slice(0, HAIRPIN.from).concat(HAIRPIN.pts.map(([x, z]) => [x, z, yNear(RT, x, z)]), RT.slice(HAIRPIN.to + 1));
+  // Tannenstrasse, from the corner off Rämistrasse (by the ML) to the turn into Leonhardstrasse: the Flexity comes up it towards
+  // you on the eastbound track, on your left (zh2TramLeonhard), so the route keeps right, off its track: the traced line's points
+  // strictly between from and to (the corner's exit and the turn-in, found by where they lie) are swapped for these, every 8 m, each
+  // at the traced line's height where it lies nearest. Along the tram island (the westbound stop) the line runs just left of it,
+  // 0.4-1.1 m right of the westbound track's middle; past the island it eases out to about 2 m right of it (the kerb is 5-7 m
+  // beyond the track there), so it comes to the left turn from the right (it wove from 1.4 m right of the track to 0.4 m left of
+  // it). The tram's track is 3.3-5 m to the line's left; the stage's metres after it are the same to 0.01 m
+  const TANN = { from: [295.96, -475.09], to: [182.24, -444.52], pts: [[275.99, -473.91], [267.34, -471.43], [259.68, -469.11], [252.04, -466.74], [244.4, -464.37], [236.72, -462.1],
+    [229.0, -459.97], [221.28, -457.84], [213.6, -455.61], [205.94, -453.29], [198.31, -450.87], [190.7, -448.41]] };
+  const tannPath = (RT) => { const at = (P) => RT.reduce((b, p, k) => Math.hypot(p[0] - P[0], p[1] - P[1]) < Math.hypot(RT[b][0] - P[0], RT[b][1] - P[1]) ? k : b, 0), a = at(TANN.from), b = at(TANN.to);
+    return RT.slice(0, a + 1).concat(TANN.pts.map(([x, z]) => [x, z, yNear(RT, x, z)]), RT.slice(b)); };
   // over the Lindenhofstrasse bridge the traced line's points lie on its deck, not on the street under it (the model's)
   // the finish (b_stage) is 6 samples into the run-out: the path ends that far short of the route's end, the Hauptbahnhof's arch
   // (zh2Jump's finish line), so the run ends there (FIN m: the spline's samples run a little short of the line's metres)
@@ -396,7 +407,7 @@ const ZH2 = (() => {
     if (L > left + 1e-6) { const t = (L - left) / L; out[out.length - 1] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; break; } left -= L; out.pop(); } return out; };
   const deckPath = (RT) => RT.map(p => { const B = ZH2LB, q = line.along(p[0], p[1], B.s0 - 5, B.s1 + 5); return q && q.d < 0.3 && q.s >= B.s0 && q.s <= B.s1 ? [p[0], p[1], B.y(q.s)] : p; });
   return {
-    at, at0, grid, line, LANES, STAIR, FORE, smooth: SM, HAIRPIN,
+    at, at0, grid, line, LANES, STAIR, FORE, smooth: SM, HAIRPIN, TANN,
     LINE: { w: 0.35, lift: 0.2, col: '#f08a1c', run: '#9a9a96' }, // the route's line: half-width, height over the ground, colour (the run-out grey)
     // retaining walls: a step of rise m or more between two neighbouring grid points is a wall, solid from under m below its
     // foot to clear m below its top; neighbours along it join into one collider while their feet and tops stay within
@@ -417,7 +428,7 @@ const ZH2 = (() => {
       // tall buildings' at the start; a stronger sun and less fill, the same brightness, so trees, lamps, walls and houses all cast them
       light: { day: { sun: 1.25, hemi: 0.9, bounceK: 0.35, exp: 1.1 } },
       blurb: 'Work in progress (Lab only): from the GLC down the Gloriarank, past the ETH main building, down through the Polyterrasse, down the Seilergraben and Zähringerstrasse to Central, over the Bahnhofbrücke, through the Bahnhofquai’s underpass, over and back under the Lindenhofstrasse bridge, along Bahnhofstrasse and with a jump over the Alfred Escher fountain and through the Hauptbahnhof’s main entrance to the finish, on swisstopo’s terrain, with Stadt Zürich’s 3D buildings and OpenStreetMap’s streets. The orange line is the route.',
-      gen: { dem: { cs, reach: 150, at }, path: [START.at].concat(deckPath(hairPath(gatePath(endTrim(RT, FIN))))), startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: D.runout + FIN, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
+      gen: { dem: { cs, reach: 150, at }, path: [START.at].concat(deckPath(hairPath(gatePath(tannPath(endTrim(RT, FIN)))))), startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: D.runout + FIN, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
         // steep faces (the retaining walls) in stone
         at: { finishGate: ZH2HB.gate, surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
   };
@@ -3663,6 +3674,62 @@ function zh2TramsTannen(c, H) {
     }
   });
 }
+/* ---- The Flexity up Tannenstrasse (zh2TramTannenUp, ZH2TU): line 6 to the Zoo (zh2Flexity, its displays '6z') comes up
+   Tannenstrasse from Haldenegg on the eastbound track, towards you as you come out of the corner off Rämistrasse (by the ML)
+   and run wide on the right: on your left, the westbound stop's island on your right (the route keeps right there: TANN in
+   ZH2). It is timed to you, so every pace meets the same scene: it waits at Haldenegg, its nose at `wait` (out of sight,
+   short of where its track crosses the route at the turn into Leonhardstrasse), until you pass the trigger (`trig`, the
+   road's metres), then sets off once your time to `meet` (zh2EtaTo) is what it needs from rest to have its nose at `goal`
+   (vcr, acc; `early` s more), and keeps adjusting its pace (vmin to vmax) to be abreast of you as you get to `meet`: you pass
+   its nose there and its 43 m alongside. It carries on at that pace, slows to `vc` through the junction's curve (from `c0`
+   to `c1`, the curve right onto Rämistrasse's southbound track) and brakes (`brake`) to a stop with its nose at `stop`, along
+   the southbound stop's platform, where it waits. Its bell rings as its nose comes within `ring` m of you. Touching it is a
+   crash ('Hit by a tram'). Its way is logged as driven (zh2T2kClock), so a replay sees the same; a restart clears it. Lines:
+   OpenStreetMap's tracks; before the first of them (160, -458.7) the eastbound track is the westbound one's line moved 3 m
+   over (OSM's extract ends there). Its own random numbers (none drawn). ---- */
+const ZH2TU = {
+  line: [[110.9, -567.2], [150.9, -478.8], [160.0, -458.7], [162.3, -454.3], [164.4, -450.3], [167.5, -446.4], [170.1, -444.3], [173.3, -442.6], [176.0, -441.8], [178.6, -441.3],
+    [182.2, -441.2], [184.9, -441.6], [187.9, -442.2], [235.0, -457.4], [263.3, -466.6], [274.1, -470.0], [277.8, -471.1], [284.4, -473.0], [289.2, -474.2], [293.1, -474.7], [296.5, -474.5],
+    [300.0, -473.8], [302.7, -472.9], [306.0, -470.9], [308.2, -469.0], [311.4, -464.7], [312.7, -462.2], [316.4, -454.0], [319.6, -445.9], [327.1, -423.5], [332.6, -405.8], [341.9, -374.4]],
+  wait: [148.2, -484.7], goal: [262.0, -466.2], meet: 912, trig: 380, stop: [332.0, -406.8], c0: [277.8, -471.1], c1: [319.6, -445.9],
+  vmin: 3, vmax: 12, vcr: 9, acc: 1.3, brake: 1.1, vc: 5, early: 1, ring: 60, smooth: 2, line6: '6z',
+};
+function zh2TramTannenUp(c, H) {
+  if (typeof ZH2_FLEXITY === 'undefined') return;
+  const Z = ZH2TU, st = c.st, W = c.W, ln = zh2T2kLine(Z, H), m = (p) => ln.near(p[0], p[1]);
+  const lines = ZH2_FLEXITY.lines || [], tram = zh2Flexity(W.group, lines.includes(Z.line6) ? Z.line6 : undefined);
+  for (const p of tram.parts) p.mesh.visible = false; for (const j of tram.bellows) j.mesh.visible = false;
+  const U = { ln, log: [], s0: m(Z.wait), goal: m(Z.goal), stop: m(Z.stop), c0: m(Z.c0), c1: m(Z.c1), met: null, rang: false };
+  const sNose = U.sNose = zh2T2kClock(U, U.s0); // the nose's metres along its line: waiting at `wait` until it sets off
+  W.movers = W.movers || []; W.movers.push(...zh2FlexityMovers(tram, ln.at, sNose, 1));
+  const stopAt = (d, b) => Math.sqrt(2 * b * Math.max(0, d)); // the speed that still stops in d m at b m/s²
+  const need = (d) => { const da = Z.vcr * Z.vcr / (2 * Z.acc); return d <= da ? Math.sqrt(2 * d / Z.acc) : Z.vcr / Z.acc + (d - da) / Z.vcr; }; // from rest to d m on
+  ZH2.tu = U; // (for tests)
+  W.steps = W.steps || [];
+  W.steps.push(() => {
+    const t = worksTime(), car = G.car;
+    zh2T2kNewRun(U, t, () => { U.met = null; U.rang = false; }); // a restart
+    if (G.state === 'run' && !RV.on) {
+      const p = car.prog, s = p ? p.s : 0, q = U.log[U.log.length - 1];
+      if (!q) { if (p && s >= Z.trig && s < Z.meet && zh2EtaTo(st, s, car.speed(), Z.meet) <= need(U.goal - U.s0) + Z.early) U.log.push([t, U.s0, 0]); } // it sets off
+      else if (t > q[0]) {
+        const h = t - q[0], v = q[2], nose = q[1];
+        if (U.met == null && (s >= Z.meet || nose >= U.goal)) U.met = Math.max(v, Z.vmin); // abreast of you: on at this pace
+        let vt = U.met != null ? U.met : clamp((U.goal - nose) / Math.max(0.3, zh2EtaTo(st, s, car.speed(), Z.meet)), Z.vmin, Z.vmax);
+        if (nose < U.c1) vt = Math.min(vt, Math.sqrt(Z.vc * Z.vc + 2 * Z.brake * Math.max(0, U.c0 - nose))); // into the junction's curve, and through it at vc
+        const d = U.stop - nose; vt = Math.min(vt, stopAt(d, Z.brake)); // to a stop along the platform
+        const dec = vt < v ? Math.min(3, Math.max(Z.brake, v * v / (2 * Math.max(0.05, d)))) : 0;
+        const v1 = vt < v ? Math.max(vt, v - dec * h) : Math.min(vt, v + Z.acc * h);
+        if (v1 > 0 || v > 0) U.log.push([t, q[1] + (v + v1) / 2 * h, v1]);
+      }
+    }
+    // its bell as its nose comes within `ring` m of you, coming on (in a replay too)
+    const live = ['run', 'finish', 'replay'].includes(G.state), going = U.log.length > 0 && t >= U.log[0][0];
+    if (going && !U.rang) { const [x, , z] = ln.at(sNose(t)), cp = flCarPos(); // the car the camera follows (a replay's too)
+      if (cp && Math.hypot(cp.x - x, cp.z - z) < Z.ring) { U.rang = true; if (live && AU.bell) AU.bell(0.6); } }
+    if (!going) U.rang = false;
+  });
+}
 /* ---- The ETH main building as modelled in Blender (tools/zh2_eth.py, ZH2_ETH in c9_zurich2_eth.js): swisstopo's LoD2
    shell, the modelled drum, dome and lantern, and 3D facades (rustication, surrounds, pediments, cornices, quoins, the
    rotunda's columns), kits placed on the walls. One mesh in MAT.vc, flat shaded: each kit's vertices are split per face,
@@ -4252,6 +4319,7 @@ function zh2City(c, M) {
   zh2OwnR(c, 6158, () => zh2StartFlexity(c, H)); // the Flexity coming down the start's hairpin on its outer track as you take it
   zh2OwnR(c, 6161, () => zh2TramUzh(c, H)); // a Tram 2000 up Rämistrasse through the UZH junction, setting off as you come
   zh2OwnR(c, 6165, () => zh2TramsTannen(c, H)); // two trams at the Tannenstrasse corner: line 9 (a Flexity) pulling into the stop straight on, line 10 turning out of it and stopping dead as you drift past
+  zh2OwnR(c, 6170, () => zh2TramTannenUp(c, H)); // the Flexity (line 6 to the Zoo) coming up Tannenstrasse towards you, on your left, as you come out of the corner by the ML
   zh2OwnR(c, 6156, () => zh2Polybahn(c, H)); // the Polybahn: its truss over Seilergraben, the track up the hill, the portals, the cars
   zh2OwnR(c, 6155, () => zh2Link(c, H)); // the ETH Link under the Polyterrasse: the bus station, its slab, the cut before it // Careum's forecourt: its bed, trees, benches, bicycles; the corner lawn's trees, the side street's
   if (sportsSite) zh2OwnR(c, 6152, () => zh2Sports(c, H, sportsSite, SVZ)); // the sports field by the junction (photos 22-23)

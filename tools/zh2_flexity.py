@@ -128,8 +128,9 @@ NOSE_K = 26         # the nose's columns, side to tip
 GLASS_Y = (1.26, 2.56)                # side windows and doors: bottom and top
 FLEET = '4002'
 # the lines it shows (number, destination, the square's colour), the first the default (the GLB's): line 6 down from the
-# Zoo past the ETH (the Gloriarank's hairpin); line 9 up Rämistrasse to Hirzenbach (the Tannenstrasse corner)
-LINES = {'6': ('6', 'BAHNHOF ENGE', LINE), '9': ('9', 'HIRZENBACH', LINE9)}
+# Zoo past the ETH (the Gloriarank's hairpin); line 9 up Rämistrasse to Hirzenbach (the Tannenstrasse corner); line 6 the
+# other way, up Tannenstrasse from Haldenegg to the Zoo (6z: the tram coming towards you before the Polyterrasse's cut)
+LINES = {'6': ('6', 'BAHNHOF ENGE', LINE), '9': ('9', 'HIRZENBACH', LINE9), '6z': ('6', 'ZOO', LINE)}
 CUR = LINES['6']   # the line being built (build)
 DEF = next(iter(LINES))   # the default line
 TOP = Y_SH + RSY
