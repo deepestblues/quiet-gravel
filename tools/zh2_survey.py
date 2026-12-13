@@ -10,6 +10,9 @@ tools/zurich2/survey.json, from open data only (no Google Earth):
 
   python3 tools/zh2_survey.py extract <wfs dir> data/zurich/av-route.json.gz   the committed extract from the WFS downloads
   python3 tools/zh2_survey.py build [--png <dir>]   writes src/c9_zurich2_sv.js (and, with --png, checking pictures)
+
+Stretches that touch are measured together as one group (A and B); a group of its own (C) is measured on its own (its
+photo's window, its statistics) and written after the groups before it, so adding a stretch changes nothing built before.
   python3 tools/zh2_survey.py check                 the scale check: known distances in the scene against the survey
 
 Everything is in the game's frame (tools/zurich2/frame.json: x = E - E0, z = N0 - N, metres), coordinates in the output
@@ -80,14 +83,24 @@ def route():
     s = open(os.path.join(ROOT, 'src', 'c9_zurich2_dem.js')).read()
     return LineString([(p[0], p[1]) for p in json.loads(re.search(r'route: (\[\[.*?\]\]),', s).group(1))])
 
-def zone_of(R):
-    parts = []
+def zones_of(R):
+    """the stretches as zones: one per group of stretches that touch (A and B; C), each measured on its own (its photo's
+    window and statistics, its lists) and written after the ones before it, so a stretch added later changes nothing in
+    those built before; each its stretches' union less the areas kept that reach it. -> [(ids, zone)]"""
+    groups = []
     for S in CONF['sections']:
-        parts.append(substring(R, S['s0'], S['s1']).buffer(S['half'], cap_style='flat', join_style='round'))
-        parts.extend(Polygon(e) for e in S.get('extra', []))
-    Z = unary_union(parts)
-    for b in CONF['keep']: Z = Z.difference(Polygon(b['poly']) if 'poly' in b else substring(R, b['s0'], b['s1']).buffer(b['half'], cap_style='flat') if 's0' in b else box(*b['box']))
-    return Z.buffer(0)
+        own = [substring(R, S['s0'], S['s1']).buffer(S['half'], cap_style='flat', join_style='round')] + [Polygon(e) for e in S.get('extra', [])]
+        U = unary_union(own); hit = [g for g in groups if unary_union(g[1]).intersects(U)]
+        for g in hit: groups.remove(g)
+        groups.append([[i for g in hit for i in g[0]] + [S['id']], [q for g in hit for q in g[1]] + own])
+    out = []
+    for ids, parts in groups:
+        Z = unary_union(parts)
+        for b in CONF['keep']:
+            K = Polygon(b['poly']) if 'poly' in b else substring(R, b['s0'], b['s1']).buffer(b['half'], cap_style='flat') if 's0' in b else box(*b['box'])
+            if K.intersects(Z): Z = Z.difference(K)
+        out.append((''.join(ids), Z.buffer(0)))
+    return out
 
 def polys(g):
     if g.is_empty: return []
@@ -352,8 +365,8 @@ def shape_of(lat):
     l = (lat or '').lower()
     return 2 if any(k in l for k in ('fastigiat', 'columnar', 'pyramidal', "'pyramidalis'", 'italica', 'säulen')) else 0
 
-def build(pngdir):
-    R = route(); Z = zone_of(R); av = load_av()
+def measure(Z, av, pngdir):
+    """one zone's measured layer: its surfaces, kerbs, rails, paint, walls, stairs, trees and bushes"""
     if pngdir: os.makedirs(pngdir, exist_ok=True)
     near = Z.buffer(6)
     # surfaces: every one, cut to the zone
@@ -429,6 +442,14 @@ def build(pngdir):
     gardens = unary_union([U[k] for k in ('lawn', 'green') if k in U]) if ('lawn' in U or 'green' in U) else Polygon()
     B = bushes(Z, gardens, T, pngdir)
     cells = [list(t.exterior.coords)[:3] for t in polys(shapely.constrained_delaunay_triangles(Z.simplify(0.05)))]
+    return {'Z': Z, 'cells': cells, 'surf': surf, 'looks': looks, 'kerb': kerb, 'rails': rails, 'pt': pt, 'dropped': dropped, 'walls': walls, 'wbox': wbox,
+            'wunknown': wunknown, 'stairs': stairs, 'steps': steps, 'T': T, 'gone': trees.gone, 'B': B, 'swapped': getattr(paint, 'swapped', 0)}
+
+def build(pngdir):
+    R = route(); av = load_av(); M = []
+    for ids, Z in zones_of(R):
+        paint.swapped = 0; M.append(measure(Z, av, os.path.join(pngdir, ids) if pngdir else None)); M[-1]['ids'] = ids
+    each = lambda k: [x for m in M for x in m[k]]
     # ---- write ----
     J = lambda o: json.dumps(o, separators=(',', ':'))
     S = []
@@ -439,31 +460,36 @@ def build(pngdir):
     S.append('// 2018) with the Baumkataster (crowns); swisstopo, SWISSIMAGE 10 cm %d (paint) and %d (bushes). Data © Stadt Zürich (Open' % (CONF['year'], CONF['greenYear']))
     S.append('// Government Data), © swisstopo.')
     S.append('const ZH2_SV = {')
-    S.append('  zone: %s, // the stretches as triangles (their union): inside, this replaces OpenStreetMap\'s ground, kerbs, rails, crossings, trees, walls' % J([dm(t) for t in cells]))
-    for k in sorted(surf):
-        S.append('  %s: %s,' % (k, J([[dm(p.exterior.coords)] + [dm(h.coords) for h in p.interiors] for p in surf[k] if p.area > 0.05])))
-    S.append('  yardAsphalt: %s, // per yard: 1 asphalt (the orthophoto shows it grey), 0 slabs' % J([l for p, l in zip(surf.get('yard', []), looks) if p.area > 0.05]))
-    S.append('  kerb: %s, // [raised 1 / lowered 0, line]' % J([[k, dm(c)] for k, c in kerb]))
-    S.append('  rails: %s, // the tram tracks\' axes (Bahngeleise): the game lays a rail 0.5 m either side' % J([dm(l.coords) for l in rails if l.length > 0.3]))
+    S.append('  zone: %s, // the stretches as triangles (their union): inside, this replaces OpenStreetMap\'s ground, kerbs, rails, crossings, trees, walls' % J([dm(t) for t in each('cells')]))
+    for k in sorted(set(k for m in M for k in m['surf'])):
+        S.append('  %s: %s,' % (k, J([[dm(p.exterior.coords)] + [dm(h.coords) for h in p.interiors] for m in M for p in m['surf'].get(k, []) if p.area > 0.05])))
+    S.append('  yardAsphalt: %s, // per yard: 1 asphalt (the orthophoto shows it grey), 0 slabs' % J([l for m in M for p, l in zip(m['surf'].get('yard', []), m['looks']) if p.area > 0.05]))
+    S.append('  kerb: %s, // [raised 1 / lowered 0, line]' % J([[k, dm(c)] for k, c in each('kerb')]))
+    S.append('  rails: %s, // the tram tracks\' axes (Bahngeleise): the game lays a rail 0.5 m either side' % J([dm(l.coords) for l in each('rails') if l.length > 0.3]))
     for c, name in (('w', 'white'), ('y', 'yellow'), ('r', 'red')):
-        S.append('  %s: %s,' % (name, J([[dm(r) for r in poly] for poly in pt[c]])))
-    S.append('  walls: %s, // x, z, yaw (mrad), length, width (dm)' % J(wbox))
-    S.append('  stairs: %s,' % J([[dm(p.exterior.coords)] + [dm(h.coords) for h in p.interiors] for p in stairs]))
-    S.append('  steps: %s,' % J([dm(l.coords) for l in steps if l.length > 0.2]))
+        S.append('  %s: %s,' % (name, J([[dm(r) for r in poly] for m in M for poly in m['pt'][c]])))
+    S.append('  walls: %s, // x, z, yaw (mrad), length, width (dm)' % J(each('wbox')))
+    S.append('  stairs: %s,' % J([[dm(p.exterior.coords)] + [dm(h.coords) for h in p.interiors] for p in each('stairs')]))
+    S.append('  steps: %s,' % J([dm(l.coords) for l in each('steps') if l.length > 0.2]))
     S.append('  trees: %s, // x, z, height (dm, 0: unknown), crown (dm, 0: unknown), genus (ZH2_SV.genus), shape (0 broad, 2 columnar)' % J(
-        [[round(t[0] * 10), round(t[1] * 10), round((t[7] if len(t) > 7 else t[2] or 0) * 10), round((t[3] or 0) * 10), genus(t[4]), shape_of(t[4])] for t in T]))
+        [[round(t[0] * 10), round(t[1] * 10), round((t[7] if len(t) > 7 else t[2] or 0) * 10), round((t[3] or 0) * 10), genus(t[4]), shape_of(t[4])] for t in each('T')]))
     S.append('  genus: %s,' % J(GENUS))
-    S.append('  bushes: %s, // [hedge 1 / bed 0, ring]' % J([[1 if k == 'hedge' else 0, round(h * 10), dm(p.exterior.coords)] for k, p, h in B]))
+    S.append('  bushes: %s, // [hedge 1 / bed 0, ring]' % J([[1 if k == 'hedge' else 0, round(h * 10), dm(p.exterior.coords)] for k, p, h in each('B')]))
+    if len(M) > 1: # where each later group's trees and bushes start: the game plants them on random numbers of their own
+        S.append('  groups: %s, // the groups of stretches after the first: [ids, first tree, first bush, first wall]' % J(
+            [[m['ids'], sum(len(q['T']) for q in M[:i]), sum(len(q['B']) for q in M[:i]), sum(len(q['wbox']) for q in M[:i])] for i, m in enumerate(M) if i]))
     S.append('};')
     open(os.path.join(ROOT, 'src', 'c9_zurich2_sv.js'), 'w').write('\n'.join(S) + '\n')
-    rep = {'zone m²': round(Z.area), 'surfaces': {k: len(v) for k, v in surf.items()}, 'kerb runs': len(kerb),
-           'kerb m raised/lowered': [round(sum(LineString(c).length for k, c in kerb if k == u)) for u in (1, 0)],
-           'rails': len(rails), 'paint w/y/r': [len(pt[c]) for c in 'wyr'], 'paint read from shadeYear m²': round(getattr(paint, 'swapped', 0)), 'dropped as cars': len(dropped), 'walls': len(walls),
-           'wall boxes': len(wbox), 'walls under crowns (top: ground + 1 m)': wunknown, 'stairs': len(stairs), 'steps': len(steps), 'trees': len(T),
-           'trees by source': {s: sum(1 for t in T if t[5] == s) for s in ('inv', 'bk')}, 'trees no height': sum(1 for t in T if not t[2]),
-           'crowns from the surface model': sum(1 for t in T if len(t) > 8), 'trees gone (inventory, nothing in the 2024 surface)': [(round(t[0], 1), round(t[1], 1), t[4], t[6]) for t in trees.gone], 'bushes hedge/bed': [sum(1 for k, p, h in B if k == u) for u in ('hedge', 'bed')]}
-    print(json.dumps(rep, ensure_ascii=False, indent=1))
-    if dropped: print('dropped (car-like blobs):', [(c, round(x, 1), round(z, 1), round(a, 1), round(b, 1)) for c, x, z, a, b in dropped])
+    for m in M:
+        Z, surf, kerb, rails, pt, dropped, walls, wbox, wunknown, stairs, steps, T, B = (m[k] for k in ('Z', 'surf', 'kerb', 'rails', 'pt', 'dropped', 'walls', 'wbox', 'wunknown', 'stairs', 'steps', 'T', 'B'))
+        rep = {'stretches': m['ids'], 'zone m²': round(Z.area), 'surfaces': {k: len(v) for k, v in surf.items()}, 'kerb runs': len(kerb),
+               'kerb m raised/lowered': [round(sum(LineString(c).length for k, c in kerb if k == u)) for u in (1, 0)],
+               'rails': len(rails), 'paint w/y/r': [len(pt[c]) for c in 'wyr'], 'paint read from shadeYear m²': round(m['swapped']), 'dropped as cars': len(dropped), 'walls': len(walls),
+               'wall boxes': len(wbox), 'walls under crowns (top: ground + 1 m)': wunknown, 'stairs': len(stairs), 'steps': len(steps), 'trees': len(T),
+               'trees by source': {s: sum(1 for t in T if t[5] == s) for s in ('inv', 'bk')}, 'trees no height': sum(1 for t in T if not t[2]),
+               'crowns from the surface model': sum(1 for t in T if len(t) > 8), 'trees gone (inventory, nothing in the 2024 surface)': [(round(t[0], 1), round(t[1], 1), t[4], t[6]) for t in m['gone']], 'bushes hedge/bed': [sum(1 for k, p, h in B if k == u) for u in ('hedge', 'bed')]}
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+        if dropped: print('dropped (car-like blobs):', [(c, round(x, 1), round(z, 1), round(a, 1), round(b, 1)) for c, x, z, a, b in dropped])
 
 def wall_boxes(w):
     """a wall's footprint as boxes along it: its long axis from the minimum rectangle of each part, cut every 2 m"""

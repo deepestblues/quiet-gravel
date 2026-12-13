@@ -663,7 +663,8 @@ first: the traced paint, inventory and surface model are only the guide to what 
 - **The line** (3,672 m in all, from 2,228 m on: OpenStreetMap's street middles): over the Bahnhofbrücke, right onto the
   Bahnhofquai and left down into its underpass under the bridge's junction, right and left over the Lindenhofstrasse
   bridge, round by Oetenbachgasse past the Urania car park and back under that bridge along Uraniastrasse, up to
-  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance.
+  Bahnhofstrasse and along it to the Hauptbahnhof's main entrance. (Since 2026-12-12 down Werdmühlestrasse instead, the
+  loop over the Lindenhof kept as scenery: below.)
 - **The data:** two more swissALTI3D tiles (2682-1247, 2682-1248) and an OpenStreetMap extract of the area
   (`osm-west.json.gz`, read after `osm-route.json.gz`); the terrain runs to the Hauptbahnhof.
 - **The underpass** (`ZH2UP`, the third of `ZH2.LANES`): the Bahnhofquai's ramp down under the junction, its floor laid to
@@ -817,6 +818,65 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
 - **Its display:** "6 BAHNHOF ENGE", line 6 (Zoo – Central – HB – Bahnhof Enge, the line down the Gloriarank) in its
   ochre brown (#be8543) with a white number, front and side displays (`DST`, `LINE_NO` and `PAL` in
   `tools/zh2_flexity.py`, run again; it was the model's "13 FRANKENTAL").
+
+**Rerouted down Werdmühlestrasse (2026-12-12)** (asked for with a red line drawn on the drone's view: `tools/zurich2/main2.kml`,
+`tools/zh2_terrain.js`, `tools/zh2_osm.js`, `ZH2.loop`, `zh2Lindenhof`, `zh2FadeAt`, `zh2Parapets` in `c9_zurich2.js`)
+
+- **The line:** from Beatenplatz left onto Werdmühlestrasse as before (2,818 m), then on down Werdmühlestrasse (a right
+  bend, a straight, a left bend) and Werdmühleplatz to Uraniastrasse, right onto it (an arc of radius 12 m, 90.6°), and
+  on as before: right onto Bahnhofstrasse, the jump, the Hauptbahnhof. OSM's street middles (ways 146778074 and
+  146778067, their nodes as they are), the corner joined by the arc. The drawn line was matched to the map by putting the
+  drone where its readout said, raycasting the red stroke onto the terrain and laying it over OSM's streets (the finger
+  was 3-5 m off them). 3,382 m in all (290 m shorter); it rejoins the old line at 2,993 m (the old 3,283 m).
+- **The old loop stays as scenery:** the Amtshaus's passage, the Lindenhofstrasse bridge, Oetenbachgasse and Uraniastrasse
+  under the bridge are kept as they were. It is the KML's second placemark, "Lindenhof loop" (its first and last points are
+  Main 2's). The terrain tool measures its cuts and flattened streets along the old route (Main 2 with the loop in its
+  place) and reaches round the loop too, so the terrain grid comes out byte for byte as before (checked); it writes the loop
+  out (`ZH2_DEM.loop`: the old route's metres, from 2,818 to 3,283 m). The OSM tool counts the loop as route (its reach and
+  clearance), so the city along it is the same (the file changed only in its header: nothing of OSM stands within 3-4 m of
+  the new line). `tools/zh2_city.py` (and `tools/zh2_hb.py`, which uses its reader) reads the old route, the loop spliced back in
+  (`read_dem`; checked: the same route as before, point for point), so running it again gives the same buildings; it was
+  not run here (no Blender). The old line passes within 36 m of the new one everywhere, well inside its 80 m.
+- **In the game:** `ZH2.loop` is the loop as a line in the old metres; the bridge (`ZH2LB`), its abutments (`ABUT`) and the
+  parapet over the Urania car park (`ZH2PW`, `loop: true`) are placed along it with their old numbers. The deck is ground
+  for your car when it is on it or level with it (by its height, as the highway's ramps: the road samples are the new
+  route's), so the street below drives on under it; the deck and the Amtshaus's passage fade by where the car is
+  (`zh2FadeAt`, from `W.steps`) instead of by road samples. The route's line no longer runs over the bridge (`deckPath`
+  went), and the loop's bare stretches are paved as before (the apron).
+- **Checks:** no page errors; the drone's view from the screenshot again, the orange line on the red one; no collider
+  within 4.7 m of the new line (the nearest, a house on Werdmühleplatz); a car on the deck stays on it over the open span,
+  one on Uraniastrasse drives under it with the deck faded. The scripted driver (`autoDrive({ l0: 5, l1: 0.35 })`, the
+  Meridian) finishes in 156.1 s with no crash (172.8 s before), at the lip with 139 km/h (141 before). The Cuneo still
+  meets the start's tram at 5.5 s, as before (above).
+
+**Seilergraben: markings, pavement, traffic lights, dressing (2026-12-12/13)** (asked for with three Google Earth views:
+`tools/zurich2/survey.json` stretch C, `tools/zh2_survey.py`, `ZH2L`, `ZH2SG`, `ZH2SIG`, `ZH2SGD` in `c9_zurich2.js`)
+
+- **Measured:** survey stretch C runs from the Rechberg along Seilergraben to the Mühlegasse junction and down Mühlegasse
+  to Zähringerstrasse (route 1,500-1,800 m, 40 m either side, the hairpin's own work kept). It touches neither A nor B, so
+  it is a group of its own (`groups`): its trees, bushes and walls are written after theirs and built on random numbers of
+  their own, and nothing in A or B moved (every 20 m cell's triangles hashed against the build before: only three cells on
+  C's edge differ).
+- **Markings** (`ZH2L`, from the orthophoto and the views): white between the tracks, yellow either side, the northbound
+  lanes' dashes, turn arrows, BUS and 30, three yellow zebras across Seilergraben (Rechberg, the steps, the junction) and
+  two on Mühlegasse, stop bars, the left-turn lane's line, give-way teeth at Zähringerstrasse, Hirschengraben's angled bays.
+- **The east side** (`ZH2SG`, `zh2SgWall`): the old terrain stepped up the 3-6 m between Seilergraben and Hirschengraben in
+  2 m facets. Now a concrete wall stands there (coping, formwork joints, a railing where the pavement behind is level with
+  its top), a raised pavement at its foot behind a granite kerb (lowered at the crossings), and the steps down from
+  Hirschengraben come out by the crossing at 118 m. The terrain in front of the wall is cut to the pavement (387 grid
+  points), and the pavement's band is ground at its own height, so the survey's paving no longer climbs the wall.
+- **Traffic lights** (`ZH2SIG`, `zh2Signals`): at the nine points OpenStreetMap marks as traffic_signals: the Rechberg's
+  crossing (a pole each side; the route's on the island's tip), the crossing at the steps (white masts with arms over both
+  carriageways) and the Mühlegasse junction (an arm over the northbound lanes, straight on and left, poles at both
+  crossings, an amber blinker for traffic turning into Mühlegasse across its crossing). Vehicle heads red, amber, green,
+  pedestrians' red and green, push buttons. The lamps run each junction's plan on the set pieces' clock (red and amber
+  before green), so replays and online races see the same; they are unlit, so they glow at night. The poles are solid.
+- **Dressed** (`ZH2SGD`, `zh2SgDress`): Hirschengraben's angled bays filled at their angle (OpenStreetMap maps a parking
+  strip there and parked cars along it, across the paint; they are built quietly now, the same random numbers), people
+  waiting at the crossings and walking both pavements of Seilergraben and Mühlegasse, bins by the lights.
+- **Checks:** no page errors; the scripted Meridian still finishes in 156.1 s with no crash; screenshots from the road
+  and above at each crossing.
+- **Not yet:** Zähringerstrasse from Mühlegasse up to the Polybahn (route 1,797-2,041 m) has none of this.
 
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 

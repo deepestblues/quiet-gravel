@@ -11,11 +11,11 @@ src/c9_zurich2_city.js (ZH2_CITY).
 --render DIR renders previews (Cycles, CPU) of a few stretches; --views a,b only those. --blend FILE saves the scene.
 
 Which buildings: Stadt Zürich's 3D model ("Bauten - Kombinierte Darstellung heute", LoD2; data/zurich/bld-route.gpkg.gz),
-every building within REACH m of the route between RANGES (metres along it) that tools/zh2_buildings.js does not already
-put into src/c9_zurich2_bld.js (its ranges, OLD): the same choice as that tool makes (the ranges taken in order, the
-same kinds skipped, none within ROAD m of the route line or with the route through its footprint), so the two files never
-hold one building twice. From 570 m (Rämistrasse past the ETH) to 860 m, and from 1040 m (the ETH ML) to the finish on
-the Bahnhofbrücke (2228 m).
+every building within REACH m of the route between RANGES (metres along it: the old route, with its loop over the
+Lindenhof, read_dem) that tools/zh2_buildings.js does not already put into src/c9_zurich2_bld.js (its ranges, OLD): the
+same choice as that tool makes (the ranges taken in order, the same kinds skipped, none within ROAD m of the route line
+or with the route through its footprint), so the two files never hold one building twice. From 570 m (Rämistrasse past
+the ETH) to 860 m, and from 1040 m (the ETH ML) to the finish on the Bahnhofbrücke (2228 m).
 
 What Blender makes of each (the city's model is walls and roofs, nothing on them):
   - the shell: the model's walls and roofs as they are (coplanar pieces merged), the foot taken SINK m under the
@@ -93,6 +93,13 @@ def read_dem(path):
     E0, N0, Y0 = num('E0'), num('N0'), num('Y0')
     rows = base64.b64decode(re.search(r"rows: '([^']*)'", t).group(1)); data = base64.b64decode(re.search(r"data: '([^']*)'", t).group(1))
     route = json.loads(re.search(r'route: (\[\[.*?\]\])', t, re.S).group(1))
+    # the route's old loop over the Lindenhof (loop: the route until 2026-12-12, tools/zh2_terrain.js) spliced back in where
+    # it left and rejoined the route: the buildings are chosen and dressed along the old route, as they were (RANGES are its
+    # metres), and the loop's stay as scenery
+    lm = re.search(r'loop: \{ s0: [\d.]+, s1: [\d.]+, route: (\[\[.*?\]\])', t, re.S)
+    if lm:
+        lp = json.loads(lm.group(1)); k0 = [q[:2] for q in route].index(lp[0][:2]); k1 = [q[:2] for q in route].index(lp[-1][:2])
+        route = route[:k0] + lp + route[k1 + 1:]
     g = [float('nan')] * (nx * nz); p = 0; have = set()
     r16 = lambda u, o: struct.unpack_from('<h', u, o)[0]
     for q in range(0, len(rows), 6):

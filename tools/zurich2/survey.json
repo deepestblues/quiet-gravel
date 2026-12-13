@@ -35,6 +35,13 @@
       "s0": 720,
       "s1": 1003,
       "half": 40
+    },
+    {
+      "id": "C",
+      "name": "Seilergraben from the Rechberg to the Mühlegasse junction, Mühlegasse to Zähringerstrasse",
+      "s0": 1500,
+      "s1": 1800,
+      "half": 40
     }
   ],
   "keep": [
@@ -61,6 +68,12 @@
       "s0": 1001,
       "s1": 1180,
       "half": 6.5
+    },
+    {
+      "name": "the hairpin from Künstlergasse onto Seilergraben and its planting (ZH2RB, ZH2.LANES' Künstlergasse; dressed by hand 2026-12-09)",
+      "s0": 1288,
+      "s1": 1500,
+      "half": 34
     }
   ],
   "year": 2025,
