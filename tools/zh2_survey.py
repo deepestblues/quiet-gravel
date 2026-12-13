@@ -89,7 +89,7 @@ def zones_of(R):
     those built before; each its stretches' union less the areas kept that reach it. -> [(ids, zone)]"""
     groups = []
     for S in CONF['sections']:
-        own = [substring(R, S['s0'], S['s1']).buffer(S['half'], cap_style='flat', join_style='round')] + [Polygon(e) for e in S.get('extra', [])]
+        own = ([substring(R, S['s0'], S['s1']).buffer(S['half'], cap_style='flat', join_style='round')] if 's0' in S else []) + [Polygon(e) for e in S.get('extra', [])] # no s0: its extra alone
         U = unary_union(own); hit = [g for g in groups if unary_union(g[1]).intersects(U)]
         for g in hit: groups.remove(g)
         groups.append([[i for g in hit for i in g[0]] + [S['id']], [q for g in hit for q in g[1]] + own])
@@ -393,9 +393,12 @@ def measure(Z, av, pngdir):
     low = unary_union([U[k] for k in ('path', 'yard', 'park') if k in U]).buffer(0.08)
     # tram tracks: Bahngeleise is each track's axis (the rails are drawn 0.5 m either side of it)
     rails = []
+    if 'under' not in av: av['under'] = unary_union([Polygon(r[0], r[1:]).buffer(0) for t, o, r in av['av_bo_boflaeche_a'] if t.startswith(('Gebaeude', 'Gewaesser'))])
     for t, oid, rings in av['av_ei_linienelement']:
         if t != 'Bahngeleise': continue
-        l = LineString(rings[0]).intersection(Z.buffer(2))
+        L0 = LineString(rings[0])
+        if L0.intersection(av['under']).length > 0.2 * L0.length: continue # a track in a tunnel (the S-Bahn's under Central): it runs under the houses and the Limmat
+        l = L0.intersection(Z.buffer(2))
         rails.extend(lines(l))
     # paint
     pt, dropped = paint(Z, roads, rails, CONF['year'], pngdir, CONF.get('shadeYear'))
@@ -454,7 +457,7 @@ def build(pngdir):
     J = lambda o: json.dumps(o, separators=(',', ':'))
     S = []
     S.append('// The Zürich city map\'s measured layer (tools/zh2_survey.py; do not edit by hand) for the stretches in tools/zurich2/survey.json:')
-    S.append('// ' + ', '.join('%s %s (%d-%d m)' % (s['id'], s['name'], s['s0'], s['s1']) for s in CONF['sections']) + '. Coordinates in dm in the')
+    S.append('// ' + ', '.join('%s %s (%d-%d m)' % (s['id'], s['name'], s['s0'], s['s1']) if 's0' in s else '%s %s' % (s['id'], s['name']) for s in CONF['sections']) + '. Coordinates in dm in the')
     S.append('// game\'s frame (tools/zurich2/frame.json). Sources: Stadt Zürich, amtliche Vermessung (surfaces, kerbs from their edges, walls,')
     S.append('// stairs, tram rails; WFS of 2026-12-05) and Bauminventar (Grün Stadt Zürich, data of 2022-12-15, heights from the canton\'s lidar')
     S.append('// 2018) with the Baumkataster (crowns); swisstopo, SWISSIMAGE 10 cm %d (paint) and %d (bushes). Data © Stadt Zürich (Open' % (CONF['year'], CONF['greenYear']))

@@ -2041,7 +2041,7 @@ const ZH2_GLYPH = { Z: [[0, 2, 1, 2], [1, 2, 0, 0], [0, 0, 1, 0]], O: [[0, 0, 1,
   F: [[0, 0, 0, 2], [0, 2, 1, 2], [0, 1, 0.8, 1]], U: [[0, 2, 0, 0], [0, 0, 1, 0], [1, 0, 1, 2]], R: [[0, 0, 0, 2], [0, 2, 1, 2], [1, 2, 1, 1], [1, 1, 0, 1], [0.4, 1, 1, 0]],
   W: [[0, 2, 0.2, 0], [0.2, 0, 0.5, 1.2], [0.5, 1.2, 0.8, 0], [0.8, 0, 1, 2]], H: [[0, 0, 0, 2], [1, 0, 1, 2], [0, 1, 1, 1]], A: [[0, 0, 0.5, 2], [0.5, 2, 1, 0], [0.2, 0.8, 0.8, 0.8]],
   T: [[0, 2, 1, 2], [0.5, 2, 0.5, 0]], I: [[0.5, 0, 0.5, 2]], L: [[0, 2, 0, 0], [0, 0, 1, 0]], S: [[1, 2, 0, 2], [0, 2, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]],
-  B: [[0, 0, 0, 2], [0, 2, 0.8, 2], [0.8, 2, 1, 1.6], [1, 1.6, 0.8, 1], [0, 1, 0.8, 1], [0.8, 1, 1, 0.5], [1, 0.5, 0.8, 0], [0.8, 0, 0, 0]] };
+  B: [[0, 0, 0, 2], [0, 2, 0.8, 2], [0.8, 2, 1, 1.6], [1, 1.6, 0.8, 1], [0, 1, 0.8, 1], [0.8, 1, 1, 0.5], [1, 0.5, 0.8, 0], [0.8, 0, 0, 0]], X: [[0, 0, 1, 2], [1, 0, 0, 2]] };
 function zh2Text(H, str, p, dir, h, w, cl) { const [dx, dz] = dir, rx = -dz, rz = dx, lw = Math.max(0.12, w * 0.2), n = str.length;
   for (let k = 0; k < n; k++) { const g = ZH2_GLYPH[str[k]]; if (!g) continue; const v0 = (k - (n - 1) / 2) * w * 1.35; // the letters side by side across the lane, read from the driver's seat
     for (const [x0, y0, x1, y1] of g) { const P0 = [p[0] + dx * y0 / 2 * h + rx * (v0 + (x0 - 0.5) * w), p[1] + dz * y0 / 2 * h + rz * (v0 + (x0 - 0.5) * w)], P1 = [p[0] + dx * y1 / 2 * h + rx * (v0 + (x1 - 0.5) * w), p[1] + dz * y1 / 2 * h + rz * (v0 + (x1 - 0.5) * w)];
@@ -2631,8 +2631,16 @@ const ZH2L = {
     // the Hirschengraben side); M Mühlegasse from the junction west to Zähringerstrasse, the middle between its kerbs (off > 0: north)
     S: ZH2SG.ref,
     M: [[120.15, -180.43], [27.71, -130.62]],
+    // Central's north side (stretch D): N Neumühlequai from the square north along its middle line's dashes (off > 0: east,
+    // the Hotel Central Plaza's side), F Stampfenbachstrasse from its mouth north (off > 0: east), W Weinbergstrasse from its
+    // mouth north between its tracks (off > 0: east, the wall's side), C the square's road in front of the hotel, from the
+    // platforms' east end west (off > 0: north)
+    N: [[-71.2, -436], [-71.2, -449], [-71.6, -452.5], [-72.4, -456], [-73.5, -459.8], [-74.5, -462.7], [-94.6, -516.2]],
+    F: [[-27.0, -452.0], [-30.5, -462], [-34.4, -476], [-38.6, -492], [-41.3, -504], [-43.6, -517]],
+    W: [[-3.3, -446.0], [-3.25, -470], [-3.2, -520]],
+    C: [[-20.0, -440.6], [-37.9, -437.6], [-43.7, -436.0], [-49.8, -435.2], [-55.7, -435.3], [-66, -435.3]],
     T: [[153.75, -476.03], [158.78, -465.12], [162.25, -458.08], [164.57, -453.71], [165.65, -451.95], [166.97, -450.28], [168.15, -448.95], [169.81, -447.46], [171.35, -446.35], [172.97, -445.44], [174.85, -444.6], [176.85, -443.95], [178.76, -443.56], [180.55, -443.4], [182.3, -443.4], [183.9, -443.5], [185.1, -443.65], [188.8, -444.46], [191.35, -445.1], [200.67, -447.87], [225.4, -455.88], [231.28, -457.76], [235.11, -458.91], [242.83, -461.09], [257.8, -464.95], [262.11, -466.14], [277.7, -470.93]] },
-  dash: { bike: [3, 6], lane: [3, 6], sg: [3.16, 6.08], tram: [1.5, 3] }, smooth: 4, // dashes [dash, period]; offsets eased over ±smooth m
+  dash: { bike: [3, 6], lane: [3, 6], sg: [3.16, 6.08], tram: [1.5, 3], nq: [3.6, 6.05], wb: [3.2, 6], cz: [3.3, 6] }, smooth: 4, // dashes [dash, period]; offsets eased over ±smooth m
   // [ref, s0, s1, off (m, or [[s, off], ...]), w(hite) | y(ellow), dash]
   lines: [
     ['R', -33, -6, -7.5, 'y', 'bike'], ['R', 1, 52.5, [[1, -7.55], [14, -7.35], [30, -6.1], [52, -6.0]], 'y', 'bike'], ['R', 59.5, 132.5, [[60, -5.85], [125, -5.95], [132, -6.1]], 'y', 'bike'], // east bike lane
@@ -2655,11 +2663,23 @@ const ZH2L = {
     // Mühlegasse: the middle (solid by the junction), the lane line to the corner, the right-turn lane's line, the bike lane
     ['M', 12, 48, 1.81, 'w'], ['M', 48, 64.6, 1.81, 'w', 'lane'], ['M', 64.6, 80.7, 1.81, 'w'], ['M', 28, 70.5, -0.84, 'w', 'lane'], ['M', 86.5, 104, -0.84, 'w', 'lane'],
     ['M', 14, 30.5, -3.58, 'y', 'bike'], ['M', 91, 104, -3.58, 'y', 'bike'],
+    // Central's north side (2026-12-13, the orthophoto's paint and two Google Earth views): Neumühlequai's middle, the bus
+    // lane's yellow line (its stop's zigzag in zig), the parking lane's edge and the no-stopping stretch's before it (its crosses
+    // in cross); Stampfenbachstrasse's no-parking lines along both kerbs and its middle; Weinbergstrasse's lane line, the line
+    // between its tracks, the bike lane's yellow line (solid along the red); the square's yellow dashes in front of the hotel
+    ['N', 7.5, 78.5, 0, 'w', 'nq'], ['N', 23.5, 88, -3.2, 'y'], ['N', 16.8, 28.4, 3.0, 'y'], ['N', 28.4, 69, 3.0, 'w'],
+    ['F', 7, 48.5, [[7, -3.0], [29, -3.3], [48.5, -4.4]], 'y'], ['F', 27, 39, 2.2, 'y'], ['F', 7, 46, 0.3, 'w', 'lane'],
+    ['W', 9.5, 73, -1.55, 'w', 'wb'], ['W', 9, 74, 1.2, 'w'], ['W', 9.5, 19.5, 4.9, 'y'], ['W', 19.5, 74, 4.9, 'y', 'bike'],
+    ['C', 16.5, 39.5, 0, 'y', 'cz'],
   ],
   // the red bike lane by the stop on Tannenstrasse: [ref, s0, s1, off0, off1] (its ends cut on the slant)
   red: [['T', 27.5, 42.5, 5.15, 6.55]],
+  // red by its outline, [x, z]: Weinbergstrasse's bike lane before its zebra and where it bends round onto the square after it
+  // (beyond the stretch, on the wall's street)
+  redP: [[[1.6, -465.0], [3.8, -465.0], [3.8, -454.4], [1.6, -454.4]], [[1.6, -450.0], [3.6, -450.0], [5.2, -445.8], [3.4, -445.6]]],
   // zebras: a -> b the walking line ([s, off] on ref, or [x, z]), w the bars' length, gap: [t0, t1] m along it left bare (a
-  // tram's lane between two islands)
+  // tram's lane between two islands), lean: the bars turned that many degrees off square to it (laid along a street that meets
+  // the crossing on the slant), all: every bar, on the carriageway or not (one that runs on beyond the stretches)
   zebras: [
     { ref: 'R', a: [55.75, -9], b: [55.75, 11], w: 5.2, gap: [11.3, 16.5] }, // none on the tram island's tip { ref: 'R', a: [136.8, -9], b: [136.8, 10.5], w: 6 },
     { ref: 'R', a: [168.25, -10.5], b: [168.25, -4.3], w: 5.3 }, { ref: 'R', a: [168.25, 4.5], b: [168.25, 10.5], w: 5.3 },
@@ -2672,17 +2692,35 @@ const ZH2L = {
     { a: [417.9, -194.6], b: [416.4, -185.6], w: 4.6 }, // across Gloriastrasse's mouth
     { ref: 'S', a: [1.8, -6.6], b: [1.8, 9.3], w: 4.6 }, { ref: 'S', a: [118.2, -6.4], b: [118.2, 9.2], w: 5.2 }, { ref: 'S', a: [209.9, -6.6], b: [209.9, 9.2], w: 5.2 }, // Seilergraben's three
     { ref: 'M', a: [7.5, -5.4], b: [7.5, 5.4], w: 4.3 }, { ref: 'M', a: [84, -5.4], b: [84, 5.4], w: 4.8 }, // and Mühlegasse's two (the island's left bare)
+    // Central's north side: across Neumühlequai's mouth (its bars along the street as it bends in), across the side street
+    // north of the hotel, to the platforms' west end, to their east end, across Stampfenbachstrasse's mouth on the slant and
+    // across Weinbergstrasse, on into the wall's street
+    { a: [-76.8, -441.55], b: [-66.6, -440.8], w: 4.5, lean: 16.5, all: true }, { a: [-79.1, -510.1], b: [-82.0, -518.3], w: 4.6 },
+    { a: [-63.5, -436.3], b: [-63.5, -433.3], w: 5.4, all: true }, { a: [-28.95, -442.9], b: [-27.1, -438.4], w: 5 },
+    { a: [-22.0, -451.3], b: [-28.2, -446.6], w: 4.5, lean: -7 }, { a: [-9.3, -452.3], b: [3.7, -452.1], w: 4, all: true },
   ],
-  // give-way teeth: [ref, from [s, off], to [s, off], point (+1: towards off > 0)]
-  teeth: [['R', [2, -8.9], [21.5, -8.1], -1], ['M', [91.9, 5.6], [98.9, 5.95], 1]], // the last: Zähringerstrasse's north arm gives way
+  // give-way teeth: [ref, from [s, off], to [s, off], point (+1: towards off > 0)], or [null, from [x, z], to [x, z], point [dx, dz]]
+  teeth: [['R', [2, -8.9], [21.5, -8.1], -1], ['M', [91.9, 5.6], [98.9, 5.95], 1], // the second: Zähringerstrasse's north arm gives way
+    [null, [-82.0, -437.6], [-69.0, -437.6], [0, -1]], [null, [-13.2, -448.6], [-5.0, -448.6], [0, -1]]], // Neumühlequai and Weinbergstrasse into Central
   // lettering: [ref, s, off, reading along +s (1) or -s (-1), text]; arrows: [ref, s, off, dir]
-  // (a sixth 'y': yellow); arrows: [ref, s, off, dir, kind: straight (none), 'L' left, 'R' right]
+  // (a sixth 'y': yellow, a seventh the letters' width, 0.85 m); arrows: [ref, s, off, dir, kind: straight (none), 'L' left, 'R' right]
   text: [['R', 5.5, 7.4, 1, '30'], ['R', 107, 6.7, 1, '30'], ['R', 116, -4.8, -1, '30'], ['R', 300, 4.2, -1, '30'], ['R', 345, -4.2, 1, '30'],
-    ['S', 5.4, 1.4, 1, 'BUS', 'y'], ['S', 124.0, 1.2, 1, 'BUS', 'y'], ['S', 191.9, -1.5, -1, 'BUS', 'y'], ['S', 83.7, 19.6, 1, '30'], ['M', 31.5, 0.5, -1, '30']],
+    ['S', 5.4, 1.4, 1, 'BUS', 'y'], ['S', 124.0, 1.2, 1, 'BUS', 'y'], ['S', 191.9, -1.5, -1, 'BUS', 'y'], ['S', 83.7, 19.6, 1, '30'], ['M', 31.5, 0.5, -1, '30'],
+    ['N', 61, -4.8, -1, 'BUS', 'y', 0.7], ['N', 54.5, -4.8, -1, 'TAXI', 'y', 0.6]], // Neumühlequai's bus lane
   arrows: [['R', 224, 4.2, 1], ['S', 19, 4.5, 1, 'L'], ['S', 19, 7.55, 1], ['S', 73.6, 4.5, 1, 'L'], ['S', 73.6, 7.55, 1], ['S', 131.5, 4.5, 1, 'L'], ['S', 131.5, 7.55, 1], ['S', 179, 3.95, 1, 'L'],
-    ['M', 23.7, 3.4, 1], ['M', 22.8, 0.4, -1], ['M', 22.7, -2.4, -1], ['M', 64.5, 0.5, 1], ['M', 64.5, 3.35, 1, 'R'], ['M', 64.3, -2.4, -1]],
+    ['M', 23.7, 3.4, 1], ['M', 22.8, 0.4, -1], ['M', 22.7, -2.4, -1], ['M', 64.5, 0.5, 1], ['M', 64.5, 3.35, 1, 'R'], ['M', 64.3, -2.4, -1],
+    ['N', 20.5, -3.3, -1], ['W', 21.8, -3.1, -1]], // into Central from Neumühlequai and Weinbergstrasse
   // bars across a reference line (stop lines): [ref, s, off0, off1, w(hite) | y(ellow), width, dash]
-  bars: [['S', 6.5, -6.0, -3.05, 'w', 0.5], ['S', 112.6, 3.05, 8.95, 'w', 0.5], ['S', 185.3, 4.95, 8.95, 'w', 0.5], ['S', 184.5, 0.2, 2.85, 'y', 0.6, [0.6, 1.0]]],
+  bars: [['S', 6.5, -6.0, -3.05, 'w', 0.5], ['S', 112.6, 3.05, 8.95, 'w', 0.5], ['S', 185.3, 4.95, 8.95, 'w', 0.5], ['S', 184.5, 0.2, 2.85, 'y', 0.6, [0.6, 1.0]],
+    ...[28.4, 34.2, 40, 45.8, 51.6, 57.4, 63.2, 69].map(s => ['N', s, 3.0, 5.0, 'w', 0.12])], // the ends of Neumühlequai's parking bays
+  // a bus stop's yellow zigzag: [ref, s0, s1, off of its line, off of its tips, one zig and back in m]
+  zig: [['N', 24, 48, -3.2, -5.6, 4.8]],
+  // no-stopping crosses, side by side: [ref, s0, s1, off0, off1, how many]
+  cross: [['N', 16.8, 28.4, 3.15, 5.0, 3], ['F', 46.5, 65, -5.1, -3.15, 6], ['F', 53.2, 64, 0, 1.9, 4]],
+  // bike symbols: [x, z, dx, dz (the way it rides), w(hite) | y(ellow)]
+  bikes: [[2.7, -459.5, 0, -1, 'y']],
+  // where OpenStreetMap's flat kerb lines give way to this paint beyond the stretches: [x0, z0, x1, z1]
+  clear: [[1.0, -466, 6.0, -444]],
   // angled parking bays' lines: [ref, s where the first crosses off oc, every ds m, n, oc, from off0 to off1, m along per metre across, left out [s0, s1]]
   bays: [['S', 15.17, 3.43, 25, 15, 14.45, 18.0, -0.84, [[31, 43]]]],
 };
@@ -2712,17 +2750,19 @@ function zh2SvPaint(c, H) {
   for (const [k, s0, s1, o0, o1] of Z.red) { const rc = col(ZH2V.red), sl = o1 - o0;
     for (let s = s0; s < s1 - 1e-6; s += 1) { const e = Math.min(s + 1, s1), a0 = Math.max(0, Math.min(1, (s - s0) / sl)), a1 = Math.max(0, Math.min(1, (e - s0) / sl)), b0 = Math.max(0, Math.min(1, (s1 - s) / sl)), b1 = Math.max(0, Math.min(1, (s1 - e) / sl));
       const i0 = o0, i1 = o0, x0 = o0 + sl * Math.min(a0, b0), x1 = o0 + sl * Math.min(a1, b1); if (x0 - i0 < 0.02 && x1 - i1 < 0.02) continue; drape('red', [P2(k, s, i0), P2(k, e, i1), P2(k, e, x1), P2(k, s, x0)], rc); } }
+  for (const p of Z.redP || []) { const rc = col(ZH2V.red); for (let i = 1; i + 1 < p.length; i++) drape('red', [p[0], p[i], p[i + 1]], rc); } // by outline (convex)
   // zebras: yellow bars half a metre wide and apart, whole or not at all
   for (const Zb of Z.zebras) { const a = Zb.ref ? P2(Zb.ref, ...Zb.a) : Zb.a, b = Zb.ref ? P2(Zb.ref, ...Zb.b) : Zb.b, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, hw = Zb.w / 2;
+    const ln = (Zb.lean || 0) * Math.PI / 180, bx = uz * Math.cos(ln) + ux * Math.sin(ln), bz = -ux * Math.cos(ln) + uz * Math.sin(ln); // the bar's way (square to the walking line, turned by lean)
     for (let t = 0; t <= L + 1e-6; t += 1) { if (Zb.gap && t > Zb.gap[0] && t < Zb.gap[1]) continue; const x = a[0] + ux * t, z = a[1] + uz * t;
-      let whole = true; for (const v of [-hw - 0.15, -hw / 2, 0, hw / 2, hw + 0.15]) for (const u of [-0.4, 0.4]) if (!onRoad(x - uz * v + ux * u, z + ux * v + uz * u)) whole = false;
-      if (whole) strip('mark', [x - uz * hw, z + ux * hw], [x + uz * hw, z - ux * hw], 0.5, zc); } }
+      let whole = true; if (!Zb.all) for (const v of [-hw - 0.15, -hw / 2, 0, hw / 2, hw + 0.15]) for (const u of [-0.4, 0.4]) if (!onRoad(x - bx * v + ux * u, z - bz * v + uz * u)) whole = false;
+      if (whole) strip('mark', [x - bx * hw, z - bz * hw], [x + bx * hw, z + bz * hw], 0.5, zc); } }
   // give-way teeth
-  for (const [k, f, t, sd] of Z.teeth) { const a = P2(k, ...f), b = P2(k, ...t), L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, T2 = M.teeth, mid = zh2Ref(ref(k), (f[0] + t[0]) / 2);
-    let nx = -uz, nz = ux; if ((-mid.uz * nx + mid.ux * nz) * sd < 0) { nx = -nx; nz = -nz; }
+  for (const [k, f, t, sd] of Z.teeth) { const a = k ? P2(k, ...f) : f, b = k ? P2(k, ...t) : t, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, T2 = M.teeth;
+    let nx = -uz, nz = ux; if (k) { const mid = zh2Ref(ref(k), (f[0] + t[0]) / 2); if ((-mid.uz * nx + mid.ux * nz) * sd < 0) { nx = -nx; nz = -nz; } } else if (nx * sd[0] + nz * sd[1] < 0) { nx = -nx; nz = -nz; }
     for (let s = T2.step / 2; s < L; s += T2.step) { const bx = a[0] + ux * s, bz = a[1] + uz * s, hb = T2.base / 2; drape('mark', [[bx - ux * hb, bz - uz * hb], [bx + ux * hb, bz + uz * hb], [bx + nx * T2.h, bz + nz * T2.h]], wc); } }
   // lettering and arrows, along the lane
-  for (const [k, s, o, d, str, cl] of Z.text) { const q = zh2Ref(ref(k), s, o), h = 2.5; zh2Text(H, str, [q.x - q.ux * d * h / 2, q.z - q.uz * d * h / 2], [q.ux * d, q.uz * d], h, 0.85, cl === 'y' ? yc : wc); }
+  for (const [k, s, o, d, str, cl, w] of Z.text) { const q = zh2Ref(ref(k), s, o), h = 2.5; zh2Text(H, str, [q.x - q.ux * d * h / 2, q.z - q.uz * d * h / 2], [q.ux * d, q.uz * d], h, w || 0.85, cl === 'y' ? yc : wc); }
   for (const [k, s, o, d, kind] of Z.arrows) { const q = zh2Ref(ref(k), s, o), dx = q.ux * d, dz = q.uz * d, at = (u, v) => [q.x + dx * u - dz * v, q.z + dz * u + dx * v];
     if (!kind) { strip('mark', at(-2.5, 0), at(1.2, 0), 0.18, wc); drape('mark', [at(1.0, -0.42), at(2.5, 0), at(1.0, 0.42)], wc); continue; }
     const sd = kind === 'L' ? -1 : 1, r2 = Math.SQRT1_2; // a turn: the stem, then off at 45° to that side, its head pointing that way
@@ -2734,12 +2774,19 @@ function zh2SvPaint(c, H) {
   // angled parking bays: a line each, off0 to off1, leaning lean m along per metre across
   for (const [k, s0, ds, n, oc, o0, o1, lean, skip] of Z.bays || []) for (let i = 0; i < n; i++) { const sc = s0 + ds * i; if (skip.some(([a, b]) => sc > a && sc < b)) continue;
     zh2Paint(H, [P2(k, sc + (o0 - oc) * lean, o0), P2(k, sc + (o1 - oc) * lean, o1)], wc, null, 0.14); }
+  // a bus stop's zigzag: from its line out to its tips and back, a whole number of zigs
+  for (const [k, s0, s1, o0, o1, per] of Z.zig || []) { const n = Math.max(1, Math.round((s1 - s0) / per)), d = (s1 - s0) / n, pts = [];
+    for (let i = 0; i <= 2 * n; i++) pts.push(P2(k, s0 + d * i / 2, i % 2 ? o1 : o0)); for (let i = 0; i + 1 < pts.length; i++) zh2Paint(H, [pts[i], pts[i + 1]], yc, null); }
+  // no-stopping crosses side by side, each a box's two diagonals
+  for (const [k, s0, s1, o0, o1, n] of Z.cross || []) { const d = (s1 - s0) / n;
+    for (let i = 0; i < n; i++) { const a = s0 + d * i, b = a + d; zh2Paint(H, [P2(k, a, o0), P2(k, b, o1)], yc, null); zh2Paint(H, [P2(k, a, o1), P2(k, b, o0)], yc, null); } }
+  for (const [x, z, dx, dz, cl] of Z.bikes || []) zh2Bike2(H, [x, z], [dx, dz], cl === 'y' ? yc : undefined);
 }
 // by hand in the measured stretches, what the open data doesn't have: the grid of trees on the UZH's forecourt (its middle at s
 // along ZH2L's R, off m west of the tracks' middle; nu along the street du m apart, nv across it dv m apart)
 // the survey's trees left out by hand (x, z in metres, within 1.5 m): the big one (19 m, a 12 m crown) at the sharp left
 // into the cut (998 m), whose crown hid the car through the corner. Built quietly, so the random numbers after it stay the same
-const ZH2SV_DROP = [[183.4, -435.6]], ZH2SV_SEED = 6166; // a later group's own random numbers: 6166 (C), 6167, ...
+const ZH2SV_DROP = [[183.4, -435.6]], ZH2SV_SEED = [6166, 6177]; // each later group's own random numbers: 6166 (C), 6177 (D); a new group takes one no other part of the map uses
 const ZH2U = { grid: { s: 265, off: 27, nu: 4, nv: 3, du: 5.4, dv: 5, h: 7.5, cw: 5.2, g: 'Platanus', clear: 3.2 },
   // the corner between the junction and the ASVZ's end block, made tidy (not to the survey: there the survey's pavement, the
   // block's forecourt, OSM's grass and the Platte's road met in scraps): one smooth kerb (kerb: a cubic) from the survey's to the Platte's,
@@ -2796,7 +2843,7 @@ function zh2Survey(c, H, SVZ, part) {
   } // part 'objects': the rest
   // walls: boxes from the ground to their top
   // a later group of stretches (ZH2_SV.groups: C) builds its walls, bushes and trees after the first group's, on random numbers
-  // of its own (ZH2SV_SEED + its number), so a stretch added later moves nothing in those before it
+  // of its own (ZH2SV_SEED, by its number), so a stretch added later moves nothing in those before it
   const G0 = (S.groups || [])[0], wall = ([x10, z10, yaw, len, wd, top]) => { const x = x10 / 10, z = z10 / 10, L = len / 10, w = wd / 10, yw = yaw / 1000; if (!ok(x, z) || zh2SgOwn(x, z)) return; // Seilergraben's east wall is zh2SgWall's
     const [ax, az] = [x - Math.sin(yw) * L / 2, z - Math.cos(yw) * L / 2], [bx, bz] = [x + Math.sin(yw) * L / 2, z + Math.cos(yw) * L / 2], g0 = Math.min(gy(x, z), ok(ax, az) ? gy(ax, az) : 1e9, ok(bx, bz) ? gy(bx, bz) : 1e9);
     const y1 = Math.max(top / 10, g0 + 0.3); T.add(P.box, x, g0 - 0.3, z, yw, Math.max(0.2, w), y1 - g0 + 0.3, L + 0.04, V.wall, 0.04); if (c.st.roadDist(x, z) > c.half + 0.5) c.addBox(x, z, Math.max(0.1, w / 2), L / 2, yw, 'wall'); };
@@ -2862,7 +2909,7 @@ function zh2Survey(c, H, SVZ, part) {
       pit(x, z); zh2SvTree(c, T, R, x, z, U.h * (0.94 + R() * 0.12), U.cw, U.g, 0); n++; }
     ZH2U.n = n; }
   (S.groups || []).forEach(([, t0, b0, w0], k) => { const nx = S.groups[k + 1], in_ = (i, a, j) => i >= a && (!nx || i < nx[j]);
-    zh2OwnR(c, ZH2SV_SEED + k, () => { R = c.R.f; S.walls.forEach((a, n) => { if (in_(n, w0, 3)) wall(a); });
+    zh2OwnR(c, ZH2SV_SEED[k], () => { R = c.R.f; S.walls.forEach((a, n) => { if (in_(n, w0, 3)) wall(a); });
       S.bushes.forEach((b, n) => { if (in_(n, b0, 2)) bush(n, b); }); TR.forEach((t, i) => { if (in_(i, t0, 1)) tree(t); }); }); });
   ZH2.sv = { trees: S.trees.length, bushes: S.bushes.length };
 }
@@ -3341,6 +3388,51 @@ function zh2SgDress(c, H) {
     for (const [px, pz] of sp) { person(px, pz, dir + rg(-0.2, 0.2)); c.occAdd(px, pz, 0.4); n.walk++; } }
   ZH2.sgDress = n;
 }
+// Central's north side dressed (2026-12-13, two Google Earth views; stretch D): Neumühlequai's parking bays (ZH2L.bars) with a car
+// in most (park), the Hotel Central Plaza's café terrace on the pavement where it widens at its south-west corner (cafe: square
+// green parasols on a grid along its west facade from o, along u, rows v m out from it, every gap m from s0 to s1 m, at most max,
+// each only where its canopy (r m) is over pavement and clear of the building; a bistro table round each pole, two to four
+// chairs, people at some), people waiting at both ends of the crossings (wait: how many at each end), standing and walking
+// about the pavements (stand: n in box, tries), a bin by some crossings. Its own random numbers (seed), last (after the wall),
+// so nothing else moves; the cars and the parasols' poles are solid, the people and chairs scenery only
+const ZH2CN = { seed: 6178, park: 0.8, wait: [0, 2], bins: 0.3,
+  cafe: { o: [-67.6, -466.4], u: [0.341, 0.94], v: [2.0, 4.9, 7.8, 10.7], gap: 2.9, s0: 9, s1: 31, r: 1.45, max: 8, sit: 0.55,
+    cl: '#2e6a3b', hub: '#3e7f4a', top: '#e8e3d6', chair: '#4b4f52' },
+  stand: { n: 30, tries: 400, box: [-92, -518, -20, -436] } };
+function zh2CtrNorth(c, H) {
+  const D = ZH2CN, { T, Z, gy, ok } = H, R = () => c.R.f(), rg = (a, b) => a + (b - a) * R(), pick = (a) => a[Math.floor(R() * a.length)], N = ZH2L.refs.N;
+  const q = [], solid = (x, z, r) => { const y = gy(x, z); for (const o of c.W.colliders.query(x, z, r + 0.5, q)) { if (o.y0 !== undefined && (y < o.y0 - 0.5 || y > o.y1 + 0.5)) continue;
+    if (o.t === 'c' ? Math.hypot(x - o.x, z - o.z) < o.r + r : Math.abs((x - o.x) * o.c - (z - o.z) * o.s) < o.hx + r && Math.abs((x - o.x) * o.s + (z - o.z) * o.c) < o.hz + r) return true; } return false; };
+  const pave = (x, z, r = 0) => { for (let a = 0; a < (r ? 8 : 1); a++) { const px = x + Math.cos(a * TAU / 8) * r, pz = z + Math.sin(a * TAU / 8) * r; if (!ok(px, pz) || H.surfAt(px, pz) !== 2) return false; } return true; };
+  const person = (x, z, yaw, sit) => zh2Person(T, R, x, gy(x, z), z, yaw, sit), n = { cars: 0, tables: 0, seated: 0, wait: 0, stand: 0, bins: 0 };
+  // Neumühlequai's bays: a car in most, along the kerb, facing the lane's way (north)
+  const ends = ZH2L.bars.filter(b => b[0] === 'N').map(b => b[1]);
+  for (let i = 0; i + 1 < ends.length; i++) { if (R() > D.park) continue; const p = zh2Ref(N, (ends[i] + ends[i + 1]) / 2 + rg(-0.4, 0.4), 4.05);
+    if (!ok(p.x, p.z) || [-1.6, 0, 1.6].some(u => solid(p.x + p.ux * u, p.z + p.uz * u, 0.8))) continue; T.car(p.x, p.z, Math.atan2(p.ux, p.uz), pick(ZH2C.lot.cols)); n.cars++; }
+  // the café terrace: a parasol, its table and chairs in each spot that has room
+  { const C = D.cafe, [ux, uz] = C.u, nx = -uz, nz = ux, yw = Math.atan2(ux, uz);
+    const chair = (x, z, f) => { const y = gy(x, z), bx = x - Math.sin(f) * 0.2, bz = z - Math.cos(f) * 0.2; T.add(P.box, x, y, z, f, 0.42, 0.45, 0.42, C.chair); T.add(P.box, bx, y + 0.45, bz, f, 0.42, 0.42, 0.05, C.chair); };
+    for (const v of C.v) for (let s = C.s0; s <= C.s1 && n.tables < C.max; s += C.gap) { const x = C.o[0] + ux * s + nx * v, z = C.o[1] + uz * s + nz * v;
+      if (!pave(x, z, C.r + 0.2) || solid(x, z, C.r) || !c.occFree(x, z, C.r)) continue; const y = gy(x, z), h = C.r;
+      T.add(P.cyl8, x, y, z, 0, 0.045, 2.5, 0.045, '#d9d5cb'); T.add(P.box, x, y + 2.28, z, yw, 2 * h, 0.07, 2 * h, C.cl); T.add(P.box, x, y + 2.35, z, yw, 1.1, 0.12, 1.1, C.hub); // the pole, the canopy and its raised middle
+      for (const [a, b, t] of [[h, 0, 0], [-h, 0, 0], [0, h, 1], [0, -h, 1]]) T.add(P.box, x + ux * a + nx * b, y + 2.12, z + uz * a + nz * b, yw + t * Math.PI / 2, 2 * h, 0.18, 0.03, C.cl); // its valance
+      T.add(P.cyl8, x, y + 0.71, z, 0, 0.4, 0.04, 0.4, C.top); // the table round the pole
+      const nc = 2 + Math.floor(R() * 3), a0 = R() * TAU; for (let i = 0; i < nc; i++) { const a = a0 + i * TAU / nc, cx = x + Math.sin(a) * 0.78, cz = z + Math.cos(a) * 0.78, f = a + Math.PI;
+        chair(cx, cz, f); if (R() < C.sit) { person(cx, cz, f, true); n.seated++; } }
+      c.addCircle(x, z, 0.45, 'pole'); c.occAdd(x, z, h); n.tables++; } }
+  // at both ends of the crossings: people waiting to cross, looking across; a bin by some
+  for (const zb of ZH2L.zebras) { if (zb.ref || zb.a[0] > 10 || zb.a[1] > -400 || zb.a[1] < -530) continue; const [a, b] = [zb.a, zb.b], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    for (const [e, d] of [[a, -1], [b, 1]]) { const w = Math.round(rg(D.wait[0], D.wait[1] + 0.99)), yaw = Math.atan2(-ux * d, -uz * d);
+      for (let k = 0, tries = 0; k < w && tries < 10; tries++) { const t = rg(0.8, 1.8), v = rg(-1.8, 1.8), x = e[0] + ux * d * t - uz * v, z = e[1] + uz * d * t + ux * v;
+        if (!pave(x, z, 0.3) || solid(x, z, 0.3) || !c.occFree(x, z, 0.35)) continue; person(x, z, yaw + rg(-0.35, 0.35)); c.occAdd(x, z, 0.4); k++; n.wait++; }
+      if (R() < D.bins) { const x = e[0] + ux * d * 2.4 + uz * 2, z = e[1] + uz * d * 2.4 - ux * 2; if (pave(x, z, 0.4) && !solid(x, z, 0.3) && c.occFree(x, z, 0.4)) { Z.bin(x, z); n.bins++; } } } }
+  // about the pavements: alone or two together, standing or walking
+  { const S = D.stand, [x0, z0, x1, z1] = S.box;
+    for (let t = 0; t < S.tries && n.stand < S.n; t++) { const x = rg(x0, x1), z = rg(z0, z1), yaw = R() * TAU, two = R() < 0.3, sp = [[x, z]]; if (two) sp.push([x + Math.cos(yaw) * 0.65, z - Math.sin(yaw) * 0.65]);
+      if (!sp.every(([px, pz]) => pave(px, pz, 0.5) && !solid(px, pz, 0.3) && c.occFree(px, pz, 0.4))) continue;
+      for (const [px, pz] of sp) { person(px, pz, yaw + rg(-0.2, 0.2)); c.occAdd(px, pz, 0.45); n.stand++; } } }
+  ZH2.ctrNorth = n;
+}
 // the route's lining after the ETH Link (ZH2RL: s0 to s1 m along it): white edge lines inset `in` m from where its asphalt ends either
 // side (found every metre in the raster; a junction's mouth or a platform's nose, where the edge strays more than `stray` m from its
 // median over ±`med` m, left open; then a mean over ±`mean` m, broken where it steps, no run under `min` m), and a dashed line down the
@@ -3536,7 +3628,7 @@ function zh2Underpass(c, H) {
   return { FB, a: i0, b: i1, ymin };
 }
 // a bicycle painted on a bike lane (zh2Link's): wheels, frame and rider as strips of white, along dir
-function zh2Bike2(H, p, dir) { const [dx, dz] = dir, rx = -dz, rz = dx, wht = new THREE.Color('#f1efe8'), q = (u, v) => [p[0] + dx * u + rx * v, p[1] + dz * u + rz * v];
+function zh2Bike2(H, p, dir, cl) { const [dx, dz] = dir, rx = -dz, rz = dx, wht = cl || new THREE.Color('#f1efe8'), q = (u, v) => [p[0] + dx * u + rx * v, p[1] + dz * u + rz * v];
   for (const u of [-0.45, 0.45]) for (let a = 0; a < 8; a++) { const a0 = a / 8 * TAU, a1 = (a + 1) / 8 * TAU; H.strip('mark', q(u + Math.cos(a0) * 0.28, Math.sin(a0) * 0.28), q(u + Math.cos(a1) * 0.28, Math.sin(a1) * 0.28), 0.06, wht); }
   for (const [a, b] of [[[-0.45, 0], [0, 0]], [[0, 0], [0.3, 0]], [[0.3, 0], [0.45, 0]], [[-0.45, 0], [-0.1, 0.02]], [[0.3, 0], [0.25, 0.04]]]) H.strip('mark', q(...a), q(...b), 0.06, wht); }
 // a VBZ bus (white, the blue band under its windows, the route's display), len 12 or 18 m (articulated), at x, z facing yaw; solid
@@ -4485,7 +4577,7 @@ function zh2City(c, M) {
   const platWalk = (kind, p) => { if (kind !== 'f' || !zh2InBox(p, ZH2P.box)) return false; const W2 = ZH2P.platform.walk, q = zh2Samples(p); return q.length >= W2.min && q.filter(o => zh2TrackAt(TR, o.x, o.z).d < W2.d).length >= W2.share * q.length; };
   for (const kd of order) for (const [kind0, w10, a] of roads) {
     const [kind, sf] = kind0.split(':'); if (kind !== kd) continue;
-    let p = pl(a), w = w10 / 10; const [k, code] = kind === 'P' && zh2Glc(p) ? ['platp', 0] : zh2Surf(KIND[kind], sf || (kind === 'f' ? 'a' : '')); // a pavement OSM gives no surface for: asphalt, as most in Zürich
+    let p = pl(a), w = w10 / 10; const [k, code] = kind === 'P' && zh2Glc(p) ? ['platp', 0] : zh2Surf(KIND[kind], sf === 'c' && 'rsa'.includes(kind) ? 'a' : sf || (kind === 'f' ? 'a' : '')); // a pavement OSM gives no surface for: asphalt, as most in Zürich; a street of concrete (Central's bus lane between the platforms, a concrete plate) in the street's asphalt: its slabs read as a pavement
     if (kind === 'f' && [ZH2S.zebra, ZH2S.junction.zebra].some(zb => zb.every(q => zh2Near(p, q, 0.6)))) continue; // the zebras on the start's hairpin and at the junction are painted on the asphalt (zh2StartDress, zh2Junction)
     if (kind === 'f' && zh2InBox(p, ZH2S.junction.box)) { const M = ZH2S.junction.mouth, runs = [[p[0]]]; // the pavement across Häldeliweg's mouth is left out, the rest drawn in runs
       for (let i = 0; i + 1 < p.length; i++) { if (zhIn((p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2, M)) runs.push([p[i + 1]]); else runs[runs.length - 1].push(p[i + 1]); }
@@ -4565,12 +4657,13 @@ function zh2City(c, M) {
   { const kc = col(ZH2C.kerb);
     for (const [p, w] of cars) for (let i = 0; i + 1 < p.length; i++) { const a = p[i], b = p[i + 1], Ls = Math.hypot(b[0] - a[0], b[1] - a[1]); if (Ls < 0.5) continue; const ux = (b[0] - a[0]) / Ls, uz = (b[1] - a[1]) / Ls;
       for (const s of [-1, 1]) for (let q = 0; q < Ls; q += 1) { const q1 = Math.min(Ls, q + 1), m = (q + q1) / 2, ex = a[0] + ux * m - uz * s * (w / 2 + 0.6), ez = a[1] + uz * m + ux * s * (w / 2 + 0.6), ix = a[0] + ux * m - uz * s * (w / 2 - 0.4), iz = a[1] + uz * m + ux * s * (w / 2 - 0.4);
-        if (surfAt(ex, ez) === 2 && surfAt(ix, iz) === 1 && !zhIn(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, ZH2U.corner.clear) && !zh2MouthClear(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2) && !inStop(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, 1, 1)) strip('mark', [a[0] + ux * q, a[1] + uz * q], [a[0] + ux * q1, a[1] + uz * q1], 0.25, kc, s * w / 2); } } }
+        if (surfAt(ex, ez) === 2 && surfAt(ix, iz) === 1 && !zhIn(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, ZH2U.corner.clear) && !zh2MouthClear(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2) && !inStop(a[0] + ux * m - uz * s * w / 2, a[1] + uz * m + ux * s * w / 2, 1, 1) && !ZH2L.clear.some(([x0, z0, x1, z1]) => ex > x0 && ex < x1 && ez > z0 && ez < z1)) strip('mark', [a[0] + ux * q, a[1] + uz * q], [a[0] + ux * q1, a[1] + uz * q1], 0.25, kc, s * w / 2); } } }
   // tram tracks: two rails a metre apart (Zürich's trams run on metre gauge)
   // (along the clean tracks, zh2Tracks: each rail one line, offset as a whole, so it never breaks at a node)
   { const rc = col(ZH2C.rail); for (const p of TR) for (const sd of [-1, 1]) { const r = zh2Offset(p, sd * ZH2C.railGauge / 2); for (let i = 0; i + 1 < r.length; i++) strip('mark', r[i], r[i + 1], ZH2C.railW, rc); } }
   // marked crossings: yellow bars across the street, half a metre wide and apart, on the asphalt only
   { const zc = col(ZH2C.zebra); for (const a of O.cross) { const [p0, p1] = pl(a), Ls = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ux = (p1[0] - p0[0]) / Ls, uz = (p1[1] - p0[1]) / Ls;
+    if (SVZ && SVZ.inside((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)) continue; // a crossing in the measured stretches is ZH2L's, whole (cut at the stretch's edge, its last bars stood beyond it)
     for (let s = 0.25; s < Ls; s += 1.0) { const x = p0[0] + ux * s, z = p0[1] + uz * s; if (surfAt(x, z) !== 1) continue; strip('mark', [x - uz * 1.6, z + ux * 1.6], [x + uz * 1.6, z - ux * 1.6], 0.5, zc); } } }
   zh2RouteLines(c, H); // the route's lining after the ETH Link: edge lines, a dashed middle
   // the paved ground drives as tarmac, gravel as gravel; no progress of its own (main), so the route still counts
@@ -4708,6 +4801,7 @@ function zh2City(c, M) {
   if (BZ) zh2Bridge(c, H); // the Bahnhofbrücke: its deck's road, pavements and markings, slab, piers, parapets, railings, lamps; people on it (on random numbers of its own)
   if (QZ) zh2Quays(c, H); // the quays along the Limmat by the bridge: the walls, copings, railings, the promenades, lamps, benches; people on them (on random numbers of their own)
   if (TZ) zh2Talstation(c, H); // the Polybahn's valley station at Central and the square before it (on random numbers of their own)
+  zh2OwnR(c, ZH2CN.seed, () => zh2CtrNorth(c, H)); // Central's north side: Neumühlequai's parked cars, the hotel's café terrace, people, bins (last, so nothing moves)
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
   { const mats = {}, mat = (k) => mats[k] || (mats[k] = (() => { const m = k === 'asphalt' || k === 'ctr' ? zh2AsphaltMat() : k === 'walk' || k === 'qwalk' ? zh2AsphaltMat(ZH2C.walk) : k === 'conc' || k === 'stair' ? zh2ConcMat() : k === 'slab' ? zh2ConcMat(ZH2P.slab) : k === 'court' || k === 'side' || k === 'pave' || k === 'plat' ? zh2AsphaltMat(ZH2S.col[k === 'pave' || k === 'plat' ? 'side' : k]) : k === 'bed' ? zhGroundMat('gravel') : k === 'plant' ? zh2PlantMat() : k === 'lawn' ? zh2LawnMat() : k === 'mark' || k === 'red' || k === 'turf' || k === 'platm' ? new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true }) : zhGroundMat(k === 'platp' ? 'paving' : k === 'dirt' ? 'gravel' : k); if (k === 'dirt') m.color.set(ZH2C.dirt); if (k === 'bed') m.color.set(ZH2S.col.bed); m.polygonOffset = true; m.polygonOffsetFactor = -ZH2C.offset[k]; m.polygonOffsetUnits = -2 * ZH2C.offset[k]; return m; })());
     const rmats = {}, rmat = (k) => rmats[k] || (rmats[k] = (() => { const m = mat(k).clone(); m.transparent = true; return m; })()); // the underpass's roof: the same, fading
