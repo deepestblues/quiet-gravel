@@ -878,6 +878,31 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   and above at each crossing.
 - **Not yet:** Zähringerstrasse from Mühlegasse up to the Polybahn (route 1,797-2,041 m) has none of this.
 
+**Central's north side: the plate and the junctions (2026-12-13)** (asked for with a drone screenshot and two Google Earth
+views of Central from the north: `tools/zurich2/survey.json` stretch D, `ZH2L`, `ZH2CN`, `zh2CtrNorth` in `c9_zurich2.js`)
+
+- **The plate:** the bus lane before Central is a concrete plate in the survey and in OpenStreetMap, and was drawn in the
+  pale concrete texture. Asked for the normal street texture: a street called concrete is now drawn in asphalt like any
+  other (`zh2City`'s road loop); it drives as tarmac as before.
+- **Measured:** survey stretch D is no stretch of the route (the route passes 8 m off its corner, at 2,256 m): its outline
+  alone (`extra`, 7,500 m²), between the Limmat, Central's platforms and the wall's model, round the mouths of
+  Neumühlequai, Stampfenbachstrasse and Weinbergstrasse. A group of its own on random numbers of its own (6170). The
+  survey's S-Bahn tracks under Central no longer come up as rails across the square: a track more than a fifth of its
+  length under houses or the Limmat is in a tunnel (`tools/zh2_survey.py`).
+- **Markings** (`ZH2L`, placed along the survey's lines, the views only saying what is there): Neumühlequai's middle line,
+  edge lines, the bus stop's zigzag, BUS and TAXI bays, its parking bays, the no-stopping crosses, a turn arrow, the zebra
+  across its mouth (leaning with the kerbs) and the one further up; the bus lane's yellow lines; Weinbergstrasse's lanes,
+  the red cycle lane with a yellow bike curving into Central, the zebra across it, teeth, arrows; the zebra across
+  Stampfenbachstrasse; the yellow zigzag along Central's front. OpenStreetMap's own crossings inside the measured
+  stretches are left to these.
+- **Dressed** (`zh2CtrNorth`, its own random numbers 6171): six cars in Neumühlequai's bays, the hotel's café on the corner
+  under four green parasols with eight people at its tables, sixteen people waiting at the zebras, thirty standing about the
+  pavements, two bins. The parasols' poles are solid.
+- **Checks:** no page errors; everything outside D's box (colliders, knockables, spectators, claimed ground) hashes the
+  same as before; the route never enters it, so no driving test.
+- **Not yet:** the hotel's courtyard behind the café sinks into a pit of the terrain model (hidden from the street); the
+  Limmat's quay slope is the terrain's facets.
+
 **The retaining wall on Central's east side, in Blender (2026-12-12)** (`tools/zh2_wall.py`, `src/c9_zurich2_wall.js`,
 `zh2Wall`, `zh2WallLid`, `zh2WallZone` in `c9_zurich2.js`; asked for from a Google Earth view of the wall, looking east)
 
