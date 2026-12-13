@@ -3203,7 +3203,7 @@ function zh2SgWall(c, H) {
 // (worksTime: replays and online races agree): [t0, state] over T s, shifted by `at` s; states r, a, g and ra (red and amber
 // before green, as in Switzerland) for v, r and g for p, f (flashing) and o (off) for b. The lamps are one instanced mesh, unlit
 // (they glow at night too); poles, heads, visors and buttons are batched; the poles are colliders.
-const ZH2SIG = { seed: 6165, snap: 3, behind: 0.55, h: 3.7, mast: 6.3, armY: 5.75,
+const ZH2SIG = { seed: 6169, snap: 3, behind: 0.55, h: 3.7, mast: 6.3, armY: 5.75,
   poles: [
     { at: ['S', 5.1, -7.3], heads: [['v', '+s', 'R.v'], ['p', '+o', 'R.p'], ['k', '-o']] }, // the Rechberg: southbound, and the crossing
     { at: ['S', 2.5, 10.4], xz: [231.4, -15.9], heads: [['v', '-s', 'R.v'], ['p', '-o', 'R.p'], ['k', '+o']] }, // the island's tip: the route's own
