@@ -878,6 +878,42 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   and above at each crossing.
 - **Not yet:** Zähringerstrasse from Mühlegasse up to the Polybahn (route 1,797-2,041 m) has none of this.
 
+**The retaining wall on Central's east side, in Blender (2026-12-12)** (`tools/zh2_wall.py`, `src/c9_zurich2_wall.js`,
+`zh2Wall`, `zh2WallLid`, `zh2WallZone` in `c9_zurich2.js`; asked for from a Google Earth view of the wall, looking east)
+
+- **What is there:** the wall that holds up Auf der Mauer and its gardens over Seilergraben, about 220 m of it: the old
+  rubble wall in the north, the corner pier with its quoins, the tall ashlar wall over the street (two doors, four poster
+  panels, the planter in front of it), then two tiers: a lower wall, a planted ledge and an upper wall with a railing under
+  Auf der Mauer; the public stair (32 risers, two landings) climbing along the lower wall to a landing, the arched opening
+  under it with a lit room behind, the low walls and the small stair round the landing, and the wall on along Seilergraben
+  past the Polybahn, a parapet with a sloped coping over the stair and the level behind it.
+- **The data:** every line, thickness and stair from the city's official survey (`av-route.json.gz`: its walls, stairs,
+  their outlines and the stair's risers); every height from swissALTI3D 0.5 m, read at least 1.1 m off every wall line
+  and smoothed over a metre (the street at each foot 3.9-7.6 m, the ledge 8.2-9.3, the landing 10.1, the level behind the
+  stair 11-12.7, the gardens and Auf der Mauer 14.2-16). The ground on the levels and in front of the wall is the survey's
+  ground cover. The Google Earth view was only looked at, for what is there.
+- **Designed** (no data says it): the masonry, copings, railings, ivy, doors, the handrail, the bollards at the stair's foot,
+  the arch's voussoirs and its room. The posters are plain blue panels: the real wall carries a brand's name and logo,
+  which isn't put on the map.
+- **In the game:** the terrain model's 2 m grid can't hold a vertical wall: it was a slope of rock-coloured triangles 2-4 m
+  wide, with `zh2Walls`' boxes stepped along it. Now 464 grid points round the wall go down to the street (`low`), and the
+  levels behind it are lids, triangles at their own heights, laid in the ground layers by the survey's cover (`lid`);
+  `terrainAt` (c_world) takes the higher of the grid and a lid (`gen.dem.lid`), so trees, people and plants stand on them.
+  OpenStreetMap's ground layers give way to the lids (`cut`) and its walls along the wall are built quietly; `zh2Walls`
+  leaves its steps in the changed grid out (`zone`). In front of the wall the survey's road surface is laid under every
+  other layer (`front`, as `ctr` and `walk`: OpenStreetMap maps only the carriageway, and the terrain's lawn showed up to
+  the wall's foot) and drives as tarmac. Colliders along every wall, over the stair (nobody drives up it), at the arch;
+  plants on the ledge, in the planter and in the garden on their own random numbers (6165, 6166). About 20,000 triangles
+  in two meshes (the stones and the ivy cast no shadows), 4,000 ground triangles in front of it and 1,800 on the levels.
+- **The Polybahn:** the tool replays the game's cut along its track (`PBCUT`), so the lids meet the grid as the game has it;
+  the wall's top passes 1.9 m under the truss's cross girders, and the abutment and embankment are left as they were.
+- **Checks:** no page errors; every other stage builds the same to the bit (25 stages hashed before and after: meshes'
+  positions and colours, the ground along the road); the scripted driver (trams off) drives the Zürich map the same with
+  and without the wall, past Central to where it stops at Oetenbachgasse; the tool rebuilds the file byte for byte;
+  screenshots from above, at the stair, at the arch, at the north and south ends.
+- **Open:** the wall faces west and stands in shadow under the map's day light, so it reads darker than in the afternoon
+  view; the levels' asphalt (Auf der Mauer) is a little faceted where the ground model is.
+
 **Phase 1 is done when** the whole route can be driven start to finish as a box layout, and we are happy with the line.
 
 ---
