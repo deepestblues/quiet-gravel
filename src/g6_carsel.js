@@ -18,7 +18,7 @@ function makeTurntable(cv) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.5, 80);
   scene.add(new THREE.HemisphereLight(0xf2ece0, 0x9c8a6a, 0.6));
   const sun = new THREE.DirectionalLight(0xfff1dc, 0.8); sun.position.set(5, 9, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-  const sc = sun.shadow.camera; sc.left = -4; sc.right = 4; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 30; sun.shadow.bias = -0.0008; sun.shadow.radius = 4;
+  const sc = sun.shadow.camera; sc.left = -4; sc.right = 4; sc.top = 4; sc.bottom = -4; sc.near = 1; sc.far = 30; sun.shadow.bias = -0.00045; sun.shadow.normalBias = .009; sun.shadow.radius = 4;
   scene.add(sun);
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.12, 48), new THREE.MeshStandardMaterial({ color: '#cfc5b1', roughness: 1, flatShading: true }));
   disc.position.y = -0.06; disc.receiveShadow = true; scene.add(disc);
@@ -26,8 +26,36 @@ function makeTurntable(cv) {
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
   return { r, scene, cam };
 }
+// Softboxes for the garage. Bake the reflections once per turntable
+// renderer. On the road the cars use the same sun and sky as the stage.
+const ttStudios = new WeakMap();
+function ttStudio(renderer) {
+  if (ttStudios.has(renderer)) return ttStudios.get(renderer);
+  const scene = new THREE.Scene(), plane = new THREE.PlaneGeometry(1, 1);
+  const panel = (x,y,z,w,h,power) => {
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(power*.98,power,power*1.04) });
+    const card = new THREE.Mesh(plane, mat);
+    card.position.set(x,y,z); card.lookAt(0,0,0); card.scale.set(w,h,1); scene.add(card);
+  };
+  panel(-3,5,-1, 2,8, 3.4); panel(1,5,4, 8,.72, 4.6);
+  panel(5,2,0, 8,.57, 3); panel(-4,1,3, 7,.67, 1.7);
+  panel(0,1,-5, 6,1.5, 1.6); panel(0,-3,0, 18,18,.065);
+  const gen = new THREE.PMREMGenerator(renderer), env = gen.fromScene(scene).texture;
+  gen.dispose(); plane.dispose(); scene.children.forEach(o => o.material.dispose());
+  ttStudios.set(renderer,env);
+  return env;
+}
+function ttFinish(cm, renderer) {
+  if (!cm.shape || !RACE_NUMBERS[cm.shape.build]) return cm;
+  cm.root.traverse(o => {
+    if (!o.isMesh || !o.material.vertexColors || o.material.envMap || o.material.roughness > 0.55) return;
+    o.material.envMap = ttStudio(renderer);
+    o.material.envMapIntensity = o.material === cm.mGlass ? .58 : .37;
+  });
+  return cm;
+}
 // a car built for a turntable, and taken apart again
-function ttCar(key, colors) { const cm = buildCarFor(key, colors); cm.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return cm; }
+function ttCar(key, colors, renderer) { const cm = ttFinish(buildCarFor(key, colors), renderer); cm.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); return cm; }
 function ttDispose(scene, cm) { if (!cm) return; scene.remove(cm.root); cm.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
 function csInitRenderer() {
   if (CS.r) return;
@@ -42,7 +70,7 @@ function csResize() {
 function csShow(key) {
   CS.key = key;
   const rot = CS.cm ? CS.cm.root.rotation.y : 0.6; ttDispose(CS.scene, CS.cm);
-  CS.cm = buildCarFor(key, CAMP.colorsOf(key, CS.skin)); CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
+  CS.cm = ttFinish(buildCarFor(key, CAMP.colorsOf(key, CS.skin)), CS.r); CS.cm.root.rotation.y = rot; CS.scene.add(CS.cm.root);
   const c = CARS[key], open = CAMP.carUnlocked(key);
   $('csName').textContent = c.name; $('csRole').textContent = c.role + (CS.skin && CS.skin !== 'factory' ? ' · ' + SKINS[CS.skin].name : ''); $('csHomage').textContent = c.homage; $('csFeel').textContent = c.feel;
   for (const b of $('csList').children) { b.setAttribute('aria-selected', String(b.dataset.k === key)); }
