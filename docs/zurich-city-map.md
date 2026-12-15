@@ -6,8 +6,7 @@ Rämistrasse. This file holds what has been decided so far and the plan up to th
 Status: phase 1 under way. Step 1 (the terrain) is done from the GLC to the Bahnhofbrücke (see Step 1 status and the reroute of 2026-12-06). Step 4 has Stadt
 Zürich's 3D buildings along the whole route, from the start to the finish (to the turn onto Rämistrasse and round the ML
 as the model is; the rest modelled in Blender with 3D facades, see "The rest of the route's buildings, in Blender"); steps 3 and 4 from OpenStreetMap (streets, pavements,
-trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status). The main station (Zürich HB) is modelled in Blender and cut open for the jump into it (see its
-entry before Step 5).
+trees, street furniture, the other buildings) along the whole route (see Steps 3 and 4 status). The main station (Zürich HB) remains modelled beyond the new finish (see the current route below).
 
 **Where the work lives:** the branch `amin/zurich-map`, kept apart from `main` until the map is done (then one pull
 request). Every session working on the map branches from it and merges back into it, never into `main`. Its test site is
@@ -29,6 +28,33 @@ Central; its `README.md` says what each shows and where, in metres along the rou
 ---
 
 ## 1. The route
+
+**Current Lab layout, 2026-12-15** · 2,462 m from the start line to the finish.
+
+Drive from the GLC through the Gloriarank and past the ETH. Turn left from Tannenstrasse through the
+Polyterrasse, crest the hill, descend Künstlergasse and follow Seilergraben and Zähringerstrasse to Central.
+Cross Bahnhofbrücke, take the **first left** along Bahnhofquai at street level, then the **first right**.
+The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
+
+- The orange line now turns in earlier before the ETH Link. The outside wall eases back to the portal.
+- The brow after the Link rises an extra 0.46 m over a 32 m profile. The tyres and the visible road use the same
+  terrain grid. The racing line runs straight across the brow and the co-driver calls the crest.
+- Künstlergasse keeps a modest flare through the long right. The widest section is 11.5 m across, down from 17.4 m.
+- The old southbound underpass, both of its ramps, the station jump and the finish inside the station are retired.
+  The station and its fountain remain scenery. The short finish has a 10 m gate and two catch nets.
+- The survey trace in `ZH2_DEM.route` still covers the longer city loop for placing scenery. The race uses
+  `ZH2.def.gen.path` in `src/c9_zurich2.js`. Use `st.finishIdx` for the timing plane and `st.startIdx` for the start.
+
+For a repeatable drive, select Zürich · Layout in the Lab, load `tools/autodrive.js` and run the following for each car.
+The callback advances the moving trams at 60 Hz while the scripted driver steps physics at 120 Hz.
+
+```js
+autoDrive({ car: 'meridian', l0: 5, l1: 0.35, onStep(n) {
+  if (n % 2 === 0) setpieceStep(2 * DT);
+} });
+```
+
+### Original proposal (superseded)
 
 About **4.1 km** (4,114 m), from **474 m** down to **406 m** (lake level). Traced in Google Earth (project "Main 2"),
 saved in `tools/zurich2/main2.kml` (108 points, WGS84):
@@ -63,7 +89,7 @@ $$t_\text{driver} \approx \frac{4114\ \text{m}}{90/3.6\ \text{m/s}} \approx 165\
 | Silver | ~2:11 – 2:26 |
 | Bronze | ~2:37 – 2:55 |
 
-## 2. The moments
+## 2. The moments in the original proposal
 
 Several signature moments, not just one:
 
@@ -994,7 +1020,7 @@ from above the turn into Leonhardstrasse)
 
 ## 8. Open questions
 
-- ~~The exact finish by the Opera.~~ The finish is the Hauptbahnhof's main entrance (2026-12-09).
+- The finish moved from the station to Beatenplatz on 2026-12-15 (see the current route above).
 - Where section 1 ends exactly (proposal: about 1,000 m, the corner at the main building's north-west end, before
   the Polyterrasse tunnel).
 - Which car for the event.
