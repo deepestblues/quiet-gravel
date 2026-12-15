@@ -430,8 +430,19 @@ const TRAFFIC = {
       cm.root.traverse(o => { if (!o.isMesh) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); let a = byMat.get(o.material); if (!a) byMat.set(o.material, a = []); a.push(g); });
       const parts = [];
       for (const [mat, gs] of byMat) {
-        const pos = [], nor = []; for (const g of gs) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose(); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        // Concatenate directly into typed buffers. The rally shells are
+        // large enough that spreading whole attributes can exhaust the stack.
+        const size = gs.reduce((n, g) => n + g.attributes.position.array.length, 0);
+        const pos = new Float32Array(size), nor = new Float32Array(size), colors = mat.vertexColors && new Float32Array(size);
+        let offset = 0;
+        for (const g of gs) {
+          pos.set(g.attributes.position.array, offset); nor.set(g.attributes.normal.array, offset);
+          if (colors) colors.set(g.attributes.color.array, offset);
+          offset += g.attributes.position.array.length;
+          g.dispose();
+        }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+        if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         const m = mat.clone(), paint = m.color && m.color.getHexString() === 'ff00ff'; if (paint) m.color.set('#ffffff');
         if (mat.emissive && mat.emissive.getHexString() === 'fff1d0') R.head.push(m); if (mat.emissive && mat.emissive.getHexString() === 'ff3a24') R.tail.push(m);
         const im = new THREE.InstancedMesh(geo, m, TR.CAP); im.userData.paint = paint; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; im.count = 0; im.visible = false;

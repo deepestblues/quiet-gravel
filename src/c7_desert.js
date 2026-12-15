@@ -21,14 +21,15 @@ const DKC = { sand: '#e2b77a', sand2: '#d4a364', mud: '#c9a06a', mud2: '#b8905c'
 const DKAO = { lo: 0.58 }; // how dark a fully occluded corner is (the bake's ambient occlusion)
 // a library of models: raw, what a script wrote (tools/blender_kit.py), got, those decoded so far. Rämistrasse's is ZHML (c8_zurich)
 const DKL = { raw: DKM_RAW, got: {} }, _dkGrey = new THREE.Color('#888888');
+// Car bodies keep Blender's vertex sharing and sharp edges for smooth normals. Scenery stays triangle soup.
 function dkModel(name, lib = DKL) {
   if (lib.got[name]) return lib.got[name];
   const r = lib.raw[name]; if (!r) return null;
   const [cx, cy, cz, ex, ey, ez] = r.b, dec = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
   const parts = r.p.map(([spec, ps, as, is]) => {
-    const q = new Int16Array(dec(ps)), a = new Uint8Array(dec(as)), ix = new Uint16Array(dec(is)), n = ix.length, p = new Float32Array(n * 3), o = new Float32Array(n);
-    for (let k = 0; k < n; k++) { const v = ix[k]; p[k * 3] = cx + q[v * 3] / 32767 * ex; p[k * 3 + 1] = cy + q[v * 3 + 1] / 32767 * ey; p[k * 3 + 2] = cz + q[v * 3 + 2] / 32767 * ez; o[k] = DKAO.lo + (1 - DKAO.lo) * a[v] / 255; }
-    const [h, k] = spec.split('*'); return { slot: h[0] === '@' ? h.slice(1) : null, col: h[0] === '@' ? null : col(h), k: k ? +k : 1, p, o };
+    const q = new Int16Array(dec(ps)), a = new Uint8Array(dec(as)), ix = new Uint16Array(dec(is)), n = lib.indexed ? a.length : ix.length, p = new Float32Array(n * 3), o = new Float32Array(n);
+    for (let k = 0; k < n; k++) { const v = lib.indexed ? k : ix[k]; p[k * 3] = cx + q[v * 3] / 32767 * ex; p[k * 3 + 1] = cy + q[v * 3 + 1] / 32767 * ey; p[k * 3 + 2] = cz + q[v * 3 + 2] / 32767 * ez; o[k] = DKAO.lo + (1 - DKAO.lo) * a[v] / 255; }
+    const [h, k] = spec.split('*'); return { slot: h[0] === '@' ? h.slice(1) : null, col: h[0] === '@' ? null : col(h), k: k ? +k : 1, p, o, index: lib.indexed ? ix : null };
   });
   return (lib.got[name] = { parts });
 }

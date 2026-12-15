@@ -62,7 +62,7 @@ UNL.next = () => {
     const cv = $('unlCar'), w = cv.clientWidth || 400, h = cv.clientHeight || 225, T = UNL.tt;
     T.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); T.r.setSize(w, h, false); T.cam.aspect = w / h; T.cam.updateProjectionMatrix();
     T.cam.position.set(0, 4.4, 11); T.cam.lookAt(0, 0.6, 0);
-    const key = u.kind === 'car' ? u.key : G.carKey; UNL.cm = ttCar(key, u.kind === 'paint' ? CAMP.colorsOf(key, u.key) : {}); T.scene.add(UNL.cm.root);
+    const key = u.kind === 'car' ? u.key : G.carKey; UNL.cm = ttCar(key, u.kind === 'paint' ? CAMP.colorsOf(key, u.key) : {}, T.r); T.scene.add(UNL.cm.root);
     UNL.cm.root.rotation.y = 0.5; T.r.render(T.scene, T.cam); // at once: never a frame of the last one
     UNL.dur = 3.2;
   } else UNL.dur = 4;

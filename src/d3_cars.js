@@ -18,7 +18,7 @@ const CARS = {
     mode: 'rally', name: 'Cuneo HF', homage: '80s wide-body touring car', handling: 'drift', role: 'Baseline',
     feel: 'Light, agile and precise. It goes exactly where you point it.',
     colors: { body: '#3d6b52', stripe: '#efe6d2', hub: '#d8d2c4' },
-    shape: { build: 'boxer', L: 4.45, W: 1.9, bodyH: 0.6, bodyY: 0.62, deck: [0.935, 1.55, 0.07], door: 0.915, roof: [1.5, -0.42], wheel: { r: 0.35, w: 0.32, x: 0.84, zf: 1.38, zr: -1.35 } },
+    shape: { build: 'boxer', L: 4.45, W: 1.9, bodyH: 0.6, bodyY: 0.62, deck: [.915, 1.62, .080], door: .906, decalY: .561, roof: [1.5, -0.42], wheel: { r: 0.35, w: 0.32, x: 0.84, zf: 1.38, zr: -1.35 } },
     stats: { hp: 0.95 * HP_PEAK, mass: 1000, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // exactly version 29's Cuneo (tq 0.95, final 5.6)
     phys: { I: 1350, a: 1.3, b: 1.0, final: 5.6 },
   },
@@ -26,7 +26,8 @@ const CARS = {
     mode: 'rally', name: 'Seiza 555', homage: '90s Japanese rally legend, as a longtail', handling: 'drift_v9', role: 'Balanced', // called Fjord 245 for a day (2026-12-03); physics never changed
     feel: 'Planted and predictable. Throw it in on the handbrake and it holds whatever angle you give it.',
     colors: { body: '#8d949b', stripe: '#b8322c', hub: '#d8d2c4' },
-    shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [0.82, 0.98, 0.1], door: 0.92, roof: [1.4, -0.45], wheel: { r: 0.33, w: 0.3, x: 0.84, zf: 1.22, zr: -1.22 } },
+    shape: { build: 'longtail', L: 4.2, W: 1.96, bodyH: 0.6, bodyY: 0.58, deck: [.799, .98, -.0855], door: .884, decalY: .632, decalZ: .05, roof: [1.405, -0.45],
+      wheel: { r: .33, w: .30, zf: 1.22, zr: -1.22, front: { x: .82, r: .31, w: .26 }, rear: { x: .86, r: .34, w: .34 } } },
     stats: { hp: 279, mass: 1230, grip: 1.0, brake: 15.5, top: gearTop(5.6) }, // version 29's Seiza, with 279 hp for its 267 (Hanno, 2026-12-08: 0-100 3% behind the Meridian's, not 7%)
     phys: { I: 1750, final: 5.6 },
   },
@@ -34,7 +35,7 @@ const CARS = {
     mode: 'rally', name: 'Taurus V8', homage: 'late-60s V8 muscle car', handling: 'drift_v9', role: 'Heavy',
     feel: 'Huge pull and a high top speed, but it pushes wide in corners and needs braking early.',
     colors: { body: '#7d2f2a', stripe: '#e9dfc9', hub: '#bdb7aa' },
-    shape: { build: 'pony', L: 4.8, W: 1.96, bodyH: 0.6, bodyY: 0.6, deck: [0.965, 1.86, 0.13], door: 0.945, roof: [1.42, -0.48], wheel: { r: 0.36, w: 0.3, x: 0.83, zf: 1.4, zr: -1.35 } },
+    shape: { build: 'pony', L: 4.8, W: 1.96, bodyH: 0.6, bodyY: 0.6, deck: [.906, 1.87, .092], door: .916, decalY: .591, roof: [1.455, -0.48], wheel: { r: 0.36, w: 0.3, x: 0.83, zf: 1.4, zr: -1.35 } },
     stats: { hp: 411, mass: 1480, grip: 1.0, brake: 14.5, top: 230 },
     phys: { iK: 1.55, a: 1.12, b: 1.4, hcg: 0.56, gripF: 0.88, gripR: 1.04 }, // hp 440 until 2026-12-06: 0-100 now 5% slower (3.37 s)
   },
@@ -42,7 +43,7 @@ const CARS = {
     mode: 'rally', name: 'Piuma 600', homage: 'tiny 70s Italian hot hatch', handling: 'drift', role: 'Light',
     feel: 'Feather-light and darty, with brakes that bite hard. Short on power, so carry your speed.',
     colors: { body: '#e3b23c', stripe: '#2a2824', hub: '#efe6d2' },
-    shape: { build: 'scatola', L: 3.4, W: 1.7, bodyH: 0.55, bodyY: 0.58, deck: [0.895, 1.15, 0.08], door: 0.81, roof: [1.46, -0.35], wheel: { r: 0.29, w: 0.25, x: 0.72, zf: 1.02, zr: -1.02 } },
+    shape: { build: 'scatola', L: 3.4, W: 1.7, bodyH: 0.55, bodyY: 0.58, deck: [.877, 1.15, .087], door: .802, decalY: .554, decalW: 1.06, decalZ: 0, roof: [1.46, -0.35], wheel: { r: 0.29, w: 0.25, x: 0.72, zf: 1.02, zr: -1.02 } },
     stats: { hp: 178, mass: 780, grip: 1.035, brake: 15.5, top: 180 },
     phys: { iK: 1.22, a: 1.05, b: 1.0, hcg: 0.48 },
   },
@@ -50,7 +51,7 @@ const CARS = {
     mode: 'rally', name: 'Meridian R4', homage: '90s Japanese turbo four-wheel-drive saloon', handling: 'drift', role: 'All-rounder',
     feel: 'A turbo saloon with no bad habits: good pull, good brakes, an easy slide. The car to learn on.',
     colors: { body: '#24427c', stripe: '#d9b54a', hub: '#d9b54a' },
-    shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.9, 1.61, 0.12], door: 0.9, roof: [1.48, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
+    shape: { build: 'saloon', L: 4.4, W: 1.8, bodyH: 0.6, bodyY: 0.6, deck: [0.888, 1.55, 0.114], door: 0.887, decalY: 0.56, roof: [1.466, -0.42], wheel: { r: 0.33, w: 0.25, x: 0.8, zf: 1.35, zr: -1.3 } },
     stats: { hp: 278, mass: 1160, grip: 1.0, brake: 15.5, top: 202 },
     phys: { iK: 1.38, a: 1.2, b: 1.25 },
   },
@@ -58,7 +59,7 @@ const CARS = {
     mode: 'rally', name: 'Fjord 245', homage: 'Scandinavian brick estate', handling: 'drift', role: 'Estate', noRival: true,
     feel: 'Boxy, tall and heavy. Lots of body roll, plenty of grip once it has leaned over.',
     colors: { body: '#d8662c', stripe: '#26262a', hub: '#d8d2c4' },
-    shape: { build: 'fjord', clear: 0.22, L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.965, 1.5, 0.045], door: 0.91, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
+    shape: { build: 'fjord', clear: 0.22, L: 4.7, W: 1.78, bodyH: 0.6, bodyY: 0.62, deck: [0.94, 1.5, 0.048], door: 0.891, decalY: 0.56, roof: [1.56, 0.1], wheel: { r: 0.33, w: 0.24, x: 0.77, zf: 1.42, zr: -1.32 } },
     stats: { hp: 274, mass: 1340, grip: 1.0, brake: 15, top: 180 }, // 284 hp until 2026-12-09 (Hanno: 0-100 3% slower, 4.42 s for 4.28)
     phys: { iK: 1.4, a: 1.25, b: 1.15, hcg: 0.64, lean: 2.3, leanP: 1.1, leanRate: 5.5, lift: 0.22 },
   },
@@ -66,7 +67,7 @@ const CARS = {
     mode: 'rally', name: 'Mesa 66', homage: '70s desert pick-up', handling: 'drift', role: 'Soft', noRival: true,
     feel: 'Tall, soft and laid-back. It leans right over and grips once it has settled. Eats crests for breakfast.',
     colors: { body: '#e6dfcd', stripe: '#d0562c', hub: '#c8c4b8' },
-    shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.13, 1.45, 0.04], door: 0.93, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
+    shape: { build: 'mesa', L: 4.6, W: 1.86, bodyH: 0.6, bodyY: 0.78, deck: [1.094, 1.45, .043], door: .93, decalY: .685, roof: [1.7, 0.05], wheel: { r: 0.44, w: 0.32, x: 0.83, zf: 1.35, zr: -1.45 } },
     stats: { hp: 244, mass: 1060, grip: 1.0, brake: 15, top: gearTop(5.9) }, // 245 (the Kaze's 0.92 of HP_PEAK) until 2026-12-09: on the Fjord's handling, 0-100 3% slower than before it (4.14 s for 4.02, Hanno)
     // the Fjord's handling and chassis (2026-12-09, Hanno; before, the lab's Kaze GT before its retuning on HANDLING.soft),
     // its own engine, gearing and mass; it leans further (looks only)
