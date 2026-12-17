@@ -238,6 +238,7 @@ const ZH2 = (() => {
   // smooth (zh2Lanes) in place of the grid's steps (zh2Walls). half: OpenStreetMap's road and pavements between the walls
   const LANES = { margin: 1.4, ease: 6, list: [
     { name: 'Leonhardstrasse', s0: 994, s1: 1180, half: 3.75, hall: ZH2K,
+      wide: { s0: 1120, s1: 1140, half: 4.9 }, // the straight launch line passes inside the survey bend
       side: { sd: 1, s0: 995, s1: 1059, half: 5.2, ease: 16 } }, // open the outside of the left, taper back before the portal
     // a 4.7 m road, 2.5 m pavements, retaining walls 3-4.5 m off the line; through the long right-hander at its end the cut is
     // wider (wide: from half at s0 to half m by s1, held to the lane's end), so the bend is easier to take; on into the hairpin onto
@@ -453,13 +454,35 @@ const ZH2 = (() => {
         grid[id] = height(D.x0 + i * cs, D.z0 + j * cs, grid[id]);
       }
   };
-  // Round the existing brow above the downhill straight out of the ETH Link. Fade across the verges.
-  const crest = 1176;
+  // The ETH Link exit. Carry the uphill grade to the lip, then drop away onto the long downhill.
+  // Measure along a single tangent across the old dogleg so both sides of the car take off together.
+  const [cx, cz, tx, tz] = line.fr(1176);
   editGround(200, -308, 260, -235, (x, z, y) => {
-    const q = line.along(x, z, crest - 35, crest + 35);
-    const u = (q.s - crest) / 16;
-    return Math.abs(u) >= 1 ? y : y + 0.46 * (1 - u * u) ** 2 * (1 - smoothstep(6, 13, q.d));
+    const u = ((x - cx) * tx + (z - cz) * tz) / 20;
+    const across = Math.abs((x - cx) * tz - (z - cz) * tx);
+    return Math.abs(u) >= 1 ? y : y + 1.18 * (1 - u * u) ** 2 * (1 - smoothstep(6, 13, across));
   });
+  // Remove survey ridges between the kerbs. Average 12 m either way and retain the
+  // crossfall measured 2 m either side of the centre. Read only the original heights.
+  const grade = (start, end) => (x, z, y) => {
+    const q = line.along(x, z, start - 12, end + 12);
+    if (q.s <= start || q.s >= end || q.d >= 8) return y;
+    let sum = 0, weight = 0;
+    for (let d = -12; d <= 12; d += cs) {
+      const [a, b, dx, dz] = line.fr(q.s + d), w = 13 - Math.abs(d);
+      const left = at0(a + 2 * dz, b - 2 * dx), right = at0(a - 2 * dz, b + 2 * dx);
+      sum += w * (left + 2 * at0(a, b) + right + (right - left) * q.l) / 4;
+      weight += w;
+    }
+    const fade = smoothstep(start, start + 15, q.s) * (1 - smoothstep(end - 18, end, q.s));
+    return lerp(y, sum / weight, fade * (1 - smoothstep(5.5, 8, q.d)));
+  };
+  editGround(340, -352, 400, -230, grade(625, 714)); // Rämistrasse, including the ridge by the crossing
+  editGround(214, -276, 284, -126, grade(1196, 1288)); // touch down on one continuous descent
+  editGround(8, -398, 44, -140, grade(1795, 2048)); // Zähringerstrasse after the Mühlegasse hairpin
+  // The bridge slab stops just short of the recessed doors of Bahnhofbrücke 1.
+  // Bring the strip beneath the canopy up from the river bed to the pavement.
+  editGround(-160, -418, -142, -412, (x, z, y) => Math.max(2.58, y));
   // Fill the old Bahnhofquai cutting and both ramps up to the adjoining street. Its south exit flared
   // over the parking aisle. Keep the higher ground and the separate northbound ramp intact.
   const quay = [[2530, 1.85], [2590, 2.35], [2640, 2.42], [2716, 2.13]];
@@ -547,14 +570,14 @@ const ZH2 = (() => {
     BLD: { sink: 0.6, thick: 0.3, clear: 0.3 },
     ROOF: { per: 90, edge: 2.5, cols: ['#b9bcbc', '#a7abab', '#c9c9c4', '#8f9496'] }, // flat roofs' plant: one per m² of roof, metres off its edge, colours
     def: {
-      id: 'zurich2', name: 'Zürich · Layout', mode: 'rally', biome: 'zurich', seed: 4114, tod: 0, weather: 'clear', lab: true, noBoard: true,
+      id: 'zurich2', name: 'Zürich · Beatenplatz', mode: 'rally', biome: 'zurich', seed: 4114, tod: 0, weather: 'clear', lab: true, noBoard: true,
       // its own light by day (e_render's profiles): the zurich biome's strong sky fill (Rämistrasse's) washed out every shadow but the
       // tall buildings' at the start; a stronger sun and less fill, the same brightness, so trees, lamps, walls and houses all cast them
       light: { day: { sun: 1.25, hemi: 0.9, bounceK: 0.35, exp: 1.1 } },
-      blurb: 'Work in progress (Lab only). From the GLC past the ETH main building, through the Polyterrasse and over the crest. Descend to Central, cross the Bahnhofbrücke, take the first left and the first right to finish on Beatenplatz. Follow the orange line.',
+      blurb: 'Follow the orange line from the GLC past ETH. Keep straight over the jump after the tunnel, then brake for the descent to Central. Take the first left off Bahnhofbrücke and the first right into Beatenplatz.',
       gen: { dem: { cs, reach: 150, at, lid: zh2Lids() }, path, startIdx: START.idx, startCrowd: [1], landmarks: 'zurich2', half: 5, jumps: 0, crests: 0, canyons: 0, villages: 0, relief: 0, runout: 68, groupB: false, copses: false, // no hairpin copse (c_world): the city's own kerbs, walls and buildings line the hairpin
         // steep faces (the retaining walls) in stone
-        at: { finishGate: 5, crests: [1180], surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
+        at: { paintedGates: true, finishGate: 5, crests: [1180], surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
   };
 })();
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
@@ -639,16 +662,77 @@ function zh2Escher() {
   const t = atob(ZH2_HB.put.escher), r = (k) => { const v = t.charCodeAt(2 * k) | (t.charCodeAt(2 * k + 1) << 8); return v > 32767 ? v - 65536 : v; }, o = ZH2_HB.o;
   return [o[0] + r(0) / 100, o[1] + r(1) / 100, o[2] + r(2) / 100];
 }
-// The standard finish banner is placed by c_world. Paint directly across its timing plane,
-// clear of the route stripe. Two yielding nets catch cars before the buildings across the square.
+// Bahnhofbrücke 1, the Globusprovisorium. The north canopy overhangs the storefront by
+// 1.85 m. The two faces of the roof sign share the same hand-drawn transparent lettering.
+function zh2Coop(c, T) {
+  const cv = document.createElement('canvas'); cv.width = 768; cv.height = 240;
+  const g = cv.getContext('2d'); g.scale(2, 2); g.translate(9, 5);
+  const oval = (x, rx, ry) => { g.beginPath(); g.ellipse(x, 43, rx, ry, 0, 0, TAU); };
+  g.fillStyle = '#e65c08';
+  g.beginPath(); g.moveTo(83, 7); g.bezierCurveTo(45, -12, 0, 8, 0, 43);
+  g.bezierCurveTo(0, 89, 62, 101, 96, 65); g.lineTo(86, 51);
+  g.bezierCurveTo(65, 76, 33, 68, 33, 43); g.bezierCurveTo(33, 24, 51, 15, 72, 24); g.fill();
+  oval(138, 56, 42); g.fill();
+  g.fillStyle = '#f59b00'; oval(217, 56, 42); g.fill();
+  g.fillRect(262, 4, 26, 106); oval(317, 49, 42); g.fill();
+  g.save(); oval(138, 56, 42); g.clip(); oval(217, 56, 42); g.fillStyle = '#be470b'; g.fill(); g.restore();
+  g.globalCompositeOperation = 'destination-out';
+  for (const x of [138, 217, 311]) { oval(x, 23.5, 23.5); g.fill(); }
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45 });
+  const sign = (x, z, yaw) => {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 3), mat);
+    face.position.set(x, 11.84, z); face.rotation.set(-0.20, yaw, 0, 'YXZ'); c.W.group.add(face);
+    const box = (u, v, y, w, h, d, colour) => {
+      const [a, b] = T.at(x, z, yaw, u, v); T.add(P.box, a, y, b, yaw, w, h, d, colour);
+    };
+    box(-0.33, 0, 10.24, 9.35, 0.12, 0.18, '#42484b');
+    for (const v of [-3.4, -1.2, 1.1, 3.8]) {
+      box(-0.33, v, 10.1, 0.12, 0.92, 0.15, '#555a5c');
+      box(-0.16, v, 10.96, 0.12, 0.09, 0.4, '#555a5c');
+    }
+  };
+  sign(-158.7, -413.85, Math.PI);
+  sign(-141.32, -408.2, 1.522);
+  // Glazed shopfront and recessed sliding doors below the projecting roof.
+  T.add(P.box, -151.5, 2.47, -414.85, 0, 19, 0.24, 4.8, '#a9a8a1');
+  T.add(P.box, -158.7, 2.25, -412.54, 0, 31.8, 3.8, 0.36, '#354650');
+  for (let j = -8; j <= 8; j++) {
+    const x = -158.7 + j * 1.84;
+    T.add(P.box, x, 2.53, -412.76, 0, 1.74, 3.12, 0.08, Math.abs(j) <= 1 ? '#21333b' : '#617986');
+    T.add(P.box, x - 0.89, 2.53, -412.83, 0, 0.08, 3.47, 0.09, '#a8afb0');
+    T.add(P.box, x, 5.68, -412.78, 0, 1.74, 0.13, 0.09, '#ffce88');
+  }
+  T.add(P.box, -158.7, 6, -413.18, 0, 32.2, 0.28, 1.94, '#43494c');
+  T.add(P.box, -158.7, 6.23, -414.13, 0, 32.2, 0.10, 0.08, '#dcd9cd');
+}
+
+// Blue and white crowd rails on the ETH forecourt, along Bahnhofquai and at the last right.
+// Follow the pavement, keeping the junctions, crossing and gate clear.
+function zh2Spectators(c, T) {
+  const st = c.st, r = c.R.f;
+  for (const [start, end, offset] of [[762, 796, 12], [2372, 2398, 7], [2418, 2442, -7]]) {
+    const side = Math.sign(offset), pt = (s, d = 0) => st.posAt(s / DS, side, Math.abs(offset) + d);
+    for (let s = start; s < end; s += 2) {
+      const [ax, az] = pt(s), [bx, bz] = pt(s + 2);
+      const x = (ax + bx) / 2, z = (az + bz) / 2, y = c.gy(x, z);
+      const h = Math.atan2(bx - ax, bz - az), len = Math.hypot(bx - ax, bz - az);
+      T.add(P.box, x, y + 0.21, z, h, 0.19, 0.77, len, (s - start) % 4 ? '#f6f6ef' : '#1473b3');
+      T.add(P.box, ax, c.gy(ax, az), az, h, 0.26, 1.06, 0.12, '#555c62');
+      T.add(P.box, x, y + 0.98, z, h, 0.22, 0.08, len, '#e8e6db');
+      c.addBox(x, z, 0.12, len / 2, h, 'wall', [y - 0.3, y + 1.06]);
+      for (let j = 0; j < 3; j++) if (r() < 0.73) {
+        const [px, pz] = pt(s + (j + 0.5) * 2 / 3, 0.62 + r() * 0.72);
+        zh2Person(T, r, px, c.gy(px, pz), pz, h - side * Math.PI / 2 + r() - 0.5);
+      }
+    }
+  }
+}
+
+// Two yielding nets catch cars before the buildings across the square.
 function zh2Finish(c) {
   const st = c.st, i = st.finishIdx, T = flTools(c), yaw = st.H[i], dx = Math.sin(yaw), dz = Math.cos(yaw);
   const pt = (u, v) => [st.X[i] + dx * u - dz * v, st.Z[i] + dz * u + dx * v];
-  const half = st.P.at.finishGate, w = 0.5;
-  for (let k = 0; k < 2 * half / w; k++) for (let r = 0; r < 2; r++) {
-    const [x, z] = pt((r - 0.5) * w, (k + 0.5) * w - half);
-    T.add(P.box, x, c.gy(x, z) + ZH2.LINE.lift, z, yaw, w, 0.025, w, (k + r) % 2 ? '#f2f0ea' : '#1e1e1e');
-  }
   const nets = c.W.nets || (c.W.nets = []);
   for (const u of [31, 37]) {
     const [ax, az] = pt(u, -6), [bx, bz] = pt(u, 6), [mx, mz] = pt(u, 0), y = c.gy(mx, mz);
@@ -673,9 +757,11 @@ function zh2DrawOrder(W) {
 function zh2Line(c) {
   const { W, st, N } = c, L = ZH2.LINE, pos = [], cols = [], oc = col(L.col), rc = col(L.run);
   const edge = (i, side) => { const [x, z] = st.posAt(i, side, L.w); return [x, st.heightAt(x, z) + L.lift, z]; };
+  const margin = j => j === st.startIdx ? 0.24 : j === st.finishIdx ? 0.52 : 0;
   const end = Math.min(N - 1, st.finishIdx + Math.floor(30 / DS)); // end just before the catch nets
   for (let i = 0; i < end; i++) {
-    const a0 = edge(i, -1), a1 = edge(i, 1), b0 = edge(i + 1, -1), b1 = edge(i + 1, 1), k = i >= st.finishIdx ? rc : oc;
+    const a = i + margin(i) / DS, b = i + 1 - margin(i + 1) / DS;
+    const a0 = edge(a, -1), a1 = edge(a, 1), b0 = edge(b, -1), b1 = edge(b, 1), k = i >= st.finishIdx ? rc : oc;
     pos.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1);
     for (let q = 0; q < 6; q++) cols.push(k.r, k.g, k.b);
   }
@@ -684,7 +770,7 @@ function zh2Line(c) {
   if (uz * vx - ux * vz < 0) for (let k = 0; k < pos.length; k += 9) for (let q = 0; q < 3; q++) { const t = pos[k + 3 + q]; pos[k + 3 + q] = pos[k + 6 + q]; pos[k + 6 + q] = t; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 })); m.receiveShadow = true; W.group.add(m); // over the streets (c9 zh2City's layers)
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x421b03, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 })); m.receiveShadow = true; W.group.add(m); // over the streets (c9 zh2City's layers)
 }
 
 // retaining walls: every step of WALL.rise or more between two neighbouring grid points, as box colliders over the step's
@@ -4513,7 +4599,21 @@ function zh2City(c, M) {
   const finishRoad = [], edgeColour = new THREE.Color(ZH2S.mark.white);
   const start = st.finishIdx - Math.round(156 / DS), end = st.finishIdx + Math.round(38 / DS);
   for (let i = start; i <= end; i++) finishRoad.push([st.X[i], st.Z[i]]);
+  // Continuous paving under the parallel tram tracks, side streets and the old ramp islands.
+  // Keep it beneath the asphalt and stop at the river wall.
+  drape('pave', [[-220, -454], [-157, -454], [-150, -416], [-150, -408], [-220, -408]]);
+  drape('pave', [[-220, -408], [-174, -408], [-160, -333], [-208, -325]]);
+  drape('pave', [[-253, -340], [-166, -347], [-158, -313], [-246, -294]]);
   ribbon('asphalt', finishRoad, 11, 1);
+  // The forecourt slopes across the start gate. Drape both timing lines on the actual surface.
+  strip('mark', st.posAt(st.startIdx, -1, st.half), st.posAt(st.startIdx, 1, st.half), 0.45, edgeColour, 0, true);
+  const gate = st.P.at.finishGate, finish = (u, v) => st.posAt(st.finishIdx + u / DS, 1, v);
+  for (let v = -gate; v < gate; v += 0.5) for (let row = 0; row < 2; row++) {
+    const u = (row - 0.5) * 0.5;
+    strip('mark', finish(u, v), finish(u, v + 0.5), 0.5, (v * 2 + row) % 2 ? edgeColour : col('#22262a'));
+  }
+  zh2Coop(c, T);
+  zh2OwnR(c, 6179, () => zh2Spectators(c, T));
   for (const sd of [-1, 1]) {
     const edge = (i) => st.posAt(i, sd, st.half);
     for (let i = start; i < end; i++) {
