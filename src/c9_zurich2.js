@@ -4816,13 +4816,24 @@ function zh2WallLid() {
   for (const k in D.lid) { const v = zh2WallI16(D.lid[k]); for (let j = 0; j < v.length; j++) F.push((j % 3 === 0 ? ox : j % 3 === 1 ? oy : oz) + v[j] / 100); }
   return zh2LidOf(F);
 }
+// Neumühlequai: carry the promenade's grade across the short dips in the survey
+// on the outside of Central. The collision lid and the paving use the same vertices.
+function zh2QuayHeight(x, y, z) {
+  if (x < -76 || x > -59 || z < -400 || z > -364) return y;
+  const edge = -66.5 + (z + 375) * 0.25 - x;
+  const blend = smoothstep(-400, -391, z) * (1 - smoothstep(-375, -364, z))
+    * smoothstep(-4, -1, edge) * (1 - smoothstep(1, 4, edge));
+  return lerp(y, 2.39 - (z + 375) * 0.026 + edge * 0.025, blend);
+}
 // a model's lid (D.lid: base64 Int16 x, y, z in cm from D.o, three corners a triangle): the Bahnhofbrücke's deck (ZH2_BRG), the
 // ground behind the quays' walls (ZH2_QUAY)
 function zh2LidData(D) {
   if (!D) return null;
   const [ox, oy, oz] = D.o, v = zh2WallI16(D.lid), F = new Array(v.length);
   for (let j = 0; j < v.length; j++) F[j] = (j % 3 === 0 ? ox : j % 3 === 1 ? oy : oz) + v[j] / 100;
-  return zh2LidOf(F);
+  if (typeof ZH2_QUAY !== 'undefined' && D === ZH2_QUAY)
+    for (let j = 0; j < F.length; j += 3) F[j + 1] = zh2QuayHeight(F[j], F[j + 1], F[j + 2]);
+  return zh2LidOf(F, true);
 }
 // every lid (gen.dem.lid): the higher of y and each lid's height there
 function zh2Lids() {
@@ -4830,7 +4841,7 @@ function zh2Lids() {
   return L.length ? (x, z, y) => { for (const f of L) y = f(x, z, y); return y; } : null;
 }
 // triangles (F: x, y, z of each corner, three corners each) as a lid: (x, z, y) -> the higher of y and its height there
-function zh2LidOf(F) {
+function zh2LidOf(F, seal = false) {
   const C = 2;
   // each triangle as its plane over (x, z) and its three edges' lines, in 2 m cells
   const n = F.length / 9, PL = new Float64Array(n * 12); let X0 = 1e9, Z0 = 1e9, X1 = -1e9, Z1 = -1e9;
@@ -4847,12 +4858,25 @@ function zh2LidOf(F) {
     const i0 = Math.floor((Math.min(F[o], F[o + 3], F[o + 6]) - X0) / C), i1 = Math.floor((Math.max(F[o], F[o + 3], F[o + 6]) - X0) / C), j0 = Math.floor((Math.min(F[o + 2], F[o + 5], F[o + 8]) - Z0) / C), j1 = Math.floor((Math.max(F[o + 2], F[o + 5], F[o + 8]) - Z0) / C);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) (cells[j * NX + i] || (cells[j * NX + i] = [])).push(t * 12); }
   const E = -1e-6;
-  return (x, z, y) => {
+  const lid = (x, z, y) => {
     if (x < X0 || x > X1 || z < Z0 || z > Z1) return y;
     const list = cells[Math.floor((z - Z0) / C) * NX + Math.floor((x - X0) / C)]; if (!list) return y;
     for (const q of list) { const l0 = PL[q] * x + PL[q + 1] * z + PL[q + 2]; if (l0 < E) continue; const l1 = PL[q + 3] * x + PL[q + 4] * z + PL[q + 5]; if (l1 < E || l0 + l1 > 1 - E) continue;
       const h = PL[q + 6] * x + PL[q + 7] * z + PL[q + 8]; return h > y ? h : y; }
     return y;
+  };
+  if (!seal) return lid;
+  // The deck and quay tiles are rounded to centimetres. At a T-junction their
+  // edges can miss by a few mm. Only bridge a gap if both sides are supported.
+  const across = (x, z, dx, dz) => {
+    const a = lid(x - dx, z - dz, -Infinity), b = lid(x + dx, z + dz, -Infinity);
+    return Math.abs(a - b) < 0.05 ? (a + b) / 2 : -Infinity;
+  };
+  return (x, z, y) => {
+    if (x < X0 || x > X1 || z < Z0 || z > Z1) return y;
+    const h = lid(x, z, -Infinity);
+    if (h !== -Infinity) return Math.max(y, h);
+    return Math.max(y, across(x, z, 0.015, 0), across(x, z, 0, 0.015));
   };
 }
 // the wall itself: its faces, copings, stones and ivy, the stair, the arch, doors and posters (zh2KitMeshes: shells only; the
@@ -4945,7 +4969,10 @@ vec2 zwW(vec2 q, vec2 d, float k, float w, float a, float ph, float fw) {
 }
 const ZH2QY = { seed: 6173, walk: 0.5 }; // people walking the promenades: their own random numbers (seed and seed + 1), the share of the spots with someone
 function zh2Quays(c, H) {
-  const D = ZH2_QUAY, [ox, oy, oz] = D.o, cast = new Set(D.cast), I16 = zh2WallI16, P3 = (v, j) => [ox + v[j] / 100, oy + v[j + 1] / 100, oz + v[j + 2] / 100];
+  const D = ZH2_QUAY, [ox, oy, oz] = D.o, cast = new Set(D.cast), I16 = zh2WallI16, P3 = (v, j) => {
+    const x = ox + v[j] / 100, z = oz + v[j + 2] / 100;
+    return [x, zh2QuayHeight(x, oy + v[j + 1] / 100, z), z];
+  };
   zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'quay'); // the walls, copings, railings, ladders, posts, lamps; the stones, bars, benches, bins and bollards (kits)
   // the promenades (walk) and paving under everything else behind the walls (qwalk, under OpenStreetMap's layers), at the lid's heights; paved for the car
   for (const k in D.lay) { const v = I16(D.lay[k]), code = k === 'walk' ? 2 : 1;
