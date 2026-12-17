@@ -29,7 +29,7 @@ Central; its `README.md` says what each shows and where, in metres along the rou
 
 ## 1. The route
 
-**Current Lab layout, 2026-12-15** · 2,462 m from the start line to the finish.
+**Current Lab layout, 2026-12-17** · 2,462 m from the start line to the finish.
 
 Drive from the GLC through the Gloriarank and past the ETH. Turn left from Tannenstrasse through the
 Polyterrasse, crest the hill, descend Künstlergasse and follow Seilergraben and Zähringerstrasse to Central.
@@ -37,21 +37,51 @@ Cross Bahnhofbrücke, take the **first left** along Bahnhofquai at street level,
 The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
 
 - The orange line now turns in earlier before the ETH Link. The outside wall eases back to the portal.
-- The brow after the Link rises an extra 0.46 m over a 32 m profile. The tyres and the visible road use the same
-  terrain grid. The racing line runs straight across the brow and the co-driver calls the crest.
+- The wall opens out after the ETH Link. A 40 m profile adds 1.18 m at the brow, perpendicular to the takeoff.
+  The road falls away onto a graded landing. The tyres and the visible road use the same terrain grid.
+- On Rämistrasse, the landing and Zähringerstrasse, a 24 m weighted average smooths the surveyed road height
+  and crossfall. The last of these straights follows the tight right off Mühlegasse.
+- The forecourt, Bahnhofquai and last right have spectators behind blue and white rails. The rooftop signs
+  identify the [shop at Bahnhofbrücke 1](https://www.coop.ch/de/standorte/coop-supermarkt-zuerich-bahnhofbruecke/1905_POS).
+  The lettering is drawn locally from the supplied reference. The start stripe and finish chequers follow the road surface.
 - Künstlergasse keeps a modest flare through the long right. The widest section is 11.5 m across, down from 17.4 m.
 - The old southbound underpass, both of its ramps, the station jump and the finish inside the station are retired.
   The station and its fountain remain scenery. The short finish has a 10 m gate and two catch nets.
 - The survey trace in `ZH2_DEM.route` still covers the longer city loop for placing scenery. The race uses
   `ZH2.def.gen.path` in `src/c9_zurich2.js`. Use `st.finishIdx` for the timing plane and `st.startIdx` for the start.
 
-For a repeatable drive, select Zürich · Layout in the Lab, load `tools/autodrive.js` and run the following for each car.
-The callback advances the moving trams at 60 Hz while the scripted driver steps physics at 120 Hz.
+#### Driving checks
+
+Select Zürich · Beatenplatz in the Lab, use default tuning and clear weather, then load `tools/autodrive.js`
+in the console. With the trams stepping at 60 Hz, expect the Cuneo to finish without recovery and make one
+flight of roughly 50 m at about 130 km/h. Check the landing and the narrow street for extra hops.
 
 ```js
-autoDrive({ car: 'meridian', l0: 5, l1: 0.35, onStep(n) {
+const flights = [];
+const result = autoDrive({ car: 'cuneo', l0: 5, l1: 0.35, maxT: 180, onStep(n) {
   if (n % 2 === 0) setpieceStep(2 * DT);
+  const c = G.car, s = c.prog?.s;
+  if (c.grounded || s == null) return;
+  if (!flights.length || flights.at(-1).step !== n - 1) flights.push({ start: s });
+  Object.assign(flights.at(-1), { end: s, step: n });
 } });
+console.assert(result.state === 'finish' && !result.resets, result);
+console.assert(flights.length === 1 && flights[0].start > 1160 && flights[0].end < 1250 &&
+  flights[0].end - flights[0].start > 42, flights);
+```
+
+Check Zähringerstrasse across its width too. The load calculation in `d_car` samples the road 2 m ahead and
+behind the car. With a 40 m/s approach, the load must stay positive even off the centreline.
+
+```js
+const st = G.st;
+let minLoad = Infinity;
+for (let lat = -3; lat <= 3; lat += 0.5) for (let s = 1810; s <= 2036; s += 0.25) {
+  const i = s / DS, [x, z] = st.posAt(i, 1, lat), h = st.H[Math.round(i)];
+  const y = d => st.heightAt(x + d * Math.sin(h), z + d * Math.cos(h), Math.floor(i));
+  minLoad = Math.min(minLoad, 1 + 40 ** 2 * (y(-2) + y(2) - 2 * y(0)) / (4 * GRAV));
+}
+console.assert(minLoad > 0, minLoad);
 ```
 
 ### Original proposal (superseded)
@@ -242,7 +272,7 @@ the GLC start, the Gloriarank, the whole drive past the main building and the tu
 - `node tools/zh2_terrain.js <tiles folder> [--to 1030]` writes `src/c9_zurich2_dem.js`: the route up to 1,030 m (32
   points) and a 2 m grid within 150 m of it, 93,000 points, 410.9–508.4 m, **134 KB**. For now one grid at 2 m
   everywhere: the 6 m grid further out is still to do (the whole route would be about 500 KB without it).
-- `src/c9_zurich2.js`: the map "Zürich · Layout", only in the Lab tab (Ctrl+L on the title, row "LB" at the end of the
+- `src/c9_zurich2.js`: the map "Zürich · Beatenplatz", only in the Lab tab (Ctrl+L on the title, row "LB" at the end of the
   list). The ground is the terrain model (`gen.dem`), no road ribbon; the route is an orange line on the ground, grey
   on the run-out.
 - `buildWorld` (`c_world`) takes a terrain model when a map has one (`gen.dem`): its own grid, its heights, no ribbon.

@@ -964,7 +964,8 @@ function buildWorld(st, weather) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(2 * half + 1.8, 0.95, 0.08), [side, side, side, side, mat, mat]);
     m.position.set(X[i], y + 4.3, Z[i]); m.rotation.y = h; m.castShadow = true;
     W.group.add(m);
-    // line on the road
+    // Some surveyed roads paint their own timing lines to follow the crossfall.
+    if (st.P && st.P.at && st.P.at.paintedGates) return;
     const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
     ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = h; ln.receiveShadow = true; W.group.add(ln);
   };

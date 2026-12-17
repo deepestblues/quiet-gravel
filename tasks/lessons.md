@@ -4,3 +4,4 @@
 - Don't run `node tools/lab_guard.js` (or the physics tests) locally unless the change touches the lab (`gl_lab.js`, `src/x_*.js`) or physics (`d_car`, `d3_cars` stats, physics/car tunables); CI runs them on every pull request anyway. (Hanno, 2026-12-01)
 - Merge with `gh pr merge <n> --merge --admin` only, never `--delete-branch`: branches stay on GitHub, they do no harm. (Hanno, 2026-12-04)
 - Don't reset a stage's records (`RECORD_VERSIONS`) for small changes to how it drives (a surface through a tunnel, a smoother crest): only for a real layout change or scenery on the leaders' lines, and ask when in doubt. (Hanno, 2026-12-07)
+- On Zürich, check jump distance and the whole landing at race speed. Sweep tyre load off the centreline too, especially on Zähringerstrasse after the Mühlegasse hairpin. A centreline finish can miss repeated hops. (Hanno, 2026-12-17)
