@@ -283,7 +283,10 @@ const ZH2 = (() => {
       const id = j * nx + i, h0 = grid[id]; if (h0 !== h0) continue;
       const q = line.along(D.x0 + i * cs, D.z0 + j * cs, C.s0 - 20, C.s1 + 20);
       const inH = K && q && q.s > K.s0 + K.cut && q.s < K.s1 - K.cut && Math.abs(q.l) <= K.low;
-      if (!q || q.s < C.s0 || q.s > C.s1 || (Math.abs(q.l) > Ws(q.s, Math.sign(q.l)) && !inH)) continue;
+      // Continue the floor under both verges at the entrance to Künstlergasse.
+      // Otherwise the outer triangles slope into the cut before the kerb.
+      const verge = C.cut && q ? 2.5 * (1 - smoothstep(1370, 1400, q.s)) : 0;
+      if (!q || q.s < C.s0 || q.s > C.s1 || (Math.abs(q.l) > Ws(q.s, Math.sign(q.l)) + verge && !inH)) continue;
       const f = Math.min(n - 1.001, q.s - C.s0), k = Math.floor(f), h = fl[k] + (fl[k + 1] - fl[k]) * (f - k); if (h !== h) continue;
       const w = inH ? 1 : Math.max(0, Math.min(1, (q.s - C.s0) / LANES.ease, (C.s1 - q.s) / LANES.ease));
       grid[id] = h0 + (h - h0) * w * w * (3 - 2 * w);
@@ -448,14 +451,6 @@ const ZH2 = (() => {
         grid[id] = height(D.x0 + i * cs, D.z0 + j * cs, grid[id]);
       }
   };
-  // The ETH Link exit. Carry the uphill grade to the lip, then drop away onto the long downhill.
-  // Measure along a single tangent across the old dogleg so both sides of the car take off together.
-  const [cx, cz, tx, tz] = line.fr(1176);
-  editGround(200, -308, 260, -235, (x, z, y) => {
-    const u = ((x - cx) * tx + (z - cz) * tz) / 20;
-    const across = Math.abs((x - cx) * tz - (z - cz) * tx);
-    return Math.abs(u) >= 1 ? y : y + 1.18 * (1 - u * u) ** 2 * (1 - smoothstep(6, 13, across));
-  });
   // Remove survey ridges between the kerbs. Average 12 m either way and retain the
   // crossfall measured 2 m either side of the centre. Read only the original heights.
   const grade = (start, end) => (x, z, y) => {
@@ -543,6 +538,66 @@ const ZH2 = (() => {
     const z = path[i][1], x = lerp(ax, bx, (z - az) / (bz - az));
     path[i] = [x, z, at(x, z)];
   }
+
+  // Resurface the full racing width in world space. At hairpins two adjacent vertices can
+  // project onto different legs of the road. Fit one local plane per vertex from all nearby
+  // samples instead. This keeps the grade and crossfall without a seam on the inside line.
+  const cells = new Map(), radius = 16;
+  const pavement = (x, z) => {
+    const y = at(x, z);
+    // Carry the surveyed slope of the separate bridge deck onto both approaches.
+    // Sampling the terrain alone here would pull the tarmac down towards the river bed.
+    if (z > -395 || x < -172 || x > -59) return y;
+    return lerp(y, 3 + (x + 83) * 0.00625, smoothstep(-172, -155, x) * (1 - smoothstep(-82, -59, x)));
+  };
+  const sample = (x, z, y, step, centre) => {
+    if (!Number.isFinite(y)) return;
+    const u = (x - D.x0) / cs, v = (z - D.z0) / cs;
+    for (let j = Math.ceil(v - radius / cs); j <= v + radius / cs; j++)
+      for (let i = Math.ceil(u - radius / cs); i <= u + radius / cs; i++) {
+        const a = (u - i) * cs, b = (v - j) * cs, d2 = a * a + b * b;
+        if (d2 >= radius * radius) continue;
+        const id = j * nx + i, w = step * (1 - d2 / (radius * radius)) ** 4;
+        let p = cells.get(id);
+        if (!p) cells.set(id, p = { d2: Infinity, w: 0, x: 0, z: 0, y: 0, xx: 0, xz: 0, zz: 0, xy: 0, zy: 0 });
+        if (centre) p.d2 = Math.min(p.d2, d2);
+        p.w += w; p.x += w * a; p.z += w * b; p.y += w * y;
+        p.xx += w * a * a; p.xz += w * a * b; p.zz += w * b * b;
+        p.xy += w * a * y; p.zy += w * b * y;
+      }
+  };
+  const road = path.concat([[-250, -313.15]]); // include the braking area beyond the finish
+  for (let k = 1; k < road.length; k++) {
+    const [x0, z0] = road[k - 1], [x1, z1] = road[k], len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.ceil(len / cs), dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+    for (let i = 0; i < n; i++) {
+      const s = len * (i + 0.5) / n, x = x0 + dx * s, z = z0 + dz * s, y = pavement(x, z);
+      sample(x, z, y, len / n, true);
+      for (const l of [-2.5, 2.5]) {
+        const a = x + l * dz, b = z - l * dx, h = pavement(a, b);
+        if (Math.abs(h - y) < 0.25) sample(a, b, h, len / n, false);
+      }
+    }
+  }
+  for (const [id, p] of cells) {
+    if (p.d2 >= 121 || !Number.isFinite(grid[id])) continue;
+    // Solve the weighted least squares equations about the sample centroid.
+    const xx = p.xx - p.x * p.x / p.w, zz = p.zz - p.z * p.z / p.w, xz = p.xz - p.x * p.z / p.w;
+    const xy = p.xy - p.x * p.y / p.w, zy = p.zy - p.z * p.y / p.w, det = xx * zz - xz * xz;
+    if (det < 1e-6) continue;
+    const dx = (xy * zz - zy * xz) / det, dz = (zy * xx - xy * xz) / det;
+    const y = (p.y - dx * p.x - dz * p.z) / p.w;
+    if (Math.abs(y - grid[id]) > 1.25) continue; // leave walls and the river intact
+    grid[id] = lerp(grid[id], y, 1 - smoothstep(8, 11, Math.sqrt(p.d2)));
+  }
+  // The ETH Link exit. Carry the uphill grade to the lip, then drop away onto the long downhill.
+  // Measure along a single tangent across the old dogleg so both sides of the car take off together.
+  const [cx, cz, tx, tz] = line.fr(1176);
+  editGround(200, -308, 260, -235, (x, z, y) => {
+    const u = ((x - cx) * tx + (z - cz) * tz) / 20;
+    const across = Math.abs((x - cx) * tz - (z - cz) * tx);
+    return Math.abs(u) >= 1 ? y : y + 1.33 * (1 - u * u) ** 2 * (1 - smoothstep(6, 13, across));
+  });
 
   return {
     at, at0, grid, line, loop, LANES, STAIR, FORE, smooth: SM, HAIRPIN, TANN,
@@ -654,33 +709,55 @@ function zh2Escher() {
   return [o[0] + r(0) / 100, o[1] + r(1) / 100, o[2] + r(2) / 100];
 }
 // Bahnhofbrücke 1, the Globusprovisorium. The north canopy overhangs the storefront by
-// 1.85 m. The two faces of the roof sign share the same hand-drawn transparent lettering.
+// 1.85 m. Both roof signs share three extrusions, including the deeper orange overlap.
 function zh2Coop(c, T) {
-  const cv = document.createElement('canvas'); cv.width = 768; cv.height = 240;
-  const g = cv.getContext('2d'); g.scale(2, 2); g.translate(9, 5);
-  const oval = (x, rx, ry) => { g.beginPath(); g.ellipse(x, 43, rx, ry, 0, 0, TAU); };
-  g.fillStyle = '#e65c08';
-  g.beginPath(); g.moveTo(83, 7); g.bezierCurveTo(45, -12, 0, 8, 0, 43);
-  g.bezierCurveTo(0, 89, 62, 101, 96, 65); g.lineTo(86, 51);
-  g.bezierCurveTo(65, 76, 33, 68, 33, 43); g.bezierCurveTo(33, 24, 51, 15, 72, 24); g.fill();
-  oval(138, 56, 42); g.fill();
-  g.fillStyle = '#f59b00'; oval(217, 56, 42); g.fill();
-  g.fillRect(262, 4, 26, 106); oval(317, 49, 42); g.fill();
-  g.save(); oval(138, 56, 42); g.clip(); oval(217, 56, 42); g.fillStyle = '#be470b'; g.fill(); g.restore();
-  g.globalCompositeOperation = 'destination-out';
-  for (const x of [138, 217, 311]) { oval(x, 23.5, 23.5); g.fill(); }
-  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.45 });
+  const co = new THREE.Shape(), op = new THREE.Shape(), overlap = new THREE.Shape();
+  co.moveTo(83, -7);
+  co.bezierCurveTo(45, 12, 0, -8, 0, -43);
+  co.bezierCurveTo(0, -87, 58, -101, 91, -67);
+  co.bezierCurveTo(109, -89, 152, -92, 177.5, -73);
+  co.bezierCurveTo(156, -57, 156, -29, 177.5, -13);
+  co.bezierCurveTo(142, 13, 73, -3, 83, -54);
+  co.bezierCurveTo(65, -76, 33, -68, 33, -43);
+  co.bezierCurveTo(33, -24, 51, -15, 72, -24);
+  co.closePath();
+  op.moveTo(177.5, -13);
+  op.bezierCurveTo(200, 5, 240, 3, 262, -16);
+  op.lineTo(262, -4); op.lineTo(288, -4); op.lineTo(288, -14);
+  op.bezierCurveTo(313, 11, 366, -2, 366, -43);
+  op.bezierCurveTo(366, -86, 314, -97, 288, -72);
+  op.lineTo(288, -110); op.lineTo(262, -110); op.lineTo(262, -70);
+  op.bezierCurveTo(239, -89, 201, -91, 177.5, -73);
+  op.bezierCurveTo(199, -57, 199, -29, 177.5, -13);
+  overlap.moveTo(177.5, -13);
+  overlap.bezierCurveTo(156, -29, 156, -57, 177.5, -73);
+  overlap.bezierCurveTo(199, -57, 199, -29, 177.5, -13);
+  for (const x of [136, 219, 311]) {
+    const hole = new THREE.Path();
+    hole.absellipse(x, -43, 23.5, 23.5, 0, TAU, false);
+    (x === 136 ? co : op).holes.push(hole);
+  }
+  const letter = (shape, colour, edge, depth) => {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelThickness: 1, bevelSize: 0.8, bevelSegments: 2, curveSegments: 10 });
+    geo.translate(-183, 55, -depth / 2); geo.scale(0.025, 0.025, 0.025);
+    const face = new THREE.MeshLambertMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.34 });
+    return new THREE.Mesh(geo, [face, new THREE.MeshLambertMaterial({ color: edge })]);
+  };
+  const parts = [letter(co, '#e65c08', '#9b340d', 16), letter(op, '#f59b00', '#bb5908', 16),
+    letter(overlap, '#be470b', '#943309', 18)];
   const sign = (x, z, yaw) => {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 3), mat);
-    face.position.set(x, 11.84, z); face.rotation.set(-0.20, yaw, 0, 'YXZ'); c.W.group.add(face);
+    const frame = new THREE.Group();
+    frame.position.set(x, 11.84, z); frame.rotation.y = yaw; c.W.group.add(frame);
+    for (const part of parts) {
+      const m = part.clone(); m.castShadow = m.receiveShadow = true; frame.add(m);
+    }
     const box = (u, v, y, w, h, d, colour) => {
       const [a, b] = T.at(x, z, yaw, u, v); T.add(P.box, a, y, b, yaw, w, h, d, colour);
     };
     box(-0.33, 0, 10.24, 9.35, 0.12, 0.18, '#42484b');
     for (const v of [-3.4, -1.2, 1.1, 3.8]) {
-      box(-0.33, v, 10.1, 0.12, 0.92, 0.15, '#555a5c');
-      box(-0.16, v, 10.96, 0.12, 0.09, 0.4, '#555a5c');
+      box(-0.33, v, 10.43, 0.12, 1.48, 0.15, '#555a5c');
+      box(-0.24, v, 11.15, 0.12, 0.12, 0.28, '#555a5c');
     }
   };
   sign(-158.7, -413.85, Math.PI);
@@ -3817,6 +3894,19 @@ function zh2FlexityPose(tram, at, s, dir = 1, apply = true) {
   });
   return { parts, bellows, tail: d };
 }
+// Two services standing in opposite directions on Central’s parallel
+// platform tracks. Use the same sampled rails, joints and displays as the moving cars.
+function zh2CentralTrams(c, H, tracks) {
+  for (const [track, x, z, line] of [[0, -61.47, -412.05, '6'], [7, -44.72, -370.43, '9']]) {
+    const rail = zh2T2kLine({ line: tracks[track], smooth: 0 }, H);
+    const tram = zh2Flexity(c.W.group, line);
+    const pose = zh2FlexityPose(tram, rail.at, rail.near(x, z));
+    pose.parts.forEach(({ x, y, z, ry }, i) => {
+      const { hx, hy, hz } = tram.parts[i].box;
+      c.addBox(x, z, hx, hz, ry, 'wall', [y - 0.2, y + 2 * hy]);
+    });
+  }
+}
 function zh2FlexityMovers(tram, at, sAt, dir = 1, msg = 'Hit by a tram') {
   let tc = NaN, qs = null;
   const all = (t) => { if (t !== tc) { tc = t; const s = sAt(t); qs = s == null ? null : zh2FlexityPose(tram, at, s, dir, false); } return qs; };
@@ -4760,6 +4850,7 @@ function zh2City(c, M) {
   zh2OwnR(c, ZH2SIG.seed, () => zh2Signals(c, H)); // Seilergraben's traffic lights: the Rechberg, the steps, the Mühlegasse junction
   zh2OwnR(c, ZH2SGD.seed, () => zh2SgDress(c, H)); // and its parked cars, people waiting and walking, bins
   const ctrLift = CT && zh2Central(c, H, CT, L.asphalt); // Central's stop: last, once everything else has read the raster (it draws no random numbers)
+  if (CT && typeof ZH2_FLEXITY !== 'undefined') zh2CentralTrams(c, H, TR);
   if (WZ) zh2Wall(c, H); // the retaining wall on Central's east side: its lids, faces, stair and plants (on its own random numbers)
   zh2OwnR(c, ZH2CN.seed, () => zh2CtrNorth(c, H)); // Central's north side: Neumühlequai's parked cars, the hotel's café terrace, people, bins (last, so nothing moves)
   // the layers' meshes (one per layer and chunk), each with its own polygon offset (last: the car parks' bays are marks too)
@@ -4769,7 +4860,12 @@ function zh2City(c, M) {
       const m = new THREE.Mesh(g, mat(A.k)); m.name = 'zh2:' + A.k; m.receiveShadow = true; W.group.add(m); } // named by its layer, for probing
   }
   const lift = zh2PlatLift(platF, L.plat - L.asphalt);
-  return lift && ctrLift ? (x, z) => Math.max(lift(x, z), ctrLift(x, z)) : lift || ctrLift;
+  // Keep the platform ramps outside the driving corridor, including an angled wheelbase
+  // cutting the hairpin. Beyond the verge the islands retain their full height.
+  return (x, z) => {
+    const h = Math.max(lift ? lift(x, z) : 0, ctrLift ? ctrLift(x, z) : 0);
+    return h && h * smoothstep(6, 10, st.project(x, z).dist);
+  };
 }
 // the platforms' height under a car (LANDMARKS.zurich2 adds it to st.heightAt once the world is built): up over the street's
 // by U inside each, easing to nothing over ZH2P.platform.ramp m outside its edge; a raster per platform (S m), read bilinear

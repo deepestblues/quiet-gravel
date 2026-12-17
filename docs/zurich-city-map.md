@@ -37,13 +37,19 @@ Cross Bahnhofbrücke, take the **first left** along Bahnhofquai at street level,
 The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
 
 - The orange line now turns in earlier before the ETH Link. The outside wall eases back to the portal.
-- The wall opens out after the ETH Link. A 40 m profile adds 1.18 m at the brow, perpendicular to the takeoff.
+- The wall opens out after the ETH Link. A 40 m profile adds 1.33 m at the brow, perpendicular to the takeoff.
   The road falls away onto a graded landing. The tyres and the visible road use the same terrain grid.
 - On Rämistrasse, the landing and Zähringerstrasse, a 24 m weighted average smooths the surveyed road height
   and crossfall. The last of these straights follows the tight right off Mühlegasse.
+- The final pass fits a local plane to road samples within 16 m of each terrain vertex. It follows the race
+  path through the hairpins, carries the deck slope onto the approaches and leaves the river below the bridge.
+  Add the jump after this pass so the filter preserves the full lip.
+- Two stationary Flexity trams use the platform tracks inside Central. Their articulated bodies and collision
+  boxes follow the bends. Platform ramps at Platte and Central start 6 m from the line and reach full height
+  at 10 m. On the quay, grade the paving and its collision triangles together.
 - The forecourt, Bahnhofquai and last right have spectators behind blue and white rails. The rooftop signs
   identify the [shop at Bahnhofbrücke 1](https://www.coop.ch/de/standorte/coop-supermarkt-zuerich-bahnhofbruecke/1905_POS).
-  The lettering is drawn locally from the supplied reference. The start stripe and finish chequers follow the road surface.
+  Both signs use shared bevelled letter meshes based on the supplied reference. The start stripe and finish chequers follow the road surface.
 - Künstlergasse keeps a modest flare through the long right. The widest section is 11.5 m across, down from 17.4 m.
 - The old southbound underpass, both of its ramps, the station jump and the finish inside the station are retired.
   The station and its fountain remain scenery. The short finish has a 10 m gate and two catch nets.
@@ -83,6 +89,12 @@ for (let lat = -3; lat <= 3; lat += 0.5) for (let s = 1810; s <= 2036; s += 0.25
 }
 console.assert(minLoad > 0, minLoad);
 ```
+
+For Central, repeat the load check from 2040 to 2250 m. Sample every 0.25 m across the clear
+road out to 5 m either side and turn the velocity vector up to 0.25 radians each way. Use the recorded speed
+at each point, then repeat 10% faster. The riverside edge at 2200 m and the bridge approach should stay loaded.
+Check the two parked trams from above for clearance. From the bridge, check the lettering from both
+sides and verify that the roof is visible through both o’s and the p.
 
 ### Original proposal (superseded)
 
