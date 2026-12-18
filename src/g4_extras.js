@@ -59,8 +59,11 @@ function ghostCar(carKey, mat) {
   cm.root.traverse(o => { if (o.isMesh) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
   GFX.scene.add(cm.root); return cm;
 }
+// A stage can hide the hologram while keeping the player's best run and split comparisons.
+function stageGhosts(st = shownSt()) { return !(st && st.def && st.def.noGhost); }
 function ghostLoad() {
   ghostClear();
+  if (!stageGhosts(G.st)) return;
   const g = myGhost(); if (!g || !CARS[g.car]) return;
   try {
     // a blue hologram: one glowing, see-through material for the whole car
@@ -82,7 +85,7 @@ function ghostClear() {
 const LGHOST = { on: false, mp: false, hide: { on: false, mp: false } };
 function ghostMp() { return G.sel.tab === 'multi' || (typeof MP !== 'undefined' && !!MP.race); }
 const ghostTab = () => (ghostMp() ? 'mp' : 'on');
-function ownGhostOn() { return !LGHOST.hide[ghostTab()] && (ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost); }
+function ownGhostOn() { return stageGhosts() && !LGHOST.hide[ghostTab()] && (ghostMp() ? G.sel.mpGhost === true : !!G.sel.ghost); }
 function setOwnGhost(v) {
   if (leaderGhostOn()) { LGHOST.hide[ghostTab()] = !v; if (!v) return; } // off beside the leader's: only hidden, so it comes back
   if (ghostMp()) G.sel.mpGhost = !!v; else G.sel.ghost = !!v; saveSel();

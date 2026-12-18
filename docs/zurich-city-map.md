@@ -44,8 +44,8 @@ The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
 - The final pass fits a local plane to road samples within 16 m of each terrain vertex. It follows the race
   path through the hairpins, carries the deck slope onto the approaches and leaves the river below the bridge.
   Add the jump after this pass so the filter preserves the full lip.
-- Two stationary Flexity trams use the platform tracks inside Central. Their articulated bodies and collision
-  boxes follow the bends. Platform ramps at Platte and Central start 6 m from the line and reach full height
+- At 2010 m the two Flexity trams in Central begin a slow exchange. Line 9 draws in 11 m over 20 s and
+  line 6 pulls out 16 m over 23 s after a 1.5 s delay. The bodies and collision boxes follow the same rails. Platform ramps at Platte and Central start 6 m from the line and reach full height
   at 10 m. On the quay, grade the paving and its collision triangles together.
 - The forecourt, Bahnhofquai and last right have spectators behind blue and white rails. The rooftop signs
   identify the [shop at Bahnhofbrücke 1](https://www.coop.ch/de/standorte/coop-supermarkt-zuerich-bahnhofbruecke/1905_POS).
@@ -93,7 +93,10 @@ console.assert(minLoad > 0, minLoad);
 For Central, repeat the load check from 2040 to 2250 m. Sample every 0.25 m across the clear
 road out to 5 m either side and turn the velocity vector up to 0.25 radians each way. Use the recorded speed
 at each point, then repeat 10% faster. The riverside edge at 2200 m and the bridge approach should stay loaded.
-Check the two parked trams from above for clearance. From the bridge, check the lettering from both
+With a saved time, verify there is no ghost on Beatenplatz and the ghost setting returns on a standard stage.
+Check the start crossing, the left into Leonhardstrasse at 990 m, the descent at 1250–1290 m, the full yellow
+crossing at 1500 m and both edges of Zähringerstrasse at 1860 m in the driving camera. Check both Central
+trams for clearance as they move and again during replay. From the bridge, check the lettering from both
 sides and verify that the roof is visible through both o’s and the p.
 
 ### Original proposal (superseded)

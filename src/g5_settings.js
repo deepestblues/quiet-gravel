@@ -172,7 +172,8 @@ function renderGameTab(grp) {
   if (!ACCT.on) TUT.setting(grp);
   const g = grp('Stage');
   const row = (label, id) => { const r = el('div', 'trow tg'); r.append(el('div', 'tl', label), Object.assign(el('div', 'choices'), { id })); g.appendChild(r); };
-  row('Hour', 'setTod'); row('Weather', 'setWeather'); row('Race', 'setRace'); row('Ghost', 'setGhost');
+  row('Hour', 'setTod'); row('Weather', 'setWeather'); row('Race', 'setRace');
+  if (stageGhosts()) row('Ghost', 'setGhost');
   setTimeout(() => {
     const reload = () => { saveSel(); if (G.state === 'title') { newStage(G.opts.seed); renderTitle(); } };
     choiceGroup('setTod', [{ v: 'sig', label: 'Stage’s own' }, { v: 0, label: 'Day' }, { v: 1, label: 'Golden' }, { v: 2, label: 'Night' }], G.sel.set.tod, (v) => { G.sel.set.tod = v; saveSel(); if (G.state === 'title') reload(); else if (MP.hostEnv()) showMsg(MP.pub ? 'The hour was voted on for this race' : 'The host sets the hour in this race', 1.6); else { G.opts.tod = todOf(G.sel.set, G.st.def); applyEnv(); MP.sendTod(); } renderSettings(); });
@@ -191,7 +192,7 @@ function renderBinds(g) {
     r.append(el('span', null, label), keys, ch); g.appendChild(r);
   }
   const r = el('div', 'pline'), b = el('button', 'linkbtn', 'Default keys'); b.onclick = () => { const s = TUNE.snapshot(); s.binds = TUNE.defaultBinds(); TUNE.load(s); renderSettings(); }; r.appendChild(b); g.appendChild(r);
-  g.appendChild(el('div', 'pnote', 'Also: G ghost · P photo mode · M mute · O settings · Esc pause. Arrows always drive too.'));
+  g.appendChild(el('div', 'pnote', 'Also: ' + (stageGhosts() ? 'G ghost · ' : '') + 'P photo mode · M mute · O settings · Esc pause. Arrows always drive too.'));
 }
 // a captured key during rebinding; returns true when it consumed the key
 function settingsKey(e) {
