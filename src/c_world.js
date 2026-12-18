@@ -383,7 +383,7 @@ function buildWorld(st, weather) {
     const grass = DEM && typeof zh2GrassMat === 'function' ? zh2GrassMat(gcol) : null;
     const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
     // colour is worked out per corner and blended across each triangle, so colour changes (ground shades, the pale
-    // shoulder by the road) follow smooth lines instead of stepping along the 6 m grid; lighting stays flat per face
+    // shoulder by the road) follow smooth lines instead of stepping along the 6 m grid; the terrain model also shares lighting across the chunk boundaries
     const groundAt = (x, z, out) => {
       const f = clamp((fbm(x / 150, z / 150, sd + 9, 2) * 0.5 + 0.5) * gcol.length * 1.15 - 0.07 * gcol.length - 0.5, 0, gcol.length - 1);
       const k = Math.min(gcol.length - 2, Math.floor(f)); return out.copy(gcol[k]).lerp(gcol[k + 1], f - k);
@@ -398,6 +398,15 @@ function buildWorld(st, weather) {
     const gcv = new Float64Array(NV * 3).fill(NaN);
     const vtx = (b, x, y, z, dist, slope, ny, id) => {
       if (gcv[id * 3] === gcv[id * 3]) c0.setRGB(gcv[id * 3], gcv[id * 3 + 1], gcv[id * 3 + 2]); else { groundAt(x, z, c0); gcv[id * 3] = c0.r; gcv[id * 3 + 1] = c0.g; gcv[id * 3 + 2] = c0.b; }
+      if (grass) {
+        // Use the same gradient for all six corners at a survey sample. Face
+        // normals and per-face tint otherwise draw diagonals across the lawns.
+        const dx = (Hh[id - 1] - Hh[id + 1]) || 0, dz = (Hh[id - VW] - Hh[id + VW]) || 0;
+        const inv = 1 / Math.sqrt(dx * dx + dz * dz + 4 * CS * CS);
+        ny = 2 * CS * inv;
+        slope = clamp((0.95 - ny) * 2.2, 0, 0.6);
+        (b.normals || (b.normals = [])).push(dx * inv, ny, dz * inv);
+      }
       c0.lerp(slopeC, slope);
       let rk = 0; if (rockC && ny < rockF.from) { const t = clamp(fbm(x / 16 + z / 40, y / 2.6, sd + 21, 2) * 0.6 + 0.5, 0, 1) * (rockC.length - 1), k = Math.min(rockC.length - 2, Math.floor(t)); c1.copy(rockC[k]).lerp(rockC[k + 1], t - k); c0.lerp(c1, rk = smoothstep(rockF.from, rockF.full, ny)); }
       if (mudAt && y < wY + SHORE.top + 0.25) { c2.copy(mudA).lerp(mudB, clamp((y - wY + 0.2) / (SHORE.top + 0.3), 0, 1) * (0.6 + 0.4 * (fbm(x / 9, z / 9, sd + 5, 2) * 0.5 + 0.5))); c0.lerp(c2, smoothstep(wY + SHORE.top + 0.25, wY + SHORE.top - 0.15, y)); }
@@ -424,6 +433,7 @@ function buildWorld(st, weather) {
     }
     for (const b of tb.values()) {
       const g = b.geometry();
+      if (grass) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
       if (grass) { const P_ = b.p, uv = new Float32Array(P_.length / 3 * 2); for (let i = 0, k = 0; i < P_.length; i += 3, k += 2) { uv[k] = P_[i] / 7; uv[k + 1] = P_[i + 2] / 7; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('gw', new THREE.Float32BufferAttribute(b.w, 1)); }
       const m = new THREE.Mesh(g, grass || MAT.vc); m.receiveShadow = true; W.group.add(m);
     }
