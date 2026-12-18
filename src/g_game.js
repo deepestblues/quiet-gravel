@@ -597,7 +597,7 @@ function updateTitleBest() {
   const none = b == null && cb == null && !cmd; el.className = 'best' + (none ? ' none' : inCamp ? ' split' : '') + (md ? ' ' + md : ''); // nothing yet: one line, never the two columns
   if (none) { el.innerHTML = `<span class="kicker">${kick}</span><span class="bt">${mapChanged(id) ? 'Map changed · times reset' : `No ${lap ? 'lap' : 'time'} yet`}</span>`; return; }
   const col = (label, t, m) => `<span class="bc"><span class="bk">${label}</span><span class="bt mono${t == null ? ' nt' : ''}">${m ? `<i class="mdot ${m}"></i>` : ''}${t == null ? '—' : fmtTime(t)}</span></span>`;
-  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
+  const tail = `<span class="bl">${l != null ? 'last ' + fmtTime(l) : ''}${!lap && stageGhosts(S) && myGhost() ? (l != null ? ' · ' : '') + 'ghost saved' : ''}</span>`;
   el.innerHTML = inCamp ? `<span class="kicker">${kick}</span>${col('Personal', b, pmd)}${col('Campaign', cb, cmd)}${tail}`
     : `<span class="kicker">${kick}</span><span class="bt mono">${pmd ? `<i class="mdot ${pmd}"></i>` : ''}${fmtTime(b)}</span>${tail}`;
 }
@@ -1385,7 +1385,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') { toggleSettings(); return; }
   if (e.code === 'KeyC' && s === 'title') { openCarSel(); return; }
   if (!$('settings').hidden && e.code === 'Escape') { closeSettings(); e.preventDefault(); return; }
-  if (e.code === 'KeyG') { setOwnGhost(!ownGhostOn()); showMsg(ownGhostOn() ? 'Ghost on' : 'Ghost off', 1.2); }
+  if (e.code === 'KeyG' && stageGhosts()) { setOwnGhost(!ownGhostOn()); showMsg(ownGhostOn() ? 'Ghost on' : 'Ghost off', 1.2); }
   // R restarts the stage from the line, T puts you back on the road
   if (TUNE.isKey('restart', e.code) && ['run', 'countdown', 'finish', 'crash', 'replay'].includes(s)) { if (MP.again()) return; G.rp = null; GFX.bars = 0; startCountdown(); return; }
   if (e.code === 'KeyF' && TRAFFIC.active()) { TRAFFIC.flash(); return; } // the highway: flash your headlights, the cars ahead move over (g9t_traffic)
@@ -1624,7 +1624,7 @@ function renderKeyHints() {
   const k = (a) => (TUNE.binds[a] || [])[0], nm = (c) => c ? keyName(c).replace('↑ ', '') : '–';
   const rows = [['Enter', 'Start'], ['↑ ↓ ← →', 'Menus'], ['C', 'Garage'], ['O', 'Settings'],
     [['up', 'left', 'down', 'right'].map(a => nm(k(a))).join(' '), 'Drive'], [nm(k('hb')), 'Handbrake'], [nm(k('reset')), 'Back on the road'], [nm(k('restart')), 'Restart'], ...(G.sel && G.sel.tab === 'traffic' ? [['F', 'Flash lights']] : []),
-    ['G', 'Ghost'], ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
+    ...(stageGhosts() ? [['G', 'Ghost']] : []), ['P', 'Photo'], ['M', AU.muted ? 'Muted' : 'Sound'], ['Esc', 'Pause']];
   const key = JSON.stringify(rows); if (box._k === key) return; box._k = key;
   box.textContent = '';
   for (const [kk, label] of rows) { const b = document.createElement('b'); b.textContent = kk; const t = document.createElement('span'); t.textContent = label; box.append(b, t); }
