@@ -1145,6 +1145,19 @@ valley station; the bridge's abutment by Central changed with it, `tools/zh2_bri
 - **Checks:** no page errors; the scripted driver across Central as above, the same to the hundredth; screenshots of every
   front and the square.
 
+**The corner up to the Polyterrasse and the Polybahn's upper station (2026-12-24)** (`ZH2PU`, `zh2PuGround`, `zh2PolyUp`,
+`zh2PuHouse` in `c9_zurich2.js`; asked for with a drone screenshot and a Google Earth view: the bike lane's symbols, clean
+paths, the station, asphalt with bushes instead of lawns and white stone)
+
+- **Ground:** the survey's pavements, walls, steps and beds, heights from the terrain model, paint from SWISSIMAGE 2025.
+  OpenStreetMap's layers give way inside `ZH2PU.zone`. The path and the pavement before the wall along Tannenstrasse have
+  heights of their own: the 2 m grid had a trough across the path and humps against that wall.
+- **Station:** Stadt Zürich's building 5335 (walls, eaves, ridge); its timbers, windows and doors are designed.
+- **Skid marks** (`ZH2.SKID`): they were laid all along but hidden under this map's street layers.
+- **Checks:** no page errors; top, chase and low views. Colliders, spectators, knockables and the terrain outside the corner
+  are the same as before. No collider within 3.1 m of the route's line from 985 to 1,061 m; the scripted driver (Meridian and
+  Cuneo, `autoDrive({ l0: 5, l1: 0.35 })`, to 1,150 m) drives through at 43-98 km/h with no crash. About 20,000 more triangles.
+
 ## 7. For later (not part of phase 1)
 
 ### The event
