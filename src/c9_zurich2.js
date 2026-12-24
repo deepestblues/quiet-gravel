@@ -4261,9 +4261,9 @@ const ZH2CC = {
   in: { line: '6', way: [[[81.1, -275.9], [-62.8, -417.8]]], wait: [44.3, -358.0], stop: [-38.8, -412.4], vcr: 7, vmax: 7, early: 1, go: [4, 5.5], ring: 45, // its nose is abreast of the car as it leaves the bend, its tail still under the truss
     plan: [[2050, [11.9, -420.6]], [2084, [-2.1, -424.7]]] },
   out: { line: '9', way: [[[-76.7, -418.6], [-56.9, -329.7]], [[-56.9, -329.7], [-110.2, 28]]], wait: [-52.4, -375.6], stop: [-96.6, -132.1], vcr: 6.5, early: 0.5, go: [4, 7], ring: 40,
-    plan: [[2167, [-61.75, -305.77]]] }, // 2 m further down the Limmatquai than at first: the gap a little wider for a fast driver
+    plan: [[2167, [-62.15, -303.81]]] }, // 4 m further down the Limmatquai than at first: the gap a little wider for a fast driver
   up: { line: '6', way: [[[-80, -204], [-80, -424]]], wait: [-54.4, -328.3], stop: [-69.5, -418.5], vcr: 6.5, early: 0.5, go: [4, 7], ring: 40,
-    plan: [[2165, [-58.37, -408.16]]] }, // (and this one 2 m further into Central)
+    plan: [[2165, [-59.53, -409.78]]] }, // (and this one 4 m further into Central)
   car: { alat: 8, brk: 8, acc: 5, vmin: 5, vmax: 45 }, // your pace to a mark (zh2PaceTo): across, braking and speeding up (m/s²), the speeds it is kept between (m/s)
 };
 // your time to a mark on the road: from your speed on, speeding up at C.acc, as fast as the bends (C.alat across) and the
