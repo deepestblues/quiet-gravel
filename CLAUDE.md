@@ -35,7 +35,7 @@ Repo: `github.com/deepestblues/quiet-gravel` (public since 2026-12-02). Hanno ow
 ## The lab: a tab for experiments
 
 Experiments are tried in the game's Lab tab before they join it (`src/gl_lab.js`, its header says how an experiment plugs in, comes into the game or is thrown away). It is a tab of the one website (and the artifact); there is no separate lab site.
-- **Who sees it:** the Lab tab (beside Traffic) is hidden until Ctrl+L on the title screen unlocks it (`LAB.unlock`), and only until the page is reloaded; nothing about the unlock is saved. It is in no key hints.
+- **Who sees it:** the Lab tab (beside Traffic) is hidden until Ctrl+L on the title screen unlocks it (`LAB.unlock`), and only until the page is reloaded; nothing about the unlock is saved. It is in no key hints. **Ctrl+1** in it starts a run part of the way along a map, to try one place without driving there (`LAB.spot`, `startAt` in `g_game`; the places are the `spots` of a map's def, the Zürich map's 1570 m, before Central's trams; the run never counts, `SPOT_OFF`).
 - **How experiments get there:** like any change, a pull request to `main` through Hanno, one experiment each. Work on them on the `labor` branch and try them in the browser preview (Ctrl+L on the title) before that.
 - **What it can't touch:** in it nothing counts for the campaign, the leaderboards or online races, and its times and ghosts are kept apart (`qg:lab:*`). Physics and Car settings changed in it are its own: leaving the tab (or a reload) puts yours back (`LAB.sync`); the Kaze's own sliders stay.
 - **Into the game for good:** one pull request for that experiment alone. An experiment that changes how the cars drive changes the Cuneo, so that is Hanno's call.

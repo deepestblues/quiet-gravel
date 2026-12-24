@@ -49,6 +49,20 @@ const LAB = {
     if (!this.own) return;
     const o = this.own; this.own = null; for (const id in o) TUNE.set(id, o[id], true); TUNE.save(); medalBanner();
   },
+  // Ctrl+1 in the Lab tab (any time but in an online race): a run that starts part of the way along, at once, to try one place
+  // without driving there. A map lists its places in its def's `spots` ([{ key, s }], a key's code and metres along the
+  // road); from any other stage the first of the lab's maps with a place on that key is built first. The run doesn't count
+  // (SPOT_OFF); R starts from the line again
+  spot(e) {
+    if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !/^Digit\d$/.test(e.code) || !this.active()) return false;
+    const at = (d) => d && d.spots && d.spots.find(q => q.key === e.code), cur = shownSt().def, def = at(cur) ? cur : this.stages().find(at); if (!def) return false;
+    e.preventDefault(); // some browsers go to their first tab on it
+    if (e.repeat || WIPE.busy || MP.race || !$('settings').hidden || !['title', 'countdown', 'run', 'finish', 'crash', 'replay', 'results', 'paused'].includes(G.state)) return true;
+    const go = () => startAt(at(def).s);
+    if (def === G.st.def && !G.pend) go();
+    else withLoader(() => { G.sel.stageId = def.id; saveSel(); newStage(); }, def.name, go);
+    return true;
+  },
   on(id) { return this.active() && !!this.state()[id]; },
   set(id, v) {
     const s = this.state(); s[id] = !!v; store.set('qg:lab:on', s);
