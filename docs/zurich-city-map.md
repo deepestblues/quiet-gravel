@@ -44,6 +44,8 @@ The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
 - The final pass fits a local plane to road samples within 16 m of each terrain vertex. It follows the race
   path through the hairpins, carries the deck slope onto the approaches and leaves the river below the bridge.
   Add the jump after this pass so the filter preserves the full lip.
+- **Ctrl+1** (Lab tab) starts a run at 1570 m, on Seilergraben's straight along the Zentralbibliothek, to try Central
+  without driving there (`ZH2.def.spots`, `LAB.spot`). The run doesn't count, and R starts from the line again.
 - Three Flexity trams at Central (2026-12-24, `ZH2CC`, `zh2CentralTrams`) meet you the same way at any pace. One comes in from
   Seilergraben under the Polybahn's truss and fills the outside of the hairpin round the valley station while you
   take it, so the line there runs 6 m inside its track (`CENTRAL` in `ZH2`). At the next hairpin one leaves down the

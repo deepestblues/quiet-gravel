@@ -693,6 +693,9 @@ const ZH2 = (() => {
         at: { paintedGates: true, finishGate: 5, crests: [1180], surf: [[0, 'tarmac']], water: { y: LIMMAT.y, bed: LIMMAT.bed, polys: LIMMAT.polys, color: '#3f7f92', spec: '#5d8a96', msg: 'Into the Limmat' }, rockFaces: { from: 0.72, full: 0.5, cols: ['#9c968a', '#8a857b', '#a8a397'] } } } },
   };
 })();
+// where Ctrl+1 starts a run on this map (LAB.spot in gl_lab), metres along the road: on Seilergraben's straight along the
+// Zentralbibliothek, 80 m before Central's trams' trigger (ZH2CC.trig) and about 130 m before the left into Mühlegasse
+ZH2.def.spots = [{ key: 'Digit1', s: 1570 }];
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it

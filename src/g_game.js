@@ -340,6 +340,15 @@ function startCountdown() {
   G.flyV = flyingStart(G.st) ? flySpeed(G.st) : 0; if (G.flyV) flyPose(G.car, G.st);
   $('gl').focus();
 }
+// a run from s metres along the road, no 3-2-1: the lab's shortcut to a place on a map (LAB.spot). It never counts
+function startAt(s) {
+  G.rp = null; GFX.bars = 0; startCountdown();
+  const st = G.st, i = clamp(Math.round(s / DS), st.startIdx, st.finishIdx - 10), c = G.car;
+  placeCarAt(i); G.progIdx = c.hint; while (G.cps && G.cpNext < G.cps.length && G.cps[G.cpNext] <= i) G.cpNext++;
+  while (G.noteIdx < st.notes.length && st.notes[G.noteIdx].s < i * DS) G.noteIdx++;
+  G.camYaw = c.yaw; G.camT.set(c.x, c.y, c.z); G.medalOff = SPOT_OFF;
+  G.flyV = 0; G.cd = 0; G.cdShown = 0; setState('run');
+}
 /* A flying start on a circuit (Quiet Park), alone: through the 3-2-1 the car rolls up to the line on its own at up to
    FLY_V m/s (less if a bend before the line asks for it, FLY_G g), crossing it at GO, so the first lap already counts
    from speed. Online races keep their standing grid start */
@@ -750,7 +759,7 @@ function showResults() {
   };
   dl('vs best', prev); dl('vs last', last);
   // medals: silver left, gold in the middle, bronze right; the ones you reached are in colour
-  $('resNoMedal').hidden = !noMedal; $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + (noMedal === INPUT_OFF || noMedal === LAP_OFF ? '.' : ' from the default.') : '';
+  $('resNoMedal').hidden = !noMedal; $('resNoMedal').textContent = noMedal ? medalMsg(noMedal) + ([INPUT_OFF, LAP_OFF, SPOT_OFF].includes(noMedal) ? '.' : ' from the default.') : '';
   const m = medalTimes(), mBox = $('resMedals'); mBox.innerHTML = ''; mBox.hidden = !m;
   if (m) {
     const prevMedal = medalFor(prevMed, m), rank = { gold: 0, silver: 1, bronze: 2 };
@@ -1367,6 +1376,7 @@ window.addEventListener('keydown', (e) => {
   firstGesture();
   if (settingsKey(e)) return;
   if (e.code === 'KeyL' && e.ctrlKey && !e.metaKey && G.state === 'title') { e.preventDefault(); LAB.unlock(); return; } // the Lab tab, until the next reload (gl_lab)
+  if (LAB.spot(e)) return; // Ctrl+1 in the lab: a run from a place on the map
   if (carselKey(e)) return;
   const inField = e.target && ((e.target.tagName === 'INPUT' && e.target.type !== 'range') || e.target.tagName === 'TEXTAREA');
   if (!inField && G.touchUI && !e.repeat) setTouchUI(false);
