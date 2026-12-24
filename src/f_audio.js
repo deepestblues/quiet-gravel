@@ -679,6 +679,22 @@ const AU = {
     if (kind !== 'hay') { const o = c.createOscillator(); o.type = kind === 'fence' ? 'square' : 'triangle'; o.frequency.setValueAtTime(kind === 'fence' ? 230 : 760, t); o.frequency.exponentialRampToValueAtTime(kind === 'fence' ? 140 : 320, t + 0.1); const og = c.createGain(); this.env1(og, t, 0.002, 0.12, 0.12); o.connect(og); og.connect(this.sfx); o.start(t); o.stop(t + 0.25); }
     else this.thump(2);
   },
+  /* the jump counter (LEAP in g4_extras). While the metres run: a small soft pluck each few metres, climbing a pentatonic
+     scale (n: how many so far), the climb slowing so a long flight never gets shrill. On landing: a low soft knock and a
+     chord that opens upwards, with more notes the further the jump went (d, metres) */
+  leapNote(k) { return 523.25 * Math.pow(2, (Math.floor(k / 5) * 12 + [0, 2, 4, 7, 9][k % 5]) / 12); },
+  leapTick(n) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, f = this.leapNote(Math.round(12 * (1 - Math.exp(-n / 9))));
+    for (const [m, v, d] of [[1, 0.075, 0.11], [2, 0.024, 0.05]]) { const o = c.createOscillator(), g = c.createGain(); o.type = m === 1 ? 'triangle' : 'sine'; o.frequency.value = f * m; this.env1(g, t, 0.003, v, d); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + d + 0.05); }
+  },
+  leapLand(d) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.16); this.env1(g, t, 0.004, 0.2, 0.2); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.3);
+    [523.25, 783.99, 1046.5, 1318.5, 1568].slice(0, d > 60 ? 5 : d > 25 ? 4 : 3).forEach((f, k) => { // each note starts with its own envelope
+      const at = t + 0.02 + k * 0.045, len = d > 60 ? 1.3 : 0.85;
+      for (const [m, v, l] of [[1, 0.11, len], [2, 0.03, len * 0.4]]) { const q = c.createOscillator(), h = c.createGain(); q.type = 'sine'; q.frequency.value = f * m; this.env1(h, at, 0.005, v / (1 + k * 0.25), l); q.connect(h); h.connect(this.sfx); q.start(at); q.stop(at + l + 0.05); }
+    });
+  },
   shift(up) {
     if (!this.ready || !up) return; const c = this.ctx, t = c.currentTime;
     const n = this.noise(false); const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 2;

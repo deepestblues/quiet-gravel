@@ -965,3 +965,52 @@ function layersStep(dt) {
     for (const m of d.mats) { m.opacity = d.k; m.depthWrite = d.k > 0.97; }
   }
 }
+
+/* ---------- the jump counter ----------
+   At the lower right (#leap in shell.html): while your car is in the air the metres run up, with a soft climbing pluck
+   every LEAP.tick m (AU.leapTick), and its flight is drawn as an arc; when it lands, the distance to a tenth of a metre
+   stays for LEAP.hold s with a pop, a ring and a chord (AU.leapLand). The distance is the straight line over the ground
+   from where the wheels left it to where they touched down; off Alpine Lift's ski jump it is the hill's own, along the
+   road from the lip (skiJumpMeasure), so it agrees with the board. Hops shorter than LEAP.air s or LEAP.min m don't
+   show. A jump that ends in a crash, in the water, on the crane or in the helicopter's cage has no distance: the counter
+   just goes. Your own car on a live run only (not in replays); it reads the physics and changes nothing in it. */
+const LEAP = {
+  air: 0.3, min: 5, tick: 4, gap: 0.07, hold: 2, far: 4,
+  fly: false, on: false, t: 0, d: 0, u: 0, n: 0, x: 0, z: 0, px: 0, pz: 0, sj: false, lastT: 0,
+  // every physics step, once the car has moved and everything that can end its jump has been checked
+  step(c) {
+    if (G.state !== 'run' && G.state !== 'finish') return this.stop();
+    const put = Math.hypot(c.x - this.px, c.z - this.pz) > this.far; // not flown: put there
+    if (c.grounded) { if (this.fly && put) this.stop(); else if (this.fly) { this.d = Math.max(this.d, Math.hypot(c.x - this.x, c.z - this.z)); this.land(); } return; }
+    if (!this.fly || put) { this.stop(); this.fly = true; this.x = c.x; this.z = c.z; this.d = this.u = this.n = this.lastT = 0; this.sj = false; } // off the ground (or put somewhere else in the air)
+    this.px = c.x; this.pz = c.z;
+    if (G.sj) this.sj = true;
+    this.d = Math.max(this.d, G.sj && c.prog ? c.prog.s - G.sj.s : Math.hypot(c.x - this.x, c.z - this.z));
+    if (!this.on && c.airT >= this.air && this.d >= this.min) { this.on = true; this.t = 0; const el = $('leap'); el.classList.remove('land'); el.classList.add('on'); }
+    const n = Math.floor(this.d / this.tick);
+    if (this.on && n > this.n && c.airT - this.lastT >= this.gap) { this.n = n; this.lastT = c.airT; AU.leapTick(n); }
+    // how far through its flight the car is: the time it has flown over that and the time it still needs to fall to the ground below
+    const g = TUNE.v.gravity, h = Math.max(0, c.y - c.lastGy), left = (c.vy + Math.sqrt(c.vy * c.vy + 2 * g * h)) / g;
+    this.u = Math.max(this.u, Math.min(0.97, c.airT / (c.airT + left + 0.001)));
+  },
+  land() {
+    this.fly = false; if (!this.on) return;
+    if (this.sj && G.jumpDist != null) this.d = G.jumpDist;
+    this.on = false; this.u = 1; this.t = this.hold; this.draw(this.d.toFixed(1));
+    $('leap').classList.add('land'); AU.leapLand(this.d);
+  },
+  stop() { if (this.on || this.t > 0) $('leap').classList.remove('on'); this.fly = this.on = false; this.t = 0; },
+  // the arc so far (the part of its curve up to u) and the number
+  draw(txt) {
+    const u = this.u, x = 4 + 52 * u, y = 18 - 60 * u * (1 - u);
+    $('leapT').setAttribute('d', `M4 18Q${(4 + 26 * u).toFixed(1)} ${(18 - 30 * u).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`);
+    $('leapD').setAttribute('cx', x.toFixed(1)); $('leapD').setAttribute('cy', y.toFixed(1)); setText('leapN', txt);
+  },
+  // every frame
+  frame(dt) {
+    if (G.state === 'paused') return;
+    if ((G.state !== 'run' && G.state !== 'finish') || G.lift || G.fly) return this.stop();
+    if (this.on) this.draw(String(Math.floor(this.d)));
+    else if (this.t > 0 && (this.t -= dt) <= 0) $('leap').classList.remove('on');
+  },
+};

@@ -1043,6 +1043,7 @@ function physicsStep() {
       else G.offT = 0;
       if (c.speed() < 1.2 && (G.input.up || G.input.down || !c.onRoad)) { G.stuckT += DT; if (G.stuckT > 3 && G.msgT <= 0) showMsg(G.touchUI ? 'Stuck? Tap Reset' : 'Stuck? Press T for the road', 0.6); } else G.stuckT = 0;
     }
+    LEAP.step(c); // the jump counter (g4_extras)
   }
   G.stepN++;
   if (G.stepN % 2 === 0) record();
@@ -1323,6 +1324,7 @@ function loop(now) {
   }
   if (s === 'finish') { G.finishT -= dt; if (G.finishT <= 0) showResults(); }
   if (['run', 'countdown', 'finish'].includes(s)) { updateNotes(); updateHud(dt); }
+  LEAP.frame(dt); // the jump counter (g4_extras)
   if (s !== 'photo' && s !== 'paused') {
     if (['run', 'finish', 'crash', 'countdown'].includes(s)) emitCarFx(dt * TUT.k);
     updateDust(wdt);
