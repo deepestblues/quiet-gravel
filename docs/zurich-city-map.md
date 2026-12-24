@@ -44,8 +44,14 @@ The timing gate is on the straight on Beatenplatz, about 24 m beyond the turn.
 - The final pass fits a local plane to road samples within 16 m of each terrain vertex. It follows the race
   path through the hairpins, carries the deck slope onto the approaches and leaves the river below the bridge.
   Add the jump after this pass so the filter preserves the full lip.
-- At 2010 m the two Flexity trams in Central begin a slow exchange. Line 9 draws in 11 m over 20 s and
-  line 6 pulls out 16 m over 23 s after a 1.5 s delay. The bodies and collision boxes follow the same rails. Platform ramps at Platte and Central start 6 m from the line and reach full height
+- Three Flexity trams at Central (2026-12-24, `ZH2CC`, `zh2CentralTrams`) meet you the same way at any pace. One comes in from
+  Seilergraben under the Polybahn's truss and fills the outside of the hairpin round the valley station while you
+  take it, so the line there runs 6 m inside its track (`CENTRAL` in `ZH2`). At the next hairpin one leaves down the
+  Limmatquai and one comes up it. They pass each other on the route, a wall across it at 2140 m, level at about 2152 m,
+  and at 2168 m their tails are 9 m to the outside of the route and 8 m to the inside. The trigger is at 1650 m. Each sets off when the
+  time you need to its mark is what it needs too, and keeps correcting its pace. While you stand well short of the
+  mark it waits. The bodies and collision boxes follow the same rails. The little traffic island on the new line is gone
+  (`ZH2CT.gone`). Platform ramps at Platte and Central start 6 m from the line and reach full height
   at 10 m. On the quay, grade the paving and its collision triangles together.
 - The forecourt, Bahnhofquai and last right have spectators behind blue and white rails. The rooftop signs
   identify the [shop at Bahnhofbrücke 1](https://www.coop.ch/de/standorte/coop-supermarkt-zuerich-bahnhofbruecke/1905_POS).
@@ -89,6 +95,10 @@ for (let lat = -3; lat <= 3; lat += 0.5) for (let s = 1810; s <= 2036; s += 0.25
 }
 console.assert(minLoad > 0, minLoad);
 ```
+
+At Central, drive slow (`latK: 0.28, brkK: 0.4, vMax: 16`), normal and fast (`latK: 0.62, brkK: 0.8`) and read
+`G.W.zhCc` (each tram's nose is `sNose(worksTime())`). At 2050, 2086 and 2168 m each nose should be within about 5 m of
+the same place, and no run may touch a tram.
 
 For Central, repeat the load check from 2040 to 2250 m. Sample every 0.25 m across the clear
 road out to 5 m either side and turn the velocity vector up to 0.25 radians each way. Use the recorded speed

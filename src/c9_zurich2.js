@@ -576,6 +576,16 @@ const ZH2 = (() => {
   const tannPath = (RT) => {
     const a = nearest(RT, TANN.from), b = nearest(RT, TANN.to);
     return RT.slice(0, a + 1).concat(TANN.pts.map(([x, z]) => [x, z, yNear(RT, x, z)]), RT.slice(b)); };
+  // the hairpin at Central, under the Polybahn's truss and round its valley station: a Flexity comes in from Seilergraben on the
+  // outside of it as you take it (zh2CentralTrams' `in`), so the route keeps in, off its track: the traced line's points strictly
+  // between from and to are swapped for these (every 4 m), each at the traced line's height where it lies nearest. The line runs
+  // 6 m off the track's middle at the closest (it was 3.5), up to 2.7 m nearer the station, its tightest radius 14.6 m (16.3
+  // before). The stage's metres after it are 4.5 m shorter
+  const CENTRAL = { from: [20, -376], to: [-21.5, -403], pts: [[20.49, -382.64], [20.56, -386.57], [20.36, -390.48], [19.85, -394.34], [18.99, -398.15], [17.76, -401.84], [16.16, -405.35],
+    [14.21, -408.6], [11.92, -411.49], [9.31, -413.89], [6.43, -415.7], [3.31, -416.84], [0.02, -417.25], [-3.37, -416.92], [-6.79, -415.85], [-10.16, -414.13], [-13.4, -411.82], [-16.45, -409.07], [-19.22, -406.01]] };
+  const ctrPath = (RT) => {
+    const a = nearest(RT, CENTRAL.from), b = nearest(RT, CENTRAL.to);
+    return RT.slice(0, a + 1).concat(CENTRAL.pts.map(([x, z]) => [x, z, yNear(RT, x, z)]), RT.slice(b)); };
   // Use the first left off the bridge, sweep through the filled cut, then the first right.
   // The last two points lie on Beatenplatz's straight. b_stage places the timing gate 14 m beyond them.
   const finishPath = (path) => {
@@ -585,7 +595,7 @@ const ZH2 = (() => {
       [-185.1, -337.6], [-186.8, -332.8], [-190.2, -328.9], [-195.1, -326.1], [-200.4, -324.85], [-205.7, -323.6]];
     return path.slice(0, last + 1).concat(home.map(([x, z]) => [x, z, at(x, z)]));
   };
-  const path = [START.at].concat(hairPath(gatePath(tannPath(finishPath(RT)))));
+  const path = [START.at].concat(hairPath(gatePath(tannPath(finishPath(ctrPath(RT))))));
   // Ease the small dogleg over the brow. Use the existing path on both sides and sample the new ground
   // between them. The crest call below is at 1180 race metres (1176 on the original survey line).
   const from = nearest(path, line.at(ZH2K.s1)), to = nearest(path, line.at(1257));
@@ -837,7 +847,7 @@ function zh2Coop(c, T) {
 // Follow the pavement, keeping the junctions, crossing and gate clear.
 function zh2Spectators(c, T) {
   const st = c.st, r = c.R.f;
-  for (const [start, end, offset] of [[762, 796, 12], [2372, 2398, 7], [2418, 2442, -7]]) {
+  for (const [start, end, offset] of [[762, 796, 12], [2368, 2394, 7], [2414, 2438, -7]]) {
     const side = Math.sign(offset), pt = (s, d = 0) => st.posAt(s / DS, side, Math.abs(offset) + d);
     for (let s = start; s < end; s += 2) {
       const [ax, az] = pt(s), [bx, bz] = pt(s + 2);
@@ -4226,30 +4236,83 @@ function zh2FlexityPose(tram, at, s, dir = 1, apply = true) {
   });
   return { parts, bellows, tail: d };
 }
-// Central: the 6 eases out as the 9 draws in. Start on the approach to the
-// junction so a slow run sees the same movement. Keep the start time for replay.
+/* ---- Central's trams (zh2CentralTrams, ZH2CC): three Flexities (zh2Flexity) timed to you, so every pace meets the same
+   scene. Until 2026-12-24 two stood at the platforms and eased 11 and 16 m along them.
+   `in`: from Seilergraben under the Polybahn's truss into Central, on the outside of the hairpin round the valley station:
+   it comes out from behind the houses as you come down Zähringerstrasse and fills the outside of the bend while you take
+   it (the route keeps in there: CENTRAL in ZH2), then stops along the platform.
+   `out` and `up`: at the next hairpin, where the route crosses the Limmatquai's two tracks: one leaves Central down the
+   Limmatquai, the other comes up it into Central. They pass each other right on the route, a wall of trams across it as
+   you come, and draw apart: their tails open a gap as you turn in, and you go through between them.
+   Each waits with its nose at `wait` until you pass `trig` (the road's metres), then sets off once your time to its first
+   mark is what it needs from rest (vcr, acc; `early` s more). Its marks (`plan`: the road's metres, where its nose is when
+   you are there) set its pace from then on: the way left to the next one over your time to it (zh2PaceTo), vmin to vmax (`in`'s own in the bend);
+   while you stand (under `still` m/s) more than `far` m before the mark, it waits too, so after a crash the scene is still there.
+   After the last it carries on at the pace it had (within `go`) and brakes (`brake`) to a stop with its nose at `stop`. Its bell rings
+   as its nose comes within `ring` m of you. Touching one is a crash ('Hit by a tram'); no spectator stands within `clear`
+   m of their tracks. Their ways are logged as driven (zh2T2kClock), so a replay sees the same; a restart clears them.
+   Tracks: OpenStreetMap's (zh2Tracks), each a list of stretches [from, to] along the track nearest to both points. No
+   random numbers drawn. ---- */
+const ZH2CC = {
+  trig: 1650, vmin: 1.5, vmax: 12, acc: 1.2, brake: 1.2, hard: 2.5, smooth: 2, clear: 2, still: 2, far: 40,
+  in: { line: '6', way: [[[81.1, -275.9], [-62.8, -417.8]]], wait: [44.3, -358.0], stop: [-38.8, -412.4], vcr: 7, vmax: 7, early: 1, go: [4, 5.5], ring: 45, // its nose is abreast of the car as it leaves the bend, its tail still under the truss
+    plan: [[2050, [11.9, -420.6]], [2084, [-2.1, -424.7]]] },
+  out: { line: '9', way: [[[-76.7, -418.6], [-56.9, -329.7]], [[-56.9, -329.7], [-110.2, 28]]], wait: [-52.4, -375.6], stop: [-96.6, -132.1], vcr: 6.5, early: 0.5, go: [4, 7], ring: 40,
+    plan: [[2167, [-61.4, -307.7]]] },
+  up: { line: '6', way: [[[-80, -204], [-80, -424]]], wait: [-54.4, -328.3], stop: [-69.5, -418.5], vcr: 6.5, early: 0.5, go: [4, 7], ring: 40,
+    plan: [[2165, [-57.2, -406.5]]] },
+  car: { alat: 8, brk: 8, acc: 5, vmin: 5, vmax: 45 }, // your pace to a mark (zh2PaceTo): across, braking and speeding up (m/s²), the speeds it is kept between (m/s)
+};
+// your time to a mark on the road: from your speed on, speeding up at C.acc, as fast as the bends (C.alat across) and the
+// braking for them (C.brk) allow; returns eta(s, v, m): seconds from s to m m along the road at v m/s
+function zh2PaceTo(st, C) {
+  const V = new Float32Array(st.N); // the fastest a car can be at each sample and still make the bends after it
+  for (let i = st.N - 1; i >= 0; i--) { const v = clamp(Math.sqrt(C.alat / (Math.abs(st.K[i]) || 1e-6)), C.vmin, C.vmax); V[i] = i + 1 < st.N ? Math.min(v, Math.sqrt(V[i + 1] * V[i + 1] + 2 * C.brk * DS)) : v; }
+  return (s, v, m) => { let t = 0; v = Math.max(v, C.vmin);
+    for (let d = s; d < m;) { const i = clamp(Math.floor(d / DS), 0, st.N - 1), h = Math.min(m - d, (i + 1) * DS - d || DS); t += h / v; v = Math.min(Math.sqrt(v * v + 2 * C.acc * h), Math.max(V[i], C.vmin)); d += h; }
+    return t; };
+}
 function zh2CentralTrams(c, H, tracks) {
-  const W = c.W;
-  let start = null;
-  (W.steps || (W.steps = [])).push(() => {
-    if (G.state !== 'run' || RV.on) return;
-    const t = worksTime();
-    if (start != null && t < start) start = null; // restart
-    if (start == null && G.car.prog && G.car.prog.s >= 2010) start = t;
+  const st = c.st, W = c.W, X = ZH2CC, eta = zh2PaceTo(st, X.car);
+  const near = (p, q) => { let b = 0; for (let k = 1; k < p.length; k++) if (Math.hypot(p[k][0] - q[0], p[k][1] - q[1]) < Math.hypot(p[b][0] - q[0], p[b][1] - q[1])) b = k; return b; };
+  const off = (p, q) => { const a = p[near(p, q)]; return Math.hypot(a[0] - q[0], a[1] - q[1]); };
+  const piece = ([a, b]) => { const p = tracks.reduce((m, t) => off(t, a) + off(t, b) < off(m, a) + off(m, b) ? t : m), i = near(p, a), j = near(p, b); return i <= j ? p.slice(i, j + 1) : p.slice(j, i + 1).reverse(); };
+  const stopAt = (d) => Math.sqrt(2 * X.brake * Math.max(0, d)); // the speed that still stops in d m
+  const trams = ['in', 'out', 'up'].map(key => {
+    const Z = X[key], ln = zh2T2kLine({ line: [].concat(...Z.way.map(piece)), smooth: X.smooth }, H), m = (p) => ln.near(p[0], p[1]);
+    const tram = zh2Flexity(W.group, Z.line); for (const p of tram.parts) p.mesh.visible = false; for (const j of tram.bellows) j.mesh.visible = false;
+    const U = { key, ln, len: tram.len, log: [], s0: m(Z.wait), stop: m(Z.stop), plan: Z.plan.map(([s, p]) => [s, m(p)]), k: 0, met: null, rang: false };
+    const d = U.plan[0][1] - U.s0, da = Z.vcr * Z.vcr / (2 * X.acc); U.need = (d <= da ? Math.sqrt(2 * d / X.acc) : Z.vcr / X.acc + (d - da) / Z.vcr) + Z.early; // from rest to its first mark
+    U.sNose = zh2T2kClock(U, U.s0); (W.movers = W.movers || []).push(...zh2FlexityMovers(tram, ln.at, U.sNose, 1));
+    if (W.spect) W.spect = W.spect.filter(p => { for (let d = Math.max(0, U.s0 - U.len); d <= U.stop; d++) { const [x, , z] = ln.at(d); if (Math.hypot(p.x - x, p.z - z) < X.clear) return false; } return true; }); // nobody stands on its track
+    return { Z, U };
   });
-  W.movers = W.movers || [];
-  // The nose stays on the platform tracks, clear of both legs of the hairpin.
-  // Offsets in metres from the stop, elapsed seconds. Peak speeds below 4 km/h.
-  for (const [track, x, z, line, from, to, delay, duration] of [
-    [0, -61.47, -412.05, '6', 0, 16, 1.5, 23],
-    [7, -44.72, -370.43, '9', -11, 0, 0, 20],
-  ]) {
-    const rail = zh2T2kLine({ line: tracks[track], smooth: 0 }, H);
-    const tram = zh2Flexity(W.group, line), stop = rail.near(x, z);
-    const nose = t => stop + lerp(from, to, start == null ? 0 : smoothstep(0, duration, t - start - delay));
-    zh2FlexityPose(tram, rail.at, stop + from);
-    W.movers.push(...zh2FlexityMovers(tram, rail.at, nose));
-  }
+  W.zhCc = trams.map(r => r.U); // (for tests)
+  (W.steps = W.steps || []).push(() => {
+    const t = worksTime(), car = G.car, live = ['run', 'finish', 'replay'].includes(G.state);
+    for (const { Z, U } of trams) {
+      zh2T2kNewRun(U, t, () => { U.k = 0; U.met = null; U.rang = false; }); // a restart
+      if (G.state === 'run' && !RV.on && car.prog) {
+        const s = car.prog.s, q = U.log[U.log.length - 1];
+        if (!q) { if (s >= X.trig && s < U.plan[0][0] && eta(s, car.speed(), U.plan[0][0]) <= U.need) U.log.push([t, U.s0, 0]); } // it sets off
+        else if (t > q[0]) {
+          const h = t - q[0], v = q[2], nose = q[1];
+          while (U.k < U.plan.length && (s >= U.plan[U.k][0] || nose >= U.plan[U.k][1])) { U.k++; if (U.k === U.plan.length) U.met = clamp(v, ...Z.go); } // on to the next mark, after the last at about this pace
+          const p = U.plan[U.k], d = U.stop - nose;
+          const wait = p && car.speed() < X.still && s < p[0] - X.far; // you stand well before it (back on the road after a crash): so does the tram
+          const vt = Math.min(wait ? 0 : p ? clamp((p[1] - nose) / Math.max(0.3, eta(s, car.speed(), p[0])), X.vmin, Z.vmax || X.vmax) : U.met, stopAt(d));
+          const dec = vt < v ? Math.min(X.hard, Math.max(X.brake, v * v / (2 * Math.max(0.05, d)))) : 0;
+          const v1 = vt < v ? Math.max(vt, v - dec * h) : Math.min(vt, v + X.acc * h);
+          const r = U.log[U.log.length - 2];
+          if (v1 === 0 && v === 0 && r && r[1] === nose && r[2] === 0) q[0] = t; else U.log.push([t, nose + (v + v1) / 2 * h, v1]); // standing: its last entry runs on
+        }
+      }
+      // its bell as its nose comes near you (in a replay too)
+      const going = U.log.length > 0 && t >= U.log[0][0];
+      if (going && !U.rang) { const [x, , z] = U.ln.at(U.sNose(t)), cp = flCarPos(); if (cp && Math.hypot(cp.x - x, cp.z - z) < Z.ring) { U.rang = true; if (live && AU.bell) AU.bell(0.6); } }
+      if (!going) U.rang = false;
+    }
+  });
 }
 function zh2FlexityMovers(tram, at, sAt, dir = 1, msg = 'Hit by a tram') {
   let tc = NaN, qs = null;
@@ -4593,9 +4656,12 @@ function zh2KitMeshes(c, D, CH, cast, tag, into) {
   const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
   const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
   // a part: its vertices (metres), index, a colour per vertex (its triangles' palette entry) and flat normals
-  const part = (p, q) => {
-    const v = I16(p.v), idx = U16(p.i), cl = bytes(p.c), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n);
+  const gone = D.gone, out = (x, z) => gone && Math.hypot(x - gone.x, z - gone.z) < gone.r; // a place to leave clear (D.gone: x, z, r)
+  const part = (p, q, shell) => {
+    let idx = U16(p.i), cl = bytes(p.c); const v = I16(p.v), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n);
     for (let k = 0; k < n * 3; k++) pos[k] = v[k] / q;
+    if (shell && gone) { const at = (j) => out(ox + pos[j * 3], oz + pos[j * 3 + 2]), keep = []; for (let t = 0; t < cl.length; t++) if (!(at(idx[t * 3]) && at(idx[t * 3 + 1]) && at(idx[t * 3 + 2]))) keep.push(t);
+      const i0 = idx; idx = new Uint16Array(keep.length * 3); keep.forEach((t, k) => { for (let j = 0; j < 3; j++) idx[k * 3 + j] = i0[t * 3 + j]; }); cl = Uint8Array.from(keep, t => cl[t]); }
     for (let t = 0; t < idx.length / 3; t++) {
       const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, d = idx[t * 3 + 2] * 3;
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[d] - pos[a], wy = pos[d + 1] - pos[a + 1], wz = pos[d + 2] - pos[a + 2];
@@ -4606,9 +4672,9 @@ function zh2KitMeshes(c, D, CH, cast, tag, into) {
     return { pos, nor, cv, idx, n };
   };
   const kits = {}, jobs = new Map(), shells = D.shells || [Object.assign({ cast: 1 }, D.shell)];
-  shells.forEach((sh, k) => jobs.set(k ? 'shell' + k : 'shell', { cast: sh.cast !== 0, list: [[part(sh, 100), ox, oy, oz, 0, 1, 1]] }));
+  shells.forEach((sh, k) => jobs.set(k ? 'shell' + k : 'shell', { cast: sh.cast !== 0, list: [[part(sh, 100, true), ox, oy, oz, 0, 1, 1]] }));
   for (const k in D.put) { const kt = kits[k] = part(D.kits[k], 1000), a = I16(D.put[k]), cs = !!cast(kt, a.length / 6, k);
-    for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100, key = (cs ? 's' : '') + Math.floor(x / CH) + ':' + Math.floor(z / CH);
+    for (let j = 0; j < a.length; j += 6) { const x = ox + a[j] / 100, z = oz + a[j + 2] / 100; if (out(x, z)) continue; const key = (cs ? 's' : '') + Math.floor(x / CH) + ':' + Math.floor(z / CH);
       if (!jobs.has(key)) jobs.set(key, { cast: cs, list: [] }); jobs.get(key).list.push([kits[k], x, oy + a[j + 1] / 100, z, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000]); } }
   let tris = 0;
   for (const [, job] of jobs) {
@@ -5322,7 +5388,9 @@ function zh2Scan(rings, fn) {
 }
 // a car climbs onto one of Central's platforms or islands from out m outside its kerb to in m inside it, on an S-curve: driven
 // straight across at 54 km/h the Platte's ramp (0.3 m, straight) threw it 0.55-0.72 m up, this 0.09-0.17 m; S: the raster's step
-const ZH2CT = { out: 1.2, in: 2.0, S: 0.25 };
+// gone: the little traffic island on the racing line round the valley station (its place, and how far round it to clear):
+// its kerb, its stone and what stands on it are left out
+const ZH2CT = { out: 1.2, in: 2.0, S: 0.25, gone: { x: 14.8, z: -407.9, r: 1.8 } };
 /* ---- the retaining wall on Central's east side (ZH2_WALL, tools/zh2_wall.py in Blender, from Stadt Zürich's survey and
    swissALTI3D): from the old rubble wall in the north round the corner pier, the tall ashlar wall under the gardens of Auf der
    Mauer, its two tiers with the planted ledge between, the public stair up along the lower one to the landing with the arched
@@ -5580,7 +5648,7 @@ function zh2CtrFrame() {
   if (typeof ZH2_CTR === 'undefined') return null;
   const cm = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 100, a[k + 1] / 100]); return p; };
   const box = (q) => { const xs = q.map(p => p[0]), zs = q.map(p => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; };
-  const plats = ZH2_CTR.plat.map(p => { const q = cm(p.ring); return Object.assign({ q, top: p.top }, box(q)); }), roofs = ZH2_CTR.roofs.map(cm).map(q => Object.assign({ q }, box(q)));
+  const plats = ZH2_CTR.plat.map(p => { const q = cm(p.ring); return Object.assign({ q, top: p.top }, box(q)); }).filter(p => Math.hypot((p.x0 + p.x1) / 2 - ZH2CT.gone.x, (p.z0 + p.z1) / 2 - ZH2CT.gone.z) > ZH2CT.gone.r), roofs = ZH2_CTR.roofs.map(cm).map(q => Object.assign({ q }, box(q)));
   const edge = (x, z, q) => { let m = 1e9; for (let i = 0; i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1; let t = ((x - a[0]) * dx + (z - a[1]) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; m = Math.min(m, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)); } return m; };
   const on = (x, z, m = 0) => plats.some(p => x > p.x0 - m && x < p.x1 + m && z > p.z0 - m && z < p.z1 + m && (zhIn(x, z, p.q) || m > 0 && edge(x, z, p.q) < m));
   const pave = ZH2_CTR.pave.map(([o, ...h]) => Object.assign({ q: cm(o), h: h.map(cm) }, box(cm(o))));
@@ -5592,7 +5660,7 @@ function zh2CtrFrame() {
 }
 function zh2Central(c, H, CT, U0) {
   const D = ZH2_CTR, cast = new Set(D.cast), cm = (a) => { const p = []; for (let k = 0; k + 1 < a.length; k += 2) p.push([a[k] / 100, a[k + 1] / 100]); return p; };
-  zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'central');
+  zh2KitMeshes(c, Object.assign({}, D, { gone: ZH2CT.gone }), 32, (kt, n, k) => cast.has(k), 'central');
   // the square's road surface, the survey's: asphalt under every other layer (between the tracks the terrain's lawn showed), driven as tarmac
   for (const [o, ...h] of D.pave) { const outer = cm(o), holes = h.map(cm), all = outer.concat(...holes); let tris = [];
     try { tris = THREE.ShapeUtils.triangulateShape(outer.map(q => new THREE.Vector2(q[0], q[1])), holes.map(r => r.map(q => new THREE.Vector2(q[0], q[1])))); } catch (e) { tris = []; }
