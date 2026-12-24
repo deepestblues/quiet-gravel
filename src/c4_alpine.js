@@ -282,7 +282,7 @@ function skiJumpMeasure(c) {
   const st = G.st, SJ = st.P.at && st.P.at.skiJump, p = c.prog; if (!SJ || !p) return;
   skiTilt(c, st);
   if (!G.sj && p.s >= SJ.lip - 1 && p.s < SJ.lip + 12 && c.airT > 0.05) G.sj = { s: SJ.lip };
-  else if (G.sj && c.airT === 0) { const d = p.s - G.sj.s; G.sj = null; if (d > 2) { G.jumpDist = d; popup(`${d.toFixed(1)} m jump`); } }
+  else if (G.sj && c.airT === 0) { const d = p.s - G.sj.s; G.sj = null; if (d > 2) G.jumpDist = d; } // shown by the jump counter (LEAP in g4_extras)
 }
 // every frame: the board shows the last jump, and everyone's in an online race
 function skiJumpStep() {

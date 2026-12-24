@@ -371,6 +371,32 @@ body.night .deltas .good .mono{color:#82c796} body.night .deltas .bad .mono{colo
 .gear{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);margin-top:8px}
 .hud-br{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:max(28px,env(safe-area-inset-bottom,0px));display:flex;gap:18px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3)}
 .hud-br b{font-family:var(--f-mono);font-weight:400;color:var(--ink-2);margin-right:5px}
+/* the jump counter (LEAP in g4_extras): a small card like the pace notes', the flight drawn as an arc beside the metres;
+   on landing the arc closes, a ring opens where the car came down and the number takes the accent colour. Above Sound and
+   Photo; on a touch screen above Brake, left of the handbrake (and above Flash on the highway) */
+#leap{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:calc(max(28px,env(safe-area-inset-bottom,0px)) + 28px);display:flex;align-items:center;gap:10px;padding:7px 13px 7px 11px;background:var(--paper);border:1px solid var(--hair);pointer-events:none;opacity:0;transform:translateY(8px);transform-origin:100% 100%;transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1),border-color .3s}
+#leap.on{opacity:1;transform:none;transition-duration:.12s,.3s,.3s}
+#leap svg{display:block;flex:none;width:60px;height:22px;overflow:visible;fill:none;stroke-linecap:round}
+#leap .g{stroke:var(--ink-3);stroke-width:1;stroke-dasharray:.1 4}
+#leap .t{stroke:var(--ink);stroke-width:1.5}
+#leap .d{fill:var(--ink)}
+#leap .r{stroke:var(--accent);stroke-width:1.2;opacity:0;transform-origin:56px 18px}
+#leap .n{font-size:22px;line-height:1;white-space:nowrap;min-width:4.3em;text-align:right;transform-origin:70% 55%}
+#leap .n small{font-family:var(--f-sans);font-size:11px;letter-spacing:.1em;margin-left:4px;color:var(--ink-2)}
+#leap .n,#leap .t,#leap .d{transition:color .15s,stroke .15s,fill .15s}
+#leap.land{border-color:var(--accent)}
+#leap.land .n{color:var(--accent);animation:leapPop .42s cubic-bezier(.2,.8,.2,1)}
+#leap.land .t{stroke:var(--accent)}#leap.land .d{fill:var(--accent)}
+#leap.land .r{animation:leapRing .7s cubic-bezier(.1,.7,.3,1)}
+@keyframes leapPop{28%{transform:scale(1.18)}}
+@keyframes leapRing{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(6)}}
+body.touch #leap{right:calc(max(22px,env(safe-area-inset-right,0px)) + 94px);bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 80px)}
+body.touch:has(#touch.traffic) #leap{bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + 138px)}
+@media (max-height:520px){body.touch #leap{padding:5px 10px 5px 9px}body.touch #leap svg{width:44px;height:16px}body.touch #leap .n{font-size:18px}}
+@media (min-width:701px) and (min-height:521px){
+  body.touch #leap{right:calc(max(48px,calc(env(safe-area-inset-right,0px) + 32px)) + 112px);bottom:calc(max(72px,calc(env(safe-area-inset-bottom,0px) + 52px)) + 102px)}
+  body.touch:has(#touch.traffic) #leap{bottom:calc(max(72px,calc(env(safe-area-inset-bottom,0px) + 52px)) + 180px)}
+}
 .tkeys{position:absolute;right:max(28px,env(safe-area-inset-right,0px));bottom:max(26px,env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto auto;gap:5px 12px;align-items:baseline;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-2);pointer-events:none;z-index:2;background:var(--paper);border:1px solid var(--hair);padding:14px 18px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .tkeys:empty{display:none}
 .tkeys b{font-family:var(--f-mono);font-weight:400;letter-spacing:.06em;color:var(--ink);text-align:right;white-space:nowrap}
@@ -1144,6 +1170,7 @@ html.staging:not(.intro) body::before{content:'TEST SITE';position:fixed;left:50
     <div id="notes"></div>
     <div class="hud-bl"><div class="speed"><span id="hudSpeed">0</span><small>km/h</small></div><div class="gear" id="hudGear"></div></div>
     <div class="hud-br konly"><span><b>M</b><span id="hudSnd">Sound</span></span><span><b>P</b>Photo</span></div>
+    <div id="leap" aria-hidden="true"><svg viewBox="0 0 60 22"><path class="g" d="M4 18Q30 -12 56 18"/><path class="t" id="leapT" d=""/><circle class="r" cx="56" cy="18" r="2.6"/><circle class="d" id="leapD" cx="4" cy="18" r="2.4"/></svg><div class="n mono"><span id="leapN">0</span><small>m</small></div></div>
     <div class="progress"><div class="track"><div class="fill" id="hudProg"></div></div><div class="pdist mono" id="hudDist"></div></div>
     <div id="msg"></div>
     <div id="wrongWay" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 20V9a5 5 0 0 1 10 0v11"/><path d="M4 13l4 4 4-4" transform="rotate(180 8 15)"/></svg>Wrong way</div>
