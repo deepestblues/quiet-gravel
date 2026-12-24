@@ -243,7 +243,7 @@ function initFx() {
   kg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SK * 6 * 3), 3));
   kg.setDrawRange(0, 0);
   GFX.skid = new THREE.Mesh(kg, MAT.skid); GFX.skid.frustumCulled = false; GFX.skid.renderOrder = 1; GFX.scene.add(GFX.skid);
-  GFX.skidP = { N: SK, next: 0, count: 0, last: [null, null] };
+  GFX.skidP = { N: SK, next: 0, count: 0, last: [null, null], lift: 0.04 };
 }
 function emitDust(x, y, z, vx, vy, vz, size0, size1, life, alpha, c, grav = 0) {
   const P_ = GFX.dustP, i = P_.next; P_.next = (i + 1) % P_.N;
@@ -279,7 +279,8 @@ function addSkid(w, x, y, z, Lw = GFX.skidP.last) {
   if (L > 4) { Lw[w] = [x, y, z]; return; }
   const pa = GFX.skid.geometry.attributes.position.array, i = S.next * 18;
   const wdt = 0.16, nx = -dz / L * wdt, nz = dx / L * wdt;
-  const v = [last[0] - nx, last[1] + 0.04, last[2] - nz, last[0] + nx, last[1] + 0.04, last[2] + nz, x + nx, y + 0.04, z + nz, last[0] - nx, last[1] + 0.04, last[2] - nz, x + nx, y + 0.04, z + nz, x - nx, y + 0.04, z - nz];
+  const up = S.lift; // over the ground (applyEnv: a map's own, W.skid)
+  const v = [last[0] - nx, last[1] + up, last[2] - nz, last[0] + nx, last[1] + up, last[2] + nz, x + nx, y + up, z + nz, last[0] - nx, last[1] + up, last[2] - nz, x + nx, y + up, z + nz, x - nx, y + up, z - nz];
   for (let k = 0; k < 18; k++) pa[i + k] = v[k];
   S.next = (S.next + 1) % S.N; S.count = Math.min(S.N, S.count + 1);
   GFX.skid.geometry.setDrawRange(0, S.count * 6); GFX.skid.geometry.attributes.position.needsUpdate = true;

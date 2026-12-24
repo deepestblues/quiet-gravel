@@ -223,6 +223,7 @@ function applyEnv(tod = G.opts.tod) {
   MAT.road.emissive.copy(col(B.surf.gravel)).multiplyScalar(0.035 * GFX.nightF);
   MAT.road.roughness = G.opts.weather === 'rain' ? 0.42 : 0.95; MAT.road.metalness = G.opts.weather === 'rain' ? 0.12 : 0;
   MAT.skid.color.set(B.key === 'taiga' ? '#5d6a73' : '#000000'); MAT.skid.opacity = B.key === 'taiga' ? 0.3 : 0.2;
+  { const k = (G.W && G.W.skid) || { factor: 2, units: 4 }; MAT.skid.polygonOffsetFactor = -k.factor; MAT.skid.polygonOffsetUnits = -k.units; if (k.opacity) MAT.skid.opacity = k.opacity; GFX.skidP.lift = k.lift || 0.04; } // a map whose road is laid in layers of its own needs its marks over them (the Zürich city map, ZH2.SKID)
   AU.setEnv({ biome: B.key, tod, weather: G.opts.weather });
   // puddles and rivers mirror the sky; the glint is strongest with a low sun
   if (G.W && G.W.puddleMat) { G.W.puddleMat.color.copy(GFX.scene.fog.color).multiplyScalar(0.66); G.W.puddleMat.emissive.copy(GFX.scene.fog.color).multiplyScalar(0.16 * (1 - 0.6 * GFX.nightF)); }
