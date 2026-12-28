@@ -205,7 +205,8 @@ function setCar(key, quiet) {
   if (!CARS[key] || !CAMP.carUnlocked(key)) key = CARS_BY_MODE[G.opts.mode][0];
   G.carKey = key; applyCarPhysics(key);
   if (G.carMesh) { DAMAGE.restore(G.carMesh); GFX.scene.remove(G.carMesh.root); G.carMesh.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }); }
-  G.carMesh = buildCarFor(key, CAMP.colorsOf(key));
+  const plate = G.st && G.st.def && G.st.def.plate; // the map's own number plate (PLATE in d3b_bodies)
+  G.carMesh = buildCarFor(key, plate ? Object.assign({}, CAMP.colorsOf(key), { plate }) : CAMP.colorsOf(key));
   addCarLights(G.carMesh);
   GFX.scene.add(G.carMesh.root);
   if (!quiet) { applyEnv(); rivalsBuild(); resetRun(); }
