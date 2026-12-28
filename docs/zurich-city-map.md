@@ -711,7 +711,7 @@ first: the traced paint, inventory and surface model are only the guide to what 
 - Then the same steps for the rest of the route, down to the Opera.
 
 **The rest of the route's buildings, in Blender (2026-12-08)** (`tools/zh2_city.py`, `src/c9_zurich2_city.js`,
-`zh2CityModel` in `c9_zurich2.js`)
+`zh2CityModel` in `c9_zurich2.js`; replaced on 2026-12-28 by "Every building again", below)
 
 - Stadt Zürich's LoD2 model now covers the route to the finish: every building within 80 m of it from 570 to 860 m
   (Rämistrasse past the ETH: the USZ) and from 1040 m (the ML) to the Bahnhofbrücke (2228 m) that `ZH2_BLD` doesn't
@@ -1169,6 +1169,32 @@ paths, the station, asphalt with bushes instead of lawns and white stone)
 - **Checks:** no page errors; top, chase and low views. Colliders, spectators, knockables and the terrain outside the corner
   are the same as before. No collider within 3.1 m of the route's line from 985 to 1,061 m; the scripted driver (Meridian and
   Cuneo, `autoDrive({ l0: 5, l1: 0.35 })`, to 1,150 m) drives through at 43-98 km/h with no crash. About 20,000 more triangles.
+
+**Every building again (2026-12-28)** (`tools/zh2_city.py`, `src/c9_zurich2_city.js`, `zh2CityModel` and `zh2BldMat` in
+`c9_zurich2.js`; asked for: every building that can be seen while driving, from OpenStreetMap, Google Earth and the city's 3D
+model, "it should just look good"). It replaces both the painted facades round the start and the ML (`c8_city`'s cells on
+`ZH2_BLD`) and the first Blender buildings on the rest of the route (2026-12-08, above).
+
+- **Why the roofs came first:** the camera looks down from about 80 m up, so most of a building on screen is its roof, and
+  the roofs were plain planes in guessed colours.
+- **Roofs, measured:** per roof plane the median colour of SWISSIMAGE 10 cm (its shadows left out) says what it is: tiles in
+  their real colour, slate, copper, sheet metal, gravel, sedum. Where swissSURFACE3D stands higher than the 3D model there is
+  something on the roof: chimneys, lift heads, air handling, put where they are. Both are kept in `tools/zurich2/roofs.json`.
+  Tiles are drawn warmer and sheet metal darker than measured (`drawn`), by eye.
+- **Roof edges:** each edge of each plane by what lies beyond it (eave, verge, ridge, valley, a wall, a flat roof's rim) gets
+  its profile: overhang and gutter, cap tiles, parapet and coping, lead flashing. One number an edge in the file.
+- **Facades** by kind of house, floors and bays fitted to each wall; looks by building (`LOOK`) from photos and Google Earth
+  views, looked at only.
+- **The material** (`zh2BldMat`): tiles, slate, seams, gravel, plaster, ashlar and so on from one small atlas painted at load,
+  times each face's colour, so a whole chunk is still two meshes. More of the sky's light on walls turned from the sun:
+  most walls the camera sees are in shade here and were nearly black. The ETH main building and the Polybahn's valley station
+  wear it too (`ZH2ETH_LOOK`, `ZH2TAL_LOOK`); their shapes are unchanged. The main station keeps its own: it is out of the
+  driving camera's sight since the finish moved to Beatenplatz.
+- **`c9_zurich2_bld`** holds only footprints and heights now (345 KB to 89 KB).
+- **Checks:** colliders, claimed ground, knockables and spectators hash as before; the scripted driver does the same on both
+  builds to the hundredth. Over 22 places along the route a frame has 715,000 triangles on average (624,000 before) and 227
+  draw calls (218), at most 999,000 and 316 (864,000 and 314). The page is about 70 KB larger gzipped. The tool rebuilds the
+  file byte for byte. Frame times on a real graphics card are not measured yet (`bench.js`).
 
 ## 7. For later (not part of phase 1)
 

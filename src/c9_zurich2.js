@@ -19,10 +19,10 @@
    below its top, so a car on the upper level drives off it; its face is painted stone). In the walled streets (LANES:
    the cut, Künstlergasse) those slopes took a cell off either side of the street, so their floors are laid out to the
    real width (ZH2) and their walls run smooth along the line (zh2Lanes); the grid's steps keep off the street (zh2OnRoad).
-   Step 4, the buildings: from the start to the turn onto Rämistrasse and round the ML, Stadt Zürich's 3D model as it is
-   (ZH2_BLD in c9_zurich2_bld.js, made by tools/zh2_buildings.js), dressed in c8_city's facades, the walls run down into the
-   ground, and each footprint's edges are solid (zh2Buildings); the rest of the route to the finish, the same model's
-   buildings modelled in Blender with 3D facades (tools/zh2_city.py, ZH2_CITY in c9_zurich2_city.js, zh2CityModel).
+   Step 4, the buildings: Stadt Zürich's 3D model modelled in Blender along the whole route, with 3D facades, roof edges and
+   what stands on the roofs, the roofs in their measured colours (tools/zh2_city.py, ZH2_CITY in c9_zurich2_city.js, drawn by
+   zh2CityModel in a material of its own, zh2BldMat); each footprint's edges are solid (from the start to the turn onto
+   Rämistrasse and round the ML from ZH2_BLD in c9_zurich2_bld.js, tools/zh2_buildings.js, zh2Buildings).
    Streets, pavements, squares, trees, street furniture and the buildings the 3D model doesn't reach yet: OpenStreetMap
    (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js), laid on the terrain by zh2City below; its paved ground drives
    as tarmac (st.sideRoadAt). Where the 3D model has a building, OSM's is left out (ZH2.bldFoot).
@@ -679,9 +679,8 @@ const ZH2 = (() => {
     // within gap m of them, and elsewhere within off m of the line (on the route's own road)
     LANE_W: { lift: 0.15, reach: 7, cone: 0.25, back: 3, thick: 1, gap: 0.3, off: 2.5 },
     // the buildings: walls reach sink m below the ground under them; a footprint edge is a collider half thick m thick,
-    // inside the wall, solid up to clear m under the building's top (their looks: zh2Look)
+    // inside the wall, solid up to clear m under the building's top (their looks: tools/zh2_city.py)
     BLD: { sink: 0.6, thick: 0.3, clear: 0.3 },
-    ROOF: { per: 90, edge: 2.5, cols: ['#b9bcbc', '#a7abab', '#c9c9c4', '#8f9496'] }, // flat roofs' plant: one per m² of roof, metres off its edge, colours
     def: {
       id: 'zurich2', name: 'Zürich · Beatenplatz', mode: 'rally', biome: 'zurich', seed: 4114, tod: 0, weather: 'clear', lab: true, noBoard: true, noGhost: true,
       // its own light by day (e_render's profiles): the zurich biome's strong sky fill (Rämistrasse's) washed out every shadow but the
@@ -699,7 +698,7 @@ ZH2.def.spots = [{ key: 'Digit1', s: 1570 }];
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { c.W.skid = ZH2.SKID; c.gy = zh2SgGy(c.gy); zh2Water(c); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c, M); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Line(c); zh2Finish(c); zh2DrawOrder(c.W);
+LANDMARKS.zurich2 = (c) => { c.W.skid = ZH2.SKID; c.gy = zh2SgGy(c.gy); zh2Water(c); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Line(c); zh2Finish(c); zh2DrawOrder(c.W);
   if (lift) { const st = c.st, h0 = st.heightAt; st.heightAt = (x, z, h) => h0(x, z, h) + lift(x, z); } }; // the Platte's platforms: a car drives up onto them (zh2PlatLift)
 // something the car can drive under off the route (W.decks fade by the route's road samples): its materials fade while the car
 // (the one the camera follows, flCarPos) stands where under(x, z) holds, lower than 2.5 m under y, as layersStep fades a deck
@@ -1124,20 +1123,17 @@ function zh2Tris(rings) {
   return { N, A, tris };
 }
 
-// the buildings: every face of the model triangulated in its own plane (holes kept); points at the building's foot go down
-// to sink m under the ground there (or its own base, beyond the terrain) (the terrain's 2 m grid is not the city's ground);
-// dressed from the city atlas (c8_city) by what OpenStreetMap says the building is (zh2Look): walls in floors over a ground
-// floor, flat roofs, slopes and a tower's high roof each their own cell. Each footprint edge a box collider just inside the
-// wall, so a car on a roof at street level still drives over it
+// the footprints of the buildings round the start and the ETH ML (ZH2_BLD): each edge a box collider just inside the wall,
+// up to just under the top, so a car on a roof at street level still drives over it; the ETZ's terrace. They are drawn by
+// zh2CityModel, as all the others
 // the 3D model's tram shelters (the two at the GLC): small, narrow, low, with OpenStreetMap's shelter point on or by them
 function zh2ModelShelter(f, h) {
   const ob = zhOBB(f); if (Math.min(ob.len, ob.wid) > 2.5 || Math.max(ob.len, ob.wid) > 15 || h > 4.5) return false;
   return ZH2_OSM.pts.some(([k, x10, z10]) => k === 'shelter' && (zhIn(x10 / 10, z10 / 10, f) || Math.hypot(x10 / 10 - ob.x, z10 / 10 - ob.z) < Math.max(ob.len, ob.wid) / 2 + 3));
 }
-function zh2Buildings(c, M) {
+function zh2Buildings(c) {
   const BL = ZH2.BLD, v16 = zh2B64(ZH2_BLD.data), n16 = v16.length;
-  const CM = CITY.M, T = flTools(c), PR = P; // PR: the shapes (P is each building's points below)
-  let p = 0, nb = 0, nt = 0; ZH2.terrace = [];
+  let p = 0, nb = 0; ZH2.terrace = []; ZH2.cutFoot = null; // (zh2CityModel fills it: a stage built again laid those floors twice)
   const foot = ZH2.bldFoot = [], named = ZH2.bldNames = []; // the footprints, so OpenStreetMap's buildings stay off them (zh2City); what each was taken for
   while (p < n16) {
     const B = zh2BldRead(v16, p), { y0, P, fp } = B; p = B.p;
@@ -1157,44 +1153,12 @@ function zh2Buildings(c, M) {
       const ix = -dz / L * inward * BL.thick, iz = dx / L * inward * BL.thick;
       c.addBox((a[0] + b[0]) / 2 + ix, (a[2] + b[2]) / 2 + iz, BL.thick, L / 2, Math.atan2(dx, dz), 'house', [Math.min(a[1], b[1]) - 1, top - BL.clear]);
     }
-    // its look, from the OpenStreetMap building it stands on
-    const osm = zh2OsmAt(f2), lk = zh2Look(osm.name, osm.kind, top - y0, nb, f2);
-    named.push(osm.name || '?');
-    const tint = col(lk.tint), upTint = col(lk.upper ? lk.upper[2] : '#ffffff'), glassTint = col(lk.glassTint || '#ffffff'), gfTint = col(lk.gfTint || lk.tint), roofTint = col(lk.roofTint || '#a9a69e'), pitchTint = col(lk.pitchTint || '#9a5a44'), highTint = col(lk.highTint || lk.pitchTint || '#76a08e');
-    const base = y0, gy0 = base + CITY.GF, fh = lk.fh || CITY.floor;
-    const oy = zhOBB(f2).yaw, os = Math.sin(oy), oc = Math.cos(oy); // the footprint's long side: flat roofs' panels and strips run along it
-    const clipT = (Pl, g, sg) => { const out = []; for (let i = 0; i < Pl.length; i++) { const a = Pl[i], b = Pl[(i + 1) % Pl.length], ia = sg < 0 ? a[1] <= g : a[1] >= g, ib = sg < 0 ? b[1] <= g : b[1] >= g; if (ia) out.push(a); if (ia !== ib) { const t = (g - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, g, a[2] + (b[2] - a[2]) * t]); } } return out; };
-    const emit = (Pl, uv, cell, cl) => { if (Pl.length >= 3) { M.poly(Pl, Pl.map(uv), cell, cl); nt += Pl.length - 2; } };
-    const flats = [];
-    for (const [a, b, e, N] of tris) {
-      if (N.y < 0.2) { // a wall (or an overhang's underside): floors over the ground floor, the cell's bays along the wall
-        const hl = Math.hypot(N.x, N.z), tx = hl > 1e-3 ? -N.z / hl : 1, tz = hl > 1e-3 ? N.x / hl : 0, u = (q) => (q[0] * tx + q[2] * tz) / CM;
-        if (N.y < -0.2) { emit([a, b, e], q => [u(q), q[1] / CM], 'blank', tint); continue; }
-        if (lk.upper && Math.min(a[1], b[1], e[1]) > base + lk.upper[0]) { emit([a, b, e], q => [u(q), (q[1] - base) / (2 * fh)], lk.upper[1], upTint); continue; } // rooftop boxes, a tower's top
-        emit(clipT([a, b, e], gy0, -1), q => [u(q), (q[1] - base) / CM], lk.gf, gfTint);
-        emit(clipT([a, b, e], gy0, 1), q => [u(q), (q[1] - gy0) / (2 * fh)], lk.wall, tint);
-      } else if (N.y > 0.96) { const gl = lk.glass && Math.abs((a[1] + b[1] + e[1]) / 3 - base - lk.glass[0]) < lk.glass[1]; // a hall's glass roof
-        emit([a, b, e], q => [(q[0] * oc - q[2] * os) / CM, (q[0] * os + q[2] * oc) / CM], gl ? 'glassroof' : lk.roof, gl ? glassTint : roofTint); if (gl) continue; // a flat roof, its pattern along the building
-        if (zh2Terrace(a, b, e, base)) (ZH2.terrace || (ZH2.terrace = [])).push([a, b, e]); else flats.push([a, b, e]); } // the ETZ's terrace by the statue: paved and planted (zh2StartDress), no roof plant
-      else { // a slope: its courses along the contour, v up the slope
-        const hl = Math.hypot(N.x, N.z), sx = N.x / hl, sz = N.z / hl, uv = (q) => [(q[0] * -sz + q[2] * sx) / CM, -(q[0] * sx + q[2] * sz) / (N.y * CM)];
-        const hi = lk.high != null && Math.min(a[1], b[1], e[1]) > base + lk.high;
-        emit([a, b, e], uv, hi ? lk.highCell : lk.pitch || 'tile', hi ? highTint : pitchTint);
-      }
-    }
-    // plant on the flat roofs (the reference photos): vents, air-handling boxes and a skylight here and there, about one per
-    // ZH2.ROOF.per m² of roof, fewer on roofs of panels or plants, kept off the roof's edge
-    { const RF = ZH2.ROOF, rr = mulberry32(nb * 131 + 7), k = lk.roof === 'flat' ? 1 : 0.35;
-      for (const [a, b, e] of flats) { const A = Math.abs((b[0] - a[0]) * (e[2] - a[2]) - (e[0] - a[0]) * (b[2] - a[2])) / 2; let n = A * k / RF.per; n = Math.floor(n) + (rr() < n % 1 ? 1 : 0);
-        for (let q = 0; q < n; q++) { let u = rr(), v = rr(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const x = a[0] + (b[0] - a[0]) * u + (e[0] - a[0]) * v, z = a[2] + (b[2] - a[2]) * u + (e[2] - a[2]) * v, y = a[1] + (b[1] - a[1]) * u + (e[1] - a[1]) * v;
-          if (!zhIn(x + RF.edge, z, f2) || !zhIn(x - RF.edge, z, f2) || !zhIn(x, z + RF.edge, f2) || !zhIn(x, z - RF.edge, f2)) continue;
-          const t = rr(), w = 1 + rr() * 2.5, l = 1.5 + rr() * 4;
-          if (t < 0.5) T.add(PR.box, x, y, z, oy, w, 0.8 + rr() * 1.4, l, RF.cols[Math.floor(rr() * RF.cols.length)]); // an air-handling box
-          else if (t < 0.8) { T.add(PR.cyl8, x, y, z, 0, 0.25 + rr() * 0.3, 0.6 + rr() * 0.8, 0.25 + rr() * 0.3, '#9da2a4'); } // a vent
-          else T.add(PR.box, x, y, z, oy, w, 0.35, l, '#7e93a0'); } } } // a skylight
+    named.push(zh2OsmAt(f2).name || '?');
+    // the ETZ's terrace by the statue: paved and planted (zh2StartDress)
+    for (const [a, b, e, N] of tris) if (N.y > 0.96 && zh2Terrace(a, b, e, y0)) ZH2.terrace.push([a, b, e]);
     nb++;
   }
-  ZH2.bld = { n: nb, tris: nt };
+  ZH2.bld = { n: nb };
 }
 // the Polyterrasse's west front (the 3D model's building 7292, left out of ZH2_BLD since it roofs the cut): the terrain model
 // carries its plaza and terraces down to the streets as a slope of rock, so a facade stands at that slope's foot instead,
@@ -1287,8 +1251,8 @@ function zh2OsmAt(f2) {
   let best = null, bn = 0; for (const [b, k] of n) if (k > bn || k === bn && b.name && !best.name) { best = b; bn = k; }
   return best || { name: '', kind: '' };
 }
-/* What a building looks like (the reference photos in docs/zurich-refs): by its OpenStreetMap name or address first, else by its
-   kind. wall/gf: the atlas cells (c8_city) for its floors and its ground floor; tint, gfTint; roof (flat roofs), roofTint;
+/* What an OpenStreetMap building the 3D model lacks looks like (the reference photos in docs/zurich-refs), by its name or
+   address (zh2City; the model's buildings have their looks in tools/zh2_city.py). wall/gf: the atlas cells (c8_city) for its floors and its ground floor; tint, gfTint; roof (flat roofs), roofTint;
    pitch (slopes), pitchTint; high, highCell, highTint: slopes more than high m over its base (a tower's roof); fh: floor height;
    upper: [m, cell, tint], walls wholly more than m over the base (rooftop boxes, a tower); glass: [m, ±m], glassTint, flat roofs
    at that height over the base under glass (a hall). A third element [x, z]: only for the building whose footprint holds it */
@@ -1319,13 +1283,6 @@ const ZH2_LOOKS = [
   [/KOL|Universität Zürich|Rämistrasse 71\b|built 1[89]\d\d|built 19[01]\d/, { wall: 'sand', gf: 'plinth', tint: '#e8dcc6', roof: 'flat', roofTint: '#a29e95', pitch: 'tile', pitchTint: '#7f5e52', high: 40, highCell: 'copper', highTint: '#76a08e', fh: 4.2 }],
   [/ETH HA[AC]|Häldeliweg|Voltastrasse|Gloriastrasse 54/, { wall: 'old_b', gf: 'plinth', tint: '#efe0c4', roof: 'flat', roofTint: '#a9a69e', pitch: 'tile', pitchTint: '#9a5a44' }],
 ];
-function zh2Look(name, kind, h, n, f2) {
-  for (const [re, lk, at] of ZH2_LOOKS) if (re.test(name || '') && (!at || f2 && zhIn(at[0], at[1], f2))) return lk;
-  const r = mulberry32(n * 7919 + 29), pick = (a) => a[Math.floor(r() * a.length) % a.length];
-  if (kind === 'home') return { wall: pick(['old_a', 'old_b', 'post']), gf: 'plinth', tint: pick(CITY.plaster), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
-  if (kind === 'shed') return { wall: 'blank', gf: 'blank', tint: pick(CITY.modern), roof: 'flat', roofTint: pick(CITY.flat), pitch: 'tile', pitchTint: pick(CITY.tile) };
-  return { wall: h > 14 ? pick(['band', 'ribbon', 'post']) : pick(['post', 'ribbon', 'old_b']), gf: 'plinth', tint: pick(CITY.modern), roof: r() < 0.3 ? 'green' : 'flat', roofTint: '#ffffff', pitch: 'tile', pitchTint: pick(CITY.tile) };
-}
 
 /* ---- Steps 3 and 4 from OpenStreetMap (ZH2_OSM in c9_zurich2_osm.js, made by tools/zh2_osm.js): the real streets at their
    real widths, pavements, paths and steps, squares, car parks and their bays, lawns, parks and flower beds, building sites,
@@ -4644,7 +4601,7 @@ function zh2EthModel(c) {
   // metre from the wall (the main cornice). The flat trim (windows, pediments, courses, quoins, modillions: 0.1-0.4 m deep,
   // 85 % of the triangles) only receives: its shadow was a few texels of the 2048 map, and drawing it into the map cost
   // the shadow pass more than the whole frame beside the building.
-  const r = zh2KitMeshes(c, ZH2_ETH, 28, zh2DeepKit, 'eth');
+  const r = zh2KitMeshes(c, ZH2_ETH, 28, zh2DeepKit, 'eth', null, ZH2ETH_LOOK);
   ZH2.ethTris = r.tris; ZH2.ethMeshes = r.meshes;
   return true;
 }
@@ -4654,8 +4611,19 @@ function zh2EthModel(c) {
 // meshes of CH m square by where they stand, so the camera's and the sun's frusta skip what they don't see; cast(kit, count)
 // says whether a kit's placements cast shadows (a shell casts unless it says cast: 0). Each mesh is marked userData[tag].
 // into: { group, mat } puts the meshes in that group, in that material (a building that fades: zh2HbModel)
-function zh2KitMeshes(c, D, CH, cast, tag, into) {
-  const [ox, oy, oz] = D.o, pal = D.pal.map(h => col(h));
+// the ETH main building's and the Polybahn's valley station's own palettes (tools/zh2_eth.py, zh2_talstation.py) in the detail
+// atlas's cells: ashlar, slate, gravel, sheet metal, glass
+const ZH2ETH_LOOK = { yaw: 0.07, cells: { '#d8c9ab': ['#d8c9ab', 'ashlar'], '#c9b896': ['#c9b896', 'plaster'], '#b4a68c': ['#b4a68c', 'ashlar'], '#cfc3ab': ['#cfc3ab', 'ashlar'], '#c4baa6': ['#c4baa6', 'plaster'], '#b2a690': ['#b2a690', 'plaster'],
+  '#323c45': ['#3d4b58', 'plain'], '#55575a': ['#625a55', 'slate'], '#a29f99': ['#a09a90', 'gravel'], '#b8c7c6': ['#9fb9c0', 'glassr'], '#6f9b87': ['#6f9b87', 'seam'], '#4b4e52': ['#4e4a49', 'slate'], '#4a4542': ['#5b4a42', 'slate'], '#5a8475': ['#5a8475', 'seam'] },
+  tops: { '#e8ddc6': ['#a9aaa6', 'plain'], '#ddd2bb': ['#a9aaa6', 'plain'], '#cfc3ab': ['#a9aaa6', 'plain'] } };
+const ZH2TAL_LOOK = { yaw: 0, cells: { '#ebe7de': ['#ebe7de', 'plaster'], '#ddd7cb': ['#ddd7cb', 'plaster'], '#c9bba0': ['#c9bba0', 'ashlar'], '#b5a78c': ['#b5a78c', 'plaster'], '#a39579': ['#a39579', 'ashlar'],
+  '#565b60': ['#5b5a5c', 'slate'], '#7f8487': ['#868c8f', 'seam'], '#8b8e8e': ['#9a968d', 'gravel'], '#7b8a85': ['#6f9b87', 'seam'], '#8c5b3b': ['#a06a46', 'deck'], '#a7a6a1': ['#a7a6a1', 'conc'] },
+  tops: { '#c9bba0': ['#a3a7a6', 'plain'], '#f3f1eb': ['#a3a7a6', 'plain'] } };
+// look: the buildings' detail material (zh2BldMat) in place of plain colours: { cells: a palette colour -> its colour and atlas
+// cell, tops: the same for its faces that look up (a cornice's top in sheet metal), yaw: which way the flat roofs' run }
+function zh2KitMeshes(c, D, CH, cast, tag, into, look) {
+  const as = look && ((h, m) => m[h] || [h, 'plain']), pal = look ? zh2Pal([...D.pal.map(h => as(h, look.cells)), ...D.pal.map(h => look.tops[h] || as(h, look.cells))]) : D.pal.map(h => col(h)), NP = D.pal.length;
+  const [ox, oy, oz] = D.o;
   const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
   const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
   // a part: its vertices (metres), index, a colour per vertex (its triangles' palette entry) and flat normals
@@ -4672,7 +4640,8 @@ function zh2KitMeshes(c, D, CH, cast, tag, into) {
       for (const j of [a, b, d]) { nor[j] += nx; nor[j + 1] += ny; nor[j + 2] += nz; cv[j / 3] = cl[t]; }
     }
     for (let k = 0; k < n; k++) { const L = Math.hypot(nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]) || 1; nor[k * 3] /= L; nor[k * 3 + 1] /= L; nor[k * 3 + 2] /= L; }
-    return { pos, nor, cv, idx, n };
+    if (look) for (let k = 0; k < n; k++) if (nor[k * 3 + 1] > 0.9) cv[k] += NP;
+    return { pos, nor, cv, idx, n, shell };
   };
   const kits = {}, jobs = new Map(), shells = D.shells || [Object.assign({ cast: 1 }, D.shell)];
   shells.forEach((sh, k) => jobs.set(k ? 'shell' + k : 'shell', { cast: sh.cast !== 0, list: [[part(sh, 100, true), ox, oy, oz, 0, 1, 1]] }));
@@ -4682,6 +4651,15 @@ function zh2KitMeshes(c, D, CH, cast, tag, into) {
   let tris = 0;
   for (const [, job] of jobs) {
     const list = job.list; let NV = 0, NI = 0; for (const [k] of list) { NV += k.n; NI += k.idx.length; }
+    if (look) { const G = new Zh2Geo(NV, NI), gAt = (x, z) => { const h = ZH2.at(x, z); return h === h ? h : -1e9; };
+      for (const [k, x, y, z, yaw, sx, sy] of list) {
+        if (!k.shell) { zh2Place(G, k, x, y, z, yaw, sx, sy, 1, 0, null, null, pal, gAt(x, z)); continue; }
+        const v0 = G.v, cy = Math.cos(look.yaw || 0), sn = Math.sin(look.yaw || 0); // a shell: along the contour, down the slope
+        for (let j = 0; j < k.n; j++) { const a = j * 3, X = x + k.pos[a], Y = y + k.pos[a + 1], Z = z + k.pos[a + 2], nx = k.nor[a], ny = k.nor[a + 1], nz = k.nor[a + 2], q = pal[k.cv[j]], l = Math.hypot(nx, nz);
+          if (ny > 0.96) G.vert(X, Y, Z, nx, ny, nz, q, 1, (X * cy - Z * sn) * q.im, (X * sn + Z * cy) * q.im);
+          else G.vert(X, Y, Z, nx, ny, nz, q, ny < 0.2 ? zh2Shade(Y, gAt(X, Z)) : 1, (X * nz - Z * nx) / (l || 1) * q.im, -Y / Math.max(0.05, l) * q.im); }
+        for (let j = 0; j < k.idx.length; j++) G.I[G.i++] = v0 + k.idx[j]; }
+      const m = G.mesh(zh2BldMat()); m.castShadow = job.cast; m.userData[tag] = true; c.W.group.add(m); tris += NI / 3; continue; }
     const P = new Float32Array(NV * 3), N = new Float32Array(NV * 3), C = new Float32Array(NV * 3), IX = new Uint32Array(NI);
     let v0 = 0, i0 = 0;
     for (const [k, x, y, z, yaw, sx, sy] of list) {
@@ -4732,19 +4710,178 @@ function zh2FootBoxes(c, f2, y, cs) {
       c.addBox(x, z, along ? o : len / m / 2, along ? len / m / 2 : o, Math.atan2(C.dx, C.dz), 'house', y); }
   }
 }
-/* ---- The buildings from the turn onto Rämistrasse to the finish, modelled in Blender (tools/zh2_city.py, ZH2_CITY in
-   c9_zurich2_city.js): Stadt Zürich's LoD2 walls and roofs (those not in ZH2_BLD), and on them 3D facades (windows with
-   frames, surrounds, sills and shutters; shop fronts and awnings on the streets; plinths, eaves, cornices, copings;
-   chimneys and dormers; roof plant), kits placed on the walls. One mesh in MAT.vc per 64 m chunk (the shells and the
-   placements together), flat shaded: a shell is split per triangle, each kit's vertices are split per face. A kit's
-   colours 254 and 255 are its placement's own (the low and the high byte of its row's colour: the trim, the shutters,
-   the roof, the awning). Each footprint edge a collider just inside the wall, as zh2Buildings; the footprints go into
-   ZH2.bldFoot, so OpenStreetMap's buildings there are left out (zh2InModel). ---- */
+/* ---- The buildings' materials: one detail atlas (canvas-painted, 8 x 5 cells) and one Lambert material for every building
+   modelled in Blender (tools/zh2_city.py, and the ETH, the Hauptbahnhof and the Talstation through zh2KitMeshes). A palette
+   entry is a colour and a cell ([hex, cell]); the cell is near white and multiplies the colour (tiles, slate, brick, gravel...),
+   or drawn in full colours (windows, solar panels, plants) under a white entry. M: the metres one cell covers, repeated over a
+   face by the fragment shader (textureGrad, as cityMaterial in c8_city, so the mipmaps hold at its edges); no M: stretched once
+   over the kit's own pane (fit). n: so many cells side by side to pick from, by where a kit stands. ---- */
+const ZH2DT = { cell: 256, pad: 16, cols: 8, rows: 5, cells: {
+  plain: { M: 6.4 }, plaster: { M: 6.4 }, ashlar: { M: 4 }, rustic: { M: 4 }, brick: { M: 3.2 }, biber: { M: 4 }, pan: { M: 4 }, slate: { M: 4 },
+  seam: { M: 4.8 }, gravel: { M: 5 }, sedum: { M: 9 }, bitu: { M: 6 }, conc: { M: 6 }, paver: { M: 4 }, deck: { M: 2.8 }, glassr: { M: 4 },
+  solar: { M: 3.3 }, slat: { M: 1.6 }, metal: { M: 3 }, louv: { M: 0.8 }, awn: { M: 1.6 }, ridge: { M: 1.6 }, grille: { M: 1 }, leaf: { M: 1.2 },
+  pane: { n: 4 }, panem: { n: 4 }, shopw: { n: 3 }, door: {}, gothic: {}, velux: {}, fan: {} },
+  // the sky's and the ground's light on the buildings, times this: on faces turned from the sun (they were nearly black, and
+  // olive) and on those towards it
+  fill: [1.62, 1.56, 1.7], fillSun: 1.14 };
+let _zh2Dt = null;
+function zh2Detail() {
+  if (_zh2Dt) return _zh2Dt;
+  const Q = ZH2DT, C = Q.cell, PD = Q.pad, N = C - 2 * PD, R = mulberry32(6181), cv = document.createElement('canvas'); cv.width = Q.cols * C; cv.height = Q.rows * C;
+  const A = cv.getContext('2d'), tile = document.createElement('canvas'); tile.width = tile.height = N; const x = tile.getContext('2d', { willReadFrequently: true });
+  let S = 1; const g = (v, a = 1) => `rgba(${v},${v},${v},${a})`, rc = (c, X, Y, w, h) => { x.fillStyle = c; x.fillRect(X * S, Y * S, w * S, h * S); }; // metres, from the top left
+  const wash = (n, a, r0, r1, M, cols) => { for (let k = 0; k < n; k++) { const r = r0 + R() * (r1 - r0), X = R() * M, Y = R() * M, c = cols ? cols[Math.floor(R() * cols.length)] : R() < 0.5 ? '0,0,0' : '255,255,255'; // soft blotches, wrapped round the cell's edges
+    for (const dx of [-M, 0, M]) for (const dy of [-M, 0, M]) { if (X + dx + r < 0 || X + dx - r > M || Y + dy + r < 0 || Y + dy - r > M) continue; const q = x.createRadialGradient((X + dx) * S, (Y + dy) * S, 0, (X + dx) * S, (Y + dy) * S, r * S); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(1, `rgba(${c},0)`); x.fillStyle = q; x.fillRect((X + dx - r) * S, (Y + dy - r) * S, 2 * r * S, 2 * r * S); } } };
+  const speck = (n, a, sz) => { for (let k = 0; k < n; k++) { x.fillStyle = g(R() < 0.5 ? 0 : 255, a * R()); x.fillRect(R() * N, R() * N, 1 + R() * sz, 1 + R() * sz); } };
+  // courses of tiles: rows h high, w wide, every other row shifted by half; each its own tone; the row's foot in shadow
+  const courses = (M, h, w, tone, foot, side, warm = 0) => { const rows = Math.round(M / h), nw = Math.round(M / w);
+    for (let j = 0; j < rows; j++) { const off = (j % 2) * w / 2; for (let i = 0; i < nw; i++) { const v = 236 + (R() - 0.5) * 2 * tone, k = (R() - 0.5) * warm, c = `rgb(${v + k},${v},${v - k})`; rc(c, i * w - off, j * h, w, h); if (off && !i) rc(c, M - off, j * h, w, h); }
+      if (side) for (let i = 0; i <= nw; i++) rc(g(0, side), i * w - off - w * 0.04, j * h, w * 0.08, h);
+      const q = x.createLinearGradient(0, j * h * S, 0, (j + 1) * h * S); q.addColorStop(0, g(0, foot)); q.addColorStop(0.3, g(0, foot * 0.15)); q.addColorStop(0.8, g(255, 0.06)); q.addColorStop(1, g(0, foot * 0.8)); x.fillStyle = q; x.fillRect(0, j * h * S, N, h * S); } };
+  const glass = (X, Y, w, h, a, b) => { const q = x.createLinearGradient(X * S, Y * S, (X + w * 0.6) * S, (Y + h) * S); q.addColorStop(0, a); q.addColorStop(0.55, b); q.addColorStop(1, a); x.fillStyle = q; x.fillRect(X * S, Y * S, w * S, h * S); };
+  const paint = {
+    plain(M) { rc(g(244), 0, 0, M, M); speck(500, 0.03, 3); },
+    plaster(M) { rc(g(240), 0, 0, M, M); wash(26, 0.045, 0.5, 1.8, M); speck(1400, 0.05, 2); for (let k = 0; k < 22; k++) { const X = R() * M; rc(g(0, 0.02 + R() * 0.03), X, 0, 0.05 + R() * 0.2, M); } },
+    ashlar(M) { for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) rc(g(228 + R() * 24), i + (j % 2) * 0.5, j * 0.5, 1, 0.5); for (let j = 0; j < 8; j++) { const v = 226 + R() * 26; rc(g(v), 3.5 * (j % 2), j * 0.5, 0.5 * (j % 2), 0.5); rc(g(v), 0, j * 0.5, 0.5 * (j % 2), 0.5); rc(g(60, 0.3), 0, j * 0.5, M, 0.03); for (let i = 0; i < 4; i++) rc(g(60, 0.24), i + (j % 2) * 0.5, j * 0.5, 0.03, 0.5); } speck(900, 0.05, 2); },
+    rustic(M) { rc(g(236), 0, 0, M, M); for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const X = i + (j % 2) * 0.5, v = 226 + R() * 26; for (const dx of [0, -M]) { rc(g(v), X + dx, j * 0.5, 1, 0.5); rc(g(255, 0.4), X + dx + 0.06, j * 0.5 + 0.06, 0.9, 0.05); rc(g(0, 0.14), X + dx + 0.06, j * 0.5 + 0.42, 0.9, 0.05); rc(g(30, 0.42), X + dx, j * 0.5, 0.06, 0.5); } rc(g(30, 0.42), 0, j * 0.5, M, 0.06); } speck(900, 0.05, 2); },
+    brick(M) { rc(g(214), 0, 0, M, M); for (let j = 0; j < 32; j++) for (let i = 0; i < 13; i++) { const v = 214 + R() * 40, k = (R() - 0.4) * 18; rc(`rgb(${v},${v - k},${v - k})`, i * 0.2667 - (j % 2) * 0.1333, j * 0.1 + 0.012, 0.25, 0.086); } wash(12, 0.06, 0.4, 1.2, M); },
+    biber(M) { courses(M, 0.25, 0.25, 26, 0.34, 0.12, 20); wash(16, 0.07, 0.4, 1.3, M); wash(6, 0.10, 0.2, 0.6, M, ['70,80,50', '60,50,40']); },
+    pan(M) { courses(M, 0.4, 0.25, 22, 0.3, 0, 18); for (let i = 0; i < 16; i++) { const q = x.createLinearGradient(i * 0.25 * S, 0, (i + 1) * 0.25 * S, 0); q.addColorStop(0, g(0, 0.34)); q.addColorStop(0.3, g(0, 0.05)); q.addColorStop(0.55, g(255, 0.3)); q.addColorStop(0.8, g(0, 0.06)); q.addColorStop(1, g(0, 0.34)); x.fillStyle = q; x.fillRect(i * 0.25 * S, 0, 0.25 * S, N); } wash(12, 0.07, 0.4, 1.2, M); },
+    slate(M) { courses(M, 0.25, 0.4, 24, 0.3, 0.12, -8); wash(14, 0.07, 0.5, 1.4, M); },
+    seam(M) { for (let i = 0; i < 8; i++) { rc(g(226 + R() * 26), i * 0.6, 0, 0.6, M); const c = R() * M; rc(g(0, 0.16), i * 0.6, c, 0.6, 0.03); } wash(12, 0.06, 0.6, 1.6, M); for (let i = 0; i < 8; i++) { rc(g(255, 0.85), i * 0.6, 0, 0.05, M); rc(g(0, 0.3), i * 0.6 + 0.05, 0, 0.06, M); } },
+    gravel(M) { rc(g(222), 0, 0, M, M); wash(22, 0.07, 0.4, 1.5, M); for (let k = 0; k < 5200; k++) { const v = 130 + R() * 125; x.fillStyle = `rgba(${v + 6},${v},${v - 8},0.55)`; x.fillRect(R() * N, R() * N, 1 + R() * 2.2, 1 + R() * 2.2); } },
+    sedum(M) { rc('rgb(232,232,214)', 0, 0, M, M); wash(70, 0.42, 0.3, 1.3, M, ['190,214,150', '236,190,150', '244,236,170', '170,190,140', '214,160,140']); wash(24, 0.25, 0.2, 0.7, M, ['120,130,90', '255,250,220']); for (let k = 0; k < 3000; k++) { const v = 120 + R() * 135; x.fillStyle = `rgba(${v},${v + 8},${v - 30},0.4)`; x.fillRect(R() * N, R() * N, 1 + R() * 2, 1 + R() * 2); } },
+    bitu(M) { for (let i = 0; i < 6; i++) rc(g(230 + R() * 18), i, 0, 1, M); wash(18, 0.06, 0.5, 1.6, M); for (let i = 0; i < 6; i++) { rc(g(0, 0.2), i, 0, 0.04, M); rc(g(0, 0.14), i, R() * M, 1, 0.03); } speck(1500, 0.05, 2); },
+    conc(M) { for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) rc(g(232 + R() * 18), i * 3, j * 1.5, 3, 1.5); wash(18, 0.05, 0.4, 1.4, M); for (let j = 0; j < 4; j++) rc(g(0, 0.2), 0, j * 1.5, M, 0.035); for (let i = 0; i < 2; i++) rc(g(0, 0.2), i * 3, 0, 0.035, M); speck(1200, 0.05, 2); },
+    paver(M) { for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) rc(g(220 + R() * 32), i * 0.5, j * 0.5, 0.5, 0.5); for (let j = 0; j < 8; j++) { rc(g(40, 0.3), 0, j * 0.5, M, 0.03); rc(g(40, 0.3), j * 0.5, 0, 0.03, M); } },
+    deck(M) { for (let i = 0; i < 20; i++) { const v = 214 + R() * 38; rc(`rgb(${v},${v - 4},${v - 10})`, 0, i * 0.14, M, 0.14); rc(g(20, 0.45), 0, i * 0.14, M, 0.022); } },
+    glassr(M) { for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const v = 150 + R() * 50; glass(i, j * 2, 1, 2, `rgb(${v},${v + 6},${v + 8})`, `rgb(${v + 34},${v + 38},${v + 40})`); } for (let i = 0; i < 4; i++) rc(g(255), i, 0, 0.08, M); for (let j = 0; j < 2; j++) rc(g(255), 0, j * 2, M, 0.08); },
+    solar(M) { rc('#1b2536', 0, 0, M, M); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const X = i * 1.1, Y = j * 1.65; glass(X + 0.03, Y + 0.03, 1.04, 1.59, '#1a2438', '#2c3d5c'); x.fillStyle = 'rgba(160,180,210,0.22)'; for (let k = 1; k < 6; k++) x.fillRect((X + k * 0.18) * S, Y * S, 1, 1.65 * S); for (let k = 1; k < 10; k++) x.fillRect(X * S, (Y + k * 0.165) * S, 1.1 * S, 1); rc('#aab3bb', X, Y, 1.1, 0.035); rc('#aab3bb', X, Y, 0.035, 1.65); } },
+    slat(M) { for (let i = 0; i < 16; i++) { const v = 214 + R() * 40; rc(`rgb(${v},${v - 8},${v - 14})`, i * 0.1, 0, 0.1, M); rc(g(20, 0.5), i * 0.1, 0, 0.03, M); } },
+    metal(M) { for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) rc(g(232 + R() * 18), i * 1.5, j * 0.75, 1.5, 0.75); for (let j = 0; j < 4; j++) { rc(g(0, 0.16), 0, j * 0.75, M, 0.025); rc(g(255, 0.4), 0, j * 0.75 + 0.025, M, 0.02); } for (let i = 0; i < 2; i++) rc(g(0, 0.16), i * 1.5, 0, 0.025, M); },
+    louv(M) { rc(g(236), 0, 0, M, M); for (let j = 0; j < 8; j++) { rc(g(255, 0.5), 0, j * 0.1, M, 0.03); rc(g(0, 0.42), 0, j * 0.1 + 0.065, M, 0.035); } },
+    awn(M) { rc(g(250), 0, 0, M, M); for (let i = 0; i < 4; i++) rc('rgba(90,70,60,0.28)', i * 0.4, 0, 0.2, M); },
+    ridge(M) { rc(g(240), 0, 0, M, M); for (let i = 0; i < 4; i++) { rc(g(222 + R() * 28), i * 0.4, 0, 0.4, M); rc(g(0, 0.4), i * 0.4, 0, 0.05, M); rc(g(255, 0.5), i * 0.4 + 0.05, 0, 0.05, M); } },
+    grille(M) { rc(g(240), 0, 0, M, M); for (let j = 0; j < 8; j++) rc(g(0, 0.34), 0.06, j * 0.125 + 0.05, 0.88, 0.05); },
+    leaf(M) { rc('#5f8a3c', 0, 0, M, M); for (let k = 0; k < 900; k++) { const v = R(); x.fillStyle = `rgba(${60 + v * 90},${100 + v * 90},${40 + v * 50},0.7)`; x.fillRect(R() * N, R() * N, 3 + R() * 9, 3 + R() * 9); } for (let k = 0; k < 18; k++) { x.fillStyle = ['#e8a9b4', '#f2e6b8', '#d96a5a'][k % 3]; x.fillRect(R() * N, R() * N, 7, 7); } },
+    // drawn once over a pane (0..1): an old casement in a white frame, with a crossbar
+    pane(M, k) { glass(0, 0, 1, 1, ['#46545f', '#3c4a55', '#52616c', '#414d57'][k], ['#7f939f', '#5f7380', '#93a6b0', '#6d7f8a'][k]);
+      if (k === 0) { x.fillStyle = 'rgba(238,232,218,0.75)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(0.42 * S, 0); x.quadraticCurveTo(0.3 * S, 0.5 * S, 0.08 * S, S); x.lineTo(0, S); x.fill(); x.beginPath(); x.moveTo(S, 0); x.lineTo(0.58 * S, 0); x.quadraticCurveTo(0.7 * S, 0.5 * S, 0.92 * S, S); x.lineTo(S, S); x.fill(); }
+      if (k === 2) rc('rgba(236,230,216,0.62)', 0, 0, 1, 0.42); if (k === 3) { rc('rgba(228,222,206,0.5)', 0.52, 0.3, 0.4, 0.7); }
+      const f = '#efece4'; for (const q of [[0, 0, 1, 0.055], [0, 0.95, 1, 0.05], [0, 0, 0.085, 1], [0.915, 0, 0.085, 1], [0.46, 0, 0.08, 1], [0, 0.29, 1, 0.045]]) rc(f, ...q); rc(g(0, 0.35), 0.085, 0.055, 0.83, 0.03); rc(g(0, 0.22), 0.085, 0.335, 0.83, 0.02); },
+    // a modern pane: one bar, a thin metal frame, blinds in some
+    panem(M, k) { glass(0, 0, 1, 1, ['#3f5260', '#354652', '#4a6070', '#3a4a56'][k], ['#86a0b0', '#5d7583', '#a2bac6', '#6b8492'][k]); const bl = [0, 0.38, 0, 0.7][k]; if (bl) { rc('rgba(226,226,220,0.85)', 0, 0, 1, bl); for (let j = 0; j < bl; j += 0.045) rc(g(0, 0.16), 0, j, 1, 0.014); }
+      for (const q of [[0, 0, 1, 0.035], [0, 0.965, 1, 0.035], [0, 0, 0.035, 1], [0.965, 0, 0.035, 1]]) rc('#c9ced1', ...q); if (k % 2) rc('#c9ced1', 0.5, 0, 0.03, 1); },
+    shopw(M, k) { const q = x.createLinearGradient(0, 0, 0, S); q.addColorStop(0, '#5d5346'); q.addColorStop(0.35, ['#8d7a5c', '#6f7d80', '#94806a'][k]); q.addColorStop(1, '#3b3a38'); x.fillStyle = q; x.fillRect(0, 0, S, S); for (let j = 0; j < 4; j++) rc('rgba(255,232,180,0.9)', 0.12 + j * 0.22, 0.1, 0.07, 0.035);
+      const cs = [['#d8c8a8', '#a8433a', '#3d5f86', '#efe6d4'], ['#e9e4da', '#4f7a55', '#c97a3e', '#8a8f94'], ['#7a5277', '#e2d7c0', '#c65b4a', '#5f7a8a']][k]; for (let j = 0; j < 9; j++) { const w = 0.05 + R() * 0.08, h = 0.12 + R() * 0.32; rc(cs[j % 4], 0.05 + j * 0.1, 0.93 - h, w, h); } rc('rgba(200,220,230,0.20)', 0, 0, 0.36, 1); for (const e of [[0, 0, 1, 0.05], [0, 0.95, 1, 0.05], [0, 0, 0.03, 1], [0.97, 0, 0.03, 1]]) rc('#3a3b3c', ...e); },
+    door() { rc('#5a4030', 0, 0, 1, 1); rc('#35424b', 0.12, 0.06, 0.76, 0.17); for (const X of [0.1, 0.54]) { glass(X, 0.29, 0.36, 0.3, '#3a4751', '#74868f'); rc('#6d4f3b', X, 0.64, 0.36, 0.28); rc(g(0, 0.3), X, 0.64, 0.36, 0.02); } rc('#2f231b', 0.488, 0.25, 0.024, 0.75); rc('#c9a75a', 0.53, 0.6, 0.03, 0.05); },
+    gothic() { rc('#e2dccd', 0, 0, 1, 1); for (const X of [0.06, 0.53]) { glass(X, 0.3, 0.41, 0.68, '#38434d', '#5e6f7a'); for (let j = 0; j < 40; j++) { x.fillStyle = ['rgba(150,70,60,0.4)', 'rgba(70,100,150,0.45)', 'rgba(190,160,80,0.4)', 'rgba(90,130,100,0.4)'][j % 4]; x.fillRect((X + 0.03 + R() * 0.33) * S, (0.32 + R() * 0.62) * S, 7, 10); } for (let j = 1; j < 9; j++) rc(g(20, 0.5), X, 0.3 + j * 0.075, 0.41, 0.006); } x.fillStyle = '#47535d'; x.beginPath(); x.arc(0.5 * S, 0.17 * S, 0.12 * S, 0, 7); x.fill(); for (const X of [0.265, 0.735]) { x.beginPath(); x.arc(X * S, 0.3 * S, 0.2 * S, Math.PI, 0); x.fill(); } },
+    velux() { glass(0, 0, 1, 1, '#5b7486', '#b3c9d6'); for (const q of [[0, 0, 1, 0.06], [0, 0.94, 1, 0.06], [0, 0, 0.08, 1], [0.92, 0, 0.08, 1]]) rc('#4a4f53', ...q); },
+    fan() { rc('#d4d8d9', 0, 0, 1, 1); x.fillStyle = '#33383b'; x.beginPath(); x.arc(0.5 * S, 0.5 * S, 0.38 * S, 0, 7); x.fill(); x.fillStyle = '#7f878b'; for (let k = 0; k < 6; k++) { x.beginPath(); x.moveTo(0.5 * S, 0.5 * S); x.arc(0.5 * S, 0.5 * S, 0.34 * S, k * 1.047, k * 1.047 + 0.5); x.fill(); } x.fillStyle = '#c9cfd1'; x.beginPath(); x.arc(0.5 * S, 0.5 * S, 0.08 * S, 0, 7); x.fill(); rc(g(0, 0.2), 0, 0, 1, 0.03); rc(g(0, 0.2), 0, 0, 0.03, 1); },
+  };
+  let i = 0; const at = {};
+  for (const [name, o] of Object.entries(Q.cells)) { const first = i; let mean = 0;
+    for (let k = 0; k < (o.n || 1); k++, i++) { S = N / (o.M || 1); x.clearRect(0, 0, N, N); paint[name](o.M || 1, k); const X = (i % Q.cols) * C, Y = Math.floor(i / Q.cols) * C;
+      if (o.M) { const d = x.getImageData(0, 0, N, N).data; let s = 0; for (let j = 0; j < d.length; j += 16) s += d[j] + d[j + 1] + d[j + 2]; mean = s / (d.length / 16) / 765; for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { A.save(); A.beginPath(); A.rect(X, Y, C, C); A.clip(); A.drawImage(tile, X + PD + dx, Y + PD + dy); A.restore(); } }
+      else { A.drawImage(tile, X, Y, C, C); A.drawImage(tile, X + PD, Y + PD); } }
+    at[name] = { i: first, n: o.n || 1, M: o.M || 0, k: o.M && !['solar', 'leaf'].includes(name) ? 1 / mean : 1 }; } // k: the colour's gain, so a cell's own grey doesn't darken it
+  if (i > Q.cols * Q.rows) throw new Error('zh2Detail: too many cells');
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; return (_zh2Dt = { tex, at });
+}
+let _zh2Bm = null;
+function zh2BldMat() {
+  if (_zh2Bm) return _zh2Bm;
+  const Q = ZH2DT, m = new THREE.MeshLambertMaterial({ map: zh2Detail().tex, vertexColors: true }), W = Q.cols * Q.cell, H = Q.rows * Q.cell, N = Q.cell - 2 * Q.pad, f = (v) => v.toFixed(6);
+  const IN = `vec2(${f(N / W)}, ${f(-N / H)})`, gl2 = GFX.r && GFX.r.capabilities.isWebGL2;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float tile;\nvarying vec2 vTile;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      vTile = vec2((mod(tile + 0.5, ${Q.cols}.0) - 0.5) * ${f(Q.cell / W)} + ${f(Q.pad / W)}, 1.0 - floor((tile + 0.5) / ${Q.cols}.0) * ${f(Q.cell / H)} - ${f(Q.pad / H)});`);
+    // the canvas's rows run down, a cell's v too: v 0 its top
+    sh.fragmentShader = 'varying vec2 vTile;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      vec2 cuv = vTile + fract(vUv) * ${IN};
+      diffuseColor *= ${gl2 ? `textureGrad(map, cuv, dFdx(vUv) * ${IN}, dFdy(vUv) * ${IN})` : 'texture2D(map, cuv)'};`)
+      .replace('#include <lightmap_fragment>', `reflectedLight.indirectDiffuse *= mix(vec3(${Q.fill.map(f).join(', ')}), vec3(${f(Q.fillSun)}), smoothstep(0.0, 1.4, vLightFront.g));`);
+  };
+  m.customProgramCacheKey = () => 'zh2bld' + (gl2 ? 2 : 1) + Q.fill + Q.fillSun;
+  return (_zh2Bm = m);
+}
+// a mesh being filled: positions, normals, colours, texture places and atlas cells per vertex, triangles
+class Zh2Geo {
+  constructor(nv, ni) { this.P = new Float32Array(nv * 3); this.N = new Int8Array(nv * 4); this.C = new Uint8Array(nv * 4); this.U = new Float32Array(nv * 2); this.T = new Uint8Array(nv * 4); this.I = new Uint32Array(ni); this.v = 0; this.i = 0; }
+  // v: a colour (r, g, b 0..1) times k
+  vert(x, y, z, nx, ny, nz, q, k, u, w) { const v = this.v++, a = v * 3, b = v * 4; this.P[a] = x; this.P[a + 1] = y; this.P[a + 2] = z; this.N[b] = nx * 127; this.N[b + 1] = ny * 127; this.N[b + 2] = nz * 127;
+    this.C[b] = Math.min(255, q.r * k * 255); this.C[b + 1] = Math.min(255, q.g * k * 255); this.C[b + 2] = Math.min(255, q.b * k * 255); this.C[b + 3] = 255; this.U[v * 2] = u; this.U[v * 2 + 1] = w; this.T[b] = q.cell; return v; }
+  mesh(mat) { const g = new THREE.BufferGeometry(), nv = this.v, cut = (a, n) => a.length > n ? a.slice(0, n) : a, tile = new THREE.InterleavedBuffer(cut(this.T, nv * 4), 4);
+    g.setAttribute('position', new THREE.BufferAttribute(cut(this.P, nv * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cut(this.N, nv * 4), 4, true)); g.setAttribute('color', new THREE.BufferAttribute(cut(this.C, nv * 4), 4, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(cut(this.U, nv * 2), 2)); g.setAttribute('tile', new THREE.InterleavedBufferAttribute(tile, 1, 0)); g.setIndex(new THREE.BufferAttribute(cut(this.I, this.i), 1)); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m; }
+}
+// a palette's entries: colour (r, g, b) with the atlas cell, how many to pick from, one over the metres it covers (0: fitted)
+const zh2Pal = (pal) => pal.map((p) => { const [h, cell] = Array.isArray(p) ? p : [p, 'plain'], a = zh2Detail().at[cell], c = col(h); return { r: c.r * a.k, g: c.g * a.k, b: c.b * a.k, cell: a.i, n: a.n, im: a.M ? 1 / a.M : 0 }; });
+// a wall's foot stands in the street's shade: darker towards the ground, k over h metres
+const ZH2AO = { k: 0.76, h: 13 };
+const zh2Shade = (y, g) => { if (!(g > -1e8)) return 1; const t = (y - g) / ZH2AO.h; return t >= 1 ? 1 : ZH2AO.k + (1 - ZH2AO.k) * Math.max(0, t); };
+// a kit as the tools write it: points (m), triangles, per point its palette entry, flat normal and place in its cell
+function zh2Kit(q) {
+  const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
+  const v = new Int16Array(bytes(q.v).buffer), idx = new Uint16Array(bytes(q.i).buffer), cl = bytes(q.c), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n), fit = new Float32Array(n * 2);
+  for (let j = 0; j < n * 3; j++) pos[j] = v[j] / 1000;
+  for (let t = 0; t < idx.length / 3; t++) { const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, d = idx[t * 3 + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[d] - pos[a], wy = pos[d + 1] - pos[a + 1], wz = pos[d + 2] - pos[a + 2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    for (const j of [a, b, d]) { nor[j] += nx; nor[j + 1] += ny; nor[j + 2] += nz; cv[j / 3] = cl[t]; } }
+  const F = (q.fit || [0, 0, 1000, 1000]).map(w => w / 1000);
+  for (let j = 0; j < n; j++) { const L = Math.hypot(nor[j * 3], nor[j * 3 + 1], nor[j * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nor[j * 3 + k] /= L;
+    // a pane stands (x, y) or lies on a roof (x, z)
+    const lies = Math.abs(nor[j * 3 + 1]) > 0.7; fit[j * 2] = (pos[j * 3] - F[0]) / F[2]; fit[j * 2 + 1] = lies ? (pos[j * 3 + 2] - F[1]) / F[3] : 1 - (pos[j * 3 + 1] - F[1]) / F[3]; }
+  return { pos, nor, cv, idx, n, fit };
+}
+// a kit placed into a mesh: turned by yaw, stretched (sx along, sy up, sz out), sheared up by sh a metre inwards
+function zh2Place(G, kt, x, y, z, yaw, sx, sy, sz, sh, ca, cb, pal, g) {
+  const cy = Math.cos(yaw), sn = Math.sin(yaw), { pos, nor, cv, idx, n, fit } = kt, v0 = G.v, pick = Math.abs(Math.floor(x * 7.3 + y * 3.7 + z * 5.1)), a2 = Math.sqrt(1 + sh * sh);
+  for (let j = 0; j < n; j++) {
+    const a = j * 3, lx = pos[a] * sx, lz = pos[a + 2] * sz, ly = pos[a + 1] * sy - lz * sh; let nx = nor[a] / sx, ny = nor[a + 1] / sy, nz = (nor[a + 2] + nor[a + 1] * sh * sz / sy) / sz; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+    const e = cv[j] === 254 ? ca : cv[j] === 255 ? cb : pal[cv[j]], wy = y + ly; let u, w;
+    if (!e.im) { u = 0.004 + 0.992 * fit[j * 2]; w = 0.004 + 0.992 * fit[j * 2 + 1]; } // a pane
+    else { const ox = Math.abs(nor[a]), oy = Math.abs(nor[a + 1]); if (oy > 0.7) { u = lx * e.im; w = lz * a2 * e.im; } else if (ox > 0.7) { u = lz * e.im; w = -ly * e.im; } else { u = lx * e.im; w = -ly * e.im; } }
+    G.vert(x + lx * cy + lz * sn, wy, z - lx * sn + lz * cy, nx * cy + nz * sn, ny, -nx * sn + nz * cy, e, zh2Shade(wy, g), u, w);
+    if (e.n > 1) G.T[(G.v - 1) * 4] += pick % e.n;
+  }
+  for (let j = 0; j < idx.length; j++) G.I[G.i++] = v0 + idx[j];
+}
+// a roof plane's edges, each with its profile (see tools/zh2_city.py): quads between two points of the profile run along the
+// edge, mitred with the edges either side: at a corner a point d into the plane from its own edge is as far from the next one
+// if that has the same profile, else on it, or as far out as that one's overhang reaches
+function zh2Edges(G, pts, e, N, prof, own, uvOf) {
+  const n = pts.length, D = [];
+  for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const L = Math.hypot(tx, ty, tz) || 1; tx /= L; ty /= L; tz /= L; D.push({ L, t: [tx, ty, tz], i: [N.y * tz - N.z * ty, N.z * tx - N.x * tz, N.x * ty - N.y * tx] }); }
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // how far along its own edge a corner's point moves for d m into the plane: the edge k's at its corner with edge j
+  const slide = (k, j, d) => { const A = D[k], B = D[j], s = dot(B.i, A.t); if (Math.abs(s) < 0.2) return 0; const dB = e[j] === e[k] ? d : e[j] ? Math.min(0, prof[e[j] - 1].ext) : 0; return clamp((dB - d * dot(A.i, B.i)) / s, -1.6, 1.6); };
+  for (let k = 0; k < n; k++) { if (!e[k]) continue; const Pf = prof[e[k] - 1], a = pts[k], b = pts[(k + 1) % n], A = D[k], pv = (k + n - 1) % n, nx = (k + 1) % n; let w = 0;
+    const at = (q, d, h, s) => [q[0] + A.i[0] * d + A.t[0] * s, q[1] + A.i[1] * d + A.t[1] * s + h, q[2] + A.i[2] * d + A.t[2] * s];
+    for (const S of Pf.s) { const sa0 = slide(k, pv, S.d0), sa1 = slide(k, pv, S.d1), sb0 = slide(k, nx, S.d0), sb1 = slide(k, nx, S.d1); if (A.L + Math.min(sb0 - sa0, sb1 - sa1) < 0.02) { w += S.w; continue; }
+      const A0 = at(a, S.d0, S.h0, sa0), A1 = at(a, S.d1, S.h1, sa1), B0 = at(b, S.d0, S.h0, sb0), B1 = at(b, S.d1, S.h1, sb1);
+      // the strip's normal: its way (from the first point to the second) across the edge's
+      const px = A.i[0] * (S.d1 - S.d0), py = A.i[1] * (S.d1 - S.d0) + S.h1 - S.h0, pz = A.i[2] * (S.d1 - S.d0); let mx = py * A.t[2] - pz * A.t[1], my = pz * A.t[0] - px * A.t[2], mz = px * A.t[1] - py * A.t[0]; const l = Math.hypot(mx, my, mz) || 1; mx /= l; my /= l; mz /= l;
+      const q = S.c < 0 ? own : S.q, v0 = G.v, put = (p, s, u, ww) => { if (S.c < 0) { const uv = uvOf(p); u = uv[0]; ww = uv[1]; } else { u *= q.im; ww *= q.im; } G.vert(p[0], p[1], p[2], mx, my, mz, q, s, u, ww); };
+      put(A0, S.a, sa0, w); put(A1, S.b, sa1, w + S.w); put(B1, S.b, A.L + sb1, w + S.w); put(B0, S.a, A.L + sb0, w); w += S.w;
+      G.I[G.i++] = v0; G.I[G.i++] = v0 + 1; G.I[G.i++] = v0 + 3; G.I[G.i++] = v0 + 1; G.I[G.i++] = v0 + 2; G.I[G.i++] = v0 + 3; } }
+}
+/* ---- The buildings, modelled in Blender (tools/zh2_city.py, ZH2_CITY in c9_zurich2_city.js): Stadt Zürich's LoD2 walls and
+   roofs, every one along the map; on them the roofs' edges (overhangs with gutters, ridges, parapets, flashing: a profile per
+   edge, run along it here, zh2Edges), 3D facades (windows, surrounds, shutters, balconies, cornices, shop fronts) and what
+   stands on the roofs (chimneys, roof windows, plant, terraces), kits placed on them. In the shared building material
+   (zh2BldMat): each palette entry a colour and a cell of the detail atlas (ZH2DT). Two meshes per 64 m chunk, one casting
+   shadows. A kit's colours 254 and 255 are its placement's own (its row's colour: A + 4096 B). Each footprint edge is a
+   collider just inside the wall, as zh2Buildings (which holds the footprints of the start and the ETH ML, ZH2_BLD); the
+   footprints go into ZH2.bldFoot, so OpenStreetMap's buildings there are left out (zh2InModel). ---- */
 function zh2CityModel(c) {
   if (typeof ZH2_CITY === 'undefined') return;
-  const D = ZH2_CITY, BL = ZH2.BLD, pal = D.pal.map(h => col(h)), foot = ZH2.bldFoot || (ZH2.bldFoot = []);
+  const D = ZH2_CITY, BL = ZH2.BLD, pal = zh2Pal(D.pal), foot = ZH2.bldFoot || (ZH2.bldFoot = []), mat0 = zh2BldMat(), V3 = THREE.Vector3;
   const bytes = (s) => { const t = atob(s), u = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) u[k] = t.charCodeAt(k); return u; };
-  const I16 = (s) => new Int16Array(bytes(s).buffer), U16 = (s) => new Uint16Array(bytes(s).buffer);
+  const I16 = (s) => new Int16Array(bytes(s).buffer);
+  // the profiles: strips (m), their colour, how far out the profile reaches
+  const prof = D.prof.map(a => { const s = []; let ext = 0; for (let k = 0; k < a.length; k += 7) { const [d0, h0, d1, h1, ci, sa, sb] = a.slice(k, k + 7); s.push({ d0: d0 / 100, h0: h0 / 100, d1: d1 / 100, h1: h1 / 100, c: ci, q: pal[ci], a: sa / 100, b: sb / 100, w: Math.hypot(d1 - d0, h1 - h0) / 100 }); ext = Math.min(ext, d0 / 100, d1 / 100); } return { s, ext }; });
   // the driveable openings off the route (D.cut: the Lindenhofstrasse passage, the Hauptbahnhof's entrance and hall): per
   // building (its place in foot), each a box along a to b, hw either side. The Hauptbahnhof is zh2HbModel's when it is built
   // in (its cuts are these, read from tools/zh2_city.py): this one's colliders and chunk are left out, its floor stays
@@ -4770,71 +4907,48 @@ function zh2CityModel(c) {
   // what is drawn within GONE m of a footprint taken out (its walls, roofs, eaves, windows) is left out
   const goneAt = (x, z) => gones.some(g => x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1 && (zhIn(x, z, g.f) || g.f.some((a, i) => zh2SegD(x, z, a, g.f[(i + 1) % g.f.length]) < GONE)));
   ZH2.gone = gones.map(g => g.f);
-  // a kit: its vertices (metres), index, palette entry per vertex and flat normals
-  const kits = {};
-  for (const k in D.kits) {
-    const q = D.kits[k], v = I16(q.v), idx = U16(q.i), cl = bytes(q.c), n = v.length / 3, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cv = new Uint8Array(n);
-    for (let j = 0; j < n * 3; j++) pos[j] = v[j] / 1000;
-    for (let t = 0; t < idx.length / 3; t++) {
-      const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, d = idx[t * 3 + 2] * 3;
-      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[d] - pos[a], wy = pos[d + 1] - pos[a + 1], wz = pos[d + 2] - pos[a + 2];
-      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-      for (const j of [a, b, d]) { nor[j] += nx; nor[j + 1] += ny; nor[j + 2] += nz; cv[j / 3] = cl[t]; }
-    }
-    for (let j = 0; j < n; j++) { const L = Math.hypot(nor[j * 3], nor[j * 3 + 1], nor[j * 3 + 2]) || 1; nor[j * 3] /= L; nor[j * 3 + 1] /= L; nor[j * 3 + 2] /= L; }
-    kits[k] = { pos, nor, cv, idx, n };
-  }
+  const kits = {}; for (const k in D.kits) kits[k] = zh2Kit(D.kits[k]);
+  const flat = new Set(D.flat || []), gAt = (x, z) => { const h = ZH2.at(x, z); return h === h ? h : -1e9; }, one = (v) => v < 0 ? -v / 100 : v / 1000; // a stretch: 1/1000, or 1/100 below 0
   let tris = 0, meshes = 0;
   for (const ch of D.ch) {
-    const [ox, oy, oz] = ch.o, list = [];
-    // the placements: rows of seven, each written less the row before
-    const rows = (d) => { const a = d.slice(); for (let j = 7; j < a.length; j++) a[j] += a[j - 7]; return a; };
-    for (const k in ch.put || {}) { const a = rows(ch.put[k]); for (let j = 0; j < a.length; j += 7) list.push([kits[k], ox + a[j] / 100, oy + a[j + 1] / 100, oz + a[j + 2] / 100, a[j + 3] / 1e4, a[j + 4] / 100, a[j + 5] / 1000, a[j + 6], k]); }
-    for (const k in ch.run || {}) { const a = rows(ch.run[k]);
-      for (let j = 0; j < a.length; j += 7) { const yaw = a[j + 3] / 1e4, st = a[j + 4] / 100, cy = Math.cos(yaw), sn = Math.sin(yaw);
-        for (let m = 0; m < a[j + 5]; m++) list.push([kits[k], ox + a[j] / 100 + st * m * cy, oy + a[j + 1] / 100, oz + a[j + 2] / 100 - st * m * sn, yaw, 1, 1, a[j + 6], k]); } }
-    // the shells: polygons, triangulated in their planes (zh2Tris), each triangle its own three vertices
-    const sp = ch.p || [], sf = ch.f || [], sc = ch.c || [], pts = [], shell = []; // p: each new point less the one before; f: 0 the next new point, else how far back from it
-    for (let j = 0, x = 0, y = 0, z = 0; j < sp.length; j += 3) { x += sp[j]; y += sp[j + 1]; z += sp[j + 2]; pts.push([ox + x / 100, oy + y / 100, oz + z / 100]); }
-    for (let p = 0, k = 0, nn = 0; p < sf.length; k++) { const n = sf[p++], ring = []; for (let j = 0; j < n; j++) { const r = sf[p++]; ring.push(r === 0 ? pts[nn++] : pts[nn - r]); }
+    if (ch.fade && ch.fade.some(q => isHb(q[0], q[1]))) continue; // the Hauptbahnhof: zh2HbModel's
+    if (ch.own && typeof ZH2_TAL !== 'undefined' && ch.own === ZH2_TAL.city) continue; // the Polybahn's valley station: zh2Talstation's (its footprint stays above)
+    const [ox, oy, oz] = ch.o, near = Math.abs(ox - 38) < 90 && Math.abs(oz + 200) < 90, sx_ = near ? setback : (x) => x; let list = [];
+    // the placements: rows of nine (a run's eleven), each written less the row before
+    const rows = (d, w) => { const a = d.slice(); for (let j = w; j < a.length; j++) a[j] += a[j - w]; return a; };
+    const add = (k, a, j, x, y, z) => { if (gones.length && goneAt(x, z)) return; list.push([kits[k], x, y, z, a[j + 3] / 1e4, one(a[j + 4]), one(a[j + 5]), one(a[j + 6]), a[j + 7] / 1000, a[j + 8], flat.has(k)]); };
+    for (const k in ch.put || {}) { const a = rows(ch.put[k], 9); for (let j = 0; j < a.length; j += 9) add(k, a, j, ox + a[j] / 100, oy + a[j + 1] / 100, oz + a[j + 2] / 100); }
+    for (const k in ch.run || {}) { const a = rows(ch.run[k], 11);
+      for (let j = 0; j < a.length; j += 11) { const yaw = a[j + 3] / 1e4, st = a[j + 9] / 1000, cy = Math.cos(yaw), sn = Math.sin(yaw);
+        for (let m = 0; m < a[j + 10]; m++) add(k, a, j, ox + a[j] / 100 + st * m * cy, oy + a[j + 1] / 100, oz + a[j + 2] / 100 - st * m * sn); } }
+    // the shells: polygons (p: each new point less the one before; f: 0 the next new point, else how far back from it),
+    // triangulated in their planes; e: a profile per edge
+    const sp = ch.p || [], sf = ch.f || [], sc = ch.c || [], se = ch.e || [], sb = ch.b || [], pts = [], F = []; let nv = 0, ni = 0;
+    for (let j = 0, x = 0, y = 0, z = 0; j < sp.length; j += 3) { x += sp[j]; y += sp[j + 1]; z += sp[j + 2]; const wz = oz + z / 100; pts.push([sx_(ox + x / 100, wz), oy + y / 100, wz]); }
+    for (let p = 0, k = 0, nn = 0, ep = 0, bk = 0, left = sb[0]; p < sf.length; k++) { while (left === 0) { bk += 2; left = sb[bk]; } left--; const n = sf[p++], ring = [];
+      for (let j = 0; j < n; j++) { const r = sf[p++]; ring.push(r === 0 ? pts[nn++] : pts[nn - r]); }
+      let e = null; if (se[ep] === -1) ep++; else { e = se.slice(ep, ep + n); ep += n; }
       if (gones.length && goneAt(ring.reduce((t, q) => t + q[0], 0) / n, ring.reduce((t, q) => t + q[2], 0) / n)) continue;
-      const F = zh2Tris([ring]); if (F) for (const tr of F.tris) shell.push([tr, F.N, pal[sc[k]]]); }
-    if (gones.length) for (let q = list.length - 1; q >= 0; q--) if (goneAt(list[q][1], list[q][3])) list.splice(q, 1);
-    // two meshes: the shells with what stands off them (eaves, dormers, chimneys...), which cast shadows; and what lies on
-    // the walls (D.flat: windows, plinths, shop fronts), which don't
-    const flat = new Set(D.flat || []);
+      const T = zh2Tris([ring]); if (!T) continue; F.push([ring, T, sc[k], e, sb[bk + 1] / 100]); nv += T.tris.length * 3; ni += T.tris.length * 3; if (e) for (const q of e) if (q) { nv += prof[q - 1].s.length * 4; ni += prof[q - 1].s.length * 6; } }
     // a building a car drives through (ch.fade: its openings, [ax, az, bx, bz, hw, top]; the Amtshaus's passage, on the
     // route's old loop): its own material and group, faded while the car is in an opening or within 4 m of it, lower than its
     // top (zh2FadeAt: by where the car is; the route's road samples no longer run through it)
     let fade = null;
-    if (ch.fade && ch.fade.some(q => isHb(q[0], q[1]))) continue; // the Hauptbahnhof: zh2HbModel's
-    if (ch.own && typeof ZH2_TAL !== 'undefined' && ch.own === ZH2_TAL.city) continue; // the Polybahn's valley station: zh2Talstation's (its footprint stays above)
-    if (ch.fade) { const os = ch.fade.map(q => zh2Opening(q[0], q[1], q[2], q[3], q[4]));
-      const mat = MAT.vc.clone(); mat.transparent = true; fade = { mat, group: new THREE.Group(), under: (x, z) => os.some(o => o.inside(x, z, 4)), y: Math.min(...ch.fade.map(q => q[5])) }; }
-    for (const [part, cast] of [[list.filter(q => !flat.has(q[8])), true], [list.filter(q => flat.has(q[8])), false]]) {
-      const sh = cast ? shell : [];
-      let NV = sh.length * 3, NI = sh.length * 3; for (const [k] of part) { NV += k.n; NI += k.idx.length; }
+    if (ch.fade) { const os = ch.fade.map(q => zh2Opening(q[0], q[1], q[2], q[3], q[4])), mat = mat0.clone(); mat.onBeforeCompile = mat0.onBeforeCompile; mat.customProgramCacheKey = mat0.customProgramCacheKey;
+      mat.transparent = true; fade = { mat, group: new THREE.Group(), under: (x, z) => os.some(o => o.inside(x, z, 4)), y: Math.min(...ch.fade.map(q => q[5])) }; }
+    // two meshes: the shells with what stands off them (roof edges, cornices, chimneys, balconies...), which cast shadows; and
+    // what lies on the walls and roofs (D.flat: windows, bands, shop fronts), which don't
+    for (const cast of [true, false]) {
+      const part = list.filter(q => q[10] !== cast); let NV = cast ? nv : 0, NI = cast ? ni : 0; for (const [k] of part) { NV += k.n; NI += k.idx.length; }
       if (!NI) continue;
-      const P = new Float32Array(NV * 3), N = new Float32Array(NV * 3), C = new Float32Array(NV * 3), IX = new Uint32Array(NI);
-      sh.forEach(([tr, n, q], t) => { for (let j = 0; j < 3; j++) { const o = (t * 3 + j) * 3; P[o] = tr[j][0]; P[o + 1] = tr[j][1]; P[o + 2] = tr[j][2]; N[o] = n.x; N[o + 1] = n.y; N[o + 2] = n.z; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b; IX[t * 3 + j] = t * 3 + j; } });
-      let v0 = sh.length * 3, i0 = sh.length * 3;
-      for (const [k, x, y, z, yaw, sx, sy, cc] of part) {
-        const cy = Math.cos(yaw), sn = Math.sin(yaw), { pos, nor, cv, idx, n } = k, ca = pal[cc & 255], cb = pal[cc >> 8];
-        for (let j = 0; j < n; j++) {
-          const lx = pos[j * 3] * sx, ly = pos[j * 3 + 1] * sy, lz = pos[j * 3 + 2], o = (v0 + j) * 3;
-          P[o] = x + lx * cy + lz * sn; P[o + 1] = y + ly; P[o + 2] = z - lx * sn + lz * cy;
-          let nx = nor[j * 3] / sx, ny = nor[j * 3 + 1] / sy, nz = nor[j * 3 + 2]; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
-          N[o] = nx * cy + nz * sn; N[o + 1] = ny; N[o + 2] = -nx * sn + nz * cy;
-          const q = cv[j] === 254 ? ca : cv[j] === 255 ? cb : pal[cv[j]]; C[o] = q.r; C[o + 1] = q.g; C[o + 2] = q.b;
-        }
-        for (let j = 0; j < idx.length; j++) IX[i0 + j] = v0 + idx[j];
-        v0 += n; i0 += idx.length;
-      }
-      for (let i = 0; i < P.length; i += 3) P[i] = setback(P[i], P[i + 2]);
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-      g.setIndex(new THREE.BufferAttribute(IX, 1)); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, fade ? fade.mat : MAT.vc); m.castShadow = cast; m.receiveShadow = true; m.userData.city = true; (fade ? fade.group : c.W.group).add(m); tris += NI / 3; meshes++;
+      const G = new Zh2Geo(NV, NI);
+      if (cast) for (const [ring, T, ci, e, yaw] of F) { const N = T.N, q = pal[ci], im = q.im || 0.25; let uv, wall = false;
+        if (N.y > 0.96) { const cy = Math.cos(yaw) * im, sn = Math.sin(yaw) * im; uv = (p) => [p[0] * cy - p[2] * sn, p[0] * sn + p[2] * cy]; } // a flat roof: along the building
+        else { const l = Math.hypot(N.x, N.z) || 1, tx = N.z / l * im, tz = -N.x / l * im, m = 1 / Math.max(0.05, l) * im; wall = N.y < 0.2; uv = (p) => [p[0] * tx + p[2] * tz, -p[1] * m]; } // along the contour, down the slope
+        for (const t of T.tris) { const v0 = G.v; for (const p of t) { const [u, w] = uv(p); G.vert(p[0], p[1], p[2], N.x, N.y, N.z, q, wall ? zh2Shade(p[1], gAt(p[0], p[2])) : 1, u, w); } G.I[G.i++] = v0; G.I[G.i++] = v0 + 1; G.I[G.i++] = v0 + 2; }
+        if (e) zh2Edges(G, ring, e, N, prof, q, uv); }
+      for (const [k, x, y, z, yaw, sx, sy, sz, sh, cc] of part) zh2Place(G, k, sx_(x, z), y, z, yaw, sx, sy, sz, sh, pal[cc & 4095], pal[cc >> 12], pal, gAt(x, z));
+      const m = G.mesh(fade ? fade.mat : mat0); m.castShadow = cast; m.userData.city = true; (fade ? fade.group : c.W.group).add(m); tris += G.i / 3; meshes++;
     }
     if (fade) { c.W.group.add(fade.group); zh2FadeAt(c, [fade.mat], fade.under, fade.y); }
   }
@@ -5197,7 +5311,7 @@ function zh2City(c, M) {
   const parapet = (a, b, nx, nz) => { const Lp = Math.hypot(b[0] - a[0], b[2] - a[2]), x = (a[0] + b[0]) / 2 - nx * 0.15, z = (a[2] + b[2]) / 2 - nz * 0.15; T.add(P.box, x, (a[1] + b[1]) / 2 - 0.1, z, Math.atan2(b[0] - a[0], b[2] - a[2]), 0.35, 0.65, Lp + 0.3, '#d6d2c8'); };
   const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
   const style = (kind, flatRoof, h, name, r) => {
-    const lk = ZH2_LOOKS.find(([re]) => re.test(name)); // a building the reference photos show (zh2Look)
+    const lk = ZH2_LOOKS.find(([re]) => re.test(name)); // a building the reference photos show
     if (lk) { const L = lk[1]; return { wall: L.wall, plinth: L.gf, gf: L.gf, tint: L.tint, roof: flatRoof ? L.roof : L.pitch || 'tile', roofTint: flatRoof ? L.roofTint || '#a9a69e' : L.pitchTint || '#9a5a44', shops: 0 }; }
     if (/Hauptgebäude/.test(name)) return { wall: 'sand', plinth: 'plinth', gf: 'plinth', tint: '#e8dcc6', roof: 'tile', roofTint: '#8a5a48', shops: 0 };
     if (/GLC/.test(name)) return { wall: 'glass', plinth: 'lobby', gf: 'lobby', tint: '#e6e8e8', roof: 'flat', roofTint: '#a9a69e', shops: 0 };
@@ -5634,7 +5748,7 @@ function zh2TalKerb(x, z) { return x + 18.8 + 0.36 * (z + 397); }
 const ZH2TL = { seed: 6175, walk: 0.6 };
 function zh2Talstation(c, H) {
   const D = ZH2_TAL, [ox, oy, oz] = D.o, cast = new Set(D.cast), I16 = zh2WallI16, P3 = (v, j) => [ox + v[j] / 100, oy + v[j + 1] / 100, oz + v[j + 2] / 100];
-  zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'talstation'); // the house's shell; its arches, windows, mouldings, dormers, fins; the square's furniture (kits)
+  zh2KitMeshes(c, D, 32, (kt, n, k) => cast.has(k), 'talstation', null, ZH2TAL_LOOK); // the house's shell; its arches, windows, mouldings, dormers, fins; the square's furniture (kits)
   const v = I16(D.lay);
   for (let j = 0; j < v.length; j += 9) {
     const square = H.clipH([P3(v, j), P3(v, j + 3), P3(v, j + 6)], q => zh2TalKerb(q[0], q[2]));

@@ -7,7 +7,8 @@
 // the buildings before it, their order and so their looks and random numbers, as they were), and
 // at least partly where the terrain model reaches. Its faces go into the map's frame as they are (x = E - E0, z = N0 - N,
 // y = H - Y0, as the terrain): walls and roofs, turned to face outwards; the ground faces are left out, the largest is
-// kept as the footprint (the game's colliders). A building within ROAD m of the route line stands in the street the
+// kept as the footprint (the game's colliders). Since tools/zh2_city.py models every building, faces are written only for
+// the ETH main building and those in FACED; of the others the footprint and the highest point. A building within ROAD m of the route line stands in the street the
 // route takes (anywhere along it), and is left out (listed when the tool runs). Needs Node 22+ (node:sqlite), no other dependencies.
 // Data © Stadt Zürich (Open Government Data).
 const fs = require('fs'), path = require('path');
@@ -23,6 +24,8 @@ const SKIP = ['EO12', 'EO25', 'EO08', 'EO02'];
 // the ETH main building (its main solid, art BB07): always kept, whatever --from and --to, and written apart (ZH2_BLD.eth),
 // because the map dresses it by hand from its faces (zh2Eth in src/c9_zurich2.js)
 const ETH = 3169989;
+// the ETZ (its terrace by the statue is paved and planted on the model's own faces: zh2Terrace)
+const FACED = [3207];
 
 // the terrain and route (to place the buildings and keep them off the street)
 const DEM = new Function(fs.readFileSync(path.join(__dirname, '..', 'src', 'c9_zurich2_dem.js'), 'utf8') + '; return ZH2_DEM;')();
@@ -100,8 +103,11 @@ for (const [FROM, TO] of RANGES) for (const r of rows) {
   const x0 = Math.round(game[0][0]), z0 = Math.round(game[0][1]), y0 = Math.round((r.h_boden - Y0) * 10);
   const idx = new Map(), pts = [];
   const id = ([E, N, H]) => { const q = [Math.round((E - E0 - x0) * 10), Math.round((H - Y0) * 10) - y0, Math.round((N0 - N - z0) * 10)], k = q.join(','); if (!idx.has(k)) { idx.set(k, pts.length); pts.push(q); } return idx.get(k); };
-  const F = keep.map(f => f.map(ring => ring.map(id)));
+  // the game draws these buildings from tools/zh2_city.py's model: of each only its footprint and its highest point are kept
+  // (the colliders), and all faces of those in FACED
+  const bare = !isEth && foot && !FACED.includes(r.id), F = bare ? [] : keep.map(f => f.map(ring => ring.map(id)));
   const FP = foot ? foot.map(id) : [];
+  if (bare) id(all.reduce((a, b) => b[2] > a[2] ? b : a));
   const buf = [x0, z0, y0, pts.length, ...pts.flat(), F.length];
   for (const f of F) { buf.push(f.length); for (const ring of f) buf.push(ring.length, ...ring); }
   buf.push(FP.length, ...FP);
@@ -118,7 +124,7 @@ const file = `// The Zürich city map's buildings (phase 1, ${span} m along the 
 // tools/zh2_buildings.js from Stadt Zürich's 3D building model (Bauten - Kombinierte Darstellung heute, LoD2). Do not edit by hand.
 // Frame as ZH2_DEM. Int16 little endian, base64, per building: x0, z0 (m), y0 (dm), the number of points, each point
 // (x, y, z in dm from the origin), the number of faces, each face (its rings, each ring its length and point indices;
-// the first ring is the outline, the rest holes, all facing outwards), the footprint (its length and point indices).
+// the first ring is the outline, the rest holes, all facing outwards; none for most), the footprint (its length and point indices).
 // eth: the ETH main building alone (EGID ${ETH}), in the same form, dressed by zh2Eth.
 // Data © Stadt Zürich (Open Government Data).
 const ZH2_BLD = { ranges: ${JSON.stringify(RANGES)}, n: ${out.length}, data: '${b16.toString('base64')}',
