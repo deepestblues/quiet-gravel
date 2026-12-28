@@ -40,7 +40,7 @@
 // plaza's own height, thick m) fades while you drive through (layersStep). west and east: the hall's outer edges (the east one
 // stops at the ETH main building, its OSM ring 11.9 m from the line)
 const ZH2K = { s0: 1060, s1: 1118, hw: 11, low: 13.7, cut: 2.9, port: 6, open: 5.2, road: 3.5, bay: 7, bay0: 1072, bay1: 1106, platH: 0.25, top: 44.665, thick: 0.6, west: 15.5, east: -11.8, probe: [180, -360],
-  tv: { s: 1114, l: 2, down: 0.9, from: 1035, to: 1127 } }; // tv: the replay's trackside camera in the hall (zh2Link): s along, l to the side, down m under the slab's underside, filming the car from..to
+  tv: { s: 1114, l: 2, down: 0.9, from: 1028, to: 1160 } }; // tv: the replay's camera in the hall (zh2Film): s along, l to the side, down m under the slab's underside, filming the car from..to
 // the Lindenhofstrasse bridge over Uraniastrasse (zh2Lindenhof; OpenStreetMap's 24978194 and its pavements, which tools/zh2_osm.js
 // leaves out): on the route's old loop (ZH2.loop), which crossed it northbound from s0 to s1 m along it (the old route's metres)
 // and came back under it along Uraniastrasse. The terrain model is bare earth, so its deck isn't in it (the model has Uraniastrasse there, 7.7 m below): the
@@ -697,8 +697,58 @@ const ZH2 = (() => {
 ZH2.def.spots = [{ key: 'Digit1', s: 1570 }];
 const LAB_STAGES = [ZH2.def]; // maps that show only in the Lab tab (gl_lab)
 
+/* ---------- the replay's own shots (g9r_film, W.film): the map's moments, each looked at from where it shows best ----------
+   Places in the map's frame (x, z, m over the ground), stretches in the route's metres; which camera a shot belongs to by
+   `in`. What lies between them the film fills by itself. Checked with the scripted driver (docs/zurich-city-map.md): the
+   trams are timed to the car, so other paces meet the same pictures, and a shot that sees nothing is left out. */
+const ZH2FILM = [
+  // off the forecourt: down from over the start to the pavement, ending on the tram in the hairpin
+  { name: 'start', in: 'cine', s: [0, 62], p: [[660, -465, 15], [671, -469, 4]], f: [50, 44], v: -0.2, hand: 0.4, blur: 0.4 },
+  // from the island in the hairpin: the Flexity a wall behind the car
+  { name: 'hairpin', in: 'cine', s: [62, 106], p: [[637, -442, 0.7]], f: [44, 40], v: -0.2, blur: 0.25 },
+  // the UZH's junction from up Rämistrasse, the Tram 2000 coming through behind
+  { name: 'uzh', in: 'cine', s: [545, 655], p: [[366, -262, 12], [372, -250, 6]], f: [28, 42], hand: 0.5, blur: 0.4 },
+  // the ETH's main building: low beside the car, its front, the rotunda and the dome passing behind it; the television's camera
+  // at the crossing in front, from the dome down to the car
+  { name: 'eth', in: 'cine', s: [715, 828], r: { a: [-1.0, -1.9], d: [6.6, 6.4], h: [0.35, 0.3], far: true }, f: [60, 62], v: -0.5, hand: 0.5, blur: 0.1 },
+  { name: 'eth', in: 'tv', s: [712, 806], p: [[343.5, -403, 1.5]], f: [60, 46], v: -0.4, at: [284, -380, 34], w: [[0, 0.6], [0.6, 0.1], [1, 0]], hand: 0.5, blur: 0.15 },
+  // the corner into Tannenstrasse, then the Zoo tram coming the other way
+  { name: 'tannen', in: 'both', s: [830, 925], p: [[283, -484, 1.2]], size: [12, 9], fr: [16, 52], v: -0.3, blur: 0.25 },
+  { name: 'tannen2', in: 'both', s: [925, 988], p: [[187, -449, 6], [183, -440, 5]], size: [14, 11], fr: [16, 46], v: -0.2, hand: 0.6, blur: 0.4 },
+  // the mouth of the cut, from the path up to the Polyterrasse
+  { name: 'cut', in: 'both', s: [988, 1028], p: [[170, -428, 1.2]], f: [46, 44], v: -0.25, blur: 0.25 },
+  // over the lip after the hall: low beside it, or flying at the lens
+  { name: 'jump', in: 'cine', s: [1164, 1240], r: { a: [-0.5, -1.35], d: [8, 7], h: [-0.4, -0.8] }, f: [44, 48], v: 0, hand: 0.6, blur: 0.15 },
+  { name: 'jump', in: 'tv', s: [1160, 1256], p: [[251.5, -196.5, 0.7]], size: [8, 7.5], fr: [12, 50], v: -0.05, gone: 1.5, blur: 0.2 },
+  // down Künstlergasse with the town ahead
+  { name: 'kunst', in: 'cine', s: [1240, 1335], r: { a: [3.14, 2.95], d: [13, 15], h: [4.5, 6], far: true }, f: [50, 46], v: -0.5, lead: 0.1, hand: 0.4, blur: 0.3 },
+  // the hairpin onto Seilergraben from its outside, the Predigerkirche's spire at the street's end
+  { name: 'seiler', in: 'both', s: [1425, 1548], p: [[234, 13, 1.2]], size: [13, 9], fr: [14, 50], v: -0.2, blur: 0.3 },
+  // down Seilergraben through a long lens, under the lights
+  { name: 'graben', in: 'both', s: [1560, 1690], p: [[119, -177, 2]], size: [11, 9], fr: [7, 46], v: -0.25, hand: 0.7, blur: 0.5 },
+  { name: 'muhle', in: 'tv', s: [1690, 1796], p: [[60, -152, 4]], size: [13, 10], fr: [12, 48], v: -0.15, blur: 0.4 },
+  // Zähringerstrasse: the street stacked up behind the car until it bursts past
+  { name: 'zahr', in: 'cine', s: [1852, 2004], p: [[22.5, -352, 1.2]], size: [12, 9], fr: [7, 46], v: -0.25, hand: 0.8, blur: 0.5 },
+  { name: 'zahr', in: 'tv', s: [1796, 1905], p: [[31, -232, 1.7]], size: [13, 10], fr: [14, 46], v: -0.2, blur: 0.4 },
+  { name: 'zahr2', in: 'tv', s: [1905, 2028], p: [[25.5, -325, 5]], size: [13, 10], fr: [14, 46], v: -0.15, blur: 0.4 },
+  // Central from high over the wall: out from under the Polybahn's truss and round the hairpin along the tram; and from its inside
+  { name: 'central', in: 'cine', s: [2030, 2112], p: [[44, -404, 22], [34, -410, 16]], f: [36, 32], v: -0.1, hand: 0.4, blur: 0.5 },
+  { name: 'central', in: 'tv', s: [2050, 2112], p: [[4, -406, 1.2]], size: [12, 9], fr: [14, 52], v: -0.2, blur: 0.25 },
+  // between the two trams at the Limmatquai
+  { name: 'gap', in: 'both', s: [2136, 2190], p: [[-61, -353, 1.4]], size: [13, 9], fr: [14, 48], v: -0.2, blur: 0.25 },
+  // onto the Bahnhofbrücke from over the Limmat; then its far end, looking back at Central
+  { name: 'bridge', in: 'cine', s: [2190, 2270], r: { a: [1.9, 1.35], d: [34, 28], h: [12, 7], far: true }, f: [40, 38], v: -0.3, hand: 0.4, blur: 0.4 },
+  { name: 'bridge', in: 'tv', s: [2222, 2338], p: [[-176, -437, 1.6]], size: [12, 9], fr: [7, 46], v: -0.3, blur: 0.45 },
+  // the finish: up from the pavement past the gate as the car comes through
+  { name: 'finish', in: 'both', s: [2422, 2600], p: [[-237, -309, 1.2], [-239, -309, 5]], f: [34, 46], v: -0.2, hand: 0.5, blur: 0.35 },
+];
+function zh2Film(c) {
+  const F = zh2LinkFrame(), T = ZH2K.tv, [x, z] = F.p(T.s, T.l); // in the ETH Link's hall, under the slab by the way out
+  c.W.film = [...ZH2FILM, { name: 'hall', in: 'both', s: [T.from, T.to], p: [[x, z, ZH2K.top - ZH2K.thick - T.down, 1]], size: [11, 11], fr: [12, 55], v: 0, solid: true, hand: 0.4, blur: 0.3 }];
+}
+
 // the map: the walled streets' walls and the retaining walls, the 3D model's buildings, the city from OpenStreetMap (zh2City), then the route as a line on the ground over it
-LANDMARKS.zurich2 = (c) => { c.W.skid = ZH2.SKID; c.gy = zh2SgGy(c.gy); zh2Water(c); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Line(c); zh2Finish(c); zh2DrawOrder(c.W);
+LANDMARKS.zurich2 = (c) => { c.W.skid = ZH2.SKID; c.gy = zh2SgGy(c.gy); zh2Water(c); const M = new CityMesh(); zh2Lanes(c); zh2Walls(c); zh2Buildings(c); zh2CityModel(c); zh2HbModel(c); zh2Terrasse(c, M); const lift = zh2City(c, M); for (const m of M.meshes()) c.W.group.add(m); zh2Lindenhof(c); zh2Parapets(c); zh2Line(c); zh2Finish(c); zh2DrawOrder(c.W); zh2Film(c);
   if (lift) { const st = c.st, h0 = st.heightAt; st.heightAt = (x, z, h) => h0(x, z, h) + lift(x, z); } }; // the Platte's platforms: a car drives up onto them (zh2PlatLift)
 // something the car can drive under off the route (W.decks fade by the route's road samples): its materials fade while the car
 // (the one the camera follows, flCarPos) stands where under(x, z) holds, lower than 2.5 m under y, as layersStep fades a deck
@@ -3301,10 +3351,6 @@ function zh2Link(c, H) {
   const ia = (st.project(...F.p(K.s0, 0)) || { i: 0 }).i, ib = (st.project(...F.p(K.s1, 0)) || { i: 0 }).i;
   c.W.decks.push({ hall: true, group, mats: [mat, topMat], a: ia, b: ib, u0: ia, u1: ib, ymin: K.top, k: 1 });
   c.W.hall = [].concat(c.W.hall || [], { a: ia, b: ib, ear: 10 }); // the echo comes in 20 m before the hall, as the cut's walls close in (the gloom only inside)
-  // the replay's trackside camera inside the hall (RV.tvFixed): under the ceiling near the way out, a little right of the
-  // middle, filming the car from the cut (from tv[0] m) in through the portal, along the bays and out under it (to tv[1])
-  { const T = ZH2K.tv, [x, z] = F.p(T.s, T.l), at = (s) => (st.project(...F.p(s, 0)) || { i: -1 }).i;
-    (c.W.tvSpots || (c.W.tvSpots = [])).push({ a: at(T.from), b: at(T.to), p: [x, bot - T.down, z], solid: true }); }
   // the cut's walls after the hall: faced in concrete, ivy hanging over them in runs, a hedge along the top (before it: zh2PolyUp)
   zh2LaneFace(c, T, LN, yAt, (s) => s < K.s1 + 0.5, R);
   // the Alumni Pavillon (OSM "ETH MM C 78.1", which zh2City draws as glass under a green roof): skylights on its roof (the

@@ -1196,6 +1196,28 @@ model, "it should just look good"). It replaces both the painted facades round t
   draw calls (218), at most 999,000 and 316 (864,000 and 314). The page is about 70 KB larger gzipped. The tool rebuilds the
   file byte for byte. Frame times on a real graphics card are not measured yet (`bench.js`).
 
+### The replay's shots (2026-12-28)
+
+The full replay's Cinematic and Trackside cameras are cut by `src/g9r_film.js` on every stage; this map adds its own shots
+(`ZH2FILM` in `src/c9_zurich2.js`, places in the map's frame, stretches in the route's metres):
+
+| Metres | Cinematic | Trackside |
+|---|---|---|
+| 0-106 | down onto the start, then low at the hairpin with the Flexity round its outside | filled by itself |
+| 545-655 | over the UZH junction, the Tram 2000 behind the car | filled by itself |
+| 712-828 | low beside the car, the ETH main building's rotunda and dome passing behind it | from the crossing: the dome first, then down to the car |
+| 830-1028 | the corner's trams, the tram up Tannenstrasse, the cut before the hall | the same |
+| 1028-1160 | inside the ETH Link's hall, under the ceiling by the way out (`ZH2K.tv`) | the same |
+| 1160-1256 | beside and under the car over the brow | from the ground after it |
+| 1425-1690 | the hairpin onto Seilergraben and Seilergraben on a long lens | the same, then Mühlegasse |
+| 1796-2048 | Zähringerstrasse on a long lens | two cameras along it |
+| 2030-2190 | Central from above with its tram, then between the Limmatquai's two trams | the same places, from the street |
+| 2190-2338 | the Bahnhofbrücke from over the Limmat | from its far end |
+| 2422-2600 | a crane at the jump into the Hauptbahnhof | the same |
+
+Checked with the scripted driver (Cuneo and Fjord, 111 to 184 s to the finish): none of the map's own shots is left out at
+any of these paces, and every shot in both films sees the car for at least 60 % of its time.
+
 ## 7. For later (not part of phase 1)
 
 ### The event
