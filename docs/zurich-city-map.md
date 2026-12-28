@@ -959,7 +959,29 @@ fountain from `tools/zh2_hb.py`; asked for: no landing hill, a smaller and steep
   waiting at the crossings and walking both pavements of Seilergraben and Mühlegasse, bins by the lights.
 - **Checks:** no page errors; the scripted Meridian still finishes in 156.1 s with no crash; screenshots from the road
   and above at each crossing.
-- **Not yet:** Zähringerstrasse from Mühlegasse up to the Polybahn (route 1,797-2,041 m) has none of this.
+- Zähringerstrasse, from Mühlegasse up to the Polybahn, followed on 2026-12-28 (below).
+
+**Zähringerstrasse, Central's lines, the crossing by the Coop, the gaps in the lining (2026-12-28)** (`c9_zurich2.js`)
+
+- **Stretches laid whole** (`zh2OwnZones`): inside each outline zh2City's own ground, paint and kerbs are left out (rails stay) and one builder
+  lays everything, inside `H.own`. Every place is measured on SWISSIMAGE 2025; Google Earth was only looked at. The route,
+  the ground's heights and the car's grip are unchanged. The scenery of each runs on its own random numbers.
+- **Zähringerstrasse** (`ZH2ZS`, `zh2Zaehringer`, 6181; stage 1,800-2,045 m): both kerbs from one table of cross-sections,
+  parking bays, the yellow no-parking lines with their crosses, loading bays, 30, bicycles, give-way teeth at Mühlegasse, the side
+  street's mouth and the plaza by the Polybahn's truss. Street trees, lamps on wires between the houses, bicycles, café tables, tubs,
+  people. No parked cars in the bays: they are on the road you race on.
+- **The crossing by the Coop** (`ZH2CX`, `zh2CoopCross`, 6182; stage 2,300-2,500 m): kerbs round the three corners, the
+  refuges, lanes with stop lines and arrows, four zebras, the bus lane, the taxi rank before the Coop with its
+  taxis, the parked cars along the hotel, cycle lanes, the coaches' bay. Traffic lights (`ZH2SIG`, plan C), terraces on
+  Beatenplatz and on the quay, bicycles, people. The real underpass's ramp is left out, since the route crosses it.
+- **Central** (`ZH2CL`, `zh2CentralLines`): a kerb and a white line before the Polybahn's station and along the promenade, guide
+  dashes where the route crosses the open square, and no more scraps of paving on the road.
+- **The rest of the track** (`ZH2GL`, `zh2LineGaps`), checked from above from start to finish: guide dashes through the UZH junction, the
+  Tannenstrasse corner, the Rechberg, Mühlegasse and the turn into Zähringerstrasse, dashes across side streets' mouths, and the kerbs
+  that jumped or broke off at 250, 400 and 545 m.
+- **Checks:** against the build before, no collider, cone or spectator moved or went (58 new ones, none within 4.8 m of the route's middle);
+  the driving check's Cuneo is the same to the hundredth (112.79 s, one flight of 50 m); the load check is
+  the same; no page errors. Over 32 places on the route 2 more draw calls and 8 % more triangles (at most 1.01 M).
 
 **Central's north side: the plate and the junctions (2026-12-13)** (asked for with a drone screenshot and two Google Earth
 views of Central from the north: `tools/zurich2/survey.json` stretch D, `ZH2L`, `ZH2CN`, `zh2CtrNorth` in `c9_zurich2.js`)
