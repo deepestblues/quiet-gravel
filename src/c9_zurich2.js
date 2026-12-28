@@ -683,6 +683,7 @@ const ZH2 = (() => {
     BLD: { sink: 0.6, thick: 0.3, clear: 0.3 },
     def: {
       id: 'zurich2', name: 'Zürich · Beatenplatz', mode: 'rally', biome: 'zurich', seed: 4114, tod: 0, weather: 'clear', lab: true, noBoard: true, noGhost: true,
+      plate: 'ZH·MZZA', // your car's rear number plate here (PLATE in d3b_bodies)
       // its own light by day (e_render's profiles): the zurich biome's strong sky fill (Rämistrasse's) washed out every shadow but the
       // tall buildings' at the start; a stronger sun and less fill, the same brightness, so trees, lamps, walls and houses all cast them
       light: { day: { sun: 1.25, hemi: 0.9, bounceK: 0.35, exp: 1.1 } },

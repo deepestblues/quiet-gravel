@@ -98,7 +98,7 @@ totalEmissiveRadiance += vec3(0.0, 0.63, 0.88) * gl * 0.22 * (1.0 - clear * 0.8)
     const shell = [], meshes = [];
     root.traverse(o => { if (!o.isMesh || !o.material || Array.isArray(o.material)) return; meshes.push(o); if (o.material.color && paint.has(o.material.color.getHex())) shell.push(o); });
     for (const o of meshes) {
-      if (o.material.map) o.visible = false; // the number on the doors: the sides stay clean
+      if (o.material.map && !o.userData.plate) o.visible = false; // the number on the doors: the sides stay clean
       if (o.material.color && o.material.color.getHex() === hub) { o.material.color.set(fx.hub[0]); o.material.emissive.set(fx.hub[1]); o.material.emissiveIntensity = fx.hub[2]; }
     }
     // the shell in car coordinates (each geometry its own, so a dent moves the panel and not the pattern)

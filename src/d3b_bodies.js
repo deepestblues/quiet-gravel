@@ -130,6 +130,7 @@ function bodyKit(m) {
   // Reuse the scenery decoder. One mesh per mount and paint slot, with
   // baked occlusion and the non-paint colours combined as vertex colours.
   function rally() {
+    let tail; // the mesh the modelled rear plate is part of
     M.trim = std('#ffffff', { roughness: 0.72 });
     M.glass.color.set('#151e2a');
     M.glass.roughness = 0.17;
@@ -161,6 +162,7 @@ function bodyKit(m) {
         g.setIndex(indices); g.computeVertexNormals();
         mat.vertexColors = true; mat.flatShading = false;
         const obj = keep(g, mat, parent);
+        if (name === 'tail' && mat === M.trim) tail = obj;
         if (name === 'shell') obj.userData.deform = true;
         else if (name !== 'wheel' && name !== 'brake') {
           g.computeBoundingBox(); g.boundingBox.getCenter(obj.position);
@@ -182,6 +184,7 @@ function bodyKit(m) {
         if (front !== rear) hub.scale.set(w / wheel.w, r / wheel.r, r / wheel.r);
       }
     }
+    return tail;
   }
   return { rally, box, cylz, add, loft, tris, sec, cabin, wheel, fit, archRing, flare, flaps, mirrors, num, merged, flush, plate, scoop, spot, wheels, pivots, body };
 }
@@ -297,6 +300,35 @@ const RACE_NUMBERS = {
   longtail: ['5', .863, .56, .05, .5, .42],
   pony:     ['8', .917, .595, .085, .50, .355],
   mesa:     ['66', .93, .72, .17, .526, .386],
+};
+// A map's own rear number plate (`plate` on its def, set on your car by setCar): a Zürich plate, the Swiss arms on its left
+// and the canton's on its right. It covers the modelled QG plate, whose middle [y, z] is registration()'s in
+// tools/rally_*.py (the Kaze has none: the middle of its tail)
+const PLATE = { w: 0.52, h: 0.116, d: 0.02, out: 0.04, // its size and how far its face stands behind that middle (m)
+  at: { saloon: [.425, -2.304], fjord: [.657, -2.385], boxer: [.726, -2.239], scatola: [.656, -1.67], longtail: [.708, -2.158], pony: [.741, -2.351], mesa: [.825, -2.413], kaido: [.6, -2.075] },
+  tex: new Map(), // by its text, made once
+  texture(txt) {
+    if (this.tex.has(txt)) return this.tex.get(txt);
+    const cv = document.createElement('canvas'), W = cv.width = 1024, H = cv.height = Math.round(W * this.h / this.w), x = cv.getContext('2d');
+    x.fillStyle = '#f7f7f2'; x.fillRect(0, 0, W, H);
+    // a shield round cx, its field painted by draw(left, top, width, height)
+    const sw = H * 0.5, sh = H * 0.6, y = (H - sh) / 2, shield = (cx, draw) => { const l = cx - sw / 2, p = new Path2D();
+      p.moveTo(l, y); p.lineTo(l + sw, y); p.lineTo(l + sw, y + sh * 0.5); p.quadraticCurveTo(l + sw, y + sh * 0.85, cx, y + sh); p.quadraticCurveTo(l, y + sh * 0.85, l, y + sh * 0.5); p.closePath();
+      x.save(); x.clip(p); draw(l, y, sw, sh); x.restore(); x.lineWidth = H * 0.04; x.strokeStyle = '#1b1b1b'; x.stroke(p); };
+    const edge = H * 0.42;
+    shield(edge, (l, t, w, h) => { x.fillStyle = '#d8232a'; x.fillRect(l, t, w, h); x.fillStyle = '#ffffff'; const a = w * 0.2, b = w * 0.68, cy = t + h * 0.46; x.fillRect(l + (w - a) / 2, cy - b / 2, a, b); x.fillRect(l + (w - b) / 2, cy - a / 2, b, a); });
+    shield(W - edge, (l, t, w, h) => { x.fillStyle = '#ffffff'; x.fillRect(l, t, w, h); x.fillStyle = '#1f6fc0'; x.beginPath(); x.moveTo(l, t); x.lineTo(l + w, t + h); x.lineTo(l, t + h); x.fill(); });
+    // the lettering, as narrow as the room between the shields asks for
+    const room = W - 2 * (edge + sw / 2 + H * 0.12); x.font = `700 ${H * 0.88}px "Helvetica Neue", Helvetica, Arial, sans-serif`; x.fillStyle = '#121212'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.translate(W / 2, H * 0.815); x.scale(Math.min(1, room / x.measureText(txt).width), 1); x.fillText(txt, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; this.tex.set(txt, t); return t;
+  },
+  mesh(build, txt) {
+    const { w, h, d, out } = this, [y, z] = this.at[build], g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+    for (let i = 0; i < 20; i++) uv.setXY(i, 0.5, 0.02); // only the face to the back (the box's last) is lettered
+    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.texture(txt), roughness: 0.5, flatShading: true }));
+    o.position.set(0, y, z - out + d / 2); o.receiveShadow = true; o.userData.plate = true; return o;
+  },
 };
 const BODIES = {
   // an 80s touring-car wide body: box arches, a deep air dam, a hoop wing (the Cuneo)
@@ -464,9 +496,11 @@ function leanWheels(cm, share) {
 const LIFT = { mesa: 0.05 };
 function buildLofted(key, S, C, m) {
   const { root, body, mBody, mDark, mHead, mTail, mGlass, std } = m, k = bodyKit(Object.assign({ C, S }, m));
+  let tail = body;
   if (RACE_NUMBERS[S.build]) {
-    k.rally(); k.num(...RACE_NUMBERS[S.build]);
+    tail = k.rally(); k.num(...RACE_NUMBERS[S.build]);
   } else { BODIES[S.build](k); k.flush(); }
+  if (C.plate && PLATE.at[S.build]) { const o = PLATE.mesh(S.build, C.plate); if (tail !== body) o.position.sub(tail.position); tail.add(o); } // on the piece with the old plate, so a crash takes both
   const put = (g, mat, x, y, z) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; body.add(o); };
   // paint job extras, where the body has room for them (shape.deck: the bonnet's height, middle and slope, shape.door: the half width)
   if (C.decal && S.deck) {
