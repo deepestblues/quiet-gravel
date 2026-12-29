@@ -385,7 +385,7 @@ const EV = {
   land(imp, air) {
     if (imp > 2.2) { AU.thump(imp); RV.sound('thump', imp); }
     if (imp > 3 && G.state !== 'replay') { G.shake = Math.max(G.shake, imp * 0.03); burst(10, 1.3); }
-    if (imp > TUNE.v.crashImpact && G.state === 'run' && !TUT.safe()) crash(imp, { kind: 'ground' });
+    if (imp > TUNE.v.crashImpact && G.state === 'run' && !TUT.safe()) { if (mdOffLand()) return; crash(imp, { kind: 'ground' }); } // (off Meltdown's course: into the lava, not onto the bank under it)
   },
   impact(v, kind) {
     if (G.state !== 'run' && G.state !== 'finish') return;
@@ -477,7 +477,7 @@ function endReplay() {
   RV.repair('me');
   DAMAGE.restore(G.carMesh);
   const sp = safeSpot(clamp(G.crash ? G.crash.idx - 4 : G.progIdx - 4, G.st.startIdx, G.st.N - 5), worldNow()), ci = sp.i; // clear of the movers (g4_extras; online on the race's clock, which ran on through the replay)
-  placeCarAt(ci, sp.lat); G.safeT = sp.prot;
+  placeCarAt(ci, sp.lat); G.safeT = sp.prot; mdRoll(G.car); // (Meltdown: rolling)
   TRAFFIC.respawn(TR.BACK); // on the highway: TR.BACK m back, in a clear lane, rolling; no time off (g9t_traffic)
   const party = !!(G.st.def && G.st.def.mpOnly); // Meltdown: falling off is the price, no +5 s on top
   G.pen.rec++; if (!TRAFFIC.active() && !party) G.pen.recS += 5;
@@ -509,6 +509,7 @@ function arrowSVG(dir, sev, hairpin, loop) {
   return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><polygon points="${head}" fill="currentColor"/></svg>`;
 }
 function iconSVG(n) {
+  if (n.kind === 'md') return mdIcon(n.sec);
   if (n.kind === 'corner') return arrowSVG(n.dir, n.sev, n.hairpin, n.loop);
   if (n.kind === 'crest') return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 36 Q24 10 43 36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M5 41 L43 41" stroke="currentColor" stroke-width="1.2" opacity=".45"/></svg>`;
   if (n.kind === 'tram') { // a tram seen from above in its lane, its windscreen at the end that leads: towards you if it is oncoming
@@ -522,7 +523,8 @@ function iconSVG(n) {
 function noteCard(n) {
   const el = document.createElement('div'); el.className = 'note';
   let label, word = false;
-  if (n.kind === 'corner') { if (n.loop) { label = n.dir === 'L' ? 'Loop L' : 'Loop R'; word = true; } else if (n.hairpin) { label = n.dir === 'L' ? 'Hairpin L' : 'Hairpin R'; word = true; } else label = `${n.sev}`; }
+  if (n.kind === 'md') { label = n.label; word = true; } // Meltdown's obstacles (c9_meltdown)
+  else if (n.kind === 'corner') { if (n.loop) { label = n.dir === 'L' ? 'Loop L' : 'Loop R'; word = true; } else if (n.hairpin) { label = n.dir === 'L' ? 'Hairpin L' : 'Hairpin R'; word = true; } else label = `${n.sev}`; }
   else { label = n.kind === 'crest' ? 'Crest' : n.kind === 'jump' ? 'Jump' : n.kind === 'tram' ? 'Tram' : 'Finish'; word = true; }
   const mods = n.mods.map(m => `<span class="${m === "don't cut" ? 'warn' : ''}">${m}</span>`);
   if (n.link) mods.push(`<span>${n.link}</span>`);
@@ -1001,7 +1003,7 @@ function physicsStep() {
   if (G.lift && G.state === 'run') { CRANE.step(); G.stepN++; if (G.stepN % 2 === 0) record(); return; }
   if (G.fly && G.state === 'run') { G.runTime += DT; ghostRecStep(); rivalsStep(); if (!flightCarry(c, G.fly)) { G.progIdx = c.hint; G.fly = null; } G.stepN++; if (G.stepN % 2 === 0) record(); return; } // carried by helicopter (c4_alpine)
   if (G.state === 'crash') {
-    if (c.stepTumble(DT, st, EV)) { if (G.stepN % 2 === 0) record(); startReplay(); return; }
+    if (c.stepTumble(DT, st, EV) || mdCrashOver()) { if (G.stepN % 2 === 0) record(); if (mdParty()) endReplay(); else startReplay(); return; } // Meltdown: no replay, straight back on the course (c9_meltdown)
   } else {
     const live = G.state === 'run';
     const inp = live || G.state === 'countdown' ? TUT.active() && live ? TUT.assist(G.input) : G.input : {};

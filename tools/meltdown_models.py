@@ -520,4 +520,131 @@ def m_md_pipebridge():
         M.add(cyl(r, r, 30, 8, y0=-15), spec, T((0, 8.2 + r, z), (0, 0, math.pi / 2)))
     return M
 
+# ================================================================== beside the course, standing in the lava
+# (their origin is the lava's surface, z along the road; low enough that the camera sees the road over them)
+def pontoon(M, w, l, spec=None):
+    """a steel float, a hazard stripe round its edge and bollards on its corners; its deck is at y 1.0."""
+    M.add(box(w, 1.8, l, ch=0.12, y0=True), spec or C['steel2'], T((0, -0.8, 0)))
+    for sx in (-1, 1): hazard_bar(M, (sx * (w / 2 - 0.2), -l / 2 + 0.1), (sx * (w / 2 - 0.2), l / 2 - 0.1), 0.05, 0.36, int(l), 1.0)
+    for sx in (-1, 1):
+        for sz in (-1, 1): M.add(cyl(0.18, 0.22, 0.5, 6, y0=1.0), C['yellow'], T((sx * (w / 2 - 0.7), 0, sz * (l / 2 - 0.5))))
+
+def worker(M, x, y, z, yaw=0.0, vest=None):
+    """a foundry hand in a hard hat and a high-visibility vest."""
+    t = lambda q: T((x + q[0] * math.cos(yaw) + q[2] * math.sin(yaw), y + q[1], z - q[0] * math.sin(yaw) + q[2] * math.cos(yaw)), (0, yaw, 0))
+    M.add(box(0.42, 0.8, 0.3, y0=True), '#33405a', t((0, 0, 0))); M.add(box(0.54, 0.66, 0.34, y0=True), vest or C['orange'], t((0, 0.8, 0)))
+    M.add(box(0.28, 0.28, 0.28, y0=True), '#d8a884', t((0, 1.48, 0))); M.add(cyl(0.24, 0.16, 0.16, 7, y0=1.72), C['white'], T((x, y, z)))
+
+def container(M, x, y, z, spec, yaw=0.0, l=6.0):
+    """a shipping container: its box, ribs down its sides, darker corner posts."""
+    co, si = math.cos(yaw), math.sin(yaw); t = lambda q: T((x + q[0] * co + q[2] * si, y + q[1], z - q[0] * si + q[2] * co), (0, yaw, 0))
+    M.add(box(2.4, 2.5, l, y0=True), spec, t((0, 0, 0)))
+    for k in range(int(l / 1.5)):
+        for sx in (-1, 1): M.add(box(0.08, 2.1, 0.3, y0=True), spec + '*0.86', t((sx * 1.22, 0.2, -l / 2 + 0.75 + k * 1.5)))
+        M.add(box(2.1, 0.06, 0.3, y0=True), spec + '*1.12', t((0, 2.5, -l / 2 + 0.75 + k * 1.5)))
+
+@model
+def m_md_rack():
+    """a pipe rack along the course: three trestles out of the lava, three pipes with flanges, a valve wheel."""
+    M = Mdl('md_rack', ground=None)
+    for z in (-6.4, 0, 6.4):
+        for sx in (-1, 1): M.add(box(0.4, 4.6, 0.4, y0=True), C['steel2'], T((sx * 1.3, -1.2, z)))
+        M.add(box(3.6, 0.35, 0.5, y0=True), C['yellow'], T((0, 3.2, z)))
+        V, F = strut((-1.3, 0.4, z), (1.3, 3.0, z), 0.16); M.add((V, F), C['steel3'])
+    for (x, r, spec) in ((-1.05, 0.42, '#c8ccd0'), (0.0, 0.32, C['orange']), (0.95, 0.38, C['teal'])):
+        M.add(cyl(r, r, 16.2, 9, y0=-8.1), spec, T((x, 3.55 + r, 0), (math.pi / 2, 0, 0)))
+        for z in (-8.0, -3.2, 3.2, 8.0): M.add(cyl(r + 0.14, r + 0.14, 0.24, 9, y0=-0.12), C['steel'], T((x, 3.55 + r, z), (math.pi / 2, 0, 0)))
+    M.add(cyl(0.06, 0.06, 0.7, 5, y0=0), C['steel'], T((0.95, 4.3, 1.6))); M.add(cyl(0.5, 0.5, 0.1, 10, y0=0), C['red'], T((0.95, 5.0, 1.6)))
+    return M
+
+@model
+def m_md_catwalk():
+    """a catwalk on piles along the course, its railings yellow, hands leaning on them to watch the race."""
+    M = Mdl('md_catwalk', ground=None)
+    M.add(box(2.4, 0.25, 16.2, y0=True), C['steel3'], T((0, 2.6, 0)))
+    for k in range(16): M.add(box(2.1, 0.03, 0.12, y0=True), C['steel'], T((0, 2.85, -7.5 + k)))
+    for z in (-6, 0, 6):
+        for sx in (-1, 1): M.add(cyl(0.2, 0.2, 4.0, 6, y0=-1.4), C['concrete'], T((sx * 0.9, 0, z)))
+    for sx in (-1, 1):
+        for y in (3.4, 3.95): M.add(box(0.09, 0.09, 16.2), C['yellow'], T((sx * 1.15, y, 0)))
+        for k in range(9): M.add(box(0.09, 1.15, 0.09, y0=True), C['yellow'], T((sx * 1.15, 2.85, -8 + k * 2)))
+    for (x, z, yaw, v) in ((0.6, -5.2, 0.2, None), (-0.55, -4.0, 2.6, '#d8f040'), (0.6, 1.4, -0.4, '#d8f040'), (0.5, 2.6, 0.5, None), (-0.6, 5.8, 1.4, None)): worker(M, x, 2.85, z, yaw, v)
+    M.up = {C['steel3']}
+    return M
+
+@model
+def m_md_barge():
+    """a float with containers on it, two high, and drums lashed down beside them."""
+    M = Mdl('md_barge', ground=None); pontoon(M, 8.4, 14)
+    container(M, -1.6, 1.0, -2.6, C['teal']); container(M, 1.2, 1.0, -2.8, C['orange'], 0.04); container(M, -0.2, 3.56, -2.7, C['blue'], 0.1)
+    container(M, -1.4, 1.0, 4.0, C['pink'], 1.5)
+    for k in range(6): M.add(cyl(0.42, 0.42, 1.15, 9, y0=1.0), (C['red'], C['yellow'], C['blue'])[k % 3], T((2.6 - (k % 2) * 0.95, 0, 3.0 + (k // 2) * 0.95)))
+    return M
+
+@model
+def m_md_reels():
+    """a float with cable reels standing and lying on it, a generator in a white cabinet and a hand checking it."""
+    M = Mdl('md_reels', ground=None); pontoon(M, 7, 10)
+    for (x, z, sp, lie) in ((-1.6, -2.8, C['orange'], 0), (1.5, -3.0, C['blue'], 1), (-1.6, 0.6, C['red'], 1)):
+        t = (lambda y: T((x, 1.0 + y, z))) if lie else (lambda y, x=x, z=z: T((x + y - 0.7, 2.45, z), (0, 0, -math.pi / 2)))
+        M.add(cyl(1.4, 1.4, 0.16, 14), C['concrete'], t(0.0 if lie else 0)); M.add(cyl(0.95, 0.95, 1.2, 12, caps=False), sp, t(0.16)); M.add(cyl(1.4, 1.4, 0.16, 14), C['concrete'], t(1.36)); M.add(cyl(0.3, 0.3, 0.05, 8), C['black'], t(1.52))
+    M.add(box(2.2, 1.9, 3.2, ch=0.06, y0=True), C['white'], T((1.7, 1.0, 1.8))); M.add(box(1.7, 0.1, 1.2, y0=True), C['steel'], T((1.7, 2.9, 1.2))); M.add(cyl(0.16, 0.16, 0.9, 7), C['steel'], T((1.7, 2.9, 2.7)))
+    M.add(box(2.24, 0.3, 3.24, y0=True), C['teal'], T((1.7, 1.5, 1.8)))
+    worker(M, -0.2, 1.0, 2.6, 1.3)
+    return M
+
+@model
+def m_md_ingots():
+    """a float of fresh ingots stacked to cool, the top ones still glowing, a hand with a rake."""
+    M = Mdl('md_ingots', ground=None); pontoon(M, 7, 11, C['steel'])
+    for (cx, cz) in ((-1.5, -2.6), (1.5, -2.4), (-1.3, 2.6)):
+        for lay in range(3):
+            for k in range(3 - lay % 2):
+                o = (k - (2 - lay % 2) / 2) * 0.85; hot = (C['slag2'], C['hot'], C['glow'])[lay]
+                V, F = loft([[(-0.36, 0, -1.2), (0.36, 0, -1.2), (0.26, 0.5, -1.15), (-0.26, 0.5, -1.15)], [(-0.36, 0, 1.2), (0.36, 0, 1.2), (0.26, 0.5, 1.15), (-0.26, 0.5, 1.15)]])
+                M.add((V, F), hot, T((cx + (o if lay % 2 == 0 else 0), 1.0 + lay * 0.52, cz + (0 if lay % 2 == 0 else o)), (0, 0 if lay % 2 == 0 else math.pi / 2, 0)))
+    worker(M, 1.8, 1.0, 1.8, 2.2, '#d8f040'); V, F = strut((1.5, 2.2, 2.0), (-0.2, 1.2, 2.4), 0.07); M.add((V, F), C['steel3'])
+    return M
+
+@model
+def m_md_channel():
+    """a launder: a trough on trestles carrying melt along the course, spilling from its end into the lake."""
+    M = Mdl('md_channel', ground=None)
+    for z in (-6, -0.5, 5):
+        for sx in (-1, 1): V, F = strut((sx * 1.7, -1.0, z), (sx * 0.9, 2.4, z), 0.34); M.add((V, F), C['steel2'])
+        M.add(box(3.0, 0.3, 0.5, y0=True), C['yellow'], T((0, 2.3, z)))
+    M.add(box(2.4, 0.3, 15, y0=True), C['slag2'], T((0, 2.6, 0)))
+    for sx in (-1, 1): M.add(box(0.36, 0.9, 15, y0=True), C['concrete2'], T((sx * 1.05, 2.8, 0)))
+    M.add(box(1.76, 0.3, 15.1, y0=True), C['glow'], T((0, 2.95, 0)))
+    M.add(box(0.5, 0.05, 15.1, y0=True), '#fff0b0', T((0.1, 3.24, 0)))
+    V, F = tube([(0, 3.05, 7.4), (0, 2.8, 8.1), (0, 1.6, 8.6), (0, -0.4, 8.7)], [0.62, 0.55, 0.45, 0.6], 8); M.add((V, F), C['glow'])
+    M.add(cyl(1.7, 1.4, 0.14, 10, y0=0.0), C['orange'], T((0, 0, 8.7)))
+    return M
+
+@model
+def m_md_basalt():
+    """a reef of basalt columns cooled out of the lake, some still glowing where they broke."""
+    M = Mdl('md_basalt', ground=None); rng = random.Random(23)
+    for a in range(-2, 3):
+        for b in range(-3, 4):
+            x, z = a * 1.9 + (b % 2) * 0.95, b * 1.65; d = math.hypot(x / 4.4, z / 5.0)
+            if d > 1.02 - rng.random() * 0.3: continue
+            h = (1.0 - d * d) * 2.6 * (0.55 + rng.random() * 0.75) + 0.25; sp = '#5a5250' if rng.random() < 0.5 else '#4a4341'
+            M.add(cyl(1.08, 1.05, h + 1.0, 6, y0=-1.0), sp, T((x, 0, z), (0, math.pi / 6, 0)))
+            M.add(cyl(0.99, 0.93, 0.05, 6, y0=h), C['hot'] if rng.random() < 0.08 else '#7a706c', T((x, 0, z), (0, math.pi / 6, 0)))
+    return M
+
+@model
+def m_md_crane():
+    """a jib crane on a float: a slewing post, a yellow lattice boom out over the lake, a hook block and a counterweight."""
+    M = Mdl('md_crane', ground=None); pontoon(M, 6, 7, C['steel'])
+    M.add(cyl(0.9, 0.7, 6.4, 9, y0=1.0), C['steel3']); M.add(box(2.2, 1.7, 2.4, ch=0.08, y0=True), C['yellow'], T((0, 6.6, 0)))
+    M.add(box(1.5, 0.8, 0.06, y0=True), C['glass'], T((0, 7.1, 1.22)))
+    for (dx, dy) in ((-0.45, 0), (0.45, 0), (0, 0.8)): V, F = strut((dx, 7.4 + dy, 1.0), (dx * 0.6, 8.6 + dy, 11.0), 0.16); M.add((V, F), C['yellow'])
+    for k in range(10):
+        z = 1.0 + k; y = 7.4 + k * 0.12; V, F = strut((-0.45, y, z), (0, y + 0.86, z + 0.5), 0.09); M.add((V, F), C['yellow']); V, F = strut((0.45, y, z), (0, y + 0.86, z + 0.5), 0.09); M.add((V, F), C['yellow'])
+    M.add(box(1.8, 1.4, 1.5, y0=True), C['concrete'], T((0, 6.7, -2.2)))
+    M.add(box(0.05, 4.6, 0.05, y0=True), C['black'], T((0, 4.0, 10.6))); M.add(box(0.6, 0.8, 0.4, y0=True), C['red'], T((0, 3.3, 10.6)))
+    return M
+
 run(os.path.join(ROOT, 'src', 'c9_meltdown_models.js'), 'MDM_RAW', "Meltdown's", 'mdPut (c9_meltdown)', {})

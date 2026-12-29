@@ -922,6 +922,12 @@ function buildWorld(st, weather) {
   };
 
   /* ---------- gates ---------- */
+  const startLine = (i) => { // across the road, as wide as it is there
+    const half = i === st.startIdx && st.edge ? st.edge(i) : st.half;
+    // line on the road
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = H[i]; ln.receiveShadow = true; W.group.add(ln);
+  };
   const gate = (i, text) => {
     const half = i === st.startIdx && st.edge ? st.edge(i) : st.half, h = H[i], Lx = Math.cos(h), Lz = -Math.sin(h), y = st.Y[i];
     for (const side of [1, -1]) {
@@ -942,11 +948,10 @@ function buildWorld(st, weather) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(2 * half + 1.8, 0.95, 0.08), [side, side, side, side, mat, mat]);
     m.position.set(X[i], y + 4.3, Z[i]); m.rotation.y = h; m.castShadow = true;
     W.group.add(m);
-    // line on the road
-    const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
-    ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = h; ln.receiveShadow = true; W.group.add(ln);
+    startLine(i);
   };
-  if (st.loop) gate(st.startIdx, 'START · FINISH');
+  if (st.P && st.P.ownGates) { startLine(st.startIdx); startLine(st.finishIdx); } // (its landmark builds its own)
+  else if (st.loop) gate(st.startIdx, 'START · FINISH');
   else { gate(st.startIdx, 'START'); gate(st.finishIdx, 'FINISH'); }
   crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);
   crowd(st.startIdx + 4, -1, half + 4, half + 9, 5, 10);
