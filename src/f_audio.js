@@ -115,7 +115,7 @@ const AU = {
     const tk = [];
     if (n.kind === 'corner') { tk.push(n.loop ? (n.dir === 'L' ? 'LPL' : 'LPR') : n.hairpin ? (n.dir === 'L' ? 'HPL' : 'HPR') : n.dir + n.sev); for (const m of n.mods) tk.push(m === "don't cut" ? 'dontcut' : m); }
     else if (n.kind === 'tram') tk.push(n.dir === 'L' ? 'TRL' : 'TRR');
-    else tk.push(n.kind);
+    else tk.push(n.kind === 'md' ? 'md_' + n.sec : n.kind); // (Meltdown's obstacles, each by its name)
     if (n.link) tk.push(n.link === 'into' ? 'into' : 'd' + n.link);
     return tk;
   },

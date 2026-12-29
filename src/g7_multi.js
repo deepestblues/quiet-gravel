@@ -313,7 +313,7 @@ const MP = {
       // when I arrive, nor a guest's race coming back after their reconnect), and only
       // on a stage the Multiplayer tab can start (the campaign's, or the highway with its traffic): never the tutorial or a daily
       const prev = this.seen.get(p.peer);
-      if (race && Number.isInteger(race.id) && race.id < 1e15 && ps.hst === race.id && !ps.out && this.real(STAGE_BY_ID, race.stage) && (race.stage === 'highway' ? !!race.tr && typeof race.tr === 'object' : CAMPAIGN.includes(race.stage) && !race.tr) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
+      if (race && Number.isInteger(race.id) && race.id < 1e15 && ps.hst === race.id && !ps.out && this.real(STAGE_BY_ID, race.stage) && (race.stage === 'highway' ? !!race.tr && typeof race.tr === 'object' : (CAMPAIGN.includes(race.stage) || MP_ONLY.includes(race.stage)) && !race.tr) && prev !== undefined && prev !== race.id && (!this.race || race.id > this.race.id) && (!this.pub || (p.peer === this.coordId() && !race.tr))) {
         if (this.soon('race:' + p.peer, 2500)) continue; // (not marked as seen: a real host's next update starts it)
         const r = { id: race.id, stage: race.stage, col: this.pub || !!race.col, phys: !this.pub && race.phys && typeof race.phys === 'object' ? race.phys : null, set: this.envIn(race.set), by: p.peer };
         if (race.tr && typeof race.tr === 'object') r.tr = { dens: +race.tr.dens || 0, two: !!race.tr.two, time: +race.tr.time || 120, seed: race.tr.seed >>> 0 };
@@ -689,7 +689,7 @@ const MP = {
     if (this.vote) return this.vote;
     const c = this.coordId(), p = this.r.peers().find(q => q.peer === c), pv = p && !p.sameTab && p.presence && p.presence.pv;
     if (!(pv && Number.isInteger(pv.r) && Array.isArray(pv.o))) return null;
-    const o = pv.o.filter(id => id === 'random' || (this.real(STAGE_BY_ID, id) && CAMPAIGN.includes(id))).slice(0, 6);
+    const o = pv.o.filter(id => id === 'random' || (this.real(STAGE_BY_ID, id) && (CAMPAIGN.includes(id) || MP_ONLY.includes(id)))).slice(0, 6);
     return o.length ? (this.lastPv = { r: pv.r, o, end: p.updatedAt + clamp(+pv.left || 0, 0, MP_VOTE_MAX) }) : null;
   },
   // every frame in the public room: the one running it opens votes, closes them and starts the winner
@@ -722,9 +722,10 @@ const MP = {
     mpProgBar(box, on ? cur.cars : [], on ? (inVote ? `${STAGE_BY_ID[cur.stage] ? STAGE_BY_ID[cur.stage].name : 'The race'} · ` : '') + mpProgLabel(cur.cars, cur.fin) : '');
   },
   // stages a race can go to: the Multiplayer tab's, not the one just raced, none with fewer places than the room
-  votePool(peers, cur) { const n = peers.length; return CAMPAIGN.filter(id => id !== (cur && cur.stage) && !(STAGE_BY_ID[id].maxPlayers && n > STAGE_BY_ID[id].maxPlayers)); },
+  votePool(peers, cur) { const n = peers.length; return CAMPAIGN.concat(MP_ONLY).filter(id => id !== (cur && cur.stage) && !(STAGE_BY_ID[id].maxPlayers && n > STAGE_BY_ID[id].maxPlayers)); },
   openVote(peers, cur) {
-    const pool = this.votePool(peers, cur), o = [];
+    const pool = this.votePool(peers, cur), o = pool.filter(id => MP_ONLY.includes(id)); // the party stages (Meltdown) always on the ballot, unless just raced
+    for (const id of o) pool.splice(pool.indexOf(id), 1);
     while (o.length < 5 && pool.length) o.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     o.push('random'); const t = Date.now();
     this.vote = { r: t, o, open: t, done: null, end: t + MP_VOTE_MAX }; this.send(true);
@@ -736,7 +737,7 @@ const MP = {
     const any = (a) => a[Math.floor(Math.random() * a.length)];
     const top = (key, opts) => { const c = new Map(); for (const v of votes) if (opts.includes(v[key])) c.set(v[key], (c.get(v[key]) || 0) + 1); const m = Math.max(0, ...c.values()), best = [...c].filter(([, x]) => x === m).map(([k]) => k); return best.length ? any(best) : null; };
     let stage = top('s', V.o) || any(V.o);
-    if (stage === 'random') stage = any(this.votePool(peers, cur)) || CAMPAIGN[0];
+    if (stage === 'random') stage = any(this.votePool(peers, cur).filter(id => !MP_ONLY.includes(id))) || CAMPAIGN[0]; // a random stage is a rally stage
     const w = top('w', MP_WX.map(x => x[0])), h = top('h', MP_HR.map(x => x[0]));
     this.start({ stage, set: { tod: h == null ? MP_HR0 : h, weather: w || MP_WX0 } });
   },
@@ -933,6 +934,7 @@ const MP = {
     // in any room the stage card's own start button is gone ("Practice alone" was a trap: pressed by accident, you then
     // miss your friends' race); the race button starts the stage, and Enter presses that (soloOff). To drive alone, leave the room
     $('startBtn').parentNode.style.display = this.soloOff() ? 'none' : '';
+    mpOnlyBtn(); // Meltdown out of a room: 'Join a room to race' (g_game)
     const priv = inRoom && !this.pub; // in a private room its card folds: no name or room field (the header has the room, Settings the name), a line per player, Leave and the invite link at its foot
     $('mpBox').classList.toggle('in', priv); for (const id of ['mpNick', 'mpCode']) $(id).parentNode.hidden = blocked || priv;
     $('mpJoin').parentNode.hidden = blocked; $('mpFix').parentNode.hidden = true; $('mpN').textContent = '';

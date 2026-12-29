@@ -87,6 +87,18 @@ body.night .scard .cap{background:rgba(16,20,30,.55)}
 .scard .nm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scard .bt{font-family:var(--f-mono);font-size:11px;color:var(--ink-2)}
 .scard .mdot{margin:-4px 0}.scard .mdot[hidden]{display:none}
+/* the stages for online races only (Meltdown): across the whole row, a border of fire turning round it and a glow that breathes */
+@property --pa{syntax:'<angle>';inherits:false;initial-value:0deg}
+.scard.party{grid-column:1/-1;animation:partyGlow 1.8s ease-in-out infinite}
+.scard.party .pk{padding-top:32%}.scard.party canvas{object-fit:cover}
+.scard.party::after{content:'';position:absolute;inset:0;border-radius:12px;padding:2.5px;background:conic-gradient(from var(--pa),#ff4d1a,#ffc23a,#ff3d8a,#ffc23a,#ff4d1a);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:partySpin 3s linear infinite;pointer-events:none;z-index:2}
+.scard.party .n{background:linear-gradient(90deg,#ff5a1a,#ff3d8a);font-weight:600;letter-spacing:.1em;text-transform:uppercase;transform-origin:left center;animation:partyTag 1.8s ease-in-out infinite}
+.scard.party .nm{font-weight:600;color:var(--ink)}.scard.party .bt{color:#d8501a}
+.scard.party[aria-pressed="true"]::after{padding:3.5px}
+@keyframes partySpin{to{--pa:360deg}}
+@keyframes partyGlow{0%,100%{box-shadow:0 0 8px 1px rgba(255,110,30,.4)}50%{box-shadow:0 0 22px 5px rgba(255,80,30,.75)}}
+@keyframes partyTag{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){.scard.party,.scard.party::after,.scard.party .n{animation:none}.scard.party{box-shadow:0 0 0 2px #ff7a1a}}
 @media (min-width:761px) and (max-width:1180px){.tabs{gap:14px}.tab{letter-spacing:.14em}} /* five tabs (the lab unlocked) still fit the narrower list */
 .rewards{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 4px}
 .rewards .kicker{width:100%;margin-bottom:-1px}
