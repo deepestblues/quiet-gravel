@@ -506,20 +506,6 @@ def m_md_pillar():
     hazard_bar(M, (-0.71, -0.71), (0.71, -0.71), 0.4, 0.02, 3, 1.0)
     return M
 
-@model
-def m_md_pipebridge():
-    """a pipe bridge over the causeway: a truss 30 m long on two legs out of the lava, three pipes along it, a hot one
-    lagged in silver and a steam leak at a joint."""
-    M = Mdl('md_pipebridge', ground=None)
-    for sx in (-1, 1):
-        M.add(box(1.0, 9.0 - LAVA + 1, 1.0, y0=True), C['steel2'], T((sx * 9, LAVA - 1, 0)))
-        V, F = strut((sx * 9, 2, 0), (sx * 6, 7.4, 0), 0.35); M.add((V, F), C['steel2'])
-    for sz in (-1, 1): M.add(box(30, 0.4, 0.4, y0=True), C['yellow'], T((0, 7.4, sz * 1.0)))
-    for k in range(16): V, F = strut((-15 + k * 2, 7.6, -1.0), (-14 + k * 2, 7.6, 1.0), 0.15); M.add((V, F), C['steel'])
-    for (z, r, spec) in ((-0.7, 0.4, '#c8ccd0'), (0.0, 0.3, C['rust']), (0.7, 0.35, C['blue'])):
-        M.add(cyl(r, r, 30, 8, y0=-15), spec, T((0, 8.2 + r, z), (0, 0, math.pi / 2)))
-    return M
-
 # ================================================================== beside the course, standing in the lava
 # (their origin is the lava's surface, z along the road; low enough that the camera sees the road over them)
 def pontoon(M, w, l, spec=None):

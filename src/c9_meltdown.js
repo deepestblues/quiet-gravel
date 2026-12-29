@@ -1,6 +1,6 @@
 /* ============================================================
    Meltdown: an obstacle course for online races only (Hanno, 2026-12-11: "a wipeout type of map, like a Fall Guys
-   mission ... more industrial ... lava, or spikes: you get incinerated"). A foundry on a lake of lava: 3.3 km of steel
+   mission ... more industrial ... lava, or spikes: you get incinerated"). A foundry on a lake of lava: 3.2 km of steel
    causeway and ten obstacles in a row, every one of them run by the race's clock (worksTime), so every screen in the
    room has the ball, the arm and the hatch in the same place at the same moment:
      balls    wrecking balls swinging across the causeway        doors    two walls of doors: some burst, some are steel
@@ -15,6 +15,10 @@
    A fall on a platform, the hatches or a jump puts the car back at that obstacle's start (mdBack, from safeSpot).
    Its floors (the round platform, the turntables, the hatches, the arenas) are ground the stage's heightAt doesn't have:
    mdFloor wraps it (as TRAFFIC.ground does for its ramps) and st.sideRoadAt makes them road (grip, progress, no cuts).
+   The rhythm: the balls and presses are phased so that a car at MD.pace (76 km/h) meets one opening after another; the
+   floor under each one shows amber, then red, before it comes down. A crash costs about 1.2 s: no replay, the car rolls
+   back in short of the obstacle with a run-up (mdCrashOver, mdRoll). A steel door turns red once someone has hit it.
+   The causeway's kerbs are solid (gen.at.walks), and beside it the foundry stands in the lava, two rows either side.
    Every prop is a Blender model (c9_meltdown_models, tools/meltdown_models.py); a missing one draws as a grey box.
    Only in online races: the stage is in no campaign, board, daily or random pool (mpOnly in g0_stages).
    ============================================================ */
@@ -275,9 +279,14 @@ LANDMARKS.meltdown = (c) => {
     } }
   /* --- the flame vents --- */
   { const Fl = MD.flames, f0 = F.flames;
-    // the flame: a tongue of orange round a yellow core, both redder to the tip (drawn solid: additive, it was lost on the pale road)
-    const fGeo = (() => { const pr = [[1.0, 0], [1.55, 0.9], [1.35, 2.6], [0.8, 5], [0.12, 8.2]], P_ = [], C_ = [], n = 9;
-      for (const [k, h, c] of [[1, 1, [1, 0.42, 0.06]], [0.6, 0.74, [1, 0.86, 0.4]]]) for (let a = 0; a < pr.length - 1; a++) for (let j = 0; j < n; j++) { const v = (q, m) => { const an = m / n * TAU, w = 1 - q / (pr.length - 1); P_.push(Math.cos(an) * pr[q][0] * k, pr[q][1] * h, Math.sin(an) * pr[q][0] * k); C_.push(c[0], c[1] * (0.45 + 0.55 * w), c[2] * w); }; v(a, j); v(a + 1, j); v(a + 1, j + 1); v(a, j); v(a + 1, j + 1); v(a, j + 1); }
+    // the flame: seven tongues of uneven height licking up round a yellow heart (drawn solid: additive, it was lost on the
+    // pale road; one smooth cone looked like a traffic cone)
+    const fGeo = (() => { const P_ = [], C_ = [], n = 5, pr = [[0.75, 0], [1.05, 0.16], [0.8, 0.42], [0.42, 0.72], [0, 1]];
+      const tongue = (x, z, r, h, lx, lz, c0, c1) => { const v = (q, m) => { const an = m / n * TAU, [w, u] = pr[q], b = u * u; P_.push(x + lx * b + Math.cos(an) * w * r, u * h, z + lz * b + Math.sin(an) * w * r); for (let e = 0; e < 3; e++) C_.push(c0[e] + (c1[e] - c0[e]) * u); };
+        for (let a = 0; a < pr.length - 1; a++) for (let m = 0; m < n; m++) { v(a, m); v(a + 1, m); v(a + 1, m + 1); v(a, m); v(a + 1, m + 1); v(a, m + 1); } };
+      const Y = [1, 0.9, 0.5], O = [1, 0.5, 0.06], D = [0.95, 0.16, 0.02];
+      tongue(0, 0, 0.75, 5.6, 0.3, -0.2, Y, [1, 0.72, 0.15]);
+      [[0, 1, 7.4], [1.1, 0.8, 4.6], [2.0, 1.05, 6.2], [2.9, 0.75, 3.8], [3.9, 1, 6.8], [4.8, 0.8, 4.2], [5.6, 0.9, 5.4]].forEach(([a, r, h]) => tongue(Math.cos(a) * 0.85, Math.sin(a) * 0.85, r * 0.62, h, Math.cos(a + 0.9) * 0.9, Math.sin(a + 0.9) * 0.9, O, D));
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P_, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C_, 3)); return g; })();
     Fl.u.forEach((u, k) => {
       const i = Math.round((f0.s + u) / DS), [x, z] = st.posAt(i, 1, Fl.v[k]), y = st.Y[i], h = st.H[i];
@@ -514,7 +523,7 @@ function mdStep(dt) {
   // flames: a flicker while they burn, smoke and sparks while they warn
   for (const o of M.flames) {
     const on = mdFlameOn(o, t), warn = mdFlameWarn(o, t);
-    if (on) { o.mesh.scale.set(1 + Math.sin(G.time * 37 + o.x) * 0.1, 0.9 + Math.sin(G.time * 23 + o.z) * 0.12, 1 + Math.cos(G.time * 31) * 0.1); o.mesh.material.opacity = 0.75 + Math.sin(G.time * 41) * 0.15; }
+    if (on) { o.mesh.scale.set(1 + Math.sin(G.time * 37 + o.x) * 0.1, 0.92 + Math.sin(G.time * 23 + o.z) * 0.16, 1 + Math.cos(G.time * 31) * 0.1); o.mesh.material.opacity = 0.88 + Math.sin(G.time * 41) * 0.1; }
     if ((on || warn) && Math.random() < dt * (on ? 40 : 26 * warn) && Math.hypot(o.x - G.camT.x, o.z - G.camT.z) < 90) mdFire(o.x, o.y + (on ? 1 + Math.random() * 4 : 0.3), o.z, on ? 1 : 0.4);
   }
   // presses: see-through while one stands between the camera and the car (from just before the car is under it until it is
