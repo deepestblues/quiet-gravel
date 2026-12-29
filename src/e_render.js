@@ -184,7 +184,7 @@ function applyLighting(B, tod, weather, sdef) {
   GFX.nightF = p.nf;
   GFX.lightGrade = { sat: p.sat * (weather === 'clear' ? 1 : 0.84) * L.sat, tint: p.tint.map((v, j) => v * L.tint[j]), lift: p.lift.map((v, j) => v + L.lift[j]), bright: p.bright * L.exp, con: L.con };
   if (MAT.glow) MAT.glow.color.copy(mixHex('#3a3d40', '#ffcf86', p.nf));
-  document.body.classList.toggle('night', p.nf > 0.5);
+  document.body.classList.toggle('night', p.nf > 0.5 || !!B.darkUi);
   document.documentElement.style.setProperty('--sky', sky.getStyle());
   GFX.sky = sky;
   return p;

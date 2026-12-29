@@ -954,6 +954,12 @@ function buildWorld(st, weather) {
   };
 
   /* ---------- gates ---------- */
+  const startLine = (i) => { // across the road, as wide as it is there
+    const half = i === st.startIdx && st.edge ? st.edge(i) : st.half;
+    // line on the road
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+    ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = H[i]; ln.receiveShadow = true; W.group.add(ln);
+  };
   const gate = (i, text) => {
     const half = i === st.startIdx && st.edge ? st.edge(i) : st.half, h = H[i], Lx = Math.cos(h), Lz = -Math.sin(h), y = st.Y[i];
     for (const side of [1, -1]) {
@@ -976,10 +982,10 @@ function buildWorld(st, weather) {
     W.group.add(m);
     // Some surveyed roads paint their own timing lines to follow the crossfall.
     if (st.P && st.P.at && st.P.at.paintedGates) return;
-    const ln = new THREE.Mesh(new THREE.BoxGeometry(2 * half, 0.02, 0.45), new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
-    ln.position.set(X[i], st.Y[i] + 0.07, Z[i]); ln.rotation.y = h; ln.receiveShadow = true; W.group.add(ln);
+    startLine(i);
   };
-  if (st.loop) gate(st.startIdx, 'START · FINISH');
+  if (st.P && st.P.ownGates) { startLine(st.startIdx); startLine(st.finishIdx); } // (its landmark builds its own)
+  else if (st.loop) gate(st.startIdx, 'START · FINISH');
   else { gate(st.startIdx, 'START'); gate(st.finishIdx, 'FINISH'); }
   { const SC = (st.P && st.P.startCrowd) || [1, -1]; // the start's two crowds; a map can keep one side (zurich2: the street is on its left)
     if (SC.includes(1)) crowd(st.startIdx + 4, 1, half + 4, half + 9, 6, 10);

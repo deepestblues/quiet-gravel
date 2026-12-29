@@ -394,7 +394,7 @@ function worksCheck() {
   }
   // short of a drawn gap's far side (below its edge as you reach it): you hit the face of the landing, not ride up it
   const p = c.prog;
-  if (p && st.P && st.P.at) for (const g of st.gaps) if (p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { const Sw = wetUnder(c.x, c.z); c.lastHit = null; crash(Math.max(16, c.speed() + 10), Sw ? { sink: Sw.y } : { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; } // over water it goes in
+  if (p && st.P && st.P.at) for (const g of st.gaps) if (!g.hatch && p.i >= g.a && p.i < g.b && g.b * DS - p.s < 3 && c.y < st.Y[g.b] - 1) { const Sw = wetUnder(c.x, c.z); c.lastHit = null; crash(Math.max(16, c.speed() + 10), Sw ? { sink: Sw.y } : { kind: 'ground' }); showMsg('Short of the landing', 2.5); return; } // over water it goes in
   mdCheck(); if (G.state !== 'run') return; // Meltdown: the knocks, the turntables, the doors (c9_meltdown)
   if (W.movers && !(G.safeT > 0)) { const m = moverAt(c.x, c.y, c.z, c.yaw, t); if (m) { c.lastHit = null; crash(Math.max(16, c.speed() + 8), { kind: m.mat || 'metal' }); showMsg(m.msg || 'Crashed', 2.5); return; } }
   // in the water: below its surface over ground that was cut for it (underWater: a lake in polygons only counts inside them)
@@ -627,7 +627,7 @@ function moverAt(x, y, z, yaw, t) {
    they never come to the road behind the crossing, and crashing on purpose must not let a car through one.
    Returns { i, lat, safe (false: no spot was clear), prot (the protection's seconds; none on a map without movers) } */
 function safeSpot(idx, t) {
-  const st = G.st, W = G.W; if (st.mdBack) idx = st.mdBack(idx); /* Meltdown: back to the start of the obstacle you fell off (c9_meltdown) */ idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
+  const st = G.st, W = G.W; let lat0 = 0; if (st.mdBack) { const b = st.mdBack(idx); idx = b.i; lat0 = b.lat; } /* Meltdown: back to the run-up of the obstacle that got you (c9_meltdown) */ idx = clamp(gapSafeIdx(st, Math.round(idx)), 2, st.N - 3);
   if (!W || !W.movers || !W.movers.some(m => m.box)) return { i: idx, lat: 0, safe: true, prot: 0 };
   const prot = TUNE.v.respawnSafe;
   const clearFor = TUNE.v.respawnClear, free = (i, lat) => {
@@ -642,9 +642,9 @@ function safeSpot(idx, t) {
   };
   for (let back = 0; back <= 16; back += 2) {
     const i = clamp(gapSafeIdx(st, idx - back), 2, st.N - 3), w = (st.edge ? st.edge(i) : st.half) - 1.3;
-    for (const lat of [0, -w, w]) if (free(i, lat)) return { i, lat, safe: true, prot };
+    for (const lat of [lat0, -w, w]) if (free(i, lat)) return { i, lat, safe: true, prot };
   }
-  return { i: idx, lat: 0, safe: false, prot };
+  return { i: idx, lat: lat0, safe: false, prot };
 }
 /* ---------- Carrier Run: jets in the air (W.air, built by SETPIECES.carrier) ----------
    A pair flies over you startAt s after GO, straight and level along the road from behind (its sound starts at GO), the
