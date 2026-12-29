@@ -31,6 +31,7 @@ const NAV = {
     if (document.documentElement.classList.contains('intro') || (typeof WIPE !== 'undefined' && WIPE.busy)) return null;
     if (typeof TUT !== 'undefined' && (TUT.touring || TUT.choosing || (TUT.well && !TUT.well.hidden))) return null;
     if (typeof SET !== 'undefined' && SET.waitKey) return null;
+    if (typeof UNI !== 'undefined' && UNI.asking) return null; // the university prompt has its own keys (g8u_uni)
     const shown = (id) => { const e = $(id); return e && !e.hidden ? e : null; };
     let r;
     if ((r = shown('askName'))) return [r];

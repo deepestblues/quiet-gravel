@@ -131,7 +131,7 @@ const TUT = {
   },
   due() { store.set('qg:tut', this.invited() ? 'first' : 'due'); this.boot(); }, // by an invite link: the tutorial on the next opening
   boot() {
-    if (this.first || store.get('qg:tut', null) !== 'due' || this.invited() || ACCT.asking) return;
+    if (this.first || store.get('qg:tut', null) !== 'due' || this.invited() || ACCT.asking || UNI.asking) return;
     const H = document.documentElement; if (!H.classList.contains('intro')) return this.choose();
     const mo = new MutationObserver(() => { if (H.classList.contains('intro')) return; mo.disconnect(); this.choose(); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] });
   },
